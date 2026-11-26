@@ -9,7 +9,8 @@ import { ChevronDownIcon } from "@/site/ui/icons/interface-icons";
  * the menu's own button, a disclosure for keyboards and screen readers:
  * Enter, Space or ArrowDown opens the menu and moves focus to its first
  * link, and Escape there comes back to this button. Focus alone opens
- * nothing, so Tab walks the bar one tab at a time.
+ * nothing, so Tab walks the bar one tab at a time. A click on the chevron
+ * keeps open the menu its hover has just opened.
  */
 export function NavTab({
   label,
@@ -24,7 +25,8 @@ export function NavTab({
   href: string;
   active: boolean;
   onHover: () => void;
-  onToggle: () => void;
+  /** `pointer` is true for a mouse or touch click, false for Enter or Space. */
+  onToggle: (pointer: boolean) => void;
   onOpenInto: () => void;
   buttonRef: Ref<HTMLButtonElement>;
 }) {
@@ -50,7 +52,8 @@ export function NavTab({
         aria-expanded={active}
         aria-controls="site-menu"
         aria-label={label}
-        onClick={onToggle}
+        // A click from Enter or Space carries no click count.
+        onClick={(event) => onToggle(event.detail > 0)}
         onKeyDown={onKeyDown}
         className="flex h-full items-center rounded-[10px] pr-3 pl-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
       >

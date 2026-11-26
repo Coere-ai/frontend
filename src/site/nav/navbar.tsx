@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import Link from "@/site/i18n/link";
 import { useEffect, useRef, useState, type FocusEvent } from "react";
 import GlassSurface from "@/site/bits/GlassSurface";
@@ -15,7 +16,7 @@ import { MobileMenu } from "./mobile-menu";
 import { NavPostsProvider, type NavPost } from "./nav-posts";
 import { NavTab } from "./nav-tab";
 import { NAV_BAR_HEIGHT } from "./nav-space";
-import { FOCUSABLE, useMenu } from "./use-menu";
+import { closeWhenWide, FOCUSABLE, useMenu, WIDE_LAYOUT } from "./use-menu";
 import { useNavTone } from "./use-nav-tone";
 
 /**
@@ -30,7 +31,8 @@ import { useNavTone } from "./use-nav-tone";
  * list itself stays on the server. Each tab's menu opens on hover or from
  * the tab's menu button (nav-tab.tsx). Below lg the menu button opens the
  * phone menu, which takes focus, closes on Escape and leaves the page
- * behind it inert while open.
+ * behind it inert while open. It also closes when the window widens to lg,
+ * where it and its button are hidden, and on a move to another page.
  */
 export function Navbar({ posts }: { posts: readonly NavPost[] }) {
   const header = useRef<HTMLElement>(null);
@@ -43,7 +45,13 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
     },
   });
   const tone = useNavTone();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
+  // The page the phone menu was opened on, so a move to another page closes it.
+  const [mobileOpenOn, setMobileOpenOn] = useState<string | null>(null);
+  const mobileOpen = mobileOpenOn !== null && mobileOpenOn === pathname;
+  // Forget it, so coming back to that page (Back, then Forward) does not open it again.
+  if (mobileOpenOn !== null && !mobileOpen) setMobileOpenOn(null);
+  const setMobileOpen = (open: boolean) => setMobileOpenOn(open ? pathname : null);
   const t = useMessages("chrome").nav;
 
   /** Tab out of the open panel: back to its tab's button, or on to what follows that button in the bar. */
@@ -57,18 +65,21 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
   }
 
   // The phone menu: Escape closes it and gives focus back to its button, and the page behind it is inert.
+  // The wide layout hides the menu and its button, so widening to it closes the menu too.
   useEffect(() => {
     if (!mobileOpen || !header.current) return;
+    const unwatch = closeWhenWide(window.matchMedia(WIDE_LAYOUT), () => setMobileOpenOn(null));
     const behind = [...(header.current.parentElement?.children ?? [])].filter((node): node is HTMLElement => node !== header.current && node instanceof HTMLElement && !node.inert);
     for (const node of behind) node.inert = true;
     const onKey = (event: KeyboardEvent) => {
       // The language menu inside closes itself first.
       if (event.key !== "Escape" || (event.target as Element | null)?.closest?.("[role='menu']")) return;
-      setMobileOpen(false);
+      setMobileOpenOn(null);
       toggle.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      unwatch();
       for (const node of behind) node.inert = false;
       window.removeEventListener("keydown", onKey);
     };
@@ -117,7 +128,7 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
                       href={tab.href}
                       active={menu.open === tab.id}
                       onHover={() => menu.show(tab.id)}
-                      onToggle={() => menu.toggle(tab.id)}
+                      onToggle={(pointer) => menu.press(tab.id, pointer)}
                       onOpenInto={() => menu.openInto(tab.id)}
                       buttonRef={(node) => {
                         buttons.current[tab.id] = node;
@@ -141,7 +152,7 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
                 <button
                   ref={toggle}
                   type="button"
-                  onClick={() => setMobileOpen((open) => !open)}
+                  onClick={() => setMobileOpen(!mobileOpen)}
                   aria-expanded={mobileOpen}
                   aria-controls="mobile-menu"
                   aria-label={mobileOpen ? t.closeMenu : t.openMenu}
