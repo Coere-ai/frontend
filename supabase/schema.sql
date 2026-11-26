@@ -3171,11 +3171,13 @@ $$;
 -- defaults to today, p_from to 29 days before it, and a range longer than
 -- 400 days keeps its last 400.
 
--- The range every reader uses.
+-- The range every reader uses. One row, said so, so the planner does not
+-- guess a thousand and reach for a costly plan.
 create or replace function public.activity_range(p_from date, p_to date)
 returns table (range_from date, range_to date)
 language sql
 stable
+rows 1
 set search_path = ''
 as $$
   with t as (select coalesce(p_to, (now() at time zone 'utc')::date) as d)
