@@ -1,4 +1,4 @@
-import { dayKeys } from "./by-day";
+import { dayKeys, type DayPoint } from "./by-day";
 import type { Totals } from "./types";
 
 /**
@@ -59,6 +59,15 @@ function fromRow(date: string, r: DailyTotalsRow | undefined): DayTotals {
 export function dailySeries(rows: readonly DailyTotalsRow[], days: number, now: number = Date.now()): DayTotals[] {
   const byDay = new Map(rows.map((r) => [String(r.day).slice(0, 10), r]));
   return dayKeys(days, now).map((d) => fromRow(d, byDay.get(d)));
+}
+
+/**
+ * Confirmed sign ups by day: daily_totals.new_users, which welcome_user adds
+ * once an address is confirmed. Users and Statistics both count this, so a
+ * sign up that never confirmed shows in neither (admin/M7).
+ */
+export function confirmedSignUps(rows: readonly DailyTotalsRow[], days: number, now: number = Date.now()): DayPoint[] {
+  return dailySeries(rows, days, now).map((d) => ({ date: d.date, count: d.newUsers }));
 }
 
 /** Every row added up: the product's lifetime flows, deleted accounts included. */
