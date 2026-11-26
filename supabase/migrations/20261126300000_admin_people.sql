@@ -24,6 +24,12 @@
 create index if not exists profiles_created_idx on public.profiles (created_at desc, id desc);
 create index if not exists profiles_username_search_idx on public.profiles (lower(username) text_pattern_ops);
 
+-- A sort by the last 30 days adds up a month of one kind's rows for
+-- everyone. These carry every column it reads, so it walks the index alone
+-- and never jumps around the table.
+create index if not exists activity_daily_user_recent_idx on public.activity_daily_user (kind, day) include (user_id, uses, tokens_sent);
+create index if not exists usage_daily_recent_idx on public.usage_daily (day, user_id) include (cost_micros, input_tokens, output_tokens);
+
 create or replace function public.admin_levels()
 returns table (accounts bigint, organizations bigint, suspended bigint, live_devices bigint, memories bigint, chats bigint)
 language sql
@@ -60,6 +66,9 @@ language plpgsql
 stable
 security invoker
 set search_path = ''
+-- Each branch is planned for the sort and window it runs with: a plan made
+-- for any sort would add up every kind and window it might need.
+set plan_cache_mode = force_custom_plan
 as $$
 declare
   v_limit  integer := least(greatest(coalesce(p_limit, 50), 1), 200);
@@ -77,31 +86,14 @@ begin
   end if;
   v_like := replace(replace(replace(v_query, '\', '\\'), '%', '\%'), '_', '\_') || '%';
 
-  if v_query <> '' then
+  if v_query <> '' and (v_window = 'all' or p_sort in ('joined', 'last_active')) then
     -- A search: the matching people, each with its sort value, sorted here.
     with c as (
       select p.id, p.created_at, p.last_seen_at from public.profiles p where lower(p.username) like v_like
-    ), a30 as (
-      select a.user_id, sum(case when p_sort = 'chats' then case when a.kind = 'extract_chat' then a.uses else 0 end else a.tokens_sent end)::bigint as n
-        from public.activity_daily_user a join c on c.id = a.user_id
-       where v_window = '30d' and p_sort in ('chats', 'tokens') and a.day >= v_since
-       group by a.user_id
-    ), s30 as (
-      select u.user_id, sum(u.cost_micros)::bigint as n
-        from public.usage_daily u join c on c.id = u.user_id
-       where v_window = '30d' and p_sort = 'spend' and u.day >= v_since
-       group by u.user_id
     ), w as (
       select c.id, c.created_at, c.last_seen_at,
-             case when v_window = 'all' then
-                    case p_sort when 'chats' then coalesce(t.chats_saved, 0) when 'tokens' then coalesce(t.tokens_sent, 0) else coalesce(t.cost_micros, 0) end
-                  when p_sort in ('chats', 'tokens') then coalesce(a30.n, 0)
-                  else coalesce(s30.n, 0)
-             end as n
-        from c
-        left join public.user_totals t on t.user_id = c.id
-        left join a30 on a30.user_id = c.id
-        left join s30 on s30.user_id = c.id
+             case p_sort when 'chats' then coalesce(t.chats_saved, 0) when 'tokens' then coalesce(t.tokens_sent, 0) else coalesce(t.cost_micros, 0) end as n
+        from c left join public.user_totals t on t.user_id = c.id
     )
     select array_agg(x.id order by x.rn) into v_ids from (
       select w.id, row_number() over (order by
@@ -110,17 +102,17 @@ begin
                case when p_sort = 'last_active' then w.last_seen_at end desc nulls last,
                w.id desc) as rn
         from w
-       where (p_sort not in ('chats', 'tokens', 'spend') or v_window = 'all' or w.n > 0)
-         and (p_after_id is null
-           or (p_sort in ('chats', 'tokens', 'spend') and (w.n, w.id) < (p_after_num, p_after_id))
-           or (p_sort = 'joined' and (w.created_at, w.id) < (p_after_at, p_after_id))
-           or (p_sort = 'last_active' and (
-                 (p_after_at is not null and (w.last_seen_at is null or (w.last_seen_at, w.id) < (p_after_at, p_after_id)))
-              or (p_after_at is null and w.last_seen_at is null and w.id < p_after_id))))
+       where p_after_id is null
+          or (p_sort in ('chats', 'tokens', 'spend') and (w.n, w.id) < (p_after_num, p_after_id))
+          or (p_sort = 'joined' and (w.created_at, w.id) < (p_after_at, p_after_id))
+          or (p_sort = 'last_active' and (
+                (p_after_at is not null and (w.last_seen_at is null or (w.last_seen_at, w.id) < (p_after_at, p_after_id)))
+             or (p_after_at is null and w.last_seen_at is null and w.id < p_after_id)))
        order by rn limit v_limit
     ) x;
 
   elsif p_sort = 'joined' then
+    -- From here a search is only a filter on the 30 day sums.
     select array_agg(x.id order by x.created_at desc, x.id desc) into v_ids from (
       select p.id, p.created_at from public.profiles p
        where p_after_id is null or (p.created_at, p.id) < (p_after_at, p_after_id)
@@ -139,16 +131,20 @@ begin
         select u.user_id, sum(u.cost_micros)::bigint as n from public.usage_daily u where u.day >= v_since group by u.user_id
       ) y
        where y.n > 0 and (p_after_id is null or (y.n, y.user_id) < (p_after_num, p_after_id))
+         and (v_query = '' or y.user_id in (select p.id from public.profiles p where lower(p.username) like v_like))
        order by y.n desc, y.user_id desc limit v_limit
     ) x;
 
   else
     select array_agg(x.user_id order by x.n desc, x.user_id desc) into v_ids from (
       select y.user_id, y.n from (
-        select a.user_id, sum(case when p_sort = 'chats' then case when a.kind = 'extract_chat' then a.uses else 0 end else a.tokens_sent end)::bigint as n
-          from public.activity_daily_user a where a.day >= v_since and a.kind in ('extract_chat', 'context_import', 'transfer') group by a.user_id
+        select a.user_id, sum(case when p_sort = 'chats' then a.uses else a.tokens_sent end)::bigint as n
+          from public.activity_daily_user a
+         where a.day >= v_since and a.kind = any (case when p_sort = 'chats' then array['extract_chat'] else array['context_import', 'transfer'] end)
+         group by a.user_id
       ) y
        where y.n > 0 and (p_after_id is null or (y.n, y.user_id) < (p_after_num, p_after_id))
+         and (v_query = '' or y.user_id in (select p.id from public.profiles p where lower(p.username) like v_like))
        order by y.n desc, y.user_id desc limit v_limit
     ) x;
   end if;
