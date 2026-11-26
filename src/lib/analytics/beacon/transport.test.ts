@@ -100,9 +100,81 @@ test("with analytics granted the id is kept in site.vid and the view is sent", (
   const id = visitorId(now);
   assert.deepEqual(JSON.parse(storage.getItem("site.vid")!), { id, at: now });
   assert.equal(visitorId(now + DAY), id, "a returning browser keeps its id");
-  send({ type: "view" });
-  send({ type: "heartbeat" }, true);
+  send({ type: "view", visitorId: id });
+  send({ type: "heartbeat", visitorId: id }, true);
   assert.equal(sent.length, 2);
+});
+
+test("the page where Accept was pressed sends nothing more, and the next page counts", () => {
+  const now = Date.now();
+  // The tracker takes its id when the page starts, before any choice.
+  const before = visitorId(now);
+  send({ type: "view", visitorId: before });
+  grant(true, now);
+  // A click, a heartbeat and the sections on hide, all from the same page.
+  send({ type: "event", visitorId: before });
+  send({ type: "heartbeat", visitorId: before });
+  send({ type: "sections", visitorId: before }, true);
+  assert.deepEqual(sent, []);
+  // The next page view takes a stored id, and that one is sent.
+  const next = visitorId(now);
+  assert.notEqual(next, before);
+  send({ type: "view", visitorId: next });
+  assert.equal(sent.length, 1);
+});
+
+test("a beacon with no visitor id is never sent", () => {
+  grant(true, Date.now());
+  send({ type: "view" });
+  assert.deepEqual(sent, []);
+});
+
+test("turning statistics off and on in one page never sends the deleted id again", () => {
+  const now = Date.now();
+  grant(true, now);
+  const first = visitorId(now);
+  send({ type: "view", visitorId: first });
+  assert.equal(sent.length, 1);
+  // Cookie settings: off, which deletes the id at once, then on again.
+  grant(false, now);
+  forgetVisitor();
+  grant(true, now);
+  send({ type: "heartbeat", visitorId: first });
+  send({ type: "event", visitorId: first });
+  assert.equal(sent.length, 1, "the deleted id stays deleted on the server too");
+  const second = visitorId(now);
+  assert.notEqual(second, first);
+  send({ type: "view", visitorId: second });
+  assert.equal(sent.length, 2);
+});
+
+test("a withdrawal in another tab stops this page's id", () => {
+  const now = Date.now();
+  grant(true, now);
+  const id = visitorId(now);
+  // The other tab's saveConsent deleted site.vid from the shared storage.
+  storage.removeItem("site.vid");
+  send({ type: "heartbeat", visitorId: id });
+  assert.deepEqual(sent, []);
+});
+
+test("with storage blocked a granted page still sends under its per load id", () => {
+  const now = Date.now();
+  grant(true, now);
+  define("localStorage", {
+    getItem() {
+      throw new Error("blocked");
+    },
+    setItem() {
+      throw new Error("blocked");
+    },
+    removeItem() {
+      throw new Error("blocked");
+    },
+  });
+  const id = visitorId(now);
+  send({ type: "view", visitorId: id });
+  assert.equal(sent.length, 1);
 });
 
 test("the id is outside the films' wipe of every key that starts with coere", () => {
@@ -139,12 +211,25 @@ test("a legacy coere_vid is moved once when analytics is granted", () => {
   assert.deepEqual(JSON.parse(storage.getItem("site.vid")!), { id: "0f8fad5b-d9cb-469f-a165-70867728950e", at: NOW });
 });
 
-test("a legacy coere_vid is deleted when analytics is not granted", () => {
+test("a legacy coere_vid is left alone until a choice, then moved on a yes", () => {
+  // A returning visitor from before the banner: coere_vid and no choice yet.
+  storage.map.set("coere_vid", "0f8fad5b-d9cb-469f-a165-70867728950e");
+  visitorId(NOW);
+  assert.equal(storage.getItem("coere_vid"), "0f8fad5b-d9cb-469f-a165-70867728950e", "nothing is touched before a choice");
+  assert.equal(storage.getItem("site.vid"), null);
+  assert.deepEqual(storage.writes, []);
+  grant(true);
+  assert.equal(visitorId(NOW), "0f8fad5b-d9cb-469f-a165-70867728950e", "the returning visitor keeps their id");
+  assert.equal(storage.getItem("coere_vid"), null);
+});
+
+test("a legacy coere_vid is deleted on a no or a browser signal", () => {
+  grant(false);
   storage.map.set("coere_vid", "0f8fad5b-d9cb-469f-a165-70867728950e");
   visitorId(NOW);
   assert.equal(storage.getItem("coere_vid"), null);
-  assert.equal(storage.getItem("site.vid"), null);
-  grant(false);
+  cookie = "";
+  nav.globalPrivacyControl = true;
   storage.map.set("coere_vid", "0f8fad5b-d9cb-469f-a165-70867728950e");
   visitorId(NOW);
   assert.equal(storage.getItem("coere_vid"), null);

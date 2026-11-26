@@ -4,12 +4,13 @@
 // cookie banner: without that yes (or with Global Privacy Control or Do Not
 // Track) no id is stored and nothing is sent. The gate lives here rather than
 // in the tracker so every send passes it. After Accept, counting starts with
-// the next page view.
+// the next page view: the tracker takes its id once per page, so an id taken
+// before the yes is never sent, and neither is an id deleted by a no.
 //
 // Everything here is best-effort. A tracking failure must never affect the
 // page, so every call is wrapped and every failure is silent.
 
-import { choiceFromCookieHeader, resolveConsent, signalsFromNavigator } from "@/lib/consent/consent";
+import { choiceFromCookieHeader, resolveConsent, signalsFromNavigator, type Consent } from "@/lib/consent/consent";
 
 const TRACK_URL = "/api/site/track";
 /** Outside the films' wipe of every key that starts with "coere" (demos/stage/player.ts). */
@@ -30,19 +31,32 @@ export function uuid(): string {
   return `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** True when this visitor granted site statistics and the browser sends no refusal signal. */
-export function analyticsGranted(now = Date.now()): boolean {
+function consentNow(now: number): Consent | null {
   try {
-    if (typeof document === "undefined") return false;
+    if (typeof document === "undefined") return null;
     const nav = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { globalPrivacyControl?: unknown });
-    return resolveConsent(choiceFromCookieHeader(document.cookie, now), signalsFromNavigator(nav)).analytics;
+    return resolveConsent(choiceFromCookieHeader(document.cookie, now), signalsFromNavigator(nav));
   } catch {
-    return false;
+    return null;
   }
 }
 
+/** True when this visitor granted site statistics and the browser sends no refusal signal. */
+export function analyticsGranted(now = Date.now()): boolean {
+  return consentNow(now)?.analytics ?? false;
+}
+
+/**
+ * The ids this page handed out under a yes, and whether each one was stored.
+ * send() passes only these, so an id taken before the yes (kept nowhere) and
+ * an id deleted by a no never reach the server, even when the page that
+ * holds them in memory sees a yes later.
+ */
+const issued = new Map<string, { stored: boolean }>();
+
 /** Deletes the visitor id and its older form. Called when the visitor says no. */
 export function forgetVisitor(): void {
+  issued.clear();
   for (const key of [VISITOR_KEY, LEGACY_VISITOR_KEY]) {
     try {
       localStorage.removeItem(key);
@@ -67,25 +81,49 @@ function storedId(now: number): string | null {
 
 /** A random id kept in localStorage as site.vid, { id, at }. Its only job is
  *  to tell a returning browser from a new one. It is kept only with the
- *  visitor's yes to site statistics; without it each load gets an id kept
- *  nowhere, and any stored one is deleted. */
+ *  visitor's yes to site statistics. Without it each load gets an id that is
+ *  kept nowhere and never sent. A no or a browser signal deletes any stored
+ *  id. Before any choice nothing is read or written, so a legacy coere_vid
+ *  waits for the choice: a yes moves it into site.vid, a no deletes it. */
 export function visitorId(now = Date.now()): string {
-  if (!analyticsGranted(now)) {
-    forgetVisitor();
+  const consent = consentNow(now);
+  if (!consent?.analytics) {
+    if (consent?.decided) forgetVisitor();
     return uuid();
   }
   try {
     const existing = storedId(now);
-    if (existing) return existing;
+    if (existing) {
+      issued.set(existing, { stored: true });
+      return existing;
+    }
     const legacy = localStorage.getItem(LEGACY_VISITOR_KEY);
     const id = legacy && legacy.length <= 64 ? legacy : uuid();
     localStorage.setItem(VISITOR_KEY, JSON.stringify({ id, at: now }));
     localStorage.removeItem(LEGACY_VISITOR_KEY);
+    issued.set(id, { stored: true });
     return id;
   } catch {
     // Private mode, or storage disabled. A per-load id still records the visit;
     // it just cannot be recognised as a return.
-    return uuid();
+    const id = uuid();
+    issued.set(id, { stored: false });
+    return id;
+  }
+}
+
+/** True while this id may still be sent: handed out under a yes, not deleted
+ *  since, and, when it was stored, still the stored one. Another tab's no
+ *  deletes site.vid from the shared storage, which this check sees. */
+function stillCurrent(id: unknown, now: number): boolean {
+  if (typeof id !== "string") return false;
+  const entry = issued.get(id);
+  if (!entry) return false;
+  if (!entry.stored) return true;
+  try {
+    return storedId(now) === id;
+  } catch {
+    return false;
   }
 }
 
@@ -106,7 +144,8 @@ export function framed(): boolean {
 /** POST, or sendBeacon when the page is going away. Beacon is the only
  *  transport that survives an unload. */
 export function send(body: Record<string, unknown>, beacon = false): void {
-  if (!analyticsGranted()) return;
+  const now = Date.now();
+  if (!analyticsGranted(now) || !stillCurrent(body.visitorId, now)) return;
   const json = JSON.stringify(body);
   try {
     if (beacon && typeof navigator !== "undefined" && navigator.sendBeacon) {
