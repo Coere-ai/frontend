@@ -6,6 +6,7 @@ import { inviteToOrg, makeAdmin, type FormState } from "@/app/[lang]/(site)/acco
 import { FormStatus } from "@/site/account/auth-shell";
 import { buttonClass } from "@/site/ui/button";
 
+import { ConfirmButton } from "./confirm-button";
 import { Part, Row, rowButtonClass } from "./rows";
 
 const initial: FormState = { error: null, notice: null };
@@ -16,7 +17,8 @@ const inputClass =
 /**
  * For an organization's admins: invite a coworker and make a member an
  * admin. Everything else about the organization stays in Coere; these two
- * let a person in or hand over power, so they need a web session.
+ * let a person in or hand over power, so they need a web session, and
+ * Make admin asks first.
  */
 export function Organization({ name, members }: { name: string; members: Array<{ userId: string; name: string; role: string }> }) {
   const [invite, inviteAction, inviting] = useActionState(inviteToOrg, initial);
@@ -42,9 +44,15 @@ export function Organization({ name, members }: { name: string; members: Array<{
           <ul className="divide-y divide-neutral-100 dark:divide-white/10">
             {plain.map((m) => (
               <Row key={m.userId} name={m.name} detail="Member">
-                <button type="submit" name="userId" value={m.userId} disabled={promoting} className={rowButtonClass}>
+                <ConfirmButton
+                  question={`Make ${m.name} an admin? An admin can invite and remove people, you included.`}
+                  name="userId"
+                  value={m.userId}
+                  disabled={promoting}
+                  className={`${rowButtonClass} disabled:opacity-60`}
+                >
                   Make admin
-                </button>
+                </ConfirmButton>
               </Row>
             ))}
           </ul>
