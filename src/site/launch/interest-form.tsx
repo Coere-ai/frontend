@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { useActionState, useState } from "react";
 
 import { registerInterestAction } from "@/lib/interest/actions";
@@ -39,13 +39,13 @@ export function InterestForm({ product }: { product: LaunchProduct }) {
       <div className="mx-auto flex max-w-md justify-center">
         <AnimatePresence mode="wait" initial={false}>
           {step === "button" ? (
-            <motion.div key="button" {...swap}>
+            <m.div key="button" {...swap}>
               <ArrowButton size="lg" onClick={() => setOpen(true)} aria-controls={id} aria-expanded={false}>
                 {t.interested}
               </ArrowButton>
-            </motion.div>
+            </m.div>
           ) : step === "form" ? (
-            <motion.form key="form" {...swap} id={id} action={submit} noValidate className="w-full text-left">
+            <m.form key="form" {...swap} id={id} action={submit} noValidate className="w-full text-left">
               <input type="hidden" name="product" value={product} />
               <FormField id={`${id}-email`} label={format(t.emailMe, { name: copy.name })} error={state.error ?? undefined}>
                 <div className="flex flex-col sm:flex-row sm:gap-2.5">
@@ -69,9 +69,9 @@ export function InterestForm({ product }: { product: LaunchProduct }) {
                 </div>
               </FormField>
               <p className="mt-3 text-[13px] text-neutral-500 dark:text-white/60">{t.oneEmail}</p>
-            </motion.form>
+            </m.form>
           ) : (
-            <motion.div key="saved" {...swap} role="status" className="flex items-center gap-3 text-left">
+            <m.div key="saved" {...swap} role="status" className="flex items-center gap-3 text-left">
               <span className="grid h-10 w-10 shrink-0 place-items-center text-neutral-950 dark:text-brand-300">
                 <CheckIcon size={30} strokeWidth={2} />
               </span>
@@ -81,7 +81,7 @@ export function InterestForm({ product }: { product: LaunchProduct }) {
                   {format(t.willEmail, { email: state.email, name: copy.name })}
                 </span>
               </p>
-            </motion.div>
+            </m.div>
           )}
         </AnimatePresence>
       </div>

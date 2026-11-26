@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { useState, type ReactNode } from "react";
 import type { SceneKey } from "@/site/content/solves";
 import { ChatWindow, ease, type MemoryLine, type Message, type WindowFrame } from "./chat-window";
@@ -106,14 +106,14 @@ function Switch({ step, coere, live }: Props) {
         anew, unseen, before it rises again. It sits low enough to leave ChatGPT's first message whole, and
         no taller than its chat needs, so its top is not an empty band.
       */}
-      <motion.div
+      <m.div
         className="absolute top-[33%] left-[20%] z-[2] h-[66%] w-[76%] @min-[400px]:top-[34%] @min-[400px]:h-[62%]"
         initial={false}
         animate={moved ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }}
         transition={moved ? { y: { duration: 0.7, ease }, opacity: { duration: 0.25 } } : { y: { duration: 0.3 }, opacity: { duration: 0.2 } }}
       >
         <ChatWindow key={moved ? "open" : "left"} logo={logos.claude} name="Claude" frame={front(moved ? step : lastStep(scenes.switch, coere))} live={live && moved} className="h-full" />
-      </motion.div>
+      </m.div>
     </>
   );
 }
@@ -128,7 +128,7 @@ const SWITCH_DRAFT = "Draft the Harbor update";
 function Behind({ moved, children }: { moved: boolean; children: ReactNode }) {
   const present = useIsPresent();
   return (
-    <motion.div
+    <m.div
       className={`absolute h-[64%] w-[68%] ${present ? "z-[1]" : "z-0"}`}
       initial={{ left: "16%", top: "18%", opacity: 0, y: 24 }}
       animate={moved ? { left: "4%", top: "5%", opacity: 0.55, y: 0 } : { left: "16%", top: "18%", opacity: 1, y: 0 }}
@@ -136,7 +136,7 @@ function Behind({ moved, children }: { moved: boolean; children: ReactNode }) {
       transition={moved ? { duration: 0.8, ease, opacity: { duration: 0.8, delay: 0.25 } } : { y: { duration: 0.7, ease, delay: 0.2 }, opacity: { duration: 0.2, delay: 0.2 } }}
     >
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 

@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "@/site/i18n/link";
-import { useState, type FocusEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent } from "react";
 import GlassSurface from "@/site/bits/GlassSurface";
-import { navTabs, startHref } from "@/site/content/navigation";
+import { navTabs, startHref, type NavTabId } from "@/site/content/navigation";
 import { useMessages } from "@/site/i18n/client";
 import { CloseIcon, MenuIcon } from "@/site/ui/icons/interface-icons";
 import { SoftLink } from "@/site/ui/soft-button";
@@ -15,7 +15,7 @@ import { MobileMenu } from "./mobile-menu";
 import { NavPostsProvider, type NavPost } from "./nav-posts";
 import { NavTab } from "./nav-tab";
 import { NAV_BAR_HEIGHT } from "./nav-space";
-import { useMenu } from "./use-menu";
+import { FOCUSABLE, useMenu } from "./use-menu";
 import { useNavTone } from "./use-nav-tone";
 
 /**
@@ -27,13 +27,52 @@ import { useNavTone } from "./use-nav-tone";
  * dark page, which every page of the site now is, the glass turns dark and
  * the words white (see use-nav-tone). The blog menus show `posts`, the
  * newest posts' slug, title and cover from the site layout, so the post
- * list itself stays on the server.
+ * list itself stays on the server. Each tab's menu opens on hover or from
+ * the tab's menu button (nav-tab.tsx). Below lg the menu button opens the
+ * phone menu, which takes focus, closes on Escape and leaves the page
+ * behind it inert while open.
  */
 export function Navbar({ posts }: { posts: readonly NavPost[] }) {
-  const menu = useMenu();
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const buttons = useRef<Partial<Record<NavTabId, HTMLButtonElement | null>>>({});
+  // Escape from inside a menu goes back to its tab's button; from a hover, focus stays where it was.
+  const menu = useMenu({
+    onEscape: (id) => {
+      if (header.current?.contains(document.activeElement)) buttons.current[id]?.focus();
+    },
+  });
   const tone = useNavTone();
   const [mobileOpen, setMobileOpen] = useState(false);
   const t = useMessages("chrome").nav;
+
+  /** Tab out of the open panel: back to its tab's button, or on to what follows that button in the bar. */
+  function tabOut(to: "after" | "opener") {
+    const opener = menu.open ? buttons.current[menu.open] : null;
+    if (!opener) return;
+    if (to === "opener") return opener.focus();
+    const stops = [...(header.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((node) => !node.closest("#site-menu, #mobile-menu") && node.offsetParent !== null);
+    menu.close();
+    stops[stops.indexOf(opener) + 1]?.focus();
+  }
+
+  // The phone menu: Escape closes it and gives focus back to its button, and the page behind it is inert.
+  useEffect(() => {
+    if (!mobileOpen || !header.current) return;
+    const behind = [...(header.current.parentElement?.children ?? [])].filter((node): node is HTMLElement => node !== header.current && node instanceof HTMLElement && !node.inert);
+    for (const node of behind) node.inert = true;
+    const onKey = (event: KeyboardEvent) => {
+      // The language menu inside closes itself first.
+      if (event.key !== "Escape" || (event.target as Element | null)?.closest?.("[role='menu']")) return;
+      setMobileOpen(false);
+      toggle.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      for (const node of behind) node.inert = false;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mobileOpen]);
 
   // Focus leaving the whole header closes the menu, for keyboard users.
   function onBlur(event: FocusEvent<HTMLElement>) {
@@ -42,7 +81,7 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
 
   return (
     <NavPostsProvider posts={posts}>
-      <header data-tone={tone} className="group/nav sticky top-0 z-50 px-3 pt-3 sm:px-4 md:px-6" onMouseLeave={() => menu.hide()} onBlur={onBlur}>
+      <header ref={header} data-tone={tone} className="group/nav sticky top-0 z-50 px-3 pt-3 sm:px-4 md:px-6" onMouseLeave={() => menu.hide()} onBlur={onBlur}>
         <div className="relative mx-auto max-w-[1392px]">
           <GlassSurface
             width="100%"
@@ -72,7 +111,18 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
                 </Link>
                 <nav aria-label={t.main} className="hidden items-center gap-0.5 lg:flex">
                   {navTabs.map((tab) => (
-                    <NavTab key={tab.id} label={t.tabs[tab.id as keyof typeof t.tabs] ?? tab.label} href={tab.href} active={menu.open === tab.id} onOpen={() => menu.show(tab.id)} />
+                    <NavTab
+                      key={tab.id}
+                      label={t.tabs[tab.id as keyof typeof t.tabs] ?? tab.label}
+                      href={tab.href}
+                      active={menu.open === tab.id}
+                      onHover={() => menu.show(tab.id)}
+                      onToggle={() => menu.toggle(tab.id)}
+                      onOpenInto={() => menu.openInto(tab.id)}
+                      buttonRef={(node) => {
+                        buttons.current[tab.id] = node;
+                      }}
+                    />
                   ))}
                 </nav>
               </div>
@@ -89,6 +139,7 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
                   </SoftLink>
                 </span>
                 <button
+                  ref={toggle}
                   type="button"
                   onClick={() => setMobileOpen((open) => !open)}
                   aria-expanded={mobileOpen}
@@ -102,7 +153,15 @@ export function Navbar({ posts }: { posts: readonly NavPost[] }) {
             </div>
           </GlassSurface>
 
-          <MegaPanel open={menu.open} onEnter={menu.cancel} onLeave={() => menu.hide()} onNavigate={menu.close} />
+          <MegaPanel
+            open={menu.open}
+            focusInto={menu.focusInto}
+            onFocused={menu.focused}
+            onTabOut={tabOut}
+            onEnter={menu.cancel}
+            onLeave={() => menu.hide()}
+            onNavigate={menu.close}
+          />
         </div>
         <MenuBackdrop visible={menu.open !== null} onClose={menu.close} />
         <MobileMenu open={mobileOpen} onClose={() => setMobileOpen(false)} posts={posts} />

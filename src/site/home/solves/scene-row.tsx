@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { AnimatePresence, m, useIsPresent } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { SceneKey } from "@/site/content/solves";
 import type { Messages } from "@/site/i18n/messages/types";
@@ -86,9 +86,9 @@ function next(play: Play, seen: boolean[]): { after: number; play: Play } | null
 function Layer({ still, children }: { still: boolean; children: ReactNode }) {
   const present = useIsPresent();
   return (
-    <motion.div className={`absolute inset-0 ${present ? "" : "z-10"}`} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : CROSS, ease: "easeInOut" }}>
+    <m.div className={`absolute inset-0 ${present ? "" : "z-10"}`} initial={false} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : CROSS, ease: "easeInOut" }}>
       {children}
-    </motion.div>
+    </m.div>
   );
 }
 

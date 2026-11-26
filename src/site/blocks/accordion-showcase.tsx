@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { useState, type ReactNode } from "react";
 import type { Background } from "@/site/content/backgrounds";
 import { ArrowLink } from "@/site/ui/arrow-link";
@@ -32,7 +32,7 @@ export function AccordionShowcase({ items, background, flip = false }: { items: 
     <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-20">
       <Stage background={background} className={`aspect-[4/3] ${flip ? "lg:order-2" : ""}`}>
         <AnimatePresence initial={false}>
-          <motion.div
+          <m.div
             key={active.key}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -41,7 +41,7 @@ export function AccordionShowcase({ items, background, flip = false }: { items: 
             className="absolute inset-0 flex items-center justify-center p-[6%]"
           >
             <div data-theme="light" className="w-full overflow-hidden rounded-2xl shadow-[0_40px_90px_-30px_rgba(0,0,0,0.7)] ring-1 ring-white/10">{active.visual}</div>
-          </motion.div>
+          </m.div>
         </AnimatePresence>
       </Stage>
 

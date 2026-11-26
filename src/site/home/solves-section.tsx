@@ -1,5 +1,6 @@
 "use client";
 
+import { LazyMotion } from "motion/react";
 import { useState } from "react";
 import type { Side } from "@/site/content/solves";
 import { useMessages } from "@/site/i18n/client";
@@ -14,6 +15,13 @@ import { Swap } from "./solves/swap";
 type SideWords = Messages["home"]["solves"]["today"];
 
 const SWITCH = "solves-side";
+
+/**
+ * The scenes' layout animations (the strip's words and the chat window
+ * moving into place) need Motion's layout features, which no other part of
+ * the site uses, so only this section loads them, after the page is drawn.
+ */
+const layoutFeatures = () => import("motion/react").then((mod) => mod.domMax);
 
 /**
  * What Coere solves, right under the film: the three ways AI loses what
@@ -53,7 +61,9 @@ export function SolvesSection() {
         />
 
         <div id={`${SWITCH}-panel`} role="tabpanel" aria-labelledby={tabId(SWITCH, side)} className={`mt-12 px-5 py-10 sm:px-8 md:mt-14 md:px-12 md:py-14 ${SOFT_FIELD}`}>
-          <SceneRow coere={coere} words={{ today: today.scenes, coere: withCoere.scenes }} />
+          <LazyMotion features={layoutFeatures} strict>
+            <SceneRow coere={coere} words={{ today: today.scenes, coere: withCoere.scenes }} />
+          </LazyMotion>
           <p className="mx-auto mt-14 max-w-2xl text-center text-[17px] leading-relaxed text-neutral-500 text-balance md:mt-16 dark:text-white/60">
             <Swap
               coere={coere}
