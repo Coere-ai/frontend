@@ -1,6 +1,13 @@
 "use client";
 
-import MicroSlats from "@/site/bits/MicroSlats";
+import dynamic from "next/dynamic";
+
+/**
+ * The slats load after the page is drawn, in a chunk of their own with
+ * ogl, so the heading never waits on them; the near black ground below
+ * shows until they roll in.
+ */
+const MicroSlats = dynamic(() => import("@/site/bits/MicroSlats"), { ssr: false });
 
 /** The hero's near black, which the page's overscroll colour matches too. */
 export const HERO_INK = "#0b0a12";
