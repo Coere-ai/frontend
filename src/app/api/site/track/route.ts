@@ -13,6 +13,7 @@ import {
 } from "@/lib/analytics/record";
 import { storedReferrer } from "@/lib/analytics/referrers";
 import { readBeaconBody } from "@/lib/analytics/ingest/beacon-body";
+import { analyticsAllowed } from "@/lib/consent/server";
 import { clientIp, rateLimited } from "@/lib/analytics/ingest/rate-limit";
 import {
   id,
@@ -28,9 +29,13 @@ import { supabaseConfigured } from "@/lib/supabase";
 
 // POST /api/site/track
 //
-// The public beacon. It runs on every page and records what was read, for how
-// long, from where, on what, and what was clicked. Anonymous by design: this
-// site has no accounts, and nothing stored here identifies a person.
+// The public beacon. It records what was read, for how long, from where, on
+// what, and what was clicked, but only for a visitor who said yes to site
+// statistics in the cookie banner (the coere_consent cookie) and whose
+// browser sends neither Sec-GPC: 1 nor DNT: 1. Anything else is dropped
+// before it is read. A visit row is keyed to a random visitor id the browser
+// keeps for at most 395 days. It holds no account, no raw user agent (only
+// the device, browser and OS read from it) and coordinates to about 11 km.
 //
 // Hardened like any public write endpoint: capped body, same-origin check,
 // strict validation (lib/analytics/ingest/validate.ts), per-IP rate limit.
@@ -71,6 +76,8 @@ export async function POST(req: Request): Promise<Response> {
   // Everything below returns 204 regardless, so a probe learns nothing about
   // whether the database is configured, whether it was rate limited, or whether
   // its body parsed.
+  // No consent, or a refusal signal: nothing is read or written.
+  if (!analyticsAllowed(req)) return noContent();
   if (!isSameOrigin(req)) return noContent();
   if (rateLimited(clientIp(req))) return noContent();
   if (!supabaseConfigured()) return noContent();
@@ -88,7 +95,8 @@ export async function POST(req: Request): Promise<Response> {
   // A private page is never counted, whatever an older tab still sends.
   if (!isTrackedPath(path)) return noContent();
   // The header, not the body: a client can put anything in the body, and this
-  // one is set by the transport.
+  // one is set by the transport. It is read for the bot check and the device,
+  // browser and OS, and never stored whole.
   const userAgent = req.headers.get("user-agent")?.slice(0, 512) ?? null;
 
   try {
@@ -100,7 +108,6 @@ export async function POST(req: Request): Promise<Response> {
         path,
         // A page of this site before this one is stored as the site's domain (referrers.ts).
         referrer: storedReferrer(safeReferrer(body.referrer), req.headers.get("host")),
-        userAgent,
         device: deviceFromUa(userAgent),
         browser: browserFromUa(userAgent),
         os: osFromUa(userAgent),

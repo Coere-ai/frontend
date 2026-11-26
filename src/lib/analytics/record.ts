@@ -11,16 +11,19 @@ import type { SectionInput } from "./ingest/validate";
 // swallows failures, because a tracking hiccup must never surface to a visitor
 // and must never give a client a reason to retry.
 //
-// Nothing here identifies a person. There are no accounts on this site; the
-// visitor id is a random string the browser keeps in localStorage whose only job
-// is to tell a returning browser from a new one.
+// Only visitors who said yes to site statistics reach this file (see
+// /api/site/track). A row is tied to a random visitor id the browser keeps in
+// localStorage (site.vid, replaced after 395 days, deleted when the visitor
+// says no) whose only job is to tell a returning browser from a new one. It
+// is never joined to an account. The raw user agent is not stored, only the
+// device, browser and OS read from it, and coordinates are kept to one
+// decimal, about 11 km.
 
 export type ViewInput = {
   sessionId: string;
   visitorId: string;
   path: string;
   referrer: string | null;
-  userAgent: string | null;
   device: string;
   browser: string;
   os: string;
@@ -46,7 +49,8 @@ export async function recordView(v: ViewInput): Promise<void> {
         visitor_id: v.visitorId,
         path: v.path,
         referrer: v.referrer,
-        user_agent: v.userAgent,
+        // Not kept: the device, browser and OS above are all that is read from it.
+        user_agent: null,
         device: v.device,
         browser: v.browser,
         os: v.os,

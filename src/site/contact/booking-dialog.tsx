@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { emailHref } from "@/site/content/navigation";
+import { saveConsent, useConsent } from "@/site/consent/use-consent";
 import { useMessages } from "@/site/i18n/client";
 import { ArrowUpRightIcon } from "@/site/ui/icons/interface-icons";
 import { mountBooking } from "./cal-embed";
@@ -15,8 +17,12 @@ const LOAD_TIMEOUT_MS = 15000;
 
 /**
  * "Book a demo": the founders' Cal.com booking page, inside a large dark pop
- * up. The embed loads the first time it opens and stays for the visit, so a
- * second open is instant. When it cannot load (a blocked script, a slow
+ * up. Cal.com is a third party, so without the visitor's yes to the booking
+ * calendar the pop up loads nothing: it says in one line that the calendar
+ * comes from Cal.com, which sets its own cookies and sees the visitor's IP
+ * address, and offers Load Cal.com or Email us. Load Cal.com stores that yes.
+ * Once allowed, the embed loads the first time it opens and stays for the
+ * visit, so a second open is instant. When it cannot load (a blocked script, a slow
  * network), the pop up says so and offers the page in a new tab, and the
  * layer opens later clicks straight in a new tab (onFailed).
  */
@@ -25,12 +31,16 @@ export function BookingDialog({ open, opener, onClose, onFailed }: { open: boole
   const frameRef = useRef<HTMLDivElement>(null);
   const started = useRef(false);
   const [state, setState] = useState<BookingState>("idle");
+  const consent = useConsent();
+  // A press on Load Cal.com loads it this visit, even where a browser signal keeps the stored yes from counting.
+  const [pressed, setPressed] = useState(false);
+  const allowed = pressed || consent?.booking === true;
 
   // The latest answer, read by the callbacks, which outlive the render that made them.
   const result = useRef<BookingState>("idle");
 
   useEffect(() => {
-    if (!open || started.current || !frameRef.current) return;
+    if (!open || !allowed || started.current || !frameRef.current) return;
     started.current = true;
     // A late "ready" still wins over a timeout; a failure never hides a calendar that loaded.
     const settle = (next: BookingState) => {
@@ -39,12 +49,17 @@ export function BookingDialog({ open, opener, onClose, onFailed }: { open: boole
       setState(next);
       if (next === "failed") onFailed();
     };
-    mountBooking(frameRef.current, { onReady: () => settle("ready"), onFailed: () => settle("failed") });
+    mountBooking(frameRef.current, { onReady: () => settle("ready"), onFailed: () => settle("failed") }, { booking: true });
     // No clean up: the embed stays for the visit.
     setTimeout(() => {
       if (result.current === "idle") settle("failed");
     }, LOAD_TIMEOUT_MS);
-  }, [open, onFailed]);
+  }, [open, allowed, onFailed]);
+
+  const load = () => {
+    saveConsent({ analytics: consent?.choice?.analytics ?? false, booking: true });
+    setPressed(true);
+  };
 
   return (
     <Modal open={open} onClose={onClose} opener={opener} labelledBy="booking-title" className="w-[1040px]">
@@ -72,7 +87,27 @@ export function BookingDialog({ open, opener, onClose, onFailed }: { open: boole
         {/* Cal.com sizes its frame to the page it shows, so the pop up is as tall as the calendar and scrolls past the screen's height. */}
         <div className="relative min-h-[min(560px,calc(100dvh-120px))] flex-1 overflow-y-auto overscroll-contain">
           <div ref={frameRef} data-state={state} />
-          {state === "idle" ? (
+          {!allowed ? (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 bg-[#0f0e18] px-6 text-center">
+              <p className="max-w-md text-[16px] leading-relaxed text-white/75">{t.notice}</p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={load}
+                  className="inline-flex h-12 items-center rounded-[12px] bg-brand-500 px-6 text-[15px] font-medium text-white transition-colors hover:bg-brand-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  {t.load}
+                </button>
+                <a
+                  href={emailHref}
+                  className="inline-flex h-12 items-center rounded-[12px] border border-white/15 px-6 text-[15px] font-medium text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+                >
+                  {t.email}
+                </a>
+              </div>
+            </div>
+          ) : null}
+          {allowed && state === "idle" ? (
             <p role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center text-[14px] text-white/50 motion-safe:animate-pulse">
               {t.loading}
             </p>

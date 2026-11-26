@@ -152,8 +152,27 @@ pages stay static.
 
 A second cookie, `coere_signed_in=1`, is readable by scripts and holds
 nothing else. The navbar reads it on the client to show "Dashboard" instead
-of "Sign in". It is set on sign in and cleared on sign out. It grants
-nothing.
+of "Sign in". It is set on sign in and cleared on sign out, together with
+`coere_ext` (section 4). It grants nothing.
+
+The visitor's cookie choice is the necessary cookie `coere_consent`:
+version, site statistics 0 or 1, booking calendar 0 or 1, and the time in
+epoch seconds, joined by dots. It lasts 180 days, is Secure and SameSite
+Lax, and is readable by the page, which writes it from the cookie banner or
+Cookie settings (footer, `/privacy#cookies`, `/account`). Global Privacy
+Control and Do Not Track (`Sec-GPC: 1`, `DNT: 1`) refuse everything
+optional and show no banner. Until a choice, nothing optional runs: the
+site statistics beacon stores no id and sends nothing, and Cal.com loads
+only after booking consent or a press on Load Cal.com. `/api/site/track`
+drops every beacon without site statistics consent or with either signal.
+After a yes, counting starts with the next page view: the page where the
+choice was made sends nothing more. The visitor id is `site.vid` in
+localStorage, `{ id, at }`, replaced after 395 days and deleted at once when
+site statistics are turned off. An id deleted that way is never sent again,
+even by a page still open. The older `coere_vid` key is left alone until a
+choice: a yes moves it into `site.vid`, and a no or either signal deletes it.
+Every cookie and storage key is listed in `src/site/content/cookies.ts`,
+drawn on `/privacy#cookies`.
 
 ### 3.3 Pages
 

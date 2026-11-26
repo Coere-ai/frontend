@@ -45,6 +45,7 @@ export const chrome: Messages["chrome"] = {
     industries: "Secteurs",
     pricing: "Tarifs",
     privacy: "Politique de confidentialité",
+    cookies: "Paramètres des cookies",
   },
   common: {
     waitlist: "Rejoindre la liste d’attente",
@@ -74,6 +75,29 @@ export const chrome: Messages["chrome"] = {
     appleMail: "Ou votre app de messagerie",
     close: "Fermer",
   },
+  /** The cookie banner and the cookie settings, drawn from the footer on every page. */
+  consent: {
+    region: "Choix des cookies",
+    title: "Votre choix de cookies",
+    line: "coere.ai a besoin de quelques cookies pour fonctionner. Avec votre accord, il compte aussi les visites pour améliorer le site et peut afficher le calendrier de réservation Cal.com. Rien d'optionnel ne s'active avant votre choix.",
+    acceptAll: "Tout accepter",
+    rejectAll: "Tout refuser",
+    choose: "Choisir",
+    settingsTitle: "Paramètres des cookies",
+    settingsLine: "Choisissez ce que coere.ai peut utiliser. Vous pouvez changer d'avis à tout moment depuis Paramètres des cookies, en bas de chaque page.",
+    necessaryTitle: "Nécessaires au site",
+    necessaryLine: "Ils gardent votre session, retiennent ce choix et font fonctionner les aperçus du produit. Ils ne contiennent aucun identifiant de suivi.",
+    alwaysOn: "Toujours actifs",
+    analyticsTitle: "Statistiques du site",
+    analyticsLine: "Comptent les pages lues, pendant combien de temps et jusqu'où, et les liens cliqués. Notent le site d'où vous venez, votre appareil, navigateur et système, ainsi que votre pays et votre ville. Un identifiant aléatoire reste dans ce navigateur jusqu'à 395 jours. Les désactiver le supprime.",
+    bookingTitle: "Calendrier de réservation",
+    bookingLine: "Affiche le calendrier Cal.com dans Réserver une démo. Cal.com dépose ses propres cookies et reçoit votre adresse IP.",
+    signalGpc: "Votre navigateur envoie Global Privacy Control, donc coere.ai les laisse désactivés.",
+    signalDnt: "Votre navigateur envoie Do Not Track, donc coere.ai les laisse désactivés.",
+    save: "Enregistrer mes choix",
+    list: "Tous les cookies utilisés par coere.ai",
+    close: "Fermer",
+  },
   /** The booking pop up, opened by every Book a demo. */
   booking: {
     title: "Réserver une démo",
@@ -83,6 +107,9 @@ export const chrome: Messages["chrome"] = {
     failed: "Le calendrier n’a pas pu se charger ici.",
     openPage: "Ouvrir la page de réservation",
     close: "Fermer",
+    notice: "Le calendrier vient de Cal.com. Le charger permet à Cal.com de déposer ses propres cookies et de voir votre adresse IP.",
+    load: "Charger Cal.com",
+    email: "Nous écrire",
   },
   notFound: {
     title: "Page introuvable",

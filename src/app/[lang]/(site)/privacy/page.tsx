@@ -6,7 +6,9 @@
 import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 import { pageMetadata } from "@/lib/seo";
+import { COOKIE_CATEGORY_LABEL, COOKIE_KIND_LABEL, cookieRows } from "@/site/content/cookies";
 import { emailHref } from "@/site/content/navigation";
+import { CookieSettingsButton } from "@/site/consent/cookie-settings";
 import { PRIVACY_EFFECTIVE, PRIVACY_EFFECTIVE_LABEL, privacySections, privacySummary } from "@/site/content/privacy";
 import { privacySeo } from "@/site/content/seo";
 import { Container } from "@/site/ui/container";
@@ -34,6 +36,38 @@ function Line({ text }: { text: string }): ReactNode {
   ));
 }
 
+/** The cookie and storage list (src/site/content/cookies.ts), with Cookie settings to change the choice. */
+function CookieList() {
+  return (
+    <section id="cookies" className="mt-16 scroll-mt-28">
+      <h2 className="text-2xl font-medium tracking-[-0.03em] text-neutral-950 text-balance dark:text-white md:text-[28px]">Cookies and storage</h2>
+      <p className="mt-4 text-[17px] leading-relaxed text-neutral-600 dark:text-white/70">
+        coere.ai uses only what it needs until you choose. Site statistics and the Cal.com booking calendar run only after you allow them. Global Privacy Control and Do Not Track count as a no to both. You can change or withdraw your choice at any time, and turning site statistics off deletes its id at once.
+      </p>
+      <CookieSettingsButton className="mt-6 inline-flex h-11 cursor-pointer items-center rounded-[12px] border border-neutral-300 px-5 text-[15px] font-medium text-neutral-950 transition-colors hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 dark:border-white/20 dark:text-white dark:hover:bg-white/10" />
+      <ul className="mt-8 divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-white/10 dark:border-white/10">
+        {cookieRows.map((row) => (
+          <li key={`${row.kind} ${row.name}`} className="py-5">
+            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <code className="text-[15px] font-medium break-all text-neutral-950 dark:text-white">{row.name}</code>
+              <span className="text-[14px] text-neutral-500 dark:text-white/55">
+                {COOKIE_KIND_LABEL[row.kind]}, {COOKIE_CATEGORY_LABEL[row.category]}
+              </span>
+            </p>
+            <p className="mt-2 text-[16px] leading-relaxed text-neutral-600 dark:text-white/70">{row.purpose}</p>
+            <dl className="mt-3 grid gap-x-6 gap-y-1 text-[14px] sm:grid-cols-[auto_minmax(0,1fr)]">
+              <dt className="text-neutral-500 dark:text-white/55">Set by</dt>
+              <dd className="text-neutral-700 dark:text-white/75">{row.setBy}</dd>
+              <dt className="text-neutral-500 dark:text-white/55">Lasts</dt>
+              <dd className="text-neutral-700 dark:text-white/75">{row.lasts}</dd>
+            </dl>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Paragraphs({ lines }: { lines: string[] }) {
   return lines.map((p) => (
     <p key={p} className="mt-4 text-[17px] leading-relaxed text-neutral-600 dark:text-white/70">
@@ -42,7 +76,7 @@ function Paragraphs({ lines }: { lines: string[] }) {
   ));
 }
 
-/** The privacy policy: the short version, a list of parts, then each part in full, in the dark page theme. */
+/** The privacy policy: the short version, a list of parts, then each part in full, then every cookie and storage key, in the dark page theme. */
 export default function PrivacyPage() {
   return (
     <EnglishOnly>
@@ -72,6 +106,11 @@ export default function PrivacyPage() {
                     </a>
                   </li>
                 ))}
+                <li>
+                  <a href="#cookies" className="text-[15px] text-neutral-950 hover:text-neutral-500 dark:text-white/80 dark:hover:text-white">
+                    Cookies and storage
+                  </a>
+                </li>
               </ol>
             </nav>
             <article className="max-w-3xl">
@@ -102,6 +141,7 @@ export default function PrivacyPage() {
                   {s.after ? <Paragraphs lines={s.after} /> : null}
                 </section>
               ))}
+              <CookieList />
             </article>
           </Container>
         </section>

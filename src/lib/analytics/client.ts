@@ -108,9 +108,9 @@ function decode(v: string | null): string | null {
  * from a client-side lookup, which a visitor could simply lie to.
  *
  * The coordinates are the CITY's centroid, not a device position, everyone in
- * one city shares a point. Rounded to three decimals (~110m) because the source
- * has nothing finer to give and storing more digits would imply precision that
- * does not exist.
+ * one city shares a point. Rounded to one decimal (about 11 km), which still
+ * puts a visit in its city on the map but is too coarse to point at a street
+ * once it sits beside a visitor id.
  *
  * Absent in local development, and absent for any address the edge cannot
  * place. That is a null, not a zero: "we do not know" and "the Gulf of Guinea"
@@ -152,7 +152,8 @@ export function geoFromHeaders(headers: Headers): Geo {
     if (!v) return null;
     const n = Number(v);
     if (!Number.isFinite(n) || n < min || n > max) return null;
-    return Math.round(n * 1000) / 1000;
+    // One decimal, about 11 km: enough for the map, too coarse to find a street.
+    return Math.round(n * 10) / 10;
   };
 
   return {
