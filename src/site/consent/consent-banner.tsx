@@ -3,6 +3,7 @@
 import { useCallback, useId, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { framed } from "@/lib/analytics/beacon/transport";
 import { useMessages } from "@/site/i18n/client";
 
 import { CHOICE_BUTTON, CookieSettingsDialog, type Draft } from "./cookie-settings";
@@ -40,7 +41,8 @@ function bannerRoot(): HTMLElement {
  *
  * It draws only after hydration (useConsent reads null on the server), so
  * public pages stay static and the fixed banner shifts nothing. After Accept,
- * site statistics start with the next page view.
+ * site statistics start with the next page view. A framed page shows no
+ * banner.
  */
 export function ConsentBanner() {
   const t = useMessages("chrome").consent;
@@ -70,7 +72,10 @@ export function ConsentBanner() {
     setOpen(true);
   };
 
-  const showBanner = consent !== null && !consent.decided && !open;
+  // Not inside a frame: the statistics dashboard frames live pages for its
+  // section previews, where a banner would cover the preview and could not
+  // be pressed. Read only after hydration, as consent is null before.
+  const showBanner = consent !== null && !consent.decided && !open && !framed();
 
   return (
     <>

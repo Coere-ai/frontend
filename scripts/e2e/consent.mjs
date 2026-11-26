@@ -1,5 +1,7 @@
 // The cookie choice on the real site, served by `next dev`, at 1440 and 390
-// wide. It checks that nothing optional runs before a choice, that Reject all
+// wide. It checks that nothing optional runs before a choice, that Accept all
+// counts from the next page view and keeps a returning visitor's old id, that
+// the dashboard's framed page previews show no banner, that Reject all
 // holds after a reload, that Cookie settings in the footer turns site
 // statistics on for the next page view and off again at once, that Global
 // Privacy Control means no banner and no beacon, that Book a demo loads
@@ -125,7 +127,7 @@ try {
       await page.waitForTimeout(4000);
       assert.deepEqual(seen.beacons, [], "no beacon before a choice");
       assert.deepEqual(seen.outside, [], "no other host before a choice");
-      assert.deepEqual(await storageKeys(page), [], "no visitor id before a choice, and the old one is gone");
+      assert.deepEqual(await storageKeys(page), ["coere_vid"], "no visitor id before a choice, and the old one is left alone until there is one");
       await axe(page, "#coere-consent");
       // The banner is first in the page, so the first Tab reaches it.
       await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
@@ -134,6 +136,58 @@ try {
       await page.keyboard.press("Tab");
       assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Reject all");
       await shot(page, `consent-banner-${width}-dark`);
+      await context.close();
+    });
+
+    await step(`${width}: Accept all counts from the next page on, and a returning visitor keeps their id`, async () => {
+      const { context, page, seen } = await visit(browser, base, { width });
+      const legacy = "0f8fad5b-d9cb-469f-a165-70867728950e";
+      await context.addInitScript((id) => {
+        if (location.protocol.startsWith("http") && !sessionStorage.getItem("run.seeded")) {
+          localStorage.setItem("coere_vid", id);
+          sessionStorage.setItem("run.seeded", "1");
+        }
+      }, legacy);
+      await open(page, base, "/pricing");
+      await page.locator(BANNER).getByRole("button", { name: "Accept all" }).click();
+      await page.locator(BANNER).waitFor({ state: "detached" });
+      // Read, scroll and click on the page where Accept was pressed, then leave
+      // it with a full load, which flushes its reading time on pagehide.
+      await page.mouse.wheel(0, 600);
+      await page.locator("main").first().click({ position: { x: 5, y: 5 } }).catch(() => {});
+      await page.waitForTimeout(2000);
+      assert.deepEqual(seen.beacons, [], "nothing from the page where Accept was pressed");
+      await open(page, base, "/about");
+      await page.waitForTimeout(2000);
+      const beacons = seen.beacons.map((b) => JSON.parse(b));
+      assert.ok(beacons.length > 0 && beacons[0].type === "view", `the next page view comes first ${JSON.stringify(beacons.map((b) => b.type))}`);
+      assert.deepEqual([...new Set(beacons.map((b) => b.visitorId))], [legacy], "every beacon carries the returning visitor's id");
+      const views = new Set(beacons.filter((b) => b.type === "view").map((b) => b.sessionId));
+      assert.ok(beacons.every((b) => views.has(b.sessionId)), "no beacon for a page whose view was not counted");
+      assert.deepEqual(await storageKeys(page), ["site.vid"]);
+      await context.close();
+    });
+
+    await step(`${width}: no banner inside the dashboard's page previews`, async () => {
+      const { context, page, seen } = await visit(browser, base, { width });
+      await open(page, base, "/");
+      await page.locator(BANNER).waitFor({ timeout: 30_000 });
+      // The statistics dashboard frames live pages at ?preview=1 (src/stats/sections/section-preview.tsx).
+      await page.evaluate(() => {
+        const frame = document.createElement("iframe");
+        frame.name = "preview";
+        frame.src = "/pricing?preview=1";
+        frame.style.cssText = "width:460px;height:700px";
+        document.body.append(frame);
+      });
+      const frame = await (await page.waitForSelector('iframe[name="preview"]')).contentFrame();
+      assert.ok(frame, "the preview frame");
+      await frame.waitForLoadState("load");
+      await frame.locator("footer").first().waitFor({ state: "attached", timeout: 30_000 });
+      await page.waitForTimeout(3000);
+      assert.equal(await frame.locator(BANNER).count(), 0, "no banner in the frame");
+      assert.equal(await page.locator(BANNER).count(), 1, "the page itself still asks");
+      assert.deepEqual(seen.beacons, []);
       await context.close();
     });
 
