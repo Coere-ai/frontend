@@ -1,7 +1,8 @@
 // node scripts/db/perf-activity.mjs [out dir]
 //
 // Times the activity readers of migration 20261126100000_activity, and the
-// people list and levels of 20261126300000_admin_people, on a real
+// people list, levels, storage totals and peak times of
+// 20261126300000_admin_people, on a real
 // Postgres at launch scale: 100,000 accounts, a year of rollups the size 50
 // million feature counts make, and 5 million raw app_events rows. Each admin
 // reader must answer under 300 ms, and record_app_events_capped under 20 ms
@@ -113,6 +114,11 @@ select current_date - g, (random() * 400)::int, (random() * 900000)::bigint, (ra
   from generate_series(0, 400) g
 on conflict (day) do update set requests = excluded.requests, input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, cost_micros = excluded.cost_micros;
 
+-- Six in ten people have a backup: the copy and its index in the memory bucket.
+insert into storage.objects (bucket_id, name, metadata)
+select 'memory', p.id || '/' || f, jsonb_build_object('size', (200000 + random() * 4000000)::bigint)
+  from perf_people p, unnest(array['memory.coere', 'index.json']) f where p.n % 5 < 3;
+
 -- The raw feature counts, over 25 months, some of them from today.
 insert into public.app_events (user_id, kind, count, tokens_saved, ai, used_at, tokens_sent, created_at)
 select p.id, (array['extract_chat', 'context_import', 'memory_search', 'transfer'])[1 + g % 4], 1 + g % 30, 0,
@@ -139,6 +145,9 @@ const READERS = [
   ["users-chats-deep", "select * from public.admin_user_activity('chats', 50, (select chats_saved from public.user_totals order by chats_saved desc, user_id desc offset 60000 limit 1), null, (select user_id from public.user_totals order by chats_saved desc, user_id desc offset 60000 limit 1))"],
   ["users-last-active-deep", "select * from public.admin_user_activity('last_active', 50, null, (select last_seen_at from public.profiles where last_seen_at is not null order by last_seen_at desc, id desc offset 50000 limit 1), (select id from public.profiles where last_seen_at is not null order by last_seen_at desc, id desc offset 50000 limit 1))"],
   ["levels", "select * from public.admin_levels()"],
+  ["storage-totals", "select * from public.admin_storage_totals()"],
+  ["peak-year-utc", "select * from public.admin_activity_peak(current_date - 364, current_date, 'UTC')"],
+  ["peak-year-half-hour-zone", "select * from public.admin_activity_peak(current_date - 364, current_date, 'Asia/Kolkata')"],
   ["people-joined", "select * from public.admin_people('joined', 'all', '', 50, null, null, null)"],
   ["people-joined-deep", "select * from public.admin_people('joined', 'all', '', 50, null, (select created_at from public.profiles order by created_at desc, id desc offset 60000 limit 1), (select id from public.profiles order by created_at desc, id desc offset 60000 limit 1))"],
   ["people-chats", "select * from public.admin_people('chats', 'all', '', 50, null, null, null)"],
@@ -187,7 +196,7 @@ function main() {
   step("stubs and migrations", [stubs, ...MIGRATIONS.map((f) => readFileSync(f, "utf8"))].join("\n;\n"));
   step(`seed ${USERS} people and ${RAW} raw rows`, SEED);
   const sizes = psql(`select relname || ' ' || n_live_tup from pg_stat_user_tables where relname in
-    ('profiles', 'app_events', 'activity_hourly', 'activity_daily', 'activity_daily_user', 'activity_user_hours', 'ai_hourly', 'active_counts', 'usage_daily') order by 1`).out;
+    ('profiles', 'objects', 'app_events', 'activity_hourly', 'activity_daily', 'activity_daily_user', 'activity_user_hours', 'ai_hourly', 'active_counts', 'usage_daily') order by 1`).out;
   const report = [`rows:\n${sizes}`];
   let failed = 0;
   for (const [name, sql] of READERS) {
