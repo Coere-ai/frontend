@@ -27,10 +27,13 @@ async function fetchJson<T>(url: string): Promise<Result<T>> {
  * changes, quietly every minute while the tab is open, and on `reload`
  * (after an action). The last good answer stays on screen while a new one
  * loads, and an answer for a url that has since changed is dropped.
+ * `current` is true while the answer on screen is for `url` itself.
  * `poll: false` is for routes with a side effect, like opening a graph.
  */
 export function useAdminData<T>(url: string | null, o: { poll?: boolean } = {}) {
   const [data, setData] = useState<T | null>(null);
+  // The url the answer on screen came from, so a page can tell it from one still loading.
+  const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -41,6 +44,7 @@ export function useAdminData<T>(url: string | null, o: { poll?: boolean } = {}) 
       if (!live) return;
       if (r.ok) {
         setData(r.data);
+        setDataUrl(url);
         setError(null);
       } else setError(r.error);
     });
@@ -56,5 +60,5 @@ export function useAdminData<T>(url: string | null, o: { poll?: boolean } = {}) 
   }, [poll, reload]);
   usePolling(quiet, ADMIN_POLL_MS);
 
-  return { data, error, loading: url !== null && data === null && error === null, reload };
+  return { data, error, loading: url !== null && data === null && error === null, reload, current: data !== null && dataUrl === url };
 }

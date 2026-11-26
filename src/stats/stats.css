@@ -47,8 +47,82 @@
   --color-map-4: #333cd0; /* brand-700 */
   --color-map-5: #283285; /* brand-900 */
 
+  /* The heat ramp of the year graph and the peak times: a neutral cell for
+     none, then four steps of the brand blue, light to dark. Checked with the
+     dataviz validator as an ordinal ramp on white (each step apart, the
+     lightest at 2.06:1). The edge outlines a cell with nothing in it. */
+  --color-heat-0: #eef0f0;
+  --color-heat-1: #a3b0fd; /* brand-300 */
+  --color-heat-2: #7f8bfa; /* brand-400 */
+  --color-heat-3: #3f4ceb; /* brand-600 */
+  --color-heat-4: #283285; /* brand-900 */
+  --color-heat-edge: rgba(23, 35, 36, 0.08);
+
   background: var(--color-canvas);
   color: var(--color-ink);
+}
+
+/* Dark, when the operator's system asks for it. Its own steps of the same
+   ramps, not a flip: the heat ramp runs dim to bright on the dark surface
+   (the dimmest step at 2.22:1, checked the same way), and the "on" state of
+   a switch is a lifted grey that keeps white words readable. */
+@media (prefers-color-scheme: dark) {
+  .stats {
+    color-scheme: dark;
+
+    --color-ink: #e6eaea;
+    --color-muted: #a7b0b1;
+    --color-muted-soft: #7f8889;
+
+    --color-canvas: #101516;
+    --color-canvas-soft: #1b2223;
+    --color-surface: #161c1d;
+
+    --color-line: rgba(230, 234, 234, 0.16);
+    --color-border: rgba(230, 234, 234, 0.16);
+    --color-rule-subtle: rgba(230, 234, 234, 0.09);
+
+    --color-accent: #4a5556;
+    --color-on-ink: #ffffff;
+
+    --color-chart: #7f8bfa; /* brand-400 */
+    --color-chart-soft: #333cd0; /* brand-700 */
+    --color-chart-deep: #c6cfff; /* brand-200 */
+    --color-chart-track: #1f2547;
+
+    --color-map-land: #1a2030;
+    --color-map-border: rgba(163, 176, 253, 0.4);
+    --color-map-1: #283285; /* brand-900 */
+    --color-map-2: #333cd0; /* brand-700 */
+    --color-map-3: #5267f7; /* brand-500 */
+    --color-map-4: #7f8bfa; /* brand-400 */
+    --color-map-5: #c6cfff; /* brand-200 */
+
+    --color-heat-0: #222a2b;
+    --color-heat-1: #333cd0; /* brand-700 */
+    --color-heat-2: #5267f7; /* brand-500 */
+    --color-heat-3: #a3b0fd; /* brand-300 */
+    --color-heat-4: #e0e5ff; /* brand-100 */
+    --color-heat-edge: rgba(230, 234, 234, 0.08);
+  }
+
+  /* A few shared chart parts paint a white ground and grey words of their
+     own. These rules sit outside Tailwind's layers, so they win, and only
+     inside the panel in the dark. */
+  .stats .bg-white,
+  .stats .bg-white\/90 {
+    background-color: var(--color-surface);
+  }
+  .stats .text-zinc-700,
+  .stats .text-zinc-900 {
+    color: var(--color-ink);
+  }
+  .stats .bg-zinc-900 {
+    background-color: var(--color-accent);
+  }
+  .stats .hover\:bg-zinc-100:hover {
+    background-color: var(--color-canvas-soft);
+  }
 }
 
 /* The browser and platform marks keep their real brand colours. They are

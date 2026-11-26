@@ -20,6 +20,9 @@ export interface DailyTotalsRow {
   tokens_saved?: number | string | null;
   context_imports?: number | string | null;
   transfers?: number | string | null;
+  extractions?: number | string | null;
+  cori_chats?: number | string | null;
+  action_runs?: number | string | null;
 }
 
 export interface DayTotals {
@@ -32,6 +35,9 @@ export interface DayTotals {
   tokensSaved: number;
   contextImports: number;
   transfers: number;
+  extractions: number;
+  coriChats: number;
+  actionRuns: number;
 }
 
 export type FlowKey = Exclude<keyof DayTotals, "date">;
@@ -52,6 +58,9 @@ function fromRow(date: string, r: DailyTotalsRow | undefined): DayTotals {
     tokensSaved: num(r?.tokens_saved),
     contextImports: num(r?.context_imports),
     transfers: num(r?.transfers),
+    extractions: num(r?.extractions),
+    coriChats: num(r?.cori_chats),
+    actionRuns: num(r?.action_runs),
   };
 }
 

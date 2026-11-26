@@ -2,6 +2,7 @@ import type { MemoryView } from "@/lib/memory/view";
 import type { OrgAccess } from "@/lib/org/access";
 import type { Spend } from "@/lib/v1/spend";
 
+import type { ActivityDay, ActivityTotals, BreakdownRow, PeakCell, PeopleSort, PeopleWindow, RangeDates } from "./activity";
 import type { DayPoint } from "./by-day";
 import type { AccountUsage, CostRange, ModelUsage, TokenCounts } from "./cost";
 import type { LimitKind } from "./limit-input";
@@ -13,6 +14,11 @@ import type { DayTotals } from "./totals";
  * Every figure is a number; money is integer micro dollars.
  */
 
+/**
+ * /api/admin/statistics: what the product holds as it stands, its lifetime
+ * flows, and the top lists. The range and time zone parts are in
+ * ActivityPayload.
+ */
 export interface StatisticsPayload {
   totals: {
     accounts: number;
@@ -20,16 +26,40 @@ export interface StatisticsPayload {
     costMicros: number;
     tokensUsed: number;
     tokensSaved: number;
-    memories: number;
-    chats: number;
+    /** Null until migration 20261126300000_admin_people adds them up in the database. */
+    memories: number | null;
+    chats: number | null;
     contextImports: number;
     transfers: number;
+    extractions: number;
+    coriChats: number;
+    actionRuns: number;
     storageBytes: number;
     requests: number;
   };
+  /** daily_totals by day, for the page before the activity migration has run. */
   daily: DayTotals[];
   topAccounts: { id: string; name: string; tokensSaved: number }[];
   topOrgs: { id: string; name: string; tokensSaved: number }[];
+}
+
+/**
+ * /api/admin/activity?range&tz: the range's tiles with the range before, a
+ * year of days for the year graph and the trends, the peak times grid in
+ * the chosen zone, and what moved where. `ready` is false until migration
+ * 20261126100000_activity has run, and every list is then empty.
+ */
+export interface ActivityPayload {
+  ready: boolean;
+  range: RangeDates;
+  /** The zone the peak grid is grouped in: UTC, or the viewer's own by name. */
+  tz: string;
+  totals: ActivityTotals;
+  before: ActivityTotals;
+  /** The last 371 UTC days, oldest first. */
+  year: ActivityDay[];
+  peak: PeakCell[];
+  breakdown: BreakdownRow[];
 }
 
 export interface UserRow {
@@ -68,10 +98,35 @@ export interface PlanRow {
   firstBuildLimitMicros: number;
 }
 
+/** A Users table row: the account as before, with its activity over the window asked for. */
+export interface PersonRow extends UserRow {
+  displayName: string | null;
+  /** Whether the person shares usage statistics; while off, their feature counts stop. */
+  shareUsage: boolean;
+  chatsSaved: number;
+  memorySent: number;
+  /** Tokens sent into chats: the tokens moved. */
+  tokensSent: number;
+  aiTokens: number;
+  /** AI spend over the window: all time, or the last 30 days. */
+  periodCostMicros: number;
+}
+
+/**
+ * /api/admin/users?sort&window&q&after: one page of 50, and the counts
+ * above the table. `ready` is false until migration
+ * 20261126300000_admin_people has run; the page is then the newest
+ * accounts, with no activity columns.
+ */
 export interface UsersPayload {
-  rows: UserRow[];
-  /** True when there were more accounts than the panel reads. */
-  capped: boolean;
+  ready: boolean;
+  rows: PersonRow[];
+  /** Where the next page starts, or null on the last page. */
+  next: string | null;
+  sort: PeopleSort;
+  window: PeopleWindow;
+  query: string;
+  counts: { accounts: number; suspended: number; liveDevices: number; monthCostMicros: number };
   signups: DayPoint[];
   plans: PlanRow[];
 }
@@ -113,6 +168,16 @@ export interface UserDetailPayload {
   plans: PlanRow[];
   /** spend_state(): every limit resolved, with the spend the gate checks it against. */
   spend: Spend;
+  /** Their own activity: a year by day, the peak grid and the AI breakdown over the range. */
+  activity: {
+    ready: boolean;
+    shareUsage: boolean;
+    range: RangeDates;
+    tz: string;
+    year: ActivityDay[];
+    peak: PeakCell[];
+    breakdown: BreakdownRow[];
+  };
 }
 
 export interface OrgRow {
