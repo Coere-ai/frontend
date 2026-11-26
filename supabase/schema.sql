@@ -3765,8 +3765,8 @@ $$;
 -- Peak times, as 20261126100000_activity made them: the range's hours by day
 -- of week (0 is Sunday) and hour in time zone p_tz, with how many hours of
 -- the range fall in each cell. The same answer, read faster: each rollup is
--- added up by UTC hour first, so a year moves about nine thousand hours into
--- the zone, not every kind and AI row of every hour.
+-- added up by UTC hour first and joined on the hour, so a year moves about
+-- nine thousand hours into the zone, not every kind and AI row of every hour.
 create or replace function public.admin_activity_peak(p_from date, p_to date, p_tz text)
 returns table (dow smallint, hour smallint, hours bigint, chats_saved bigint, memory_sent bigint, tokens_sent bigint,
                uses bigint, active_accounts bigint, ai_requests bigint, ai_tokens bigint)
@@ -3787,28 +3787,28 @@ begin
     select extract(dow from z.t)::smallint as dow, extract(hour from z.t)::smallint as hour, count(*)::bigint as hours
       from generate_series(v_from, v_to - interval '1 hour', interval '1 hour') g, lateral (select g at time zone v_tz as t) z
      group by 1, 2
-  ), by_hour as (
+  ), hours as (
+    -- Every whole UTC hour of the range, as the rollups key them. In a zone
+    -- half an hour off UTC the range starts mid hour, so the first is after it.
+    select g as at from generate_series(date_trunc('hour', v_from), v_to - interval '1 hour', interval '1 hour') g where g >= v_from
+  ), acts as (
     select a.hour as at,
            sum(a.uses) filter (where a.kind = 'extract_chat') as chats,
            sum(a.uses) filter (where a.kind in ('context_import', 'transfer')) as sent_count,
-           sum(a.tokens_sent) as sent, sum(a.uses) as uses,
-           null::bigint as accounts, null::bigint as requests, null::bigint as tokens
+           sum(a.tokens_sent) as sent, sum(a.uses) as uses
       from public.activity_hourly a where a.hour >= v_from and a.hour < v_to group by a.hour
-    union all
-    select c.at, null, null, null, null, c.accounts, null, null
-      from public.active_counts c where c.grain = 'hour' and c.at >= v_from and c.at < v_to
-    union all
-    select h.hour, null, null, null, null, null, sum(h.requests), sum(h.input_tokens + h.output_tokens)
+  ), ai as (
+    select h.hour as at, sum(h.requests) as requests, sum(h.input_tokens + h.output_tokens) as tokens
       from public.ai_hourly h where h.hour >= v_from and h.hour < v_to group by h.hour
-  ), hours as (
-    select b.at, sum(b.chats) as chats, sum(b.sent_count) as sent_count, sum(b.sent) as sent, sum(b.uses) as uses,
-           sum(b.accounts) as accounts, sum(b.requests) as requests, sum(b.tokens) as tokens
-      from by_hour b group by b.at
   ), zoned as (
     select extract(dow from z.t)::smallint as dow, extract(hour from z.t)::smallint as hour,
-           sum(x.chats) as chats, sum(x.sent_count) as sent_count, sum(x.sent) as sent, sum(x.uses) as uses,
-           sum(x.accounts) as accounts, sum(x.requests) as requests, sum(x.tokens) as tokens
-      from hours x, lateral (select x.at at time zone v_tz as t) z
+           sum(a.chats) as chats, sum(a.sent_count) as sent_count, sum(a.sent) as sent, sum(a.uses) as uses,
+           sum(v.accounts) as accounts, sum(i.requests) as requests, sum(i.tokens) as tokens
+      from hours x
+      left join acts a on a.at = x.at
+      left join public.active_counts v on v.grain = 'hour' and v.at = x.at
+      left join ai i on i.at = x.at,
+      lateral (select x.at at time zone v_tz as t) z
      group by 1, 2
   )
   select c.dow, c.hour, c.hours, coalesce(s.chats, 0)::bigint, coalesce(s.sent_count, 0)::bigint, coalesce(s.sent, 0)::bigint,
