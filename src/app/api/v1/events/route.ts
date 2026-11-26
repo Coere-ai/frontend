@@ -1,8 +1,10 @@
+import { after } from "next/server";
+
+import { retention, type PurgeDb } from "@/lib/retention/purge";
 import { supabase } from "@/lib/supabase";
 import { readJson } from "@/lib/v1/body";
-import { dailyCapArgs, parseEvents } from "@/lib/v1/events";
+import { parseEvents, storeEvents } from "@/lib/v1/events";
 import { gate } from "@/lib/v1/gate";
-import { isUnknownFunction } from "@/lib/v1/hold-rules";
 import { noContent, problem } from "@/lib/v1/http";
 import { problemFor } from "@/lib/v1/refusals";
 
@@ -10,9 +12,14 @@ import { problemFor } from "@/lib/v1/refusals";
 //
 // A batch of feature counts. One record_app_events_capped call holds it to
 // the account's daily bounds, across all its devices, stores it and adds it
-// to the person's, their organization's and today's totals, including the
-// tokens saved by context imports and transfers. Before migration 20261125000000_proxy_settle has
-// run, record_app_events takes it with the per request caps alone.
+// to the person's, their organization's and today's totals and to the
+// activity rollups, with each entry's AI, hour and tokens sent. While the
+// person has usage statistics off, the database stores and adds nothing, and
+// this still answers 204, so the extension drops the batch. Before migration
+// 20261126100000_activity it goes merged by kind, as before (events.ts).
+//
+// After the answer, at most once a day, the retention purge runs one
+// bounded batch (src/lib/retention/purge.ts).
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,12 +31,21 @@ export async function POST(req: Request): Promise<Response> {
   if (!body.ok) return problem(body.reason);
   const events = parseEvents(body.value);
   if (!events) return problem("bad_request");
-  const args = dailyCapArgs(g.account.userId, g.account.deviceId, events);
-  let { error } = await supabase().rpc("record_app_events_capped", args);
-  if (isUnknownFunction(error)) ({ error } = await supabase().rpc("record_app_events", { p_user: args.p_user, p_device: args.p_device, p_events: args.p_events }));
+  const error = await storeEvents(supabase(), g.account.userId, g.account.deviceId, events);
+  if (retention.due()) purgeAfter();
   if (error) {
     console.error("record_app_events failed", error.code);
     return problem("unavailable");
   }
   return noContent();
+}
+
+/** The purge, once the answer is out. Outside a request (a script, a test) it simply runs. */
+function purgeAfter(): void {
+  const run = () => retention.run(supabase() as unknown as PurgeDb);
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
 }

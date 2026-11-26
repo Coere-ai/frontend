@@ -2,16 +2,18 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 
-import { countByDay } from "./by-day";
+import { windowStart } from "./by-day";
 import { readAll } from "./read-all";
 import { STAT_DAYS } from "./statistics";
+import { confirmedSignUps, type DailyTotalsRow } from "./totals";
 import type { UsersPayload } from "./types";
 import { joinUsers, monthKey, toPlans, type ProfileRow } from "./user-rows";
 
 /**
  * Every account for /admin/users, newest first, with what the table shows
  * beside each one. The panel draws at most MAX_USERS; past that it says the
- * list is cut, and the sign ups by day still count every account read.
+ * list is cut. The sign ups by day are confirmed sign ups from daily_totals,
+ * the same number Statistics shows, so they count past the cut too.
  */
 const MAX_USERS = 5000;
 
@@ -30,7 +32,7 @@ export async function readPlans() {
 export async function loadUsers(): Promise<UsersPayload> {
   const db = supabase();
   const profiles = await readAll<ProfileRow>((a, b) => db.from("profiles").select(PROFILE_COLUMNS).order("created_at", { ascending: false }).order("id").range(a, b), MAX_USERS + 1);
-  const [members, devices, month, totals, files, plans] = await Promise.all([
+  const [members, devices, month, totals, files, plans, daily] = await Promise.all([
     readAll<{ user_id: string; org_id: string; role: string; organizations: { name: string } | { name: string }[] | null }>((a, b) =>
       db.from("org_members").select("user_id, org_id, role, organizations(name)").order("user_id").range(a, b),
     ),
@@ -41,6 +43,7 @@ export async function loadUsers(): Promise<UsersPayload> {
     readAll<{ user_id: string; tokens_saved: unknown; cost_micros: unknown }>((a, b) => db.from("user_totals").select("user_id, tokens_saved, cost_micros").order("user_id").range(a, b)),
     readAll<{ user_id: string; bytes: unknown }>((a, b) => db.from("memory_files").select("user_id, bytes").order("user_id").range(a, b)),
     readPlans(),
+    readAll<DailyTotalsRow>((a, b) => db.from("daily_totals").select("day, new_users").gte("day", windowStart(STAT_DAYS).slice(0, 10)).order("day").range(a, b), 1000),
   ]);
 
   const shown = profiles.slice(0, MAX_USERS);
@@ -56,10 +59,7 @@ export async function loadUsers(): Promise<UsersPayload> {
       files,
     }),
     capped: profiles.length > MAX_USERS,
-    signups: countByDay(
-      profiles.map((p) => p.created_at),
-      STAT_DAYS,
-    ),
+    signups: confirmedSignUps(daily, STAT_DAYS),
     plans,
   };
 }

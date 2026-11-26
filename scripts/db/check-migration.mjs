@@ -17,10 +17,11 @@ import { checkOrganizationRows, checkOwnRows, checkServerWrites, checkStorage } 
 import { checkAdminReaders, checkAppEvents, checkInvites, checkMemoryTotals, checkRecordUsage } from "./checks-totals.mjs";
 import { checkHoldColumns, checkLiveHolds, checkUpgradeKeepsHolds } from "./checks-holds.mjs";
 import { checkAppEventsCapped, checkBatchPending, checkExpiredHolds, checkFirstBuildBudget, checkSettleCall, checkSignUpLimit, checkStoreBatch } from "./checks-proxy.mjs";
+import { checkActivity } from "./checks-activity.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -89,6 +90,9 @@ async function main() {
 
   // The second migration over a database that already runs the first, as on the live site.
   await checkUpgradeKeepsHolds(bootDatabase, sql, checkSignUp);
+
+  // The activity counts, on a database of their own, then over rows from before them.
+  await checkActivity(bootDatabase, sql, MIGRATIONS.findIndex((file) => file.endsWith("_activity.sql")));
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

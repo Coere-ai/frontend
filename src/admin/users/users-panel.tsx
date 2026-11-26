@@ -16,7 +16,7 @@ import { useAdminData } from "../use-admin-data";
 const HEAD = ["Account", "Plan", "Status", "Created", "Last seen", "Devices", "Month cost", "Requests", "Lifetime cost", "First build", "Tokens saved", "Memory"];
 
 /**
- * Every account, with sign ups by day. Typing filters by username
+ * Every account, with confirmed sign ups by day. Typing filters by username
  * or organization; a row opens the account. First build says whether the
  * account's free first memory build is used, after which its daily limit
  * applies; the account's page can give it back.
@@ -33,7 +33,7 @@ export function UsersPanel() {
     return all.filter((r) => [r.username, r.org?.name].some((v) => v?.toLowerCase().includes(q)));
   }, [data, query]);
 
-  const lines = useMemo(() => (data ? [{ id: "signups", label: "Sign ups", points: data.signups }] : []), [data]);
+  const lines = useMemo(() => (data ? [{ id: "signups", label: "Confirmed sign ups", points: data.signups }] : []), [data]);
   const kpis = useMemo(() => {
     const all = data?.rows ?? [];
     return {
@@ -53,7 +53,7 @@ export function UsersPanel() {
             <Kpi label="Live devices" value={whole(kpis.devices)} />
             <Kpi label="Cost this month" value={dollars(kpis.month)} />
           </section>
-          <DayChart title="Sign ups by day" lines={lines} />
+          <DayChart title="Confirmed sign ups by day" lines={lines} />
           <Section
             title="Accounts"
             control={

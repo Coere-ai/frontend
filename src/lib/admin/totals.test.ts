@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dailySeries, num, sumDaily, toTotals, topBy } from "./totals";
+import { confirmedSignUps, dailySeries, num, sumDaily, toTotals, topBy } from "./totals";
 
 const NOW = Date.parse("2026-11-03T12:00:00Z");
 
@@ -24,6 +24,14 @@ test("the daily series is zero filled and counts input plus output as tokens use
   assert.equal(s[0]?.costMicros, 2_500_000);
   assert.equal(s[1]?.newUsers, 0);
   assert.equal(s[2]?.newOrgs, 1);
+});
+
+test("sign ups by day are confirmed sign ups, the number Statistics counts (admin/M7)", () => {
+  assert.deepEqual(confirmedSignUps(rows, 3, NOW), [
+    { date: "2026-11-01", count: 2 },
+    { date: "2026-11-02", count: 0 },
+    { date: "2026-11-03", count: 1 },
+  ]);
 });
 
 test("lifetime totals add every row, old days included", () => {
