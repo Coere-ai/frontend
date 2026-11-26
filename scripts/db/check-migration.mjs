@@ -17,10 +17,11 @@ import { checkOrganizationRows, checkOwnRows, checkServerWrites, checkStorage } 
 import { checkAdminReaders, checkAppEvents, checkInvites, checkMemoryTotals, checkRecordUsage } from "./checks-totals.mjs";
 import { checkHoldColumns, checkLiveHolds, checkUpgradeKeepsHolds } from "./checks-holds.mjs";
 import { checkAppEventsCapped, checkBatchPending, checkExpiredHolds, checkFirstBuildBudget, checkSettleCall, checkSignUpLimit, checkStoreBatch } from "./checks-proxy.mjs";
+import { checkCallReplay } from "./checks-replay.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -64,6 +65,7 @@ async function main() {
   await checkSignUpLimit(db);
   await checkAppEventsCapped(db);
   await checkExpiredHolds(db);
+  await checkCallReplay(db);
   await checkCostReaders(db);
   await checkSpendLocked(db);
   await checkAppEvents(db, org);

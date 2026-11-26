@@ -1,5 +1,8 @@
 import "server-only";
 
+import { supabase } from "@/lib/supabase";
+
+import type { DeviceAccount } from "../device-auth";
 import { gate, hitRate, noteConcurrencyLimited, noteUsageLimited } from "../gate";
 import { holdOutcome, keptCharge, type HoldEvent } from "../hold-rules";
 import { messageLane } from "../lanes";
@@ -12,7 +15,8 @@ import { ownsBatch } from "./batches";
 import { anthropicError, holdRefusedAnswer } from "./errors";
 import { forwardToAnthropic } from "./forward";
 import { matchAnthropicPath, outlivesCaller, upstreamSearch, upstreamUrl, type AnthropicOp } from "./paths";
-import { checkRequest, readRequest } from "./prepare";
+import { checkRequest, readRequest, type Prepared } from "./prepare";
+import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } from "./replay";
 
 /**
  * The Anthropic proxy (docs/accounts.md 8.4), in the order its checks run:
@@ -31,7 +35,10 @@ import { checkRequest, readRequest } from "./prepare";
  * run out (holdOutcome in hold-rules.ts), and is charged as spend when it
  * does (keptCharge), so a call that outruns the route is never free. A
  * call that never reached Anthropic, and a batch create whose forward
- * failed, let their holds go.
+ * failed, let their holds go. A keyed message (replay.ts) is looked up
+ * before any hold: a rerun of an answered call gets its sealed answer back
+ * with no hold and no charge, and a new one is seen through its caller
+ * going and its answer kept sealed for 24 hours.
  */
 
 /** Calls that start new spend, so the spend limits are checked first. Results of a batch already paid for are not held back. */
@@ -60,14 +67,42 @@ export async function proxyAnthropic(req: Request, segments: string[]): Promise<
   }
   if (!prepared.ok) return anthropicError(prepared.error, { model: prepared.model });
 
+  // A keyed message (replay.ts): a rerun of a call already answered gets that answer with no hold and no
+  // charge, one still running is waited for, and a new one is seen through and kept for its rerun.
+  const callKey = op.op === "message" ? readCallKey(req.headers) : null;
+  let claim: ReplayClaim | null = null;
+  if (callKey) {
+    const row = { userId: g.account.userId, deviceId: g.account.deviceId, key: callKey.key, bodySha: await bodySha256(prepared.body) };
+    const opened = await openReplay(replayStoreOf(supabase), row, callKey.seal);
+    if (opened.kind === "answer") return opened.res;
+    if (opened.kind === "claimed") claim = opened.claim;
+  }
+  try {
+    return await forwardAndSettle(req, segments, op, prepared, g.account, apiKey, started, claim);
+  } finally {
+    await claim?.drop();
+  }
+}
+
+/** The batch checks, the hold, the forward and the answer, for a call the gate and the checks passed. */
+async function forwardAndSettle(
+  req: Request,
+  segments: string[],
+  op: AnthropicOp,
+  prepared: Extract<Prepared, { ok: true }>,
+  account: DeviceAccount,
+  apiKey: string,
+  started: number,
+  claim: ReplayClaim | null,
+): Promise<Response> {
   if ("batchId" in op) {
-    const owned = await ownsBatch(g.account.userId, op.batchId);
+    const owned = await ownsBatch(account.userId, op.batchId);
     if (owned === null) return anthropicError("unavailable");
     if (!owned) return anthropicError("not_found");
   }
 
   if (op.op === "batch_list") {
-    return listOwnBatches(g.account.userId, new URL(req.url).searchParams, { apiKey, version: req.headers.get("anthropic-version"), beta: prepared.beta });
+    return listOwnBatches(account.userId, new URL(req.url).searchParams, { apiKey, version: req.headers.get("anthropic-version"), beta: prepared.beta });
   }
 
   // The gate saw spend already recorded; this holds the call's cost against
@@ -75,11 +110,11 @@ export async function proxyAnthropic(req: Request, segments: string[]): Promise<
   let holdId: string | null = null;
   if (STARTS_SPEND.has(op.op)) {
     const cost = { worstMicros: prepared.worstMicros, expectedMicros: prepared.expectedMicros };
-    const held = await reserveSpend(g.account.userId, cost, { batch: op.op === "batch_create" });
+    const held = await reserveSpend(account.userId, cost, { batch: op.op === "batch_create" });
     if (!held.ok) {
       // A concurrency refusal logs a security event once a minute; a spent limit counts as before.
-      if (held.refused === "concurrency") noteConcurrencyLimited(g.account, req.headers);
-      else if (held.refused !== null && held.refused !== "pending") noteUsageLimited(g.account, req.headers);
+      if (held.refused === "concurrency") noteConcurrencyLimited(account, req.headers);
+      else if (held.refused !== null && held.refused !== "pending") noteUsageLimited(account, req.headers);
       if (held.refused === "site_budget") console.error("the site's first build budget for today is spent");
       return holdRefusedAnswer(held.refused);
     }
@@ -91,13 +126,13 @@ export async function proxyAnthropic(req: Request, segments: string[]): Promise<
   const forwarded = Date.now();
   try {
     const url = upstreamUrl(segments, upstreamSearch(new URL(req.url).searchParams));
-    const up = await forwardToAnthropic(req, { url, apiKey, beta: prepared.beta, body: prepared.body, seenThrough: outlivesCaller(op) });
+    const up = await forwardToAnthropic(req, { url, apiKey, beta: prepared.beta, body: prepared.body, seenThrough: outlivesCaller(op), keyed: claim !== null });
     if (!up.ok) {
       event = up.why;
       return anthropicError(up.why === "timeout" ? "duration" : "upstream");
     }
     const relayed = await relayAnswer(up.res, {
-      account: g.account,
+      account,
       op,
       started,
       requestCount: prepared.requestCount,
@@ -109,6 +144,8 @@ export async function proxyAnthropic(req: Request, segments: string[]): Promise<
     });
     event = relayed.event;
     knownMicros = relayed.knownMicros;
+    // Sealed and kept only once it was settled, so a rerun is never answered with an answer nobody paid for.
+    await claim?.finish(relayed.res, relayed.event === "settled");
     return relayed.res;
   } finally {
     const batch = op.op === "batch_create";

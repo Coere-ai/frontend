@@ -1,5 +1,6 @@
 import "server-only";
 
+import { followedSignal } from "../hold-rules";
 import { upstreamHeaders } from "./headers";
 import { cutSignal, neverSent, type CutReason } from "./upstream-cut";
 
@@ -7,6 +8,8 @@ import { cutSignal, neverSent, type CutReason } from "./upstream-cut";
  * One request to Anthropic with Coere's key. The caller's abort signal goes
  * along unless `seenThrough` is set, so a closed extension tab stops the
  * upstream call too, and so does the proxy's 285 s cut (upstream-cut.ts).
+ * A keyed message (`keyed`, replay.ts) leaves the caller's signal behind
+ * and keeps the cut.
  * A failed connection never throws: the answer says why the call ended,
  * `unsent` when the connection never opened, and `cut` says later whether
  * the cut ended the body's read.
@@ -15,9 +18,10 @@ export type Forwarded = { ok: true; res: Response; cut: () => boolean } | { ok: 
 
 export async function forwardToAnthropic(
   req: Request,
-  o: { url: string; apiKey: string; beta: string | null; body: Uint8Array | null; seenThrough: boolean },
+  o: { url: string; apiKey: string; beta: string | null; body: Uint8Array | null; seenThrough: boolean; keyed?: boolean },
 ): Promise<Forwarded> {
-  const cut = cutSignal(req.signal, { seenThrough: o.seenThrough });
+  // A keyed message is seen through its caller going, and still meets the 285 s cut (replay.ts).
+  const cut = cutSignal(followedSignal(req.signal, { keyed: o.keyed === true }), { seenThrough: o.seenThrough });
   try {
     const res = await fetch(o.url, {
       method: req.method,
