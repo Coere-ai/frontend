@@ -916,11 +916,20 @@ laptop is lost:
   named in `src/lib/account/export.ts`, so no token or code hash, no token
   hint, no placeholder address and no other person's id is in it, and a
   table or column the database lacks is left out and named in `left_out`.
-  The web session only, five an hour per account and server instance.
-  **Download memory file** is `GET /api/account/memory-file`: a redirect
-  to a signed link for the stored .coere file that lives 60 seconds, as
-  `GET /api/v1/memory` gives a token, twenty an hour. The backup switch and
-  Delete account keep their own parts; Your data links to them.
+  The body streams a page of 1,000 rows at a time, one row a line, so a
+  long history is not held to the 4.5 MB limit on a buffered function
+  answer (see the organization index, 8.11). The first byte goes only
+  after the profile and the organization are read, so a failed start
+  answers 503; a read that fails later breaks the download instead of
+  ending it as a file that looks whole. The web session only, five an hour per account and server
+  instance, and a press that made no file is given back. **Download memory
+  file** is `GET /api/account/memory-file`: a redirect to a signed link for
+  the stored .coere file that lives 60 seconds, as `GET /api/v1/memory`
+  gives a token, twenty an hour. With `?link=1` it answers
+  `{ url, seconds }` as JSON instead. Both buttons fetch on the page, so a
+  401, 429, 404 or 503 shows a plain line under the button rather than a
+  failed download; with no script they are plain links. The backup switch
+  and Delete account keep their own parts; Your data links to them.
 - **Usage statistics**: **Share** or **Do not share** writes
   `profiles.share_usage` and `share_usage_at` (6.7, 8.9). **Delete my usage
   statistics** removes the person's `activity_daily_user` and
@@ -928,10 +937,14 @@ laptop is lost:
   their `app_events`, and zeroes the feature columns of `user_totals`
   (tokens saved, context imports, transfers, extractions, Cori chats,
   action runs, chats saved, memory sent, tokens sent). The billing columns
-  stay. It runs three times a day per account at most, since cutting
+  stay. It runs three times a UTC day per account at most, since cutting
   today's counts off the account frees the day's room under
-  `record_app_events_capped`. Before migration 20261126100000_activity the
-  switch shows On and saving answers a plain error. **Cookie settings**
+  `record_app_events_capped`. The limit holds across server instances: it
+  is counted with `hit_sign_up_limit` under its own key, the SHA-256 of
+  `usage-delete`, the account id and the UTC day, so the row names no one
+  and is cleared within a day. When the database cannot answer, the
+  instance's own limit of three holds. Before migration
+  20261126100000_activity the switch shows On and saving answers a plain error. **Cookie settings**
   opens the cookie choice (3.2). The sign up page says in one line that the
   memory backup is on and usage statistics are shared, with links to the
   policy and `/account`. A sign up that sends `Sec-GPC: 1` puts
