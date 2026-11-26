@@ -29,9 +29,9 @@ export function panelTabExit(count: number, index: number, back: boolean): "afte
  * once a menu is open, moving to another tab switches at once, the way a
  * menu bar should feel. A keyboard opens one from the tab's menu button
  * (Enter, Space or ArrowDown), and `focusInto` then names the menu whose
- * first link should take focus. Focus alone never opens a menu, so Tab walks the bar
- * without each tab replacing the last one's panel. Escape closes the menu
- * and calls `onEscape` with the one that was open.
+ * first link should take focus. Focus alone never opens a menu, so Tab
+ * walks the bar without each tab replacing the last one's panel. Escape
+ * closes the menu and calls `onEscape` with the one that was open.
  */
 export function useMenu({ onEscape }: { onEscape?: (id: NavTabId) => void } = {}) {
   const [open, setOpen] = useState<NavTabId | null>(null);
