@@ -16,6 +16,8 @@
  * everyone, and saving it answers a plain error.
  */
 
+import { createHash } from "node:crypto";
+
 import { signalsFromHeaders } from "@/lib/consent/consent";
 
 /**
@@ -101,9 +103,8 @@ export async function deleteUsageStatistics(db: UsageDb, userId: string): Promis
 
 /**
  * At most `limit` presses a UTC day per account, in this server instance's
- * memory. A delete cuts today's raw counts off the account, which frees the
- * day's room under record_app_events_capped, so the limit keeps a script from
- * using it to add far more than a day's bound.
+ * memory. deleteAllowed puts it in front of the database's limit, and it is
+ * all that holds when the database cannot answer.
  */
 export function createDayLimiter(limit: number, now: () => number = Date.now) {
   const seen = new Map<string, { day: number; count: number }>();
@@ -122,4 +123,42 @@ export function createDayLimiter(limit: number, now: () => number = Date.now) {
   };
 }
 
-export const deleteLimiter = createDayLimiter(3);
+/** Presses of Delete my usage statistics a UTC day per account. */
+export const DELETES_PER_DAY = 3;
+export type DayLimiter = ReturnType<typeof createDayLimiter>;
+export const deleteLimiter = createDayLimiter(DELETES_PER_DAY);
+
+export type LimitRpc = (
+  name: "hit_sign_up_limit",
+  args: { p_hash: string; p_max: number; p_window_seconds: number },
+) => PromiseLike<{ data: unknown; error: DbError | null }>;
+
+/**
+ * Whether one more Delete my usage statistics may run for `userId` today.
+ * A delete cuts today's raw counts off the account, which frees the day's
+ * room under record_app_events_capped, so the limit must hold across server
+ * instances: a limit in one instance's memory let a script spread over cold
+ * starts reset the cap again and again and add to the product wide totals.
+ * It is kept in the database with hit_sign_up_limit (migration
+ * 20261125000000_proxy_settle), the fixed window counter sign up uses, under
+ * a key of its own: the SHA-256 of "usage-delete", the account id and the
+ * UTC day, so each day starts fresh at midnight UTC and the row names no
+ * one. The instance's own limit goes first and is all that holds when the
+ * database cannot answer.
+ */
+export async function deleteAllowed(deps: { rpc: LimitRpc; limiter: DayLimiter; now?: () => number }, userId: string): Promise<boolean> {
+  if (!deps.limiter.hit(userId)) return false;
+  const day = new Date(deps.now?.() ?? Date.now()).toISOString().slice(0, 10);
+  const key = createHash("sha256").update(`usage-delete:${userId}:${day}`).digest("hex");
+  try {
+    const { data, error } = await deps.rpc("hit_sign_up_limit", { p_hash: key, p_max: DELETES_PER_DAY, p_window_seconds: 86_400 });
+    if (error) {
+      console.error("usage delete limit failed", error.code ?? "");
+      return true;
+    }
+    return data !== true;
+  } catch {
+    console.error("usage delete limit failed");
+    return true;
+  }
+}

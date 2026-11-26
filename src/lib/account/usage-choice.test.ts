@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createDayLimiter, deleteUsageStatistics, readUsageChoice, saveUsageChoice, shareUsageAtSignUp, type UsageDb } from "./usage-choice";
+import { createDayLimiter, deleteAllowed, deleteUsageStatistics, readUsageChoice, saveUsageChoice, shareUsageAtSignUp, type UsageDb } from "./usage-choice";
 
 // A stand in for the few supabase-js chains usage-choice.ts calls. Tables
 // are arrays of rows; a table or column the migration has not made yet
@@ -134,4 +134,50 @@ test("a sign up with Global Privacy Control starts with usage statistics off", (
   assert.equal(shareUsageAtSignUp(new Headers()), true);
   assert.equal(shareUsageAtSignUp(new Headers({ "Sec-GPC": "1" })), false);
   assert.equal(shareUsageAtSignUp(new Headers({ "Sec-GPC": "0" })), true);
+});
+
+/** A stand in for hit_sign_up_limit: one fixed window counter per key, shared by every server instance. */
+function sharedCounter(fails = false) {
+  const rows = new Map<string, { start: number; attempts: number }>();
+  const asked: Array<Record<string, unknown>> = [];
+  let clock = 0;
+  return {
+    asked,
+    tick(ms: number) {
+      clock += ms;
+    },
+    async rpc(name: string, args: { p_hash: string; p_max: number; p_window_seconds: number }) {
+      asked.push({ name, ...args });
+      if (fails) return { data: null, error: { code: "PGRST202", message: "no function" } };
+      const row = rows.get(args.p_hash);
+      if (!row || row.start <= clock - args.p_window_seconds * 1000) rows.set(args.p_hash, { start: clock, attempts: 1 });
+      else row.attempts += 1;
+      return { data: rows.get(args.p_hash)!.attempts > args.p_max, error: null };
+    },
+  };
+}
+
+test("the delete limit holds across server instances, three a UTC day per account", async () => {
+  const shared = sharedCounter();
+  let now = Date.parse("2026-11-26T09:00:00Z");
+  const instance = () => ({ rpc: shared.rpc, limiter: createDayLimiter(3, () => now), now: () => now });
+  const MAYA = "11111111-1111-4111-8111-111111111111";
+  // Each press lands on a fresh instance, as a script spread over cold starts would.
+  for (let i = 0; i < 3; i++) assert.equal(await deleteAllowed(instance(), MAYA), true, `press ${i + 1}`);
+  assert.equal(await deleteAllowed(instance(), MAYA), false, "fourth press on a new instance");
+  assert.equal(await deleteAllowed(instance(), "22222222-2222-4222-8222-222222222222"), true, "another account");
+  const keys = new Set(shared.asked.map((a) => a.p_hash));
+  assert.ok([...keys].every((k) => /^[0-9a-f]{64}$/.test(String(k)) && !String(k).includes(MAYA)), "the key is a hash, not the id");
+  assert.ok(shared.asked.every((a) => a.name === "hit_sign_up_limit" && a.p_max === 3));
+  // The next UTC day is a new key, so the room comes back at midnight UTC.
+  now = Date.parse("2026-11-27T00:00:01Z");
+  assert.equal(await deleteAllowed(instance(), MAYA), true);
+});
+
+test("with the database limit unreachable the instance's own limit still holds", async () => {
+  const shared = sharedCounter(true);
+  const now = Date.parse("2026-11-26T09:00:00Z");
+  const deps = { rpc: shared.rpc, limiter: createDayLimiter(3, () => now), now: () => now };
+  for (let i = 0; i < 3; i++) assert.equal(await deleteAllowed(deps, "u1"), true);
+  assert.equal(await deleteAllowed(deps, "u1"), false);
 });

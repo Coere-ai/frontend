@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import { deleteLimiter, deleteUsageStatistics, saveUsageChoice, type UsageDb } from "@/lib/account/usage-choice";
+import { deleteAllowed, deleteLimiter, deleteUsageStatistics, saveUsageChoice, type LimitRpc, type UsageDb } from "@/lib/account/usage-choice";
 import { getUser } from "@/lib/auth/user";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 
@@ -40,7 +40,8 @@ export async function deleteUsageStats(): Promise<FormState> {
   const user = await getUser();
   if (!user) return { error: SIGNED_OUT, notice: null };
   if (!supabaseConfigured()) return { error: UNAVAILABLE, notice: null };
-  if (!deleteLimiter.hit(user.id)) return { error: "You did that three times today. Try again tomorrow.", notice: null };
+  const rpc: LimitRpc = (name, args) => supabase().rpc(name, args);
+  if (!(await deleteAllowed({ rpc, limiter: deleteLimiter }, user.id))) return { error: "You did that three times today. Try again tomorrow.", notice: null };
   const done = await deleteUsageStatistics(db(), user.id);
   if (!done.ok) return { error: UNAVAILABLE, notice: null };
   revalidatePath("/account");
