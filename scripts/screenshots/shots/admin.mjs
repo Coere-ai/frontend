@@ -1,7 +1,15 @@
 // The admin panel's pictures: signed in with the USER and PASSWORD the run
 // was started with, every page at 1440 wide, one account (Maya's) and one
 // organization (Fernhill Creative) each with its knowledge graph opened,
-// and Security after them, so it lists those two memory views.
+// and Security after them, so it lists those two memory views. Then the
+// activity pages (Statistics, Users and Maya's page) in light and dark, at
+// 1440 and 390 wide, each checked for a page that scrolls sideways, and the
+// year graph, the peak times and the Users table checked with axe and from
+// the keyboard. A problem fails the run.
+
+import { createRequire } from "node:module";
+
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
 const PAGES = [
   ["statistics", "/admin"],
@@ -52,5 +60,86 @@ export async function shootAdmin(browser, base, shooter, { user, password, mayaI
   await page.goto(`${base}/admin/security`);
   await settle(page);
   await shooter.shot(page, "admin", "security", { full: true });
+  const session = await context.storageState();
   await context.close();
+  await shootActivity(browser, base, shooter, { session, mayaId, scale });
+}
+
+const ACTIVITY = (mayaId) => [
+  ["statistics", "/admin"],
+  ["users", "/admin/users"],
+  ["user", `/admin/users/${mayaId}`],
+];
+
+/** The activity pages in both schemes at both widths, with the checks the brief asks for. */
+async function shootActivity(browser, base, shooter, { session, mayaId, scale }) {
+  const problems = [];
+  for (const scheme of ["light", "dark"]) {
+    for (const width of [1440, 390]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: scale, colorScheme: scheme, storageState: session, timezoneId: "Europe/Berlin" });
+      const page = await context.newPage();
+      await shooter.prepare(page);
+      for (const [name, path] of ACTIVITY(mayaId)) {
+        await page.goto(`${base}${path}`);
+        await settle(page);
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        if (wide > 0) problems.push(`${name} ${width} ${scheme}: the page scrolls ${wide}px sideways`);
+        if (name === "statistics") {
+          // The year graph opens on its newest week.
+          const seen = await page.evaluate(() => {
+            const box = document.querySelector('[role="grid"]')?.closest(".overflow-x-auto");
+            return box ? box.scrollLeft + box.clientWidth >= box.scrollWidth - 2 : false;
+          });
+          if (!seen) problems.push(`statistics ${width} ${scheme}: the newest week is not in view`);
+        }
+        await shooter.shot(page, "admin", `${name}-${width}-${scheme}`, { full: true, ...(name === "users" ? { clip: { x: 0, y: 0, width, height: width === 390 ? 3200 : 2200 } } : {}) });
+        if (width === 1440) problems.push(...(await checkA11y(page, name, scheme)));
+      }
+      await context.close();
+    }
+  }
+  if (problems.length) throw new Error(`activity pages:\n${problems.join("\n")}`);
+}
+
+/** axe on the grids and the table, then the year graph and peak grid from the keyboard. */
+async function checkA11y(page, name, scheme) {
+  const out = [];
+  await page.addScriptTag({ path: AXE });
+  const targets = name === "users" ? ["table"] : ['[role="grid"]'];
+  const found = await page.evaluate(
+    async ({ targets }) => {
+      const nodes = targets.flatMap((t) => [...document.querySelectorAll(t)]);
+      const res = [];
+      for (const n of nodes) {
+        const r = await window.axe.run(n, { runOnly: ["wcag2a", "wcag2aa", "best-practice"] });
+        for (const v of r.violations) res.push(`${v.id}: ${v.help} (${v.nodes.length})`);
+      }
+      return { count: nodes.length, res };
+    },
+    { targets },
+  );
+  if (!found.count) out.push(`${name} ${scheme}: nothing to check`);
+  for (const v of found.res) out.push(`${name} ${scheme} axe ${v}`);
+  if (name !== "users" && scheme === "light") {
+    for (const [i, grid] of (await page.locator('[role="grid"]').all()).entries()) {
+      const cell = grid.locator('[role="gridcell"][tabindex="0"]');
+      await cell.focus();
+      const first = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowUp");
+      const moved = await page.evaluate(() => ({ label: document.activeElement?.getAttribute("aria-label"), role: document.activeElement?.getAttribute("role") }));
+      const readout = await grid.locator("xpath=following-sibling::p[1]").innerText();
+      if (moved.role !== "gridcell" || moved.label === first) out.push(`${name} grid ${i}: the arrow keys do not move the focus`);
+      if (moved.label && moved.label !== "No data" && readout.trim() !== moved.label) out.push(`${name} grid ${i}: the readout does not follow the focus`);
+    }
+  }
+  if (name === "users") {
+    const sort = page.getByRole("button", { name: /Chats saved/ });
+    await sort.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => /Sorted by chats saved/.test(document.body.innerText), null, { timeout: 15_000 }).catch(() => out.push("users: Enter on a header did not sort"));
+    const aria = await page.locator('th[aria-sort="descending"]').innerText().catch(() => "");
+    if (!/Chats saved/i.test(aria)) out.push("users: the sorted header is not marked");
+  }
+  return out;
 }
