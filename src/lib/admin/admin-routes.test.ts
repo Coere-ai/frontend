@@ -127,3 +127,27 @@ describe("the activity loaders read no table a row per account", () => {
     });
   }
 });
+
+describe("the Statistics poll reads one row a bucket for storage", () => {
+  // admin_storage_usage() answers a row for every account's folder; Statistics needs only the bucket's size (c-au-1).
+  it("src/lib/admin/statistics.ts", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/admin/statistics.ts"), "utf8");
+    assert.match(src, /rpc\("admin_storage_totals"\)/);
+    const perFolder = src.split("\n").filter((l) => /readStorageUsage\(\)|admin_storage_usage/.test(l) && !/^\s*(\*|\/\/)/.test(l));
+    // Only the fallback from before the migration may read it.
+    assert.deepEqual(perFolder.map((l) => /isMissing\(/.test(l)), [true]);
+  });
+});
+
+describe("a person who does not share usage statistics has no activity read", () => {
+  it("src/lib/admin/user-detail.ts calls the admin_user_* readers only while they share", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/admin/user-detail.ts"), "utf8");
+    const gated = src.match(/shareUsage\s*\?\s*await Promise\.all\(\[([\s\S]*?)\]\)\s*:\s*\[none, none, none\]/)?.[1] ?? "";
+    for (const f of ["admin_user_days", "admin_user_breakdown"]) {
+      assert.match(gated, new RegExp(`"${f}"`), f);
+      assert.equal(src.match(new RegExp(`"${f}"`, "g"))?.length, 1, `${f} is called only in the gated read`);
+    }
+    assert.match(gated, /peakIn\(tz\)/);
+    assert.match(src, /if \(shareUsage && peak\?\.error\?\.code === "22023"/);
+  });
+});

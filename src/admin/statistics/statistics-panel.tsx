@@ -78,7 +78,7 @@ function ActivityTiles({ a }: { a: ActivityPayload }) {
       </div>
       <p className="text-[12px] text-[color:var(--color-muted)]">
         Active means the account&apos;s Coere reached coere.ai in that time, which a browser left open can also do. Accounts and active are as of now; the rest are the last {range}, each against the {range} before.
-        Chats saved, memory sent and tokens moved count only the people who share usage statistics; AI tokens and spend count everyone.
+        Chats saved, memory sent and tokens moved are counted only while a person shares usage statistics. AI tokens and spend count everyone.
       </p>
     </section>
   );

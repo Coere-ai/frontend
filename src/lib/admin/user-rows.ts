@@ -1,6 +1,6 @@
 import type { PersonActivity } from "./activity";
 import { num } from "./totals";
-import type { PersonRow, PlanRow, UserRow } from "./types";
+import type { PersonRow, PlanRow, Totals, UserRow } from "./types";
 
 /**
  * The Users table, put together from the rows of six tables the loader
@@ -75,6 +75,10 @@ export function joinUsers(profiles: readonly ProfileRow[], parts: UserParts): Us
  * activity (ready false): the numbers read zero and the spend column is the
  * lifetime cost. The display name and the usage statistics choice come from
  * the profile; a profile from before the activity migration shares.
+ *
+ * A person with usage statistics off has objected to their feature counts
+ * being used, so every feature count reads 0, even the ones kept from
+ * before they turned it off. Spend and AI tokens are billing and stay.
  */
 export function withActivity(
   rows: readonly UserRow[],
@@ -87,17 +91,37 @@ export function withActivity(
   return rows.map((r) => {
     const a = byId.get(r.id);
     const p = profile.get(r.id);
+    const shares = p?.share_usage !== false && a?.shareUsage !== false;
+    const counted = ready && shares;
     return {
       ...r,
+      tokensSaved: shares ? r.tokensSaved : 0,
       displayName: p?.display_name ?? null,
-      shareUsage: p?.share_usage !== false,
-      chatsSaved: ready ? (a?.chatsSaved ?? 0) : 0,
-      memorySent: ready ? (a?.memorySent ?? 0) : 0,
-      tokensSent: ready ? (a?.tokensSent ?? 0) : 0,
+      shareUsage: shares,
+      chatsSaved: counted ? (a?.chatsSaved ?? 0) : 0,
+      memorySent: counted ? (a?.memorySent ?? 0) : 0,
+      tokensSent: counted ? (a?.tokensSent ?? 0) : 0,
       aiTokens: ready ? (a?.aiTokens ?? 0) : 0,
       periodCostMicros: ready ? (a?.periodCostMicros ?? 0) : r.lifetimeCostMicros,
     };
   });
+}
+
+/**
+ * A person's running totals as their page shows them. With usage statistics
+ * off the feature counts read 0 (tokens saved, context imports, transfers,
+ * extractions, Cori chats and actions). Billing (requests, tokens, cost)
+ * and what their memory file holds stay.
+ */
+export function withoutFeatureCounts(t: Totals, shareUsage: boolean): Totals {
+  if (shareUsage) return t;
+  return { ...t, tokensSaved: 0, contextImports: 0, transfers: 0, extractions: 0, coriChats: 0, actionRuns: 0 };
+}
+
+/** The rows whose person shares usage statistics, in their order. A row with no profile read is kept. */
+export function sharingOnly<T extends { id: string }>(rows: readonly T[], profiles: readonly { id: string; share_usage?: boolean | null }[], n = 10): T[] {
+  const off = new Set(profiles.filter((p) => p.share_usage === false).map((p) => p.id));
+  return rows.filter((r) => !off.has(r.id)).slice(0, n);
 }
 
 /** The plans table as the forms show it. */

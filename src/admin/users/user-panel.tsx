@@ -71,6 +71,8 @@ export function UserPanel({ id }: { id: string }) {
   const tz = zoneChoice === "local" ? viewer : "UTC";
   const { data, error, reload } = useAdminData<UserDetailPayload>(`/api/admin/users/${id}?range=${range}&tz=${encodeURIComponent(tz)}`);
   const u = data?.user;
+  // A feature count of someone who turned usage statistics off is never shown, not even as 0.
+  const feature = (n: number) => (data?.activity.shareUsage === false ? "Not shared" : compact(n));
 
   return (
     <AdminPanel title={u ? (u.username ?? "Account") : "Account"} ready={!!data} error={error} reload={reload} control={<BackLink />}>
@@ -84,16 +86,16 @@ export function UserPanel({ id }: { id: string }) {
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Kpi label="Cost this month" value={dollars(data.month.costMicros)} />
             <Kpi label="Lifetime cost" value={dollars(data.totals.costMicros)} />
-            <Kpi label="Tokens saved" value={compact(data.totals.tokensSaved)} />
+            <Kpi label="Tokens saved" value={feature(data.totals.tokensSaved)} />
             <Kpi label="Memories" value={compact(data.totals.memories)} />
             <Kpi label="Chats" value={compact(data.totals.chats)} />
             <Kpi label="Requests" value={compact(data.totals.requests)} />
             <Kpi label="Tokens used" value={compact(data.totals.tokensUsed)} />
-            <Kpi label="Context imports" value={compact(data.totals.contextImports)} />
-            <Kpi label="Transfers" value={compact(data.totals.transfers)} />
-            <Kpi label="Extractions" value={compact(data.totals.extractions)} />
-            <Kpi label="Cori chats" value={compact(data.totals.coriChats)} />
-            <Kpi label="Actions" value={compact(data.totals.actionRuns)} />
+            <Kpi label="Context imports" value={feature(data.totals.contextImports)} />
+            <Kpi label="Transfers" value={feature(data.totals.transfers)} />
+            <Kpi label="Extractions" value={feature(data.totals.extractions)} />
+            <Kpi label="Cori chats" value={feature(data.totals.coriChats)} />
+            <Kpi label="Actions" value={feature(data.totals.actionRuns)} />
             <Kpi label="Memory file" value={data.memory ? bytes(data.memory.bytes) : "None"} />
           </section>
           <p className="text-[12px] text-[color:var(--color-muted)]">

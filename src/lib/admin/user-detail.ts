@@ -7,7 +7,7 @@ import { toSpend } from "@/lib/v1/spend";
 import { isMissing, rangeDates, toActivityDays, toBreakdown, toPeak, yearDates, type RangeKey } from "./activity";
 import { num, toTotals } from "./totals";
 import type { UserDetailPayload } from "./types";
-import { joinUsers, monthKey, type ProfileRow } from "./user-rows";
+import { joinUsers, monthKey, withoutFeatureCounts, type ProfileRow } from "./user-rows";
 import { PROFILE_COLUMNS, readPlans } from "./users";
 
 type Rpc = { data: unknown; error: { code?: string } | null };
@@ -20,6 +20,11 @@ const rowsOf = (r: Rpc) => (Array.isArray(r.data) ? (r.data as Record<string, un
  * against it, and its own activity: a year by day, its peak times over the
  * range in time zone `tz`, and what it moved where over the range. Null when
  * there is no such account. Every query names this one user id.
+ *
+ * A person with usage statistics off has objected to their feature counts
+ * being used. Their activity readers are never called, the answer carries
+ * no year, peak or breakdown, and their running feature counts read 0, even
+ * the ones kept from before they turned it off. Billing stays.
  */
 export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", now: number = Date.now()): Promise<UserDetailPayload | null> {
   const db = supabase();
@@ -32,16 +37,22 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
 
   const r = rangeDates(range, now);
   const year = yearDates(now);
+  const shareUsage = (profile as { share_usage?: boolean }).share_usage !== false;
+  const none: Rpc = { data: [], error: null };
   const peakIn = (zone: string) => db.rpc("admin_user_peak", { p_user: id, p_from: r.from, p_to: r.to, p_tz: zone });
-  const [days, peakFirst, breakdown] = (await Promise.all([
-    db.rpc("admin_user_days", { p_user: id, p_from: year.from, p_to: year.to }),
-    peakIn(tz),
-    db.rpc("admin_user_breakdown", { p_user: id, p_from: r.from, p_to: r.to }),
-  ])) as Rpc[];
+  const [days, peakFirst, breakdown] = (
+    shareUsage
+      ? await Promise.all([
+          db.rpc("admin_user_days", { p_user: id, p_from: year.from, p_to: year.to }),
+          peakIn(tz),
+          db.rpc("admin_user_breakdown", { p_user: id, p_from: r.from, p_to: r.to }),
+        ])
+      : [none, none, none]
+  ) as Rpc[];
   // A zone Postgres does not know is read in UTC, and the answer says so.
   let zone = tz;
   let peak = peakFirst;
-  if (peak?.error?.code === "22023" && tz !== "UTC") {
+  if (shareUsage && peak?.error?.code === "22023" && tz !== "UTC") {
     zone = "UTC";
     peak = (await peakIn("UTC")) as Rpc;
   }
@@ -79,11 +90,12 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
   return {
     user: {
       ...row,
+      tokensSaved: shareUsage ? row.tokensSaved : 0,
       displayName: (profile.display_name as string | null) ?? null,
       memorySync: profile.memory_sync !== false,
       includeSensitive: profile.include_sensitive === true,
     },
-    totals: toTotals(totals.data),
+    totals: withoutFeatureCounts(toTotals(totals.data), shareUsage),
     month: {
       costMicros: num(month.data?.cost_micros),
       requests: num(month.data?.requests),
@@ -107,11 +119,12 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
     spend: toSpend(((Array.isArray(spend.data) ? spend.data[0] : spend.data) as Record<string, unknown> | undefined) ?? {}),
     activity: {
       ready: activityReady,
-      shareUsage: (profile as { share_usage?: boolean }).share_usage !== false,
+      shareUsage,
       range: r,
       tz: zone,
       year: activityReady ? toActivityDays(rowsOf(days!)) : [],
-      peak: activityReady ? toPeak(rowsOf(peak!)) : [],
+      // toPeak fills every cell, so with nothing read there is no grid at all.
+      peak: activityReady && shareUsage ? toPeak(rowsOf(peak!)) : [],
       breakdown: activityReady ? toBreakdown(rowsOf(breakdown!)) : [],
     },
   };

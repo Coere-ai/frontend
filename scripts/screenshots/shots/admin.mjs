@@ -5,9 +5,13 @@
 // activity pages (Statistics, Users and Maya's page) in light and dark, at
 // 1440 and 390 wide, each checked for a page that scrolls sideways, and the
 // year graph, the peak times and the Users table checked with axe and from
-// the keyboard. A problem fails the run.
+// the keyboard. Last, the answers the admin's browser gets about a person
+// who stopped sharing usage statistics are read in full: they must carry
+// none of his feature counts. A problem fails the run.
 
 import { createRequire } from "node:module";
+
+import { STOPPED_SHARING } from "../seed/activity.mjs";
 
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
@@ -60,9 +64,59 @@ export async function shootAdmin(browser, base, shooter, { user, password, mayaI
   await page.goto(`${base}/admin/security`);
   await settle(page);
   await shooter.shot(page, "admin", "security", { full: true });
+  const shared = await checkStoppedSharing(page, base);
   const session = await context.storageState();
   await context.close();
   await shootActivity(browser, base, shooter, { session, mayaId, scale });
+  if (shared.length) throw new Error(`usage statistics off:\n${shared.join("\n")}`);
+}
+
+const FEATURE_TOTALS = ["tokensSaved", "contextImports", "transfers", "extractions", "coriChats", "actionRuns"];
+
+/**
+ * Theo shared for months, then turned usage statistics off and kept his
+ * counts (seed/activity.mjs). Every JSON answer the admin pages get about
+ * him must carry no feature count: not his row, not his page, not a place
+ * or a cursor in a sort by chats or tokens.
+ */
+async function checkStoppedSharing(page, base) {
+  const out = [];
+  const get = async (path) => {
+    const res = await page.request.get(`${base}${path}`);
+    if (res.ok()) return res.json();
+    out.push(`${path}: ${res.status()}`);
+    return null;
+  };
+  const found = await get(`/api/admin/users?sort=joined&window=all&q=${STOPPED_SHARING}`);
+  const row = found?.rows?.find((r) => r.username === STOPPED_SHARING);
+  if (!row) return [...out, `${STOPPED_SHARING} is not on the Users page`];
+  if (row.shareUsage !== false) out.push(`${STOPPED_SHARING} reads as sharing`);
+  for (const k of ["chatsSaved", "memorySent", "tokensSent", "tokensSaved"]) if (row[k] !== 0) out.push(`their Users row carries ${k} ${row[k]}`);
+  for (const range of ["30d", "12m"]) {
+    const d = await get(`/api/admin/users/${row.id}?range=${range}&tz=Europe%2FBerlin`);
+    if (!d) continue;
+    const a = d.activity;
+    if (a.shareUsage !== false) out.push(`their page over ${range} reads as sharing`);
+    if (a.year.length || a.peak.length || a.breakdown.length) out.push(`their page over ${range} carries ${a.year.length} days, ${a.peak.length} peak cells and ${a.breakdown.length} breakdown rows`);
+    for (const k of FEATURE_TOTALS) if (d.totals[k] !== 0) out.push(`their page over ${range} carries totals.${k} ${d.totals[k]}`);
+    if (d.user.tokensSaved !== 0) out.push(`their page over ${range} carries user.tokensSaved ${d.user.tokensSaved}`);
+  }
+  for (const window of ["all", "30d"]) {
+    for (const sort of ["chats", "tokens"]) {
+      let after = null;
+      for (let i = 0; i < 40; i += 1) {
+        const p = await get(`/api/admin/users?sort=${sort}&window=${window}${after ? `&after=${encodeURIComponent(after)}` : ""}`);
+        if (!p) break;
+        if (p.rows.some((r) => r.id === row.id)) out.push(`the sort by ${sort} over ${window} lists them`);
+        for (const r of p.rows) if (!r.shareUsage && (r.chatsSaved || r.memorySent || r.tokensSent || r.tokensSaved)) out.push(`${r.username} does not share and carries counts`);
+        if (!p.next) break;
+        after = p.next;
+      }
+    }
+  }
+  const stats = await get("/api/admin/statistics");
+  if (stats?.topAccounts?.some((r) => r.id === row.id)) out.push("the top accounts by tokens saved list them");
+  return out;
 }
 
 const ACTIVITY = (mayaId) => [

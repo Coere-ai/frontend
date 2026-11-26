@@ -3,21 +3,28 @@
 // and the product's rollups added up from exactly those rows, so the year
 // graph, the peak times, the breakdowns and the Users table agree. A few
 // people have usage statistics off and have no feature counts at all, as
-// record_app_events keeps none for them. Metered AI calls by hour are the
+// record_app_events keeps none for them. Theo Park shared for months and
+// then turned it off without deleting what was kept, so his rows stay and
+// the admin pages must show none of them. Metered AI calls by hour are the
 // usage seed's days spread over the day. Every number comes from a hash of
 // the person's id and the day, so every run draws the same pictures. All
 // the people are invented (people.mjs).
 
 const AIS = ["chatgpt", "claude", "gemini", "perplexity", "copilot", "deepseek", "grok", "kimi", "meta_ai"];
 
+/** Shared, then turned usage statistics off, with his counts from before kept. */
+export const STOPPED_SHARING = "theo_park";
+
 export async function seedActivity(db, { mayaId }) {
   await db.exec(`
     create or replace function pg_temp.h(t text) returns double precision language sql immutable as
       $$ select ('x' || substr(md5(t), 1, 7))::bit(28)::int / 268435455.0 $$;
 
-    -- About one in sixteen people turned usage statistics off. Never Maya, whose page shows her own graphs.
+    -- About one in sixteen people turned usage statistics off. Never Maya, whose page shows her own graphs,
+    -- and never Theo, who turns it off below, after his counts were kept.
     update public.profiles set share_usage = false, share_usage_at = now() - interval '3 days'
-     where id <> '${mayaId}' and pg_temp.h(id::text || 'share') < 0.06;
+     where id <> '${mayaId}' and username <> '${STOPPED_SHARING}' and pg_temp.h(id::text || 'share') < 0.06;
+    update public.profiles set last_seen_at = coalesce(last_seen_at, now() - interval '2 days') where username = '${STOPPED_SHARING}';
 
     create temp table seed_days as
     with people as (
@@ -80,6 +87,9 @@ export async function seedActivity(db, { mayaId }) {
       union select id, last_seen_at from public.profiles where last_seen_at is not null;
     insert into public.active_counts (grain, at, accounts)
     select g, date_trunc(g, at, 'UTC'), count(distinct id) from seed_seen, unnest(array['hour', 'day', 'week', 'month']) g group by 1, 2;
+
+    -- Theo turns usage statistics off now. What was kept from before stays until he deletes it.
+    update public.profiles set share_usage = false, share_usage_at = now() - interval '1 day' where username = '${STOPPED_SHARING}';
 
     -- Metered calls by hour: each day's calls per model, spread over the hours people work.
     delete from public.ai_hourly;
