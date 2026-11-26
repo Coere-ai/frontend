@@ -11,7 +11,8 @@ import { bandColor, buildBands } from "./map-bands";
 import { MapControls } from "./map-controls";
 import { useCityPoints, useRegionPoints } from "./use-map-points";
 import { useMapView } from "./use-map-view";
-import { COUNTRIES, MAP_H, MAP_W } from "./world-shapes";
+import { MAP_H, MAP_W } from "./projection";
+import { COUNTRIES } from "./world-shapes";
 
 /**
  * The traffic map: a pannable, zoomable world with three ways to read it.

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-import { MAP_H, MAP_W } from "./world-shapes";
+import { MAP_H, MAP_W } from "./projection";
 
 /**
  * Pan and zoom for the world map.
