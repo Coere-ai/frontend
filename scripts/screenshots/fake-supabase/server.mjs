@@ -13,7 +13,10 @@ import { createAuth, verify } from "./auth.mjs";
 import { createRest, restError } from "./rest.mjs";
 import { createStorage } from "./storage.mjs";
 
-const MIGRATION = fileURLToPath(new URL("../../../supabase/migrations/20261103000000_coere.sql", import.meta.url));
+// Every migration, in the order they run (as scripts/db/check-migration.mjs lists them).
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql"].map((name) =>
+  fileURLToPath(new URL(`../../../supabase/migrations/${name}`, import.meta.url)),
+);
 
 export const SECRET_KEY = "sb_secret_screenshots_only_000000000000";
 export const PUBLISHABLE_KEY = "sb_publishable_screenshots_only_0000000";
@@ -53,7 +56,7 @@ function serial() {
  */
 export async function startFakeSupabase({ port = 0 } = {}) {
   const db = await bootDatabase();
-  await db.exec(await readFile(MIGRATION, "utf8"));
+  for (const file of MIGRATIONS) await db.exec(await readFile(file, "utf8"));
   const passwords = new Map();
   const rest = await createRest(db);
   const auth = createAuth(db, passwords);
