@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import Image from "next/image";
 import { ArrowRightIcon } from "@/site/ui/icons/interface-icons";
 import { StripLine, type MemoryLine } from "./strip-line";
@@ -64,7 +64,7 @@ function Lines({ count = 2 }: { count?: 2 | 3 }) {
  */
 function Bubble({ message }: { message: Message }) {
   return (
-    <motion.div
+    <m.div
       layout="position"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: message.dim ? 0.3 : 1, y: 0 }}
@@ -79,7 +79,7 @@ function Bubble({ message }: { message: Message }) {
       ) : (
         <Lines count={message.lines} />
       )}
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -93,22 +93,22 @@ const PLACEHOLDER = "Ask anything";
 function Box({ frame, live }: { frame: WindowFrame; live: boolean }) {
   const lit = Boolean(frame.line);
   return (
-    <motion.div layout="position" transition={soft} className={`mx-2.5 mb-2.5 shrink-0 overflow-hidden rounded-2xl ring-1 transition-[box-shadow] duration-500 ${lit ? "ring-brand-200" : "ring-neutral-200"}`}>
+    <m.div layout="position" transition={soft} className={`mx-2.5 mb-2.5 shrink-0 overflow-hidden rounded-2xl ring-1 transition-[box-shadow] duration-500 ${lit ? "ring-brand-200" : "ring-neutral-200"}`}>
       <AnimatePresence initial={false}>
         {frame.line ? (
-          <motion.div key="line" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={soft} className="overflow-hidden bg-brand-50">
+          <m.div key="line" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={soft} className="overflow-hidden bg-brand-50">
             <StripLine line={frame.line} live={live} />
-          </motion.div>
+          </m.div>
         ) : null}
         {frame.pasted ? (
-          <motion.div key="pasted" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0, transition: { duration: 0.6, ease, delay: 0.3 } }} transition={{ duration: 0.9, ease }} className="overflow-hidden">
+          <m.div key="pasted" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0, transition: { duration: 0.6, ease, delay: 0.3 } }} transition={{ duration: 0.9, ease }} className="overflow-hidden">
             <span className="flex flex-col gap-1.5 px-2.5 pt-2.5">
               {/* Two lines, so the chat above keeps the date in sight. */}
               {[92, 76].map((w) => (
                 <span key={w} className="h-1.5 rounded-full bg-neutral-200/80" style={{ width: `${w}%` }} />
               ))}
             </span>
-          </motion.div>
+          </m.div>
         ) : null}
       </AnimatePresence>
       <span className="flex min-h-8 items-end gap-2 py-1 pr-1 pl-2.5">
@@ -119,7 +119,7 @@ function Box({ frame, live }: { frame: WindowFrame; live: boolean }) {
           <ArrowRightIcon size={12} strokeWidth={2} className="-rotate-90" />
         </span>
       </span>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -137,14 +137,14 @@ export function ChatWindow({ logo, name, frame, live = false, className = "" }: 
         <Logo src={logo} />
         {name}
         <AnimatePresence mode="wait" initial={false}>
-          <motion.span key={frame.label ?? ""} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="ml-auto truncate font-normal text-neutral-400">
+          <m.span key={frame.label ?? ""} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="ml-auto truncate font-normal text-neutral-400">
             {frame.label}
-          </motion.span>
+          </m.span>
         </AnimatePresence>
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <AnimatePresence initial={false}>
-          <motion.div
+          <m.div
             key={frame.chat ?? ""}
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
@@ -154,18 +154,18 @@ export function ChatWindow({ logo, name, frame, live = false, className = "" }: 
           >
             <AnimatePresence initial={false}>
               {frame.greeting ? (
-                <motion.p key="greeting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.5, delay: 0.2 } }} transition={soft} className="absolute inset-0 grid place-items-center text-[12.5px] text-neutral-500">
+                <m.p key="greeting" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.5, delay: 0.2 } }} transition={soft} className="absolute inset-0 grid place-items-center text-[12.5px] text-neutral-500">
                   {frame.greeting}
-                </motion.p>
+                </m.p>
               ) : null}
             </AnimatePresence>
             {/* A message that goes keeps its place while it fades, and only then do the ones above it move down, so nothing slides under it. */}
             <AnimatePresence initial={false}>
-              {frame.messages.map((m) => (
-                <Bubble key={m.id} message={m} />
+              {frame.messages.map((message) => (
+                <Bubble key={message.id} message={message} />
               ))}
             </AnimatePresence>
-          </motion.div>
+          </m.div>
         </AnimatePresence>
       </div>
       <Box frame={frame} live={live} />

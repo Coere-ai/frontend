@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import Image from "next/image";
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
 
@@ -49,12 +49,12 @@ function wordsOf(text: string): { key: string; word: string }[] {
 function Word({ word, at, load, live, gap }: { word: string; at: number; load: boolean; live: boolean; gap: boolean }) {
   const delay = load ? WORDS_START + at * STAGGER : 0;
   return (
-    <motion.span layout="position" transition={{ layout: { duration: 0.4, ease } }} className={`relative inline-block ${gap ? GAP : ""}`}>
-      {load ? <motion.span aria-hidden="true" className="absolute inset-y-[1px] inset-x-0 rounded-[3px] bg-brand-200" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: WORD, delay }} /> : null}
-      <motion.span className="relative" initial={live ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: load ? WORD : CHANGE, delay }}>
+    <m.span layout="position" transition={{ layout: { duration: 0.4, ease } }} className={`relative inline-block ${gap ? GAP : ""}`}>
+      {load ? <m.span aria-hidden="true" className="absolute inset-y-[1px] inset-x-0 rounded-[3px] bg-brand-200" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: WORD, delay }} /> : null}
+      <m.span className="relative" initial={live ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: load ? WORD : CHANGE, delay }}>
         {word}
-      </motion.span>
-    </motion.span>
+      </m.span>
+    </m.span>
   );
 }
 
@@ -163,9 +163,9 @@ export function StripLine({ line, live }: { line: MemoryLine; live: boolean }) {
         ))}
       </span>
       {fit.logo ? (
-        <motion.span className="shrink-0" initial={live ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: WORD, delay: WORDS_START + words.length * STAGGER }}>
+        <m.span className="shrink-0" initial={live ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: WORD, delay: WORDS_START + words.length * STAGGER }}>
           <Image src={line.logo} alt="" width={11} height={11} unoptimized />
-        </motion.span>
+        </m.span>
       ) : null}
     </span>
   );

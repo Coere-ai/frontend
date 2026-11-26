@@ -58,15 +58,17 @@ export async function revokeAllBrowsers(): Promise<void> {
  * Sets one memory backup switch from the form's `sync` or `includeSensitive`
  * field ("on" or "off"). Turning one on writes memory_backup_on, so the
  * admin panel shows when memory started leaving a browser; off writes
- * memory_deleted when the copy goes.
+ * memory_deleted when the copy goes. A change that is not saved says so,
+ * so a failed switch never looks like a dead button.
  */
-export async function setBackupSwitch(form: FormData): Promise<void> {
+export async function setBackupSwitch(_prev: FormState, form: FormData): Promise<FormState> {
   const user = await getUser();
-  if (!user || !supabaseConfigured()) return;
+  if (!user) return failed(SIGNED_OUT);
+  if (!supabaseConfigured()) return failed(UNAVAILABLE);
   const sync = form.get("sync");
   const sensitive = form.get("includeSensitive");
   const change = sync === "on" || sync === "off" ? { sync: sync === "on" } : sensitive === "on" || sensitive === "off" ? { includeSensitive: sensitive === "on" } : null;
-  if (!change) return;
+  if (!change) return failed(UNAVAILABLE);
   try {
     const membership = await readMembership(user.id);
     await setMemoryBackup(user.id, membership?.orgId ?? null, change);
@@ -76,8 +78,10 @@ export async function setBackupSwitch(form: FormData): Promise<void> {
     }
   } catch {
     console.error("memory backup switch not saved");
+    return failed(UNAVAILABLE);
   }
   revalidatePath("/account");
+  return { error: null, notice: null };
 }
 
 /** Invites a coworker's existing account to the person's organization, by the organization's own rules. */

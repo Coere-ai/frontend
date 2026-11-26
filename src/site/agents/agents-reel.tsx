@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { films, type Film } from "@/site/content/films";
 import type { ReelPart } from "@/site/content/pages/agents";
@@ -138,7 +138,7 @@ export function AgentsReel({ parts, label }: { parts: ReelPart[]; label: string 
       <div id="reel-panel" role="tabpanel" aria-labelledby={`reel-tab-${shown}`} className="relative">
         <LiveDemo key={`demo-${shown}`} film={film.slug} from={from} to={auto ? undefined : to} label={`${part.name}: ${film.title}, shown live on the app`} frameRef={frame} onState={onState} />
         {incoming === null ? null : (
-          <motion.img
+          <m.img
             key={`still-${incoming}`}
             src={posterOf(films[parts[incoming].film].slug, films[parts[incoming].film].showcase.from)}
             alt=""

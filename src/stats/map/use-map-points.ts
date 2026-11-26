@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import type { CityStat } from "@/lib/analytics/types";
 
-import { project } from "./world-shapes";
+import { project } from "./projection";
 
 /** Area, not radius, carries the value: scaling the radius directly makes ten
  *  times the traffic look a hundred times larger. */

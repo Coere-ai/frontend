@@ -3,8 +3,17 @@ import { localeRedirects, localeRewrites } from "./src/site/i18n/routing";
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
-  // Pin the workspace root so a stray lockfile above the repo is ignored.
-  turbopack: { root: import.meta.dirname },
+  turbopack: {
+    // Pin the workspace root so a stray lockfile above the repo is ignored.
+    root: import.meta.dirname,
+    // motion/react is framer-motion re-exported, but it also reads
+    // `motion` off the whole module when it loads, which keeps the full
+    // motion component, with drag and layout projection, in every page that
+    // imports anything from it. framer-motion's own entry only re-exports,
+    // so the site ships just the m components and the animation features it
+    // uses (src/site/ui/site-motion.tsx). Same package, same version.
+    resolveAlias: { "motion/react": "framer-motion" },
+  },
   poweredByHeader: false,
   // The screenshot tool (scripts/screenshots) runs next dev; its pictures never show the dev badge.
   ...(process.env.COERE_SCREENSHOTS ? { devIndicators: false as const } : {}),

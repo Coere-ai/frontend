@@ -109,8 +109,9 @@ export function ContactDialog({ open, subject, opener, onClose }: { open: boolea
                 {...(service.web ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                 className="group flex items-center gap-4 rounded-[14px] border border-white/[0.08] bg-white/[0.025] px-4 py-3.5 transition-colors hover:border-white/20 hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
               >
+                {/* Lazy, so React adds no preload for it to the head of every page; it loads only when the pop up opens. */}
                 {/* eslint-disable-next-line @next/next/no-img-element -- a small brand SVG, drawn as is */}
-                <img src={service.logo} alt="" width={28} height={28} className="size-7 shrink-0 object-contain" />
+                <img src={service.logo} alt="" width={28} height={28} loading="lazy" className="size-7 shrink-0 object-contain" />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-medium text-white">{service.name}</span>
                   <span className="block text-[13px] text-white/50">{service.line}</span>

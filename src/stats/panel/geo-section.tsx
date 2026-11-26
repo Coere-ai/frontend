@@ -1,17 +1,29 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 
 import { regionName } from "@/lib/analytics/region-names";
 import type { GeoRollup } from "@/lib/analytics/types";
 
-import { WorldMap, type MapMode } from "../map/world-map";
+import { MAP_H, MAP_W } from "../map/projection";
+import type { MapMode } from "../map/world-map";
 import { formatDuration } from "../charts/format";
 
 import { Flagged } from "./flagged";
 import { countryName, flagEmoji, isKnown, pct } from "./labels";
 import { PREVIEW_ROWS, PlaceBlock, type PlaceRow } from "./place-block";
 import { Section, Segmented, Table } from "./ui";
+
+/**
+ * The map, with every country's outline, loads in a chunk of its own once
+ * the panel is drawn, so Analytics never waits on it. Until then an empty
+ * frame of the map's own shape holds its place.
+ */
+const WorldMap = dynamic(() => import("../map/world-map").then((map) => map.WorldMap), {
+  ssr: false,
+  loading: () => <div aria-hidden="true" className="rounded-xl border" style={{ aspectRatio: `${MAP_W} / ${MAP_H}`, borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }} />,
+});
 
 /**
  * Where people are: the map with a list that follows its mode, then countries,

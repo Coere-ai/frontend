@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -106,7 +106,7 @@ export function LanguageMenu() {
       {/* Only while open, so the server and the first client render agree. */}
       {place
         ? createPortal(
-            <motion.div
+            <m.div
               ref={menu}
               id={menuId}
               style={{ top: place.top, bottom: place.bottom, right: place.right }}
@@ -136,7 +136,7 @@ export function LanguageMenu() {
                   {language.code === current.code ? <CheckIcon size={16} className="text-brand-400" /> : null}
                 </a>
               ))}
-            </motion.div>,
+            </m.div>,
             document.body,
           )
         : null}

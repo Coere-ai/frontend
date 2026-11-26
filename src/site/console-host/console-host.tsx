@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { signOut } from "@/lib/auth/sign-out";
 import { sendToExtension } from "@/lib/connect/bridge";
-import { consoleSrc, onboardingSrc } from "@/lib/dashboard/host/console-tab";
+import { consoleSrc, hostAddressShown, onboardingSrc } from "@/lib/dashboard/host/console-tab";
 import { isSignOutAsk } from "@/lib/dashboard/host/sign-out-message";
-import { extensionCookie, firstAnswering, hostStep } from "@/lib/dashboard/host/find-extension";
+import { earlyFrameId, extensionCookie, firstAnswering, hostStep } from "@/lib/dashboard/host/find-extension";
 import { helloMessage, readHello } from "@/site/bridge/messages";
 import { DarkPage } from "@/site/ui/page-theme";
 
@@ -18,7 +18,10 @@ import { InstallNote } from "./install-note";
  * runs as the extension itself, so every feature it has works here as it
  * does in its own tab. An id the policy does not name yet is remembered in
  * the cookie and the page loads once more; with no Coere answering, the
- * page says how to get it. /welcome frames the extension's onboarding page
+ * page says how to get it. When the server already allowed the id that is
+ * asked first (the coere_ext cookie, the usual case after /connect), the
+ * frame is in the page's first HTML, hidden, so the Console loads while
+ * hello runs, and shows once that id answers. /welcome frames the extension's onboarding page
  * the same way. Sign out in the Console's rail asks this page, once the
  * extension has disconnected, to sign the site out too (sign-out-message.ts).
  * The host's own page is in the dark theme like the rest of the site, so
@@ -65,6 +68,8 @@ export function ConsoleHost({ target, frameId, candidates }: { target: FrameTarg
   const frame = useRef<HTMLIFrameElement>(null);
   const key = candidates.join(",");
   const shownId = view.kind === "frame" ? view.id : null;
+  // The frame that loads while hello runs, hidden; another answer replaces or removes it.
+  const loadingId = view.kind === "frame" ? view.id : view.kind === "checking" ? earlyFrameId(frameId, candidates) : null;
 
   // The framed extension's Sign out: only from this frame, at its own origin, with the one fixed type.
   useEffect(() => {
@@ -100,26 +105,35 @@ export function ConsoleHost({ target, frameId, candidates }: { target: FrameTarg
     };
   }, [key, frameId]);
 
-  // The finish screen plays once: the frame has it, so a reload of this page does not play it again.
-  const finishing = target.page === "console" && target.finish === true;
+  // Cori's tour and the finish screen play once: the frame has them, so a reload of this page plays neither again.
+  const onConsole = target.page === "console";
   useEffect(() => {
-    if (!shownId || !finishing) return;
-    const url = new URL(location.href);
-    url.searchParams.delete("finish");
-    history.replaceState(history.state, "", url.toString());
-  }, [shownId, finishing]);
+    if (!shownId || !onConsole) return;
+    const next = hostAddressShown(location.href);
+    if (next) history.replaceState(history.state, "", next);
+  }, [shownId, onConsole]);
 
-  if (view.kind === "missing") return <InstallNote />;
-  if (view.kind === "checking")
-    return (
-      <main aria-busy="true">
-        <DarkPage className="min-h-screen">{null}</DarkPage>
-      </main>
-    );
+  if (view.kind === "missing") return <InstallNote page={target.page} />;
+  const shown = view.kind === "frame";
+  // One tree for both states, so the frame that loaded hidden is the one that shows, never loaded twice.
   return (
-    <main>
-      <DarkPage>
-        <iframe ref={frame} src={srcFor(view.id, target)} title="Coere" allow="clipboard-write" className="fixed inset-0 h-full w-full border-0 bg-night" />
+    <main aria-busy={shown ? undefined : true}>
+      <DarkPage className="min-h-screen">
+        {shown ? null : (
+          <p role="status" className="sr-only">
+            Opening Coere
+          </p>
+        )}
+        {loadingId ? (
+          <iframe
+            key={loadingId}
+            ref={frame}
+            src={srcFor(loadingId, target)}
+            title="Coere"
+            allow="clipboard-write"
+            className={`fixed inset-0 h-full w-full border-0 bg-night ${shown ? "" : "invisible"}`}
+          />
+        ) : null}
       </DarkPage>
     </main>
   );

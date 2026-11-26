@@ -6,6 +6,7 @@ import { getLocale, getMessages } from "@/site/i18n/server";
 import { Footer } from "@/site/footer/footer";
 import { Navbar } from "@/site/nav/navbar";
 import { SiteTracker } from "@/site/tracker/site-tracker";
+import { SiteMotion } from "@/site/ui/site-motion";
 
 /** Every page of the site is dark, so the browser starts dark too. */
 export const viewport = darkViewport;
@@ -19,19 +20,22 @@ export const viewport = darkViewport;
  * language, given here once. The contact layer turns every link that
  * writes to the team, and every Book a demo, into its pop up. The navbar
  * gets the newest posts' slug, title and cover here, on the server, so the
- * post list never ships to the browser.
+ * post list never ships to the browser. SiteMotion gives every animation
+ * Motion's small feature set and the visitor's reduced motion setting.
  */
 export default async function SiteLayout({ children }: LayoutProps<"/[lang]">) {
   const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
   return (
     <I18nProvider locale={locale} messages={{ chrome: messages.chrome, catalog: messages.catalog }}>
-      <div className="flex min-h-dvh flex-col bg-(--background) text-neutral-950">
-        <Navbar posts={navPosts()} />
-        <main className="flex-1">{children}</main>
-        <Footer />
-        <SiteTracker />
-        <ContactLayer />
-      </div>
+      <SiteMotion>
+        <div className="flex min-h-dvh flex-col bg-(--background) text-neutral-950">
+          <Navbar posts={navPosts()} />
+          <main className="flex-1">{children}</main>
+          <Footer />
+          <SiteTracker />
+          <ContactLayer />
+        </div>
+      </SiteMotion>
     </I18nProvider>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Stage } from "@/site/blocks/stage";
 import { backgrounds } from "@/site/content/backgrounds";
@@ -107,7 +107,7 @@ export function Capabilities({ words }: { words: { title: string; line: string; 
               <Stage background={backgrounds.prism} className="aspect-[16/11] shadow-[0_40px_100px_-40px_rgba(23,27,77,0.45)] dark:shadow-none">
                 <div aria-hidden="true" className="absolute inset-0 bg-neutral-950/25" />
                 <AnimatePresence initial={false}>
-                  <motion.div
+                  <m.div
                     key={active.slug}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -116,7 +116,7 @@ export function Capabilities({ words }: { words: { title: string; line: string; 
                     className="absolute inset-0 grid place-items-center p-[6%]"
                   >
                     <FilmFrame film={films[active.film]} preview className="rounded-xl shadow-[0_40px_100px_-30px_rgba(0,0,0,0.85)] ring-1 ring-white/15" />
-                  </motion.div>
+                  </m.div>
                 </AnimatePresence>
               </Stage>
               <p className="mt-4 text-[14px] text-neutral-600 lg:hidden dark:text-white/65">{active.description}</p>

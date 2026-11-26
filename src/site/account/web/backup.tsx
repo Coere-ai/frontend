@@ -1,11 +1,22 @@
-import { setBackupSwitch } from "@/app/[lang]/(site)/account/actions";
+"use client";
 
+import { useActionState } from "react";
+
+import { setBackupSwitch, type FormState } from "@/app/[lang]/(site)/account/actions";
+import { FormStatus } from "@/site/account/auth-shell";
+
+import { switchLabel, switchQuestion, type BackupField } from "./backup-switch";
+import { ConfirmButton } from "./confirm-button";
 import { Part, Row, rowButtonClass } from "./rows";
+
+const initial: FormState = { error: null, notice: null };
 
 /**
  * The two memory backup switches. Coere's Settings can turn them off; only
  * this page turns them on, signed in on coere.ai, so a token copied from a
  * browser cannot start sending memory here (docs/accounts.md 8.12).
+ * Turning the backup off deletes the copy, so it asks first. A switch reads
+ * Turning on or Turning off while it saves, and says so when it did not.
  */
 export function Backup({ sync, includeSensitive }: { sync: boolean; includeSensitive: boolean }) {
   return (
@@ -22,13 +33,23 @@ export function Backup({ sync, includeSensitive }: { sync: boolean; includeSensi
   );
 }
 
-function Switch({ field, on }: { field: "sync" | "includeSensitive"; on: boolean }) {
+function Switch({ field, on }: { field: BackupField; on: boolean }) {
+  const [state, action, pending] = useActionState(setBackupSwitch, initial);
+  const question = switchQuestion(field, on);
+  const label = switchLabel(on, pending);
   return (
-    <form action={setBackupSwitch}>
+    <form action={action} className="flex flex-col items-end gap-1">
       <input type="hidden" name={field} value={on ? "off" : "on"} />
-      <button type="submit" className={rowButtonClass}>
-        {on ? "Turn off" : "Turn on"}
-      </button>
+      {question ? (
+        <ConfirmButton question={question} disabled={pending} className={`${rowButtonClass} disabled:opacity-60`}>
+          {label}
+        </ConfirmButton>
+      ) : (
+        <button type="submit" disabled={pending} className={`${rowButtonClass} disabled:opacity-60`}>
+          {label}
+        </button>
+      )}
+      <FormStatus error={state.error} />
     </form>
   );
 }

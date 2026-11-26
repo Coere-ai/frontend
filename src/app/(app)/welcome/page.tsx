@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 
-import { requireUser } from "@/lib/auth/user";
+import { requireFramingUser } from "@/lib/auth/user";
 import { darkViewport } from "@/lib/seo";
 import { frameExtensionId, helloCandidates } from "@/lib/dashboard/host/frame-id";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
@@ -34,7 +34,7 @@ export default async function WelcomePage({ searchParams }: PageProps<"/welcome"
     if (typeof value === "string") query[k] = value;
   }
   const back = new URLSearchParams(query).toString();
-  await requireUser(back ? `/welcome?${back}` : "/welcome");
+  await requireFramingUser(back ? `/welcome?${back}` : "/welcome");
 
   const cookie = (await cookies()).get(EXTENSION_COOKIE)?.value;
   const rules = { ids: process.env.COERE_EXTENSION_IDS, production: process.env.NODE_ENV === "production" };

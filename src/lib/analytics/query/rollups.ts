@@ -1,3 +1,4 @@
+import { isOwnReferrer, referrerLabel } from "../referrers";
 import type { BreakdownRow, CityStat, CountryStat, GeoRollup, RegionStat, SiteTotals } from "../types";
 
 import type { VisitRow } from "./rows";
@@ -39,6 +40,20 @@ export function breakdown(
       share: total ? rows.length / total : 0,
     }))
     .sort((a, b) => b.views - a.views);
+}
+
+/**
+ * Where visits came from, biggest first. Views whose page before was one
+ * of this site's own are left out: they are the second and later pages of
+ * a visit, and counting them would rank each source by how many pages its
+ * visitors read, or call them Direct.
+ */
+export function referrerBreakdown(visits: VisitRow[]): BreakdownRow[] {
+  return breakdown(
+    visits.filter((v) => !v.referrer || !isOwnReferrer(v.referrer)),
+    (v) => v.referrer ?? "",
+    referrerLabel,
+  );
 }
 
 /** Countries, regions and plottable cities for one set of visits. */

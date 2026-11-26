@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
@@ -20,12 +20,12 @@ export function MeasuredHeight({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <motion.div
+    <m.div
       animate={{ height }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
       className="overflow-hidden"
     >
       <div ref={inner}>{children}</div>
-    </motion.div>
+    </m.div>
   );
 }

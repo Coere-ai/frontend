@@ -1,8 +1,8 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import Link from "@/site/i18n/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { industriesIn } from "@/site/content/industries";
 import { navTabs, startHref, type NavTabId } from "@/site/content/navigation";
 import { productsIn } from "@/site/content/products";
@@ -39,7 +39,9 @@ const itemsIn = ({ chrome: { nav }, catalog }: Pick<Messages, "chrome" | "catalo
  * The menu below lg: a dark glass card under the glass bar, filling the rest of
  * the screen. Each tab folds open to its links, then come Start for free,
  * Log in and the language. While it is open the page behind it doesn't
- * scroll. `posts` are the newest posts the navbar was given.
+ * scroll, and its first tab takes focus as it opens; the navbar closes it
+ * on Escape and makes the page behind it inert. `posts` are the newest
+ * posts the navbar was given.
  */
 export function MobileMenu({ open, onClose, posts }: { open: boolean; onClose: () => void; posts: readonly NavPost[] }) {
   const [expanded, setExpanded] = useState<NavTabId | null>("products");
@@ -47,9 +49,11 @@ export function MobileMenu({ open, onClose, posts }: { open: boolean; onClose: (
   const catalog = useMessages("catalog");
   const items = itemsIn({ chrome, catalog }, posts);
   const t = chrome.nav;
+  const nav = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    nav.current?.querySelector<HTMLElement>("button")?.focus();
     const previous = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
     return () => {
@@ -60,7 +64,7 @@ export function MobileMenu({ open, onClose, posts }: { open: boolean; onClose: (
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div
+        <m.div
           id="mobile-menu"
           // Marks the card dark for the language button inside it, whatever the bar's tone.
           data-tone="dark"
@@ -70,7 +74,7 @@ export function MobileMenu({ open, onClose, posts }: { open: boolean; onClose: (
           transition={{ duration: 0.2 }}
           className="group/nav fixed inset-x-3 top-[80px] bottom-3 overflow-y-auto rounded-[20px] border border-white/10 bg-[#12111b]/95 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_30px_80px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl sm:inset-x-4 md:inset-x-6 lg:hidden"
         >
-          <nav aria-label={t.mobile} className="px-5 pt-1 pb-8">
+          <nav ref={nav} aria-label={t.mobile} className="px-5 pt-1 pb-8">
             {navTabs.map((tab) => (
               <div key={tab.id} className="border-b border-white/10">
                 <button
@@ -106,7 +110,7 @@ export function MobileMenu({ open, onClose, posts }: { open: boolean; onClose: (
               <LanguageMenu />
             </div>
           </nav>
-        </motion.div>
+        </m.div>
       ) : null}
     </AnimatePresence>
   );

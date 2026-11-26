@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
 import { Fragment } from "react";
 
 import { digitsOf, type TimeLeft } from "@/lib/launch/countdown";
@@ -26,25 +26,28 @@ const cell = "relative inline-block overflow-hidden px-[0.01em] py-[0.08em]";
 /**
  * One digit. When it changes only that digit rolls: the old one drops out
  * and the new one comes down into its place. With reduced motion it simply
- * changes.
+ * changes. It loads Motion's animation features itself, since the admin
+ * panel's preview sits outside the site layout that gives them.
  */
 function RollingDigit({ digit }: { digit: string }) {
   const still = useReducedMotion();
   if (still) return <span className={cell}>{digit}</span>;
   return (
     <span className={`${cell} [mask-image:linear-gradient(to_bottom,transparent,#000_18%,#000_82%,transparent)]`}>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span
-          key={digit}
-          className="block"
-          initial={{ y: "-80%", opacity: 0 }}
-          animate={{ y: "0%", opacity: 1 }}
-          exit={{ y: "80%", opacity: 0 }}
-          transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {digit}
-        </motion.span>
-      </AnimatePresence>
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <m.span
+            key={digit}
+            className="block"
+            initial={{ y: "-80%", opacity: 0 }}
+            animate={{ y: "0%", opacity: 1 }}
+            exit={{ y: "80%", opacity: 0 }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {digit}
+          </m.span>
+        </AnimatePresence>
+      </LazyMotion>
     </span>
   );
 }

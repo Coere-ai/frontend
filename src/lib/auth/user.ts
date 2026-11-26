@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import { accountsConfigured, sessionClient } from "@/lib/supabase/server";
 
+import { claimsUser } from "./claims-user";
 import { safeNext } from "./next-path";
 import { signedInRecently } from "./recent-sign-in";
 
@@ -37,6 +38,25 @@ export async function getUser(): Promise<AccountUser | null> {
  */
 export async function requireUser(next = "/dashboard"): Promise<AccountUser> {
   const user = await getUser();
+  if (!user) redirect(`/sign-in?next=${encodeURIComponent(safeNext(next))}`);
+  return user;
+}
+
+/**
+ * The account for the two pages that only frame Coere, /dashboard and
+ * /welcome, or a redirect to sign in that comes back to `next`. The proxy
+ * has just refreshed the session with `getUser`, so this checks the access
+ * token's signature with `getClaims` instead of asking Supabase Auth a
+ * second time: with the project's asymmetric signing keys that check is
+ * local against the cached JWKS, and with a shared secret getClaims asks
+ * Auth as getUser does. The trade off: a session revoked elsewhere still
+ * frames Coere until its access token expires, at most an hour. These
+ * pages write nothing and the framed extension checks its own token, so
+ * every page, action and route that reads or writes keeps `requireUser`.
+ */
+export async function requireFramingUser(next: string): Promise<AccountUser> {
+  const { data, error } = accountsConfigured() ? await (await sessionClient()).auth.getClaims() : { data: null, error: null };
+  const user = claimsUser(data, error);
   if (!user) redirect(`/sign-in?next=${encodeURIComponent(safeNext(next))}`);
   return user;
 }
