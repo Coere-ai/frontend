@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { newPasswordProblem } from "@/lib/account/password-change";
+import { shareUsageAtSignUp } from "@/lib/account/usage-choice";
 import { createAccount, type Created } from "@/lib/auth/create-account";
 import { overLimit, signUpOverLimit } from "@/lib/auth/guard";
 import { markSignedIn } from "@/lib/auth/hint-cookie";
@@ -20,6 +21,7 @@ import { accountsConfigured, sessionClient } from "@/lib/supabase/server";
  * in and goes on to `next`. No email is asked for and none is sent: the
  * server makes the Supabase user already confirmed (create-account.ts).
  * The person has to pick a free username, so a taken one is said plainly.
+ * A sign up with Global Privacy Control starts with usage statistics off.
  */
 export async function signUp(_prev: SignUpState, form: FormData): Promise<SignUpState> {
   const next = safeNext(String(form.get("next") ?? ""));
@@ -49,7 +51,7 @@ export async function signUp(_prev: SignUpState, form: FormData): Promise<SignUp
 
   let made: Created;
   try {
-    made = (await usernameTaken(username)) ? { ok: false, reason: "taken" } : await createAccount(username, password);
+    made = (await usernameTaken(username)) ? { ok: false, reason: "taken" } : await createAccount(username, password, { shareUsage: shareUsageAtSignUp(head) });
   } catch {
     made = { ok: false, reason: "unavailable" };
   }
