@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 
 import { isTrackedPath } from "@/lib/analytics/tracked-paths";
@@ -18,6 +20,15 @@ test("the policy names the backup controls as the Console's Account card labels 
   for (const label of ["Back up memory to coere.ai", "Include sensitive memories in the backup", "Delete memory copy"]) {
     assert.ok(text("backup").includes(label), label);
   }
+});
+
+test("the policy names each switch on the account page's Memory backup part by its label there", () => {
+  // src/site/account/web/backup.tsx: the policy tells a person which switch to press on /account.
+  const source = readFileSync(path.join(process.cwd(), "src/site/account/web/backup.tsx"), "utf8");
+  const labels = [...source.matchAll(/<Row name="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(labels.length >= 2, "backup.tsx rows");
+  for (const label of labels) assert.ok(text("backup").includes(label), label);
+  assert.ok(labels.includes("Include sensitive memories in the backup"));
 });
 
 test("the analytics section names every account page the tracker skips", () => {
