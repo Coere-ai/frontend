@@ -44,6 +44,7 @@ export const chrome = {
     industries: "Industries",
     pricing: "Pricing",
     privacy: "Privacy policy",
+    cookies: "Cookie settings",
   },
   /** Buttons and links the pages share. */
   common: {
@@ -74,6 +75,29 @@ export const chrome = {
     appleMail: "Or your default mail app",
     close: "Close",
   },
+  /** The cookie banner and the cookie settings, drawn from the footer on every page. */
+  consent: {
+    region: "Cookie choice",
+    title: "Your cookie choice",
+    line: "coere.ai needs a few cookies to work. With your yes, it also counts visits to improve the site and can show the Cal.com booking calendar. Nothing optional runs until you choose.",
+    acceptAll: "Accept all",
+    rejectAll: "Reject all",
+    choose: "Choose",
+    settingsTitle: "Cookie settings",
+    settingsLine: "Choose what coere.ai may use. You can change this at any time from Cookie settings at the foot of every page.",
+    necessaryTitle: "Needed for the site",
+    necessaryLine: "Keep you signed in, remember this choice and run the product previews. They hold no tracking id.",
+    alwaysOn: "Always on",
+    analyticsTitle: "Site statistics",
+    analyticsLine: "Counts which pages are read, for how long and from which country. A random id stays in this browser for up to 395 days. Turning this off deletes it.",
+    bookingTitle: "Booking calendar",
+    bookingLine: "Shows the Cal.com calendar in Book a demo. Cal.com sets its own cookies and receives your IP address.",
+    signalGpc: "Your browser sends Global Privacy Control, so coere.ai keeps these off.",
+    signalDnt: "Your browser sends Do Not Track, so coere.ai keeps these off.",
+    save: "Save choices",
+    list: "Every cookie coere.ai uses",
+    close: "Close",
+  },
   /** The booking pop up, opened by every Book a demo. */
   booking: {
     title: "Book a demo",
@@ -83,6 +107,9 @@ export const chrome = {
     failed: "The calendar could not load here.",
     openPage: "Open the booking page",
     close: "Close",
+    notice: "The calendar comes from Cal.com. Loading it lets Cal.com set its own cookies and see your IP address.",
+    load: "Load Cal.com",
+    email: "Email us",
   },
   notFound: {
     title: "Page not found",

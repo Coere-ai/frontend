@@ -45,6 +45,7 @@ export const chrome: Messages["chrome"] = {
     industries: "Sectoren",
     pricing: "Prijzen",
     privacy: "Privacybeleid",
+    cookies: "Cookie-instellingen",
   },
   common: {
     waitlist: "Meld je aan voor de wachtlijst",
@@ -74,6 +75,29 @@ export const chrome: Messages["chrome"] = {
     appleMail: "Of je standaard mailapp",
     close: "Sluiten",
   },
+  /** The cookie banner and the cookie settings, drawn from the footer on every page. */
+  consent: {
+    region: "Cookiekeuze",
+    title: "Jouw cookiekeuze",
+    line: "coere.ai heeft een paar cookies nodig om te werken. Met jouw toestemming telt het ook bezoeken om de site te verbeteren en kan het de boekingsagenda van Cal.com tonen. Niets optioneels draait voordat je kiest.",
+    acceptAll: "Alles accepteren",
+    rejectAll: "Alles weigeren",
+    choose: "Kiezen",
+    settingsTitle: "Cookie-instellingen",
+    settingsLine: "Kies wat coere.ai mag gebruiken. Je kunt dit altijd wijzigen via Cookie-instellingen onderaan elke pagina.",
+    necessaryTitle: "Nodig voor de site",
+    necessaryLine: "Houden je ingelogd, onthouden deze keuze en laten de productvoorbeelden werken. Ze bevatten geen volg-id.",
+    alwaysOn: "Altijd aan",
+    analyticsTitle: "Sitestatistieken",
+    analyticsLine: "Tellen welke pagina's worden gelezen, hoe lang en vanuit welk land. Een willekeurige id blijft tot 395 dagen in deze browser. Uitzetten wist hem.",
+    bookingTitle: "Boekingsagenda",
+    bookingLine: "Toont de agenda van Cal.com bij Plan een demo. Cal.com plaatst eigen cookies en ontvangt je IP-adres.",
+    signalGpc: "Je browser stuurt Global Privacy Control, dus coere.ai laat deze uit.",
+    signalDnt: "Je browser stuurt Do Not Track, dus coere.ai laat deze uit.",
+    save: "Keuze opslaan",
+    list: "Alle cookies die coere.ai gebruikt",
+    close: "Sluiten",
+  },
   /** The booking pop up, opened by every Book a demo. */
   booking: {
     title: "Plan een demo",
@@ -83,6 +107,9 @@ export const chrome: Messages["chrome"] = {
     failed: "De agenda kon hier niet laden.",
     openPage: "Open de boekingspagina",
     close: "Sluiten",
+    notice: "De agenda komt van Cal.com. Als je hem laadt, kan Cal.com eigen cookies plaatsen en je IP-adres zien.",
+    load: "Cal.com laden",
+    email: "Mail ons",
   },
   notFound: {
     title: "Pagina niet gevonden",
