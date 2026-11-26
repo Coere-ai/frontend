@@ -152,8 +152,27 @@ pages stay static.
 
 A second cookie, `coere_signed_in=1`, is readable by scripts and holds
 nothing else. The navbar reads it on the client to show "Dashboard" instead
-of "Sign in". It is set on sign in and cleared on sign out. It grants
-nothing.
+of "Sign in". It is set on sign in and cleared on sign out, together with
+`coere_ext` (section 4). It grants nothing.
+
+The visitor's cookie choice is the necessary cookie `coere_consent`:
+version, site statistics 0 or 1, booking calendar 0 or 1, and the time in
+epoch seconds, joined by dots. It lasts 180 days, is Secure and SameSite
+Lax, and is readable by the page, which writes it from the cookie banner or
+Cookie settings (footer, `/privacy#cookies`, `/account`). Global Privacy
+Control and Do Not Track (`Sec-GPC: 1`, `DNT: 1`) refuse everything
+optional and show no banner. Until a choice, nothing optional runs: the
+site statistics beacon stores no id and sends nothing, and Cal.com loads
+only after booking consent or a press on Load Cal.com. `/api/site/track`
+drops every beacon without site statistics consent or with either signal.
+After a yes, counting starts with the next page view: the page where the
+choice was made sends nothing more. The visitor id is `site.vid` in
+localStorage, `{ id, at }`, replaced after 395 days and deleted at once when
+site statistics are turned off. An id deleted that way is never sent again,
+even by a page still open. The older `coere_vid` key is left alone until a
+choice: a yes moves it into `site.vid`, and a no or either signal deletes it.
+Every cookie and storage key is listed in `src/site/content/cookies.ts`,
+drawn on `/privacy#cookies`.
 
 ### 3.3 Pages
 
@@ -321,6 +340,13 @@ else, so no request builder changes.
   `coere.account`.
 - Every other address passes through untouched.
 
+The build speed benchmark's scratch memories (evals-page.md 11) get the
+same account fetch, behind a meter that reads only each request's address
+and each answer's status and `x-coere-limit`, so their calls reach the
+site exactly as a build's do, only on the person's Start. The benchmark
+also reads `GET /api/v1/account` for the plan's room and the site's own
+count, read only.
+
 The background pushes the token to the worker with an `account.token`
 engine call on startup, on install and whenever `coere.account` changes.
 The worker also asks for it when it starts, since the worker restarts on
@@ -407,7 +433,8 @@ access hook at `memory.changed`.
   `coere.fileupload`, `coere.devtools`, `coere.voice`, and
   `coere.browser_use` with only `level`, `model` and `blocked`. The
   `on` and `grantedAt` fields never sync: turning Browser Use on stays
-  something the person does in this browser.
+  something the person does in this browser. `coere.anysite` (Add memory on
+  any website, 6.10) does not sync either, for the same reason.
 - **Pull.** On startup, every 30 minutes, after a connect and on the
   bridge's `coere.settings`, it calls `GET /api/v1/settings` and writes each
   key whose value differs. A write it made itself is not pushed back.
@@ -433,6 +460,12 @@ A `context_import` or a `transfer` also carries `tokensSaved`: the tokens
 the person would have pasted by hand (the raw chats, as the local
 Statistics counts them) minus the tokens Coere sent. The site adds it to
 the person's running total (section 15).
+
+Add memory on any website (6.10) has no kind yet. The site's events
+parser refuses a whole batch when one kind is unknown, so a new kind sent
+before the site knows it would drop every other count with it. A kind can
+be added once the site takes it, holding only that it happened and how
+many memories went, never a host name.
 
 ### 6.8 The dashboard
 
@@ -481,7 +514,10 @@ never names a path of its own. Deleting the account, or revoking this
 browser, then removes `coere.account`.
 
 - **Statistics**, the original section, shows in v4's rail without the
-  Dev Tools switch. Benchmarks and Evals stay out.
+  Dev Tools switch.
+- **Benchmarks** shows while Dev Tools is on and holds the build speed
+  benchmark (evals-page.md 11). Evals stays out. LoCoMo and LongMemEval
+  need a model key, which v4 does not have.
 - **The Account card** in Settings: the username, **Manage on coere.ai** and
   **Disconnect**, then the connected browsers with **Revoke**
   (`GET /devices`, `POST /devices/{id}/revoke`), the switches **Back up
@@ -682,6 +718,106 @@ Not now keeps the waiting count and its time in `coere.memory.prompt`
 `coere.memory.offer`. The offer comes back only after 10 more chats wait,
 or a day later with at least one more, so capture saving one chat does not
 bring it back. Build memory opens the Memory page's live view.
+
+### 6.10 Add memory on any website (experimental)
+
+The owner's ask of 2026-11-25: in any website's text box, not only the nine
+AIs, the person can add their memory. It ships in v4 only, behind
+`__COERE_VERSION__ === 4`, off by default.
+
+**The switch.** Settings' Experimental card, right after the Account card: "Add memory on
+any website", with the key Chrome lists for it and a Change keys button
+that opens chrome://extensions/shortcuts. It lives in `coere.anysite`
+(`{v: 1, on}`) and never syncs (6.6).
+
+**Two ways in, nothing on a site until then.** No right click menu, no
+content script on every site and no new permission or host.
+
+- The `add-memory` command, suggested Alt+Shift+Y, the third of Chrome's
+  four suggested keys (Search chats has Alt+Shift+M, Rewrite Alt+Shift+R).
+  Y is none of Chrome's own keys on Windows, Linux, ChromeOS or Mac, and
+  none of the keys Settings offers for Cori and Search chats (Alt+Shift+B
+  and Alt+Shift+K), which a command would take before the page heard them.
+  When another extension holds it, Chrome leaves it unset and the card says
+  how to set one.
+- Add memory to this page in the toolbar popup, above Home's summary,
+  shown only while the switch is on and the tab is a plain page.
+
+Both are the person's gestures, which grant `activeTab` for that tab.
+
+**The worker's gates, in order** (`anysite/background/start.ts`): the
+switch is on; Chrome shows the tab's address; the window is not Incognito
+(the any site version of a temporary chat); the address is http or https,
+not the Web Store, not one of the nine AIs (their strip stays) and not
+coere.ai; a panel already open on the tab closes instead (a second press is
+a toggle). `anysite.start` is taken only from `popup.html`'s own address.
+
+**The page script** (`entrypoints/anysite-page.ts`, `anysite/page/`) runs in
+the tab's top frame, isolated world. It follows focus into open shadow
+roots and same origin frames and refuses password, email, tel, number,
+hidden and other non text inputs, read only, disabled and inert fields,
+secret and payment autocomplete tokens, fields the page kit's `flagsOf`
+names secret or payment, short numeric code boxes, and fields the person
+cannot see. A frame's body that is editable (TinyMCE, CKEditor 4) or in
+`designMode` is an editor. An editor in an open shadow root keeps its caret
+in the root's own selection, since Chrome moves the document's selection
+out to the host, so the caret is read and put back there. A field in another origin's frame gets its own note. It reads
+only that field's words around the caret (4,000 before, 2,000 after) and
+connects one `coere.anysite` port, which the worker takes only from that
+tab, frame 0 and the document Chrome ran the script in.
+
+**The engine** (`memory.contextPage`, `smart/page-pick.ts`) runs the same
+`selectContext` as `memory.contextFor` under the app key `app:page`, so
+blocked topics, left out AIs, the core pack switch and the budget act as on
+the nine AIs. Sensitive memories are always left out: the call has no
+switch for them, and it sets `foodRules: false`, so the allergies and diet
+rules a food or medicine draft brings on the nine AIs stay out too. An input is held to 500 tokens. About me and Also related
+rows start unticked. A contact line (an email, a phone) goes only when the
+box's words ask for it, as on the nine AIs (memory 3.11). Only the worker calls it; `engine-access` refuses it
+to every site tab. It calls no AI and writes nothing, so no tracker,
+Statistics row or usage count is touched.
+
+**The panel** draws in Coere's closed layer, one fixed size in every state,
+shortened only when the viewport is too short for it. It sits under the
+caret's line or the field, above when there is no room below, then to the
+right or the left of a tall field, and over the field only when no side
+has room. For a field in a dialog opened with `showModal()`, the layer
+moves into that dialog and shows as a manual popover, so it draws in the
+top layer above the dialog and its backdrop; the dialog's close ends it.
+Before Add the page holds only previews; the worker keeps the text. Add
+counts only a trusted press that began 400 ms after the panel last showed
+or moved, that lands on Coere's layer, while Chrome's IntersectionObserver
+v2 reports Add as truly seen (not covered, faded or filtered). The layer
+host's style is `!important`, only a scroll or resize the browser made
+moves the panel, and Add never takes focus by itself, so one key the page
+asks for cannot press it. Nothing in the panel can be selected, and
+selection and copy events stop inside it, so the page never reads a
+preview through its own `getSelection()`. A box with a maxLength keeps Add
+off when the block would not fit the room left in it. Then the worker sends the block of the ticked rows, with
+Coere's open and close lines, and the page puts it in at the saved caret
+through the kit's inserters (`@coere/platforms/insert-caret`), with a
+form submit guard on while it runs. It never sends a key, presses Enter or
+submits. Esc, Cancel, the cross or a press outside closes it with no
+change. Tab goes round the panel's own controls and Shift Tab stops at the
+first, so focus never slips out to the page and Add is always the last
+control to reach from the panel box. An Esc pressed anywhere on the page
+closes it too. The 400 ms wait starts again when the panel moves or
+changes height, since a new height moves Add. A session lifted into a
+modal dialog ends when the page removes that dialog, which fires no close
+event. The panel's Esc is kept from the page, so a dialog the field sits
+in stays open. The panel sets its own color-scheme, so its checkboxes and
+scrollbar follow dark.
+
+**Copy.** Title Add memory, the word Experimental, "Adds to {host}" (the
+host from the worker's own tab read). Notes: "Click into a text box
+first.", "Coere doesn't add memory to this kind of field.", "This box is in
+a part of the page Coere can't reach.", "Copied. Paste it into the box.",
+"Coere couldn't add it here.", "Only part of it fit. Check the box before
+you send." and "Coere stopped. Start Add memory
+again." Empty and not built states say so in the panel.
+
+**Left for later.** Saved chat excerpts in the panel: the saved chats path
+reads trackers by an AI's platform and refuses any other key.
 
 ## 7. The person's dashboard on coere.ai
 
@@ -1521,6 +1657,11 @@ The README's "What each version sends" gains a v4 paragraph:
   never to coere.ai. Suggest only shows them. Temporary chats, the current
   chat, AIs and chats left out of memory, sensitive chats unless Include
   sensitive memories is on, and forgotten words never go (section 6.9).
+- The build speed benchmark in Dev Tools (evals-page.md 11) sends what a
+  memory build sends, the same way, only when the person presses its Start.
+- Add memory on any website (6.10) sends coere.ai nothing: the field's
+  words, the page's address and the memory chosen stay in the browser,
+  and no usage kind counts it yet.
 
 ## 14. Organizations
 

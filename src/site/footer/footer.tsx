@@ -4,6 +4,8 @@ import { emailHref } from "@/site/content/navigation";
 import { productsIn } from "@/site/content/products";
 import { getMessages } from "@/site/i18n/server";
 import type { Messages } from "@/site/i18n/messages/types";
+import { ConsentBanner } from "@/site/consent/consent-banner";
+import { CookieSettingsButton } from "@/site/consent/cookie-settings";
 import { BrandLockup } from "@/site/nav/brand-lockup";
 import { Container } from "@/site/ui/container";
 
@@ -37,8 +39,10 @@ function currentYear(): number {
 
 /**
  * The site footer: the product, company and resource links, the copyright
- * line and the privacy policy. Under a dark page (see DarkPage) it turns
- * near black with light words, so the page stays dark to its end.
+ * line, the privacy policy and Cookie settings. Under a dark page (see
+ * DarkPage) it turns near black with light words, so the page stays dark to
+ * its end. It also mounts the cookie banner, which every public page needs
+ * and which draws only on the client, so the footer stays static.
  */
 export async function Footer() {
   const messages = await getMessages();
@@ -70,10 +74,14 @@ export async function Footer() {
       </Container>
       <Container className="flex flex-col gap-3 border-t border-neutral-100 py-6 text-[13px] text-neutral-500 sm:flex-row dark:border-white/10 dark:text-white/55 sm:items-center sm:justify-between">
         <p>© {currentYear()} Coere AI</p>
-        <Link href="/privacy" className="hover:text-neutral-950 dark:hover:text-white">
-          {t.privacy}
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Link href="/privacy" className="hover:text-neutral-950 dark:hover:text-white">
+            {t.privacy}
+          </Link>
+          <CookieSettingsButton className="cursor-pointer text-left hover:text-neutral-950 dark:hover:text-white" />
+        </div>
       </Container>
+      <ConsentBanner />
     </footer>
   );
 }

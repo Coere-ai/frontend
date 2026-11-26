@@ -8,6 +8,14 @@ const PRODUCTS = ["connect", "solutions", "forge", "agents"];
 const INDUSTRIES = ["finance", "technology", "commerce", "consumer", "manufacturing", "energy", "education", "legal"];
 const HOME_SECTIONS = ["ais", "products", "solves", "blog"];
 
+/**
+ * A choice already made (Reject all, made now), so the cookie banner covers
+ * none of the pictures. The banner has its own pictures (scripts/e2e/consent.mjs).
+ */
+async function chooseCookies(context, base) {
+  await context.addCookies([{ name: "coere_consent", value: `1.0.0.${Math.floor(Date.now() / 1000)}`, url: base, sameSite: "Lax" }]);
+}
+
 async function open(page, base, path) {
   await page.goto(`${base}${path}`, { waitUntil: "load" });
   await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
@@ -15,6 +23,7 @@ async function open(page, base, path) {
 
 export async function shootSite(browser, base, shooter, { scale }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
+  await chooseCookies(context, base);
   const page = await context.newPage();
   await shooter.prepare(page, { allNear: true });
   // Whole pages wait for their films to start, and the countdown pages are taken still.
@@ -121,6 +130,7 @@ export async function shootSite(browser, base, shooter, { scale }) {
 
   // A few at phone width.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: scale, isMobile: true, hasTouch: true });
+  await chooseCookies(phone, base);
   const p = await phone.newPage();
   await shooter.prepare(p, { allNear: true });
   for (const [name, path] of [["phone-home", "/"], ["phone-product-connect", "/products/connect"], ["phone-pricing", "/pricing"], ["phone-install", "/install"], ["phone-sign-in", "/sign-in"], ["phone-about", "/about"], ["phone-blog", "/blog"]]) {

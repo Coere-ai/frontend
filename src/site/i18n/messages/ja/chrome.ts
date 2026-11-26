@@ -45,6 +45,7 @@ export const chrome: Messages["chrome"] = {
     industries: "業界",
     pricing: "料金",
     privacy: "プライバシーポリシー",
+    cookies: "Cookieの設定",
   },
   common: {
     waitlist: "ウェイトリストに登録",
@@ -74,6 +75,29 @@ export const chrome: Messages["chrome"] = {
     appleMail: "または既定のメールアプリ",
     close: "閉じる",
   },
+  /** The cookie banner and the cookie settings, drawn from the footer on every page. */
+  consent: {
+    region: "Cookieの選択",
+    title: "Cookieの選択",
+    line: "coere.aiの動作には、いくつかのCookieが必要です。同意いただくと、サイト改善のために訪問数を数え、Cal.comの予約カレンダーも表示できるようになります。選ぶまで、必須でないものは一切動きません。",
+    acceptAll: "すべて許可",
+    rejectAll: "すべて拒否",
+    choose: "選ぶ",
+    settingsTitle: "Cookieの設定",
+    settingsLine: "coere.aiが使ってよいものを選んでください。各ページの下にあるCookieの設定から、いつでも変更できます。",
+    necessaryTitle: "サイトに必要なもの",
+    necessaryLine: "ログイン状態とこの選択を保ち、製品プレビューを動かします。追跡用のIDは含みません。",
+    alwaysOn: "常にオン",
+    analyticsTitle: "サイトの統計",
+    analyticsLine: "読まれたページ、その時間とどこまで読んだか、クリックされたリンクを数えます。来訪元のサイト、端末、ブラウザ、OS、国と都市も記録します。ランダムなIDが最長395日このブラウザに残ります。オフにすると削除されます。",
+    bookingTitle: "予約カレンダー",
+    bookingLine: "「デモを予約」にCal.comのカレンダーを表示します。Cal.comは独自のCookieを設定し、あなたのIPアドレスを受け取ります。",
+    signalGpc: "ブラウザがGlobal Privacy Controlを送っているため、coere.aiはこれらをオフのままにします。",
+    signalDnt: "ブラウザがDo Not Trackを送っているため、coere.aiはこれらをオフのままにします。",
+    save: "選択を保存",
+    list: "coere.aiが使うすべてのCookie",
+    close: "閉じる",
+  },
   /** The booking pop up, opened by every Book a demo. */
   booking: {
     title: "デモを予約",
@@ -83,6 +107,9 @@ export const chrome: Messages["chrome"] = {
     failed: "ここではカレンダーを読み込めませんでした。",
     openPage: "予約ページを開く",
     close: "閉じる",
+    notice: "このカレンダーはCal.comのものです。読み込むと、Cal.comが独自のCookieを設定し、あなたのIPアドレスを受け取ります。",
+    load: "Cal.comを読み込む",
+    email: "メールで連絡",
   },
   notFound: {
     title: "ページが見つかりません",
