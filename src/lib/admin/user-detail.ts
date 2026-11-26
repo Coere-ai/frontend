@@ -4,23 +4,49 @@ import { supabase } from "@/lib/supabase";
 
 import { toSpend } from "@/lib/v1/spend";
 
+import { isMissing, rangeDates, toActivityDays, toBreakdown, toPeak, yearDates, type RangeKey } from "./activity";
 import { num, toTotals } from "./totals";
 import type { UserDetailPayload } from "./types";
 import { joinUsers, monthKey, type ProfileRow } from "./user-rows";
 import { PROFILE_COLUMNS, readPlans } from "./users";
 
+type Rpc = { data: unknown; error: { code?: string } | null };
+const rowsOf = (r: Rpc) => (Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : []);
+
 /**
  * One account for /admin/users/<id>: its row as the table shows it, its
- * running totals, this month, its memory file, every device, and its spend
+ * running totals, this month, its memory file, every device, its spend
  * limits as the gate reads them (spend_state), each with what it has spent
- * against it. Null when there is no such account. Every query names this one
- * user id.
+ * against it, and its own activity: a year by day, its peak times over the
+ * range in time zone `tz`, and what it moved where over the range. Null when
+ * there is no such account. Every query names this one user id.
  */
-export async function loadUser(id: string): Promise<UserDetailPayload | null> {
+export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", now: number = Date.now()): Promise<UserDetailPayload | null> {
   const db = supabase();
-  const { data: profile, error } = await db.from("profiles").select(`${PROFILE_COLUMNS}, display_name, memory_sync, include_sensitive`).eq("id", id).maybeSingle();
+  let read = await db.from("profiles").select(`${PROFILE_COLUMNS}, display_name, memory_sync, include_sensitive, share_usage`).eq("id", id).maybeSingle();
+  // Before the activity migration there is no usage statistics choice: everyone shares.
+  if (read.error?.code === "42703") read = await db.from("profiles").select(`${PROFILE_COLUMNS}, display_name, memory_sync, include_sensitive`).eq("id", id).maybeSingle();
+  const { data: profile, error } = read;
   if (error) throw new Error(`profiles read failed: ${error.code}`);
   if (!profile) return null;
+
+  const r = rangeDates(range, now);
+  const year = yearDates(now);
+  const peakIn = (zone: string) => db.rpc("admin_user_peak", { p_user: id, p_from: r.from, p_to: r.to, p_tz: zone });
+  const [days, peakFirst, breakdown] = (await Promise.all([
+    db.rpc("admin_user_days", { p_user: id, p_from: year.from, p_to: year.to }),
+    peakIn(tz),
+    db.rpc("admin_user_breakdown", { p_user: id, p_from: r.from, p_to: r.to }),
+  ])) as Rpc[];
+  // A zone Postgres does not know is read in UTC, and the answer says so.
+  let zone = tz;
+  let peak = peakFirst;
+  if (peak?.error?.code === "22023" && tz !== "UTC") {
+    zone = "UTC";
+    peak = (await peakIn("UTC")) as Rpc;
+  }
+  const activityReady = ![days!, peak!, breakdown!].some((x) => isMissing(x.error));
+  if (activityReady) for (const x of [days!, peak!, breakdown!]) if (x.error) throw new Error(`activity read failed: ${x.error.code}`);
 
   const [member, devices, month, totals, file, plans, spend] = await Promise.all([
     db.from("org_members").select("user_id, org_id, role, organizations(name)").eq("user_id", id).maybeSingle(),
@@ -79,5 +105,14 @@ export async function loadUser(id: string): Promise<UserDetailPayload | null> {
     })),
     plans,
     spend: toSpend(((Array.isArray(spend.data) ? spend.data[0] : spend.data) as Record<string, unknown> | undefined) ?? {}),
+    activity: {
+      ready: activityReady,
+      shareUsage: (profile as { share_usage?: boolean }).share_usage !== false,
+      range: r,
+      tz: zone,
+      year: activityReady ? toActivityDays(rowsOf(days!)) : [],
+      peak: activityReady ? toPeak(rowsOf(peak!)) : [],
+      breakdown: activityReady ? toBreakdown(rowsOf(breakdown!)) : [],
+    },
   };
 }

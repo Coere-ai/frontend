@@ -1,5 +1,6 @@
+import type { PersonActivity } from "./activity";
 import { num } from "./totals";
-import type { PlanRow, UserRow } from "./types";
+import type { PersonRow, PlanRow, UserRow } from "./types";
 
 /**
  * The Users table, put together from the rows of six tables the loader
@@ -64,6 +65,37 @@ export function joinUsers(profiles: readonly ProfileRow[], parts: UserParts): Us
       firstBuildAt: p.first_build_at ?? null,
       tokensSaved: num(totals.get(p.id)?.tokens_saved),
       memoryBytes: num(files.get(p.id)?.bytes),
+    };
+  });
+}
+
+/**
+ * A page of the Users table: each account's row with its activity from
+ * admin_people, in the page's order. Before the migration there is no
+ * activity (ready false): the numbers read zero and the spend column is the
+ * lifetime cost. The display name and the usage statistics choice come from
+ * the profile; a profile from before the activity migration shares.
+ */
+export function withActivity(
+  rows: readonly UserRow[],
+  profiles: readonly { id: string; display_name?: string | null; share_usage?: boolean | null }[],
+  activity: readonly PersonActivity[],
+  ready: boolean,
+): PersonRow[] {
+  const byId = new Map(activity.map((a) => [a.id, a]));
+  const profile = new Map(profiles.map((p) => [p.id, p]));
+  return rows.map((r) => {
+    const a = byId.get(r.id);
+    const p = profile.get(r.id);
+    return {
+      ...r,
+      displayName: p?.display_name ?? null,
+      shareUsage: p?.share_usage !== false,
+      chatsSaved: ready ? (a?.chatsSaved ?? 0) : 0,
+      memorySent: ready ? (a?.memorySent ?? 0) : 0,
+      tokensSent: ready ? (a?.tokensSent ?? 0) : 0,
+      aiTokens: ready ? (a?.aiTokens ?? 0) : 0,
+      periodCostMicros: ready ? (a?.periodCostMicros ?? 0) : r.lifetimeCostMicros,
     };
   });
 }

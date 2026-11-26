@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { joinUsers, monthKey, numOrNull, toPlans } from "./user-rows";
+import { joinUsers, monthKey, numOrNull, toPlans, withActivity } from "./user-rows";
 
 const profile = {
   id: "u1",
@@ -72,4 +72,27 @@ test("an account's own daily limits and its first build are kept, null when unse
 test("the month is the first of the month in UTC", () => {
   assert.equal(monthKey(Date.parse("2026-11-30T23:59:59Z")), "2026-11-01");
   assert.equal(monthKey(Date.parse("2026-01-01T00:00:00Z")), "2026-01-01");
+});
+
+test("a page row carries its activity, display name and choice, in the page's order", () => {
+  const parts = { members: [], devices: [], month: [], totals: [{ user_id: "u2", tokens_saved: 0, cost_micros: "500" }], files: [] };
+  const base = joinUsers([{ ...profile, id: "u2", username: "theo" }, profile], parts);
+  const act = [
+    { id: "u1", displayName: null, shareUsage: true, chatsSaved: 4, memorySent: 1, tokensSent: 90, aiTokens: 7, periodCostMicros: 30 },
+    { id: "u2", displayName: null, shareUsage: true, chatsSaved: 9, memorySent: 0, tokensSent: 0, aiTokens: 0, periodCostMicros: 60 },
+  ];
+  const rows = withActivity(base, [{ id: "u1", display_name: "Ada Park", share_usage: false }, { id: "u2" }], act, true);
+  assert.deepEqual(rows.map((r) => [r.id, r.displayName, r.shareUsage, r.chatsSaved, r.tokensSent, r.periodCostMicros]), [
+    ["u2", null, true, 9, 0, 60],
+    ["u1", "Ada Park", false, 4, 90, 30],
+  ]);
+  // The account actions still read the row's own fields.
+  assert.equal(rows[0]?.lifetimeCostMicros, 500);
+  assert.equal(rows[0] && "email" in rows[0], false);
+});
+
+test("before the migration a page row has no activity and shows its lifetime spend", () => {
+  const base = joinUsers([profile], { members: [], devices: [], month: [], totals: [{ user_id: "u1", tokens_saved: 0, cost_micros: 800 }], files: [] });
+  const [row] = withActivity(base, [{ id: "u1" }], [], false);
+  assert.deepEqual([row?.chatsSaved, row?.tokensSent, row?.periodCostMicros, row?.shareUsage], [0, 0, 800, true]);
 });

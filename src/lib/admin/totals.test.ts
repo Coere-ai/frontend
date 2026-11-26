@@ -8,7 +8,7 @@ const NOW = Date.parse("2026-11-03T12:00:00Z");
 const rows = [
   { day: "2026-11-01", new_users: 2, input_tokens: "1000", output_tokens: 500, cost_micros: "2500000", tokens_saved: 9000, context_imports: 3, transfers: 1, requests: 4 },
   { day: "2026-11-03", new_users: 1, new_orgs: 1, input_tokens: 10, output_tokens: 5, cost_micros: 1, tokens_saved: null },
-  { day: "2026-09-01", new_users: 5, cost_micros: 7 },
+  { day: "2026-09-01", new_users: 5, cost_micros: 7, extractions: "4", cori_chats: 6, action_runs: 2 },
 ];
 
 test("bigint columns that arrive as strings still add up", () => {
@@ -62,4 +62,11 @@ test("a totals row becomes the detail page's figures, and a missing one reads ze
   assert.equal(t.coriChats, 2);
   assert.equal(t.storageBytes, 4096);
   assert.equal(toTotals(null).memories, 0);
+});
+
+test("every flow daily_totals keeps is read, extractions, Cori chats and actions included (admin/A7)", () => {
+  const t = sumDaily(rows);
+  assert.deepEqual([t.extractions, t.coriChats, t.actionRuns], [4, 6, 2]);
+  const s = dailySeries([{ day: "2026-11-03", extractions: 1, cori_chats: 2, action_runs: 3 }], 1, NOW);
+  assert.deepEqual([s[0]?.extractions, s[0]?.coriChats, s[0]?.actionRuns], [1, 2, 3]);
 });
