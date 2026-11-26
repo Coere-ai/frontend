@@ -84,33 +84,50 @@ const PAGE = 1_000;
 const MAX_PAGES = 200;
 
 type Row = Record<string, unknown>;
-type Read = { rows: Row[] } | { missing: true };
 
-async function readTable(db: ExportDb, spec: TableSpec, userId: string, columns: string[], cut: string[]): Promise<Read | { noColumn: true }> {
-  const rows: Row[] = [];
+/**
+ * One table a page at a time: yields each page's rows, or `missing` once
+ * when the database lacks the table. A later column the database lacks is
+ * dropped on the first page and the table read again without it.
+ */
+async function* tablePages(db: ExportDb, spec: TableSpec, userId: string, cut: string[]): AsyncGenerator<Row[] | "missing"> {
+  let columns = [...spec.columns, ...(spec.later ?? [])];
   for (let page = 0; page < MAX_PAGES; page++) {
     let q = db.from(spec.table).select(columns.join(", ")).eq(spec.key, userId);
     for (const c of spec.order) q = q.order(c, { ascending: true });
     const { data, error } = await q.range(page * PAGE, page * PAGE + PAGE - 1);
     if (error) {
-      if (NO_TABLE.has(error.code ?? "")) return { missing: true };
-      if (NO_COLUMN.has(error.code ?? "")) return { noColumn: true };
-      throw new Error(`export read failed: ${spec.table} ${error.code ?? ""}`);
+      const code = error.code ?? "";
+      if (page === 0 && NO_TABLE.has(code)) {
+        yield "missing";
+        return;
+      }
+      if (page === 0 && NO_COLUMN.has(code) && columns.length > spec.columns.length) {
+        columns = spec.columns;
+        page = -1;
+        continue;
+      }
+      if (page === 0 && NO_COLUMN.has(code)) {
+        yield "missing";
+        return;
+      }
+      throw new Error(`export read failed: ${spec.table} ${code}`);
     }
     const got = Array.isArray(data) ? (data as Row[]) : [];
-    rows.push(...got);
-    if (got.length < PAGE) return { rows };
+    yield got;
+    if (got.length < PAGE) return;
   }
   cut.push(spec.table);
-  return { rows };
 }
 
-/** One table, retried without its later columns when the database lacks them. */
-async function readSpec(db: ExportDb, spec: TableSpec, userId: string, cut: string[]): Promise<Read> {
-  const first = await readTable(db, spec, userId, [...spec.columns, ...(spec.later ?? [])], cut);
-  if (!("noColumn" in first)) return first;
-  const second = await readTable(db, spec, userId, spec.columns, cut);
-  return "noColumn" in second ? { missing: true } : second;
+/** A small table read whole, for the head of the file. */
+async function readWhole(db: ExportDb, spec: TableSpec, userId: string, cut: string[]): Promise<Row[] | "missing"> {
+  const rows: Row[] = [];
+  for await (const page of tablePages(db, spec, userId, cut)) {
+    if (page === "missing") return "missing";
+    rows.push(...page);
+  }
+  return rows;
 }
 
 export type AccountExport = {
@@ -119,13 +136,13 @@ export type AccountExport = {
   made_at: string;
   account: { username: string | null; display_name: string | null };
   organization: { id: string; name: string } | null;
+  notes: string[];
   /** Each table's rows for this person, by table name. */
   tables: Record<string, Row[]>;
   /** Tables this database does not have yet. */
   left_out: string[];
   /** Tables cut at MAX_PAGES pages. */
   cut_short: string[];
-  notes: string[];
 };
 
 const NOTES = [
@@ -135,17 +152,27 @@ const NOTES = [
   "Times are UTC. Money is in micros: a million is one US dollar.",
 ];
 
-export async function buildExport(db: ExportDb, userId: string, now = Date.now()): Promise<AccountExport> {
-  const tables: Record<string, Row[]> = {};
+/** The head of the file reads these first, so it can name the account and its organization. */
+const HEAD_TABLES = new Set(["profiles", "org_members"]);
+
+/**
+ * The export as JSON text, one piece per page of rows, so the answer
+ * streams and never sits whole in memory. A Vercel function's buffered
+ * answer stops at 4.5 MB, and an active account's usage_events alone passes
+ * that (about 350 bytes a row). The first piece comes only after the
+ * profile and organization are read, so a failed start throws before any
+ * byte is sent. A read that fails later throws mid stream, and the download
+ * breaks rather than ending as a file that looks whole.
+ */
+export async function* exportPieces(db: ExportDb, userId: string, now = Date.now()): AsyncGenerator<string> {
   const leftOut: string[] = [];
   const cut: string[] = [];
-  for (const spec of EXPORT_TABLES) {
-    const read = await readSpec(db, spec, userId, cut);
-    if ("missing" in read) leftOut.push(spec.table);
-    else tables[spec.table] = read.rows;
-  }
-  const profile = tables.profiles?.[0] ?? {};
-  const orgId = tables.org_members?.[0]?.org_id;
+  const head = new Map<string, Row[] | "missing">();
+  for (const spec of EXPORT_TABLES) if (HEAD_TABLES.has(spec.table)) head.set(spec.table, await readWhole(db, spec, userId, cut));
+  const profiles = head.get("profiles");
+  const members = head.get("org_members");
+  const profile = (Array.isArray(profiles) ? profiles[0] : undefined) ?? {};
+  const orgId = Array.isArray(members) ? members[0]?.org_id : undefined;
   let organization: AccountExport["organization"] = null;
   if (typeof orgId === "string") {
     const { data, error } = await db.from("organizations").select("id, name").eq("id", orgId).range(0, 0);
@@ -153,7 +180,7 @@ export async function buildExport(db: ExportDb, userId: string, now = Date.now()
     const row = Array.isArray(data) ? (data[0] as { id?: unknown; name?: unknown } | undefined) : undefined;
     if (row && typeof row.name === "string") organization = { id: orgId, name: row.name };
   }
-  return {
+  const top = {
     format: "coere-account-export",
     version: 1,
     made_at: new Date(now).toISOString(),
@@ -162,11 +189,45 @@ export async function buildExport(db: ExportDb, userId: string, now = Date.now()
       display_name: typeof profile.display_name === "string" ? profile.display_name : null,
     },
     organization,
-    tables,
-    left_out: leftOut,
-    cut_short: cut,
     notes: NOTES,
   };
+  const open = JSON.stringify(top, null, 2);
+  yield `${open.slice(0, -2)},\n  "tables": {`;
+
+  let firstTable = true;
+  const rowsText = (rows: Row[]) => rows.map((r) => `      ${JSON.stringify(r)}`).join(",\n");
+  for (const spec of EXPORT_TABLES) {
+    const known = head.get(spec.table);
+    const pages: AsyncIterable<Row[] | "missing"> = known === undefined ? tablePages(db, spec, userId, cut) : (async function* () { yield known; })();
+    let started = false;
+    let any = false;
+    for await (const page of pages) {
+      if (page === "missing") {
+        leftOut.push(spec.table);
+        break;
+      }
+      let text = "";
+      if (!started) {
+        text += `${firstTable ? "" : ","}\n    ${JSON.stringify(spec.table)}: [`;
+        started = true;
+        firstTable = false;
+      }
+      if (page.length) {
+        text += `${any ? "," : ""}\n${rowsText(page)}`;
+        any = true;
+      }
+      yield text;
+    }
+    if (started) yield any ? "\n    ]" : "]";
+  }
+  yield `${firstTable ? "" : "\n  "}},\n  "left_out": ${JSON.stringify(leftOut)},\n  "cut_short": ${JSON.stringify(cut)}\n}\n`;
+}
+
+/** The whole export as one object. For tests and small reads; the route streams exportPieces. */
+export async function buildExport(db: ExportDb, userId: string, now = Date.now()): Promise<AccountExport> {
+  let text = "";
+  for await (const piece of exportPieces(db, userId, now)) text += piece;
+  return JSON.parse(text) as AccountExport;
 }
 
 /** What /account's Your data shows: counts and dates only. */
@@ -249,6 +310,11 @@ export function createHourLimiter(limit: number, now: () => number = Date.now) {
       w.count += 1;
       return w.count <= limit ? { ok: true } : { ok: false, retryAfterSeconds: Math.max(1, Math.ceil((w.resetAt - t) / 1000)) };
     },
+    /** Gives back one press that made no file, so a failure does not use up the hour. */
+    refund(key: string): void {
+      const w = windows.get(key);
+      if (w && now() < w.resetAt && w.count > 0) w.count -= 1;
+    },
   };
 }
 export type HourLimiter = ReturnType<typeof createHourLimiter>;
@@ -265,22 +331,54 @@ const problem = (status: number, error: string, extra: Record<string, string> = 
 
 type SessionUser = () => Promise<{ id: string } | null>;
 
-/** GET /api/account/export: the signed in person's export as a file. */
+/**
+ * GET /api/account/export: the signed in person's export as a file. The
+ * body streams a page of rows at a time (exportPieces), so its size has no
+ * bound from the host. A press that makes no file, because the start or a
+ * later read failed, is given back to the limiter.
+ */
 export async function exportResponse(deps: { user: SessionUser; db: () => ExportDb; limiter: HourLimiter; now?: () => number }): Promise<Response> {
   const user = await deps.user();
   if (!user) return problem(401, "signed_out");
   const room = deps.limiter.hit(user.id);
   if (!room.ok) return problem(429, "rate_limited", { "retry-after": String(room.retryAfterSeconds) });
   const now = deps.now?.() ?? Date.now();
-  let file: AccountExport;
-  try {
-    file = await buildExport(deps.db(), user.id, now);
-  } catch {
+  const failed = () => {
+    deps.limiter.refund(user.id);
     console.error("account export failed");
+  };
+  const pieces = exportPieces(deps.db(), user.id, now);
+  let first: IteratorResult<string>;
+  try {
+    first = await pieces.next();
+  } catch {
+    failed();
     return problem(503, "unavailable");
   }
+  const encoder = new TextEncoder();
+  let pending: string | null = first.done ? null : first.value;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (pending !== null) {
+        controller.enqueue(encoder.encode(pending));
+        pending = null;
+        return;
+      }
+      try {
+        const next = await pieces.next();
+        if (next.done) controller.close();
+        else controller.enqueue(encoder.encode(next.value));
+      } catch {
+        failed();
+        controller.error(new Error("account export failed"));
+      }
+    },
+    async cancel() {
+      await pieces.return(undefined);
+    },
+  });
   const day = new Date(now).toISOString().slice(0, 10);
-  return new Response(JSON.stringify(file, null, 2), {
+  return new Response(body, {
     status: 200,
     headers: {
       ...NO_STORE,
@@ -291,13 +389,27 @@ export async function exportResponse(deps: { user: SessionUser; db: () => Export
   });
 }
 
-/** GET /api/account/memory-file: a redirect to a 60 second link for the stored .coere file. */
-export async function memoryFileResponse(deps: { user: SessionUser; link: (userId: string, seconds: number) => Promise<string | null>; limiter: HourLimiter }): Promise<Response> {
+/**
+ * GET /api/account/memory-file: a redirect to a 60 second link for the
+ * stored .coere file. With `json` (the account page's button, ?link=1) the
+ * link comes back as JSON instead, so the page can show why when there is
+ * none. A press that finds no file is given back to the limiter.
+ */
+export async function memoryFileResponse(deps: {
+  user: SessionUser;
+  link: (userId: string, seconds: number) => Promise<string | null>;
+  limiter: HourLimiter;
+  json?: boolean;
+}): Promise<Response> {
   const user = await deps.user();
   if (!user) return problem(401, "signed_out");
   const room = deps.limiter.hit(user.id);
   if (!room.ok) return problem(429, "rate_limited", { "retry-after": String(room.retryAfterSeconds) });
   const url = await deps.link(user.id, MEMORY_LINK_SECONDS).catch(() => null);
-  if (!url) return problem(404, "not_found");
+  if (!url) {
+    deps.limiter.refund(user.id);
+    return problem(404, "not_found");
+  }
+  if (deps.json) return Response.json({ url, seconds: MEMORY_LINK_SECONDS }, { headers: NO_STORE });
   return new Response(null, { status: 302, headers: { ...NO_STORE, location: url } });
 }

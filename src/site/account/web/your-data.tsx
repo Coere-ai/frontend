@@ -1,5 +1,6 @@
 import type { Held } from "@/lib/account/export";
 
+import { DownloadLink } from "./download-link";
 import { Part, Row, rowButtonClass } from "./rows";
 
 /**
@@ -21,9 +22,9 @@ export function YourData({ held, sharing }: { held: Held | null; sharing: boolea
           </Row>
           <Row name="Memory copy" detail={held.memory ? `${size(held.memory.bytes)}, ${quantity(held.memory.memories, "memory", "memories")}${held.memory.at ? `, from ${day(held.memory.at)}` : ""}` : "No copy on coere.ai"}>
             {held.memory ? (
-              <a href="/api/account/memory-file" download className={rowButtonClass}>
+              <DownloadLink kind="memory" href="/api/account/memory-file">
                 Download memory file
-              </a>
+              </DownloadLink>
             ) : (
               <a href="#backup" className={rowButtonClass}>
                 Memory backup
@@ -34,9 +35,9 @@ export function YourData({ held, sharing }: { held: Held | null; sharing: boolea
           <Row name="Synced settings" detail={settingsLine(held.settings)} />
           <Row name="Usage statistics" detail={!sharing ? "Not shared" : held.activity ? `${quantity(held.activity.chatsSaved, "chat saved", "chats saved")}, memory sent ${count(held.activity.memorySent)} times, ${quantity(held.activity.tokensSent, "token sent", "tokens sent")}` : "Shared"} />
           <Row name="Download my data" detail="One JSON file of everything above, as stored.">
-            <a href="/api/account/export" download className={rowButtonClass}>
+            <DownloadLink kind="data" href="/api/account/export">
               Download
-            </a>
+            </DownloadLink>
           </Row>
           <Row name="Delete account" detail="Removes your account and what it holds.">
             <a href="#delete-account" className={rowButtonClass}>

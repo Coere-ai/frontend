@@ -6,6 +6,8 @@
 //     and no token hash, no placeholder address and no one else's row;
 //   * Download memory file sends a signed in browser to a signed link, and a
 //     signed out one gets 401 from both routes;
+//   * a refused download shows its line on the page, and a long history
+//     streams whole past the 4.5 MB a buffered answer may hold;
 //   * with usage statistics shared, her POST /api/v1/events is stored, and
 //     after Do not share the next one stores nothing;
 //   * Delete my usage statistics removes her rollup rows and cuts her off
@@ -180,6 +182,44 @@ try {
     const to = res.headers().location ?? "";
     assert.ok(to.includes("/object/sign/") && to.includes(`${mayaId}/memory.coere`), "a signed link to her own file");
     assert.equal(res.headers()["cache-control"], "no-store");
+  });
+
+  await step("Download memory file on the page opens her signed link", async () => {
+    await page.goto(`${base}/account`);
+    const [request] = await Promise.all([
+      page.waitForRequest((r) => r.url().includes("/object/sign/"), { timeout: 30_000 }),
+      page.locator("#your-data").getByRole("link", { name: "Download memory file" }).click(),
+    ]);
+    assert.ok(request.url().includes(`${mayaId}/memory.coere`), "her own file");
+  });
+
+  await step("a refused download says why on the page", async () => {
+    await page.goto(`${base}/account`);
+    await page.route("**/api/account/export", (r) =>
+      r.fulfill({ status: 429, headers: { "content-type": "application/json", "retry-after": "1500" }, body: JSON.stringify({ error: "rate_limited" }) }),
+    );
+    await page.locator("#your-data").getByRole("link", { name: "Download", exact: true }).click();
+    await page.locator("#your-data").getByText("You downloaded this five times this hour. Try again in 25 minutes.").waitFor();
+    await page.unroute("**/api/account/export");
+  });
+
+  await step("a long history downloads whole, streamed past 4.5 MB", async () => {
+    // 15,000 metered calls, about what a year of heavy use leaves.
+    await db.query(
+      `insert into public.usage_events (user_id, kind, model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_micros, status, duration_ms, request_id, created_at)
+       select $1, 'message', 'claude-haiku-4-5-20251001', 12480, 1912, 4096, 8192, 21734, 200, 8431, 'req_011CV' || lpad(g::text, 19, '0'), now() - make_interval(mins => g)
+         from generate_series(1, 15000) g`,
+      [mayaId],
+    );
+    const res = await page.request.get(`${base}/api/account/export`);
+    assert.equal(res.status(), 200);
+    assert.equal(res.headers()["content-length"], undefined, "no length, so the body streams");
+    const body = await res.body();
+    assert.ok(body.byteLength > 4_500_000, `${body.byteLength} bytes`);
+    const file = JSON.parse(body.toString("utf8"));
+    assert.ok(file.tables.usage_events.length >= 15_000);
+    assert.deepEqual(file.cut_short, []);
+    await db.query("delete from public.usage_events where user_id = $1 and request_id like 'req_011CV%'", [mayaId]);
   });
 
   await step("after Do not share, her next counts store nothing", async () => {

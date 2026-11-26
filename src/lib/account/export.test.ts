@@ -20,7 +20,7 @@ import {
 
 type Row = Record<string, unknown>;
 
-function fakeDb(tables: Record<string, Row[]>, missing: { tables?: string[]; columns?: string[]; broken?: string[] } = {}) {
+function fakeDb(tables: Record<string, Row[]>, missing: { tables?: string[]; columns?: string[]; broken?: string[]; brokenFrom?: { table: string; row: number } } = {}) {
   const reads: Array<{ table: string; columns: string[]; filters: Array<[string, unknown]> }> = [];
   const db = {
     from(table: string) {
@@ -33,6 +33,7 @@ function fakeDb(tables: Record<string, Row[]>, missing: { tables?: string[]; col
           const run = async () => {
             reads.push({ table, columns: cols, filters: [...filters] });
             if (missing.broken?.includes(table)) return { data: null, error: { code: "57014", message: "timed out" } };
+            if (missing.brokenFrom?.table === table && window[0] >= missing.brokenFrom.row) return { data: null, error: { code: "57014", message: "timed out" } };
             if (missing.tables?.includes(table)) return { data: null, error: { code: "PGRST205", message: "no table" } };
             if (cols.some((c) => missing.columns?.includes(c))) return { data: null, error: { code: "42703", message: "no column" } };
             let rows = (tables[table] ?? []).filter((r) => filters.every(([c, v]) => r[c] === v));
@@ -225,4 +226,83 @@ test("Your data reads what coere.ai holds, in counts", async () => {
     settings: { keys: 2, blockedSites: 2, at: "2026-11-20T00:00:00Z" },
     activity: { chatsSaved: 9, memorySent: 4, tokensSent: 3_200 },
   });
+});
+
+/** A usage_events row shaped like the ones the proxy writes. */
+function meteredCall(i: number): Row {
+  return {
+    user_id: MAYA,
+    id: String(i).padStart(8, "0"),
+    device_id: "44444444-4444-4444-8444-444444444444",
+    kind: "memory_build",
+    model: "claude-haiku-4-5-20251001",
+    input_tokens: 12_480,
+    output_tokens: 1_912,
+    cache_write_tokens: 4_096,
+    cache_read_tokens: 8_192,
+    cost_micros: 21_734,
+    status: "ok",
+    duration_ms: 8_431,
+    request_id: `req_011CV${String(i).padStart(19, "0")}`,
+    created_at: "2026-11-20T14:03:27.123456+00:00",
+  };
+}
+
+async function chunksOf(r: Response): Promise<Uint8Array[]> {
+  const out: Uint8Array[] = [];
+  const reader = r.body!.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return out;
+    out.push(value);
+  }
+}
+
+test("a large export streams in pieces well under the host's 4.5 MB answer limit", async () => {
+  const rows = world();
+  rows.usage_events = Array.from({ length: 20_000 }, (_, i) => meteredCall(i));
+  const { db } = fakeDb(rows);
+  const r = await exportResponse({ user: async () => ({ id: MAYA }), db: () => db, limiter: createHourLimiter(5, () => 0) });
+  assert.equal(r.status, 200);
+  const chunks = await chunksOf(r);
+  const total = chunks.reduce((n, c) => n + c.byteLength, 0);
+  assert.ok(total > 4_500_000, `the file is ${total} bytes, past one buffered answer`);
+  assert.ok(chunks.length >= 20, `${chunks.length} pieces`);
+  const largest = Math.max(...chunks.map((c) => c.byteLength));
+  assert.ok(largest < 1_000_000, `the largest piece is ${largest} bytes`);
+  const file = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { account: { username: string }; tables: Record<string, Row[]>; left_out: string[]; cut_short: string[] };
+  assert.equal(file.account.username, "maya");
+  assert.equal(file.tables.usage_events.length, 20_000);
+  assert.equal(file.tables.usage_events[19_999].id, "00019999");
+  assert.deepEqual(file.cut_short, []);
+});
+
+test("a read that fails part way breaks the download and gives the press back", async () => {
+  const rows = world();
+  rows.usage_events = Array.from({ length: 2_500 }, (_, i) => meteredCall(i));
+  const limiter = createHourLimiter(1, () => 0);
+  const broken = fakeDb(rows, { brokenFrom: { table: "usage_events", row: 1_000 } });
+  const r = await exportResponse({ user: async () => ({ id: MAYA }), db: () => broken.db, limiter });
+  assert.equal(r.status, 200);
+  await assert.rejects(() => chunksOf(r));
+  const again = await exportResponse({ user: async () => ({ id: MAYA }), db: () => fakeDb(rows).db, limiter });
+  assert.equal(again.status, 200);
+  assert.equal(((await again.json()) as { tables: Record<string, Row[]> }).tables.usage_events.length, 2_500);
+});
+
+test("a read that fails before the file starts answers 503 and gives the press back", async () => {
+  const limiter = createHourLimiter(1, () => 0);
+  const r = await exportResponse({ user: async () => ({ id: MAYA }), db: () => fakeDb(world(), { broken: ["profiles"] }).db, limiter });
+  assert.equal(r.status, 503);
+  assert.equal((await exportResponse({ user: async () => ({ id: MAYA }), db: () => fakeDb(world()).db, limiter })).status, 200);
+});
+
+test("the memory file route answers the link as JSON for the account page, and gives the press back when there is no file", async () => {
+  const limiter = createHourLimiter(1, () => 0);
+  const none = await memoryFileResponse({ user: async () => ({ id: MAYA }), link: async () => null, limiter, json: true });
+  assert.equal(none.status, 404);
+  const r = await memoryFileResponse({ user: async () => ({ id: MAYA }), link: async () => "https://files.example.invalid/m", limiter, json: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await r.json(), { url: "https://files.example.invalid/m", seconds: 60 });
 });
