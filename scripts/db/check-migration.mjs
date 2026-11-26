@@ -18,10 +18,11 @@ import { checkAdminReaders, checkAppEvents, checkInvites, checkMemoryTotals, che
 import { checkHoldColumns, checkLiveHolds, checkUpgradeKeepsHolds } from "./checks-holds.mjs";
 import { checkAppEventsCapped, checkBatchPending, checkExpiredHolds, checkFirstBuildBudget, checkSettleCall, checkSignUpLimit, checkStoreBatch } from "./checks-proxy.mjs";
 import { checkActivity } from "./checks-activity.mjs";
+import { checkAdminPeople } from "./checks-admin-people.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -93,6 +94,9 @@ async function main() {
 
   // The activity counts, on a database of their own, then over rows from before them.
   await checkActivity(bootDatabase, sql, MIGRATIONS.findIndex((file) => file.endsWith("_activity.sql")));
+
+  // The admin people list and the Statistics levels, on a database of their own.
+  await checkAdminPeople(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

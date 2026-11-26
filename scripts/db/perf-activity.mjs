@@ -1,6 +1,7 @@
 // node scripts/db/perf-activity.mjs [out dir]
 //
-// Times the activity readers of migration 20261126100000_activity on a real
+// Times the activity readers of migration 20261126100000_activity, and the
+// people list and levels of 20261126300000_admin_people, on a real
 // Postgres at launch scale: 100,000 accounts, a year of rollups the size 50
 // million feature counts make, and 5 million raw app_events rows. Each admin
 // reader must answer under 300 ms, and record_app_events_capped under 20 ms
@@ -31,7 +32,7 @@ const OUT = process.argv[2] ?? "perf-activity";
 const READER_MS = 300;
 const RECORD_P95_MS = 20;
 
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -137,6 +138,17 @@ const READERS = [
   ["users-last-active", "select * from public.admin_user_activity('last_active', 50, null, null, null)"],
   ["users-chats-deep", "select * from public.admin_user_activity('chats', 50, (select chats_saved from public.user_totals order by chats_saved desc, user_id desc offset 60000 limit 1), null, (select user_id from public.user_totals order by chats_saved desc, user_id desc offset 60000 limit 1))"],
   ["users-last-active-deep", "select * from public.admin_user_activity('last_active', 50, null, (select last_seen_at from public.profiles where last_seen_at is not null order by last_seen_at desc, id desc offset 50000 limit 1), (select id from public.profiles where last_seen_at is not null order by last_seen_at desc, id desc offset 50000 limit 1))"],
+  ["levels", "select * from public.admin_levels()"],
+  ["people-joined", "select * from public.admin_people('joined', 'all', '', 50, null, null, null)"],
+  ["people-joined-deep", "select * from public.admin_people('joined', 'all', '', 50, null, (select created_at from public.profiles order by created_at desc, id desc offset 60000 limit 1), (select id from public.profiles order by created_at desc, id desc offset 60000 limit 1))"],
+  ["people-chats", "select * from public.admin_people('chats', 'all', '', 50, null, null, null)"],
+  ["people-last-active", "select * from public.admin_people('last_active', 'all', '', 50, null, null, null)"],
+  ["people-chats-30d", "select * from public.admin_people('chats', '30d', '', 50, null, null, null)"],
+  ["people-tokens-30d", "select * from public.admin_people('tokens', '30d', '', 50, null, null, null)"],
+  ["people-spend-30d", "select * from public.admin_people('spend', '30d', '', 50, null, null, null)"],
+  ["people-search", "select * from public.admin_people('chats', 'all', 'person_42', 50, null, null, null)"],
+  ["people-search-wide", "select * from public.admin_people('joined', 'all', 'p', 50, null, null, null)"],
+  ["people-search-wide-30d", "select * from public.admin_people('spend', '30d', 'p', 50, null, null, null)"],
   ["user-days-year", "select * from public.admin_user_days((select id from perf_people where n = 4242), current_date - 364, current_date)"],
   ["user-breakdown-year", "select * from public.admin_user_breakdown((select id from perf_people where n = 4242), current_date - 364, current_date)"],
   ["user-peak-year", "select * from public.admin_user_peak((select id from perf_people where n = 4242), current_date - 364, current_date, 'Europe/Berlin')"],
