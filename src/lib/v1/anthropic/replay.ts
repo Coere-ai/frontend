@@ -1,4 +1,4 @@
-import { holdRefusedAnswer } from "./errors";
+import { anthropicError } from "./errors";
 
 /**
  * Keyed message calls (docs/accounts.md 8.4, W2-RESUME-CLOUD part A). A v4
@@ -18,8 +18,13 @@ import { holdRefusedAnswer } from "./errors";
  * with the same key and body gets the stored answer back, unsealed with
  * the key it brings, with no hold, no charge and no call upstream, marked
  * `x-coere-replay: 1`. A key still running is waited for, then answered
- * with the spend pending 429 the extension already waits out. Anything
- * else, a missing table included, falls back to today's path.
+ * with a 429 marked `replay-wait`, which the extension waits out with no
+ * attempt and no cut to its calls in flight. A waiter whose key comes free
+ * (the first call ended with no answer worth keeping) never forwards the
+ * call itself: the route's time went on the wait, so it lets the row go and
+ * answers the same 429, and the retry claims the key with the route's full
+ * time. Anything else, a missing table included, falls back to today's
+ * path.
  */
 
 export const CALL_KEY_HEADER = "x-coere-call-key";
@@ -31,6 +36,14 @@ export const REPLAY_WAIT_MS = 240_000;
 /** The first wait between looks at a running key, doubling to REPLAY_POLL_MAX_MS. */
 export const REPLAY_POLL_MS = 1_000;
 export const REPLAY_POLL_MAX_MS = 8_000;
+/** The retry-after on a wait that ran out: the first call is still running. */
+export const REPLAY_RETRY_SECONDS = 10;
+/** The retry-after for a waiter whose key came free: its retry claims it at once. */
+export const REPLAY_FREED_RETRY_SECONDS = 1;
+
+/** The 429 for a rerun that waited on its key (limit-marker.ts `replay-wait`). */
+export const replayWaitAnswer = (retryAfter: number = REPLAY_RETRY_SECONDS): Response =>
+  anthropicError("rate_limited", { retryAfter, source: "replay-wait" });
 
 /** Both headers are 32 byte HMACs in base64url, no padding. */
 const KEY_SHAPE = /^[A-Za-z0-9_-]{43}$/;
@@ -187,18 +200,26 @@ function claimOf(store: ReplayStore, row: ReplayRow, seal: string): ReplayClaim 
 
 /**
  * The first step of a keyed call, before any hold is taken: the stored
- * answer, the spend pending 429 after a wait on a running key, a claim on a
- * new running row, or `none` for today's path. Never throws.
+ * answer, the `replay-wait` 429 after a wait on a running key, a claim on a
+ * new running row, or `none` for today's path. Only a call that has not
+ * waited claims a row, so a forward always has the route's full time
+ * (c-rc-1): one that waited and then finds its key free lets the row go
+ * again and answers the 429. Never throws.
  */
 export async function openReplay(store: ReplayStore, row: ReplayRow, seal: string, timing: ReplayTiming = realTiming): Promise<ReplayOpen> {
   const until = timing.now() + (timing.waitMs ?? REPLAY_WAIT_MS);
   let pause = REPLAY_POLL_MS;
+  let waited = false;
   for (;;) {
     let begun: Begin;
     try {
       begun = await store.begin(row);
     } catch {
       begun = { state: "unavailable" };
+    }
+    if (begun.state === "new" && waited) {
+      await store.drop(row).catch(() => {});
+      return { kind: "answer", res: replayWaitAnswer(REPLAY_FREED_RETRY_SECONDS) };
     }
     if (begun.state === "new") return { kind: "claimed", claim: claimOf(store, row, seal) };
     if (begun.state === "done") {
@@ -208,7 +229,8 @@ export async function openReplay(store: ReplayStore, row: ReplayRow, seal: strin
     }
     if (begun.state !== "running") return { kind: "none" };
     const left = until - timing.now();
-    if (left <= 0) return { kind: "answer", res: holdRefusedAnswer("pending") };
+    if (left <= 0) return { kind: "answer", res: replayWaitAnswer() };
+    waited = true;
     await timing.sleep(Math.min(pause, left));
     pause = Math.min(REPLAY_POLL_MAX_MS, pause * 2);
   }

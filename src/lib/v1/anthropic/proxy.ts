@@ -15,6 +15,7 @@ import { ownsBatch } from "./batches";
 import { anthropicError, holdRefusedAnswer } from "./errors";
 import { forwardToAnthropic } from "./forward";
 import { matchAnthropicPath, outlivesCaller, upstreamSearch, upstreamUrl, type AnthropicOp } from "./paths";
+import { cutLeftMs } from "./upstream-cut";
 import { checkRequest, readRequest, type Prepared } from "./prepare";
 import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } from "./replay";
 
@@ -38,7 +39,9 @@ import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } 
  * failed, let their holds go. A keyed message (replay.ts) is looked up
  * before any hold: a rerun of an answered call gets its sealed answer back
  * with no hold and no charge, and a new one is seen through its caller
- * going and its answer kept sealed for 24 hours.
+ * going and its answer kept sealed for 24 hours. The 285 s cut counts from
+ * the route's start, so no wait before the forward carries a call past the
+ * route's 300 s.
  */
 
 /** Calls that start new spend, so the spend limits are checked first. Results of a batch already paid for are not held back. */
@@ -126,7 +129,16 @@ async function forwardAndSettle(
   const forwarded = Date.now();
   try {
     const url = upstreamUrl(segments, upstreamSearch(new URL(req.url).searchParams));
-    const up = await forwardToAnthropic(req, { url, apiKey, beta: prepared.beta, body: prepared.body, seenThrough: outlivesCaller(op), keyed: claim !== null });
+    // The cut counts from the route's start, so the time the checks took comes off it.
+    const up = await forwardToAnthropic(req, {
+      url,
+      apiKey,
+      beta: prepared.beta,
+      body: prepared.body,
+      seenThrough: outlivesCaller(op),
+      keyed: claim !== null,
+      cutMs: cutLeftMs(forwarded - started),
+    });
     if (!up.ok) {
       event = up.why;
       return anthropicError(up.why === "timeout" ? "duration" : "upstream");

@@ -9,7 +9,8 @@ import { cutSignal, neverSent, type CutReason } from "./upstream-cut";
  * along unless `seenThrough` is set, so a closed extension tab stops the
  * upstream call too, and so does the proxy's 285 s cut (upstream-cut.ts).
  * A keyed message (`keyed`, replay.ts) leaves the caller's signal behind
- * and keeps the cut.
+ * and keeps the cut. `cutMs` is the time the route has left for the call,
+ * so whatever ran before the forward comes off the 285 s.
  * A failed connection never throws: the answer says why the call ended,
  * `unsent` when the connection never opened, and `cut` says later whether
  * the cut ended the body's read.
@@ -18,10 +19,10 @@ export type Forwarded = { ok: true; res: Response; cut: () => boolean } | { ok: 
 
 export async function forwardToAnthropic(
   req: Request,
-  o: { url: string; apiKey: string; beta: string | null; body: Uint8Array | null; seenThrough: boolean; keyed?: boolean },
+  o: { url: string; apiKey: string; beta: string | null; body: Uint8Array | null; seenThrough: boolean; keyed?: boolean; cutMs?: number },
 ): Promise<Forwarded> {
   // A keyed message is seen through its caller going, and still meets the 285 s cut (replay.ts).
-  const cut = cutSignal(followedSignal(req.signal, { keyed: o.keyed === true }), { seenThrough: o.seenThrough });
+  const cut = cutSignal(followedSignal(req.signal, { keyed: o.keyed === true }), { seenThrough: o.seenThrough, ...(o.cutMs === undefined ? {} : { ms: o.cutMs }) });
   try {
     const res = await fetch(o.url, {
       method: req.method,

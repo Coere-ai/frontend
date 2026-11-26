@@ -10,6 +10,16 @@
 /** 285 s: the route's 300 s less time to answer and settle the hold. */
 export const UPSTREAM_CUT_MS = 285_000;
 
+/** The least a forward is given, so a slow start still leaves the call a moment to answer. */
+export const MIN_CUT_MS = 1_000;
+
+/**
+ * The cut for a forward that starts `elapsedMs` into the route: the 285 s
+ * less the time already gone, so no wait or slow check before the forward
+ * can carry the call past the route's 300 s (c-rc-1).
+ */
+export const cutLeftMs = (elapsedMs: number): number => Math.max(MIN_CUT_MS, UPSTREAM_CUT_MS - Math.max(0, elapsedMs));
+
 /** Why a forward ended without an answer: the cut, the caller going, or no connection. */
 export type CutReason = "timeout" | "aborted" | "unreachable";
 

@@ -15,6 +15,11 @@
  * - `concurrency`: the live holds cap, too many calls at once (retry-after 2).
  * - `upstream`: Anthropic's or Jev's own 429, passed through with its own
  *   retry-after.
+ * - `replay-wait`: a keyed message call's rerun waited on the first call
+ *   with the same key, still running, or found its key free only after
+ *   that wait (anthropic/replay.ts). Nothing about spend: the extension
+ *   tries again after the retry-after, with no attempt and no cut to its
+ *   calls in flight.
  * - `duration`: on a 504, the proxy ended the call at its 285 s cut
  *   (anthropic/upstream-cut.ts), before Vercel's 300 s route ceiling would
  *   have cut it with no marker. The same call will be cut again, so the
@@ -26,9 +31,9 @@
 
 export const LIMIT_HEADER = "x-coere-limit";
 
-export type LimitSource = "spend-pending" | "per-minute" | "concurrency" | "upstream" | "duration";
+export type LimitSource = "spend-pending" | "per-minute" | "concurrency" | "upstream" | "replay-wait" | "duration";
 
-export const LIMIT_SOURCES: readonly LimitSource[] = ["spend-pending", "per-minute", "concurrency", "upstream", "duration"];
+export const LIMIT_SOURCES: readonly LimitSource[] = ["spend-pending", "per-minute", "concurrency", "upstream", "replay-wait", "duration"];
 
 /**
  * Marks an upstream answer passed through as the upstream's own limit when it

@@ -18,7 +18,7 @@ import {
   type ReplayRow,
   type ReplayStore,
 } from "./replay";
-import { cutSignal } from "./upstream-cut";
+import { cutLeftMs, cutSignal, UPSTREAM_CUT_MS } from "./upstream-cut";
 
 /**
  * Keyed message calls (W2-RESUME-CLOUD part A). The store below keeps the
@@ -143,7 +143,7 @@ describe("keyed message calls", () => {
     assert.deepEqual([world.books.charges, world.books.upstream], [2, 2]);
   });
 
-  it("waits on a key still running, then answers spend pending, which the extension waits out with no attempt", async () => {
+  it("waits on a key still running, then answers replay-wait, which the extension waits out with no attempt and no cap cut", async () => {
     const store = memoryStore();
     const row = { userId: "u1", deviceId: "d1", key: KEY, bodySha: "a".repeat(64) };
     assert.equal((await openReplay(store, row, SEAL)).kind, "claimed");
@@ -153,9 +153,46 @@ describe("keyed message calls", () => {
     assert.equal(opened.kind, "answer");
     if (opened.kind !== "answer") return;
     assert.equal(opened.res.status, 429);
-    assert.equal(opened.res.headers.get("x-coere-limit"), "spend-pending");
+    assert.equal(opened.res.headers.get("x-coere-limit"), "replay-wait");
     assert.ok(Number(opened.res.headers.get("retry-after")) > 0);
     assert.equal(slept, 20_000);
+  });
+
+  it("never forwards for a waiter whose key comes free: it lets the row go and answers replay-wait, so the retry claims with the route's full time", async () => {
+    const store = memoryStore();
+    const row = { userId: "u1", deviceId: "d1", key: KEY, bodySha: "a".repeat(64) };
+    const first = await openReplay(store, row, SEAL);
+    if (first.kind !== "claimed") throw new Error("expected a claim");
+    // The first call ends with no answer worth keeping (a 529, its own cut) while the rerun waits 200 s.
+    let clock = 0;
+    let looks = 0;
+    const waiter = await openReplay(store, row, SEAL, {
+      sleep: async (ms) => {
+        clock += ms;
+        if (++looks === 1) clock = 200_000;
+        if (looks === 2) await first.claim.finish(new Response("{}", { status: 529 }), true);
+      },
+      now: () => clock,
+    });
+    assert.equal(waiter.kind, "answer");
+    if (waiter.kind !== "answer") return;
+    assert.equal(waiter.res.status, 429);
+    assert.equal(waiter.res.headers.get("x-coere-limit"), "replay-wait");
+    assert.equal(waiter.res.headers.get("retry-after"), "1");
+    // The row the waiter found free is let go again, so nothing is left running for the stale reclaim.
+    assert.equal(store.rows.size, 0);
+    // The retry is a fresh request: it claims at once, and its forward gets the whole cut.
+    const retry = await openReplay(store, row, SEAL, { sleep: async () => assert.fail("no wait"), now: () => 0 });
+    assert.equal(retry.kind, "claimed");
+    assert.equal(cutLeftMs(0), UPSTREAM_CUT_MS);
+  });
+
+  it("counts the forward's cut from the route's start, so nothing before it carries a call past the route's 300 s", () => {
+    assert.equal(cutLeftMs(0), 285_000);
+    assert.equal(cutLeftMs(200_000), 85_000);
+    assert.equal(cutLeftMs(400_000), 1_000);
+    assert.equal(cutLeftMs(-5), 285_000);
+    for (const elapsed of [0, 10_000, 120_000, 240_000, 284_500]) assert.ok(elapsed + cutLeftMs(elapsed) <= Math.max(UPSTREAM_CUT_MS, elapsed + 1_000));
   });
 
   it("answers a waiter as soon as the running call stores its answer", async () => {
