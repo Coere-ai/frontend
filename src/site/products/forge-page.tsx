@@ -9,7 +9,7 @@ import { ClosingCta } from "@/site/home/closing-cta";
 import { SECTION_TITLE, SECTION_Y, SOFT_FIELD } from "@/site/home/look";
 import { ArrowLink } from "@/site/ui/arrow-link";
 import { Container } from "@/site/ui/container";
-import { ForgeBackdrop } from "./backdrops";
+import { ForgeBackdrop } from "./forge-backdrop";
 import { asGrid } from "./film-cases";
 import { films } from "@/site/content/films";
 import { FilmFrame } from "@/site/ui/film-frame";
