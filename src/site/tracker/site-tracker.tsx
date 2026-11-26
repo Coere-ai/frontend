@@ -27,7 +27,7 @@ const FLUSH_SECONDS = 15;
 /** Sections per beacon. Keeps each body well under the endpoint's size cap on
  *  a page with many sections. */
 const SECTIONS_PER_BEACON = 20;
-/** One per document: the outside referrer goes with its first tracked view only (view-referrer.ts). */
+/** One per document: the outside referrer goes with its first tracked view only, later views name this site (view-referrer.ts). */
 const viewReferrer = referrerOnce();
 
 export function SiteTracker() {
@@ -51,7 +51,7 @@ export function SiteTracker() {
     let sent = 0;
     let scroll = 0;
 
-    send({ ...base(), type: "view", referrer: viewReferrer(document.referrer) });
+    send({ ...base(), type: "view", referrer: viewReferrer(document.referrer, location.origin) });
 
     /** Flush the running totals. On a timer, on tab-hide, and on unload. */
     const flush = (beacon = false) => {

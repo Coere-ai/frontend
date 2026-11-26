@@ -3,12 +3,11 @@ import "server-only";
 import { HOURLY_WINDOW_DAYS } from "@/lib/time-series";
 
 import { knownPages, pageLabel } from "../pages";
-import { referrerLabel } from "../referrers";
 import type { Audience, SiteAnalytics } from "../types";
 
 import { clickRollup, outboundRollup, pageOptions, pageRollup } from "./content";
 import { fetchAll, fetchSections, lifetimeViews } from "./fetch";
-import { breakdown, geoRollup, totalsOf } from "./rollups";
+import { breakdown, geoRollup, referrerBreakdown, totalsOf } from "./rollups";
 import { EVENT_COLUMNS, VISIT_COLUMNS, type EventRow, type VisitRow } from "./rows";
 import { sectionRollup } from "./sections";
 import { dailySeries, hourlyTraffic, todayByHour, type HourlyTraffic } from "./timeline";
@@ -95,7 +94,7 @@ export async function loadSiteAnalytics(
     devices: breakdown(visits, (v) => v.device ?? "", (k) => k || "Unknown"),
     browsers: breakdown(visits, (v) => v.browser ?? "", (k) => k || "Unknown"),
     operatingSystems: breakdown(visits, (v) => v.os ?? "", (k) => k || "Unknown"),
-    referrers: breakdown(visits, (v) => v.referrer ?? "", referrerLabel),
+    referrers: referrerBreakdown(visits),
   };
 
   return { analytics, hourlySeries: hourlyTraffic(scoped, tz, now) };

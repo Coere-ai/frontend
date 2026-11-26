@@ -11,6 +11,7 @@ import {
   recordSections,
   recordView,
 } from "@/lib/analytics/record";
+import { storedReferrer } from "@/lib/analytics/referrers";
 import { readBeaconBody } from "@/lib/analytics/ingest/beacon-body";
 import { clientIp, rateLimited } from "@/lib/analytics/ingest/rate-limit";
 import {
@@ -97,7 +98,8 @@ export async function POST(req: Request): Promise<Response> {
         sessionId,
         visitorId,
         path,
-        referrer: safeReferrer(body.referrer),
+        // A page of this site before this one is stored as the site's domain (referrers.ts).
+        referrer: storedReferrer(safeReferrer(body.referrer), req.headers.get("host")),
         userAgent,
         device: deviceFromUa(userAgent),
         browser: browserFromUa(userAgent),

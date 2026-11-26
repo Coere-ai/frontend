@@ -6,6 +6,24 @@
 // person was actually using, and gives every row a sentence saying what it
 // means, because "Direct" tells you nothing unless you already know.
 
+import { siteConfig } from "@/lib/site";
+
+/**
+ * The referrer to store for a view. A view whose page before was one of
+ * this site's own (a later page of a visit, or a full load from one of our
+ * links) stores the site's domain, whatever host served it, so the
+ * Referrers breakdown can leave it out. Any other host is kept as it is.
+ */
+export function storedReferrer(host: string | null, ownHost: string | null): string | null {
+  if (!host || !ownHost) return host;
+  return host === ownHost.toLowerCase() ? siteConfig.domain : host;
+}
+
+/** Whether a stored referrer is one of this site's own pages, which is not a source. */
+export function isOwnReferrer(host: string): boolean {
+  return host.toLowerCase().replace(/^www\./, "") === siteConfig.domain;
+}
+
 const SOURCES: { name: string; meaning: string; re: RegExp }[] = [
   { name: "Google", meaning: "Clicked a Google search result", re: /(^|\.)google\.[a-z.]+$/ },
   { name: "Google", meaning: "Clicked a Google search result", re: /^google$/ },
