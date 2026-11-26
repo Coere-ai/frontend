@@ -14,7 +14,8 @@
  *
  * A package that adds a prompt version registers its SHA here first, and
  * the site deploys before the extension that sends it. Every value comes
- * from coere-v2's pins of 2026-11-25; anthropic.test.ts checks
+ * from coere-v2's pins of 2026-11-25, and v4's extract-short-v3 and
+ * extract-v4 (ai-5) from those of 2026-11-26; anthropic.test.ts checks
  * them against a coere-v2 checkout beside this one when there is one.
  */
 
@@ -29,8 +30,10 @@ export const PROMPT_SHAS: Readonly<Record<string, string>> = {
   "f04297a81244540742fe9fb8469b4ef8c8c7f8bb7bbf33c64045115aa95623b2": "act-write-v1",
   "fd2ecb46430bbac63da50c96b8a9999ae429a0321618180b54b1c9619633315a": "doc-v1",
   "b7929c5b98c902e185ffc9593805acf551313d78bcf94ec10a3ca96b5f6e36b0": "extract-short-v2",
+  "5b7c5670d4138eee07b2719cafe71b4147eefb7ad105c1fbe1f577faca825e56": "extract-short-v3",
   "601e5c7487f0d4b591ae90b24bf33dfee94830218a7cf1759e6530ef43656451": "extract-v1",
   "a9118adcbc55d17f7faef42ae5f534848ba14c2968285dcb1c21da8c606ec24a": "extract-v3",
+  "58f50549d93caf232c16360904e46f1165c292326b6b9a098f4f212250ba5ce8": "extract-v4",
   "4e37c9be45952f0dc6c712f480dab247d80ab95c875c687109d230311e5b372d": "label-v1",
   "a6e602e4c4f1156dcbb28162f4fc8fa6efdba387396007aab2f70cd978cd4e6d": "link-v3",
   "bd551b94d95a6f8b4662dbe06a024d906388ea1d4e6c8bbdbf75ad83325ffcbd": "name-section-v1",
