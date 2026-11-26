@@ -14,6 +14,8 @@ import { fieldClass, fieldStyle } from "../controls";
 import { DayChart } from "../day-chart";
 import { useAdminData } from "../use-admin-data";
 
+import { backTrail, nextTrail } from "./page-trail";
+
 interface Column {
   label: string;
   /** The sort this column's header sets, when it sorts. */
@@ -82,7 +84,7 @@ export function UsersPanel() {
     if (after) p.set("after", after);
     return `/api/admin/users?${p}`;
   }, [sort, win, query, after]);
-  const { data, error, reload } = useAdminData<UsersPayload>(url);
+  const { data, error, reload, current } = useAdminData<UsersPayload>(url);
 
   const lines = useMemo(() => (data ? [{ id: "signups", label: "Confirmed sign ups", points: data.signups }] : []), [data]);
   const pick = (s: PeopleSort) => {
@@ -201,7 +203,7 @@ export function UsersPanel() {
               <button
                 type="button"
                 disabled={trail.length < 2}
-                onClick={() => setTrail((t) => t.slice(0, -1))}
+                onClick={() => setTrail(backTrail)}
                 className="rounded-md border px-2.5 py-1.5 text-[12px] disabled:opacity-50"
                 style={{ borderColor: "var(--color-border)", color: "var(--color-ink)" }}
               >
@@ -209,8 +211,8 @@ export function UsersPanel() {
               </button>
               <button
                 type="button"
-                disabled={!data.next}
-                onClick={() => data.next && setTrail((t) => [...t, data.next])}
+                disabled={!data.next || !current}
+                onClick={() => setTrail((t) => nextTrail(t, data.next, current))}
                 className="rounded-md border px-2.5 py-1.5 text-[12px] disabled:opacity-50"
                 style={{ borderColor: "var(--color-border)", color: "var(--color-ink)" }}
               >
