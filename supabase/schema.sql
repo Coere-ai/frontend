@@ -2511,8 +2511,9 @@ revoke all on public.call_replay from anon, authenticated;
 grant select, insert, update, delete on public.call_replay to service_role;
 
 
--- The first step of a keyed call. Deletes this device's expired rows, then
--- claims the key with a running row (`new`), or answers what the key holds:
+-- The first step of a keyed call. Deletes this device's expired rows and a
+-- few of any other device's, then claims the key with a running row
+-- (`new`), or answers what the key holds:
 -- `running`, `done` with the sealed answer, or `mismatch` when the key is
 -- known with another body or another account. A running row older than
 -- the route's 300 s belongs to a call that was killed, and is claimed anew.
@@ -2527,6 +2528,16 @@ declare
   r record;
 begin
   delete from public.call_replay c where c.device_id = p_device and c.expires_at < now();
+  -- And up to 64 expired rows of any other device, so the rows of a device that never calls again
+  -- (revoked, uninstalled, done building) go too, a few at a time and never in one long delete.
+  delete from public.call_replay c
+  where (c.device_id, c.call_key) in (
+    select o.device_id, o.call_key from public.call_replay o
+    where o.expires_at < now()
+    order by o.expires_at
+    limit 64
+    for update skip locked
+  );
 
   insert into public.call_replay (user_id, device_id, call_key, body_sha256, state, created_at, expires_at)
   values (p_user, p_device, p_key, p_body, 'running', clock_timestamp(), now() + interval '24 hours')

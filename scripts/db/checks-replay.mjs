@@ -48,6 +48,17 @@ export async function checkCallReplay(db) {
   await db.query("update public.call_replay set expires_at = now() - interval '1 second' where call_key = $1", [key(1)]);
   equal("an expired row goes and its key is claimed anew", (await begin(key(1)))?.state, "new");
 
+  // A device that never calls again (revoked, uninstalled) loses its expired rows to any other device's call.
+  const quiet = await one(db, "a device of B", "select id::text from public.devices where user_id = $1 limit 1", [B]);
+  check("B has a device for the replay checks", typeof quiet === "string");
+  await db.query(
+    "insert into public.call_replay (user_id, device_id, call_key, body_sha256, state, sealed, created_at, expires_at) values ($1, $2, $3, $4, 'done', '\\x01', now() - interval '2 days', now() - interval '1 day'), ($1, $2, $5, $4, 'done', '\\x01', now(), now() + interval '1 day')",
+    [B, quiet, key(900), BODY, key(901)],
+  );
+  await begin(key(3));
+  equal("another device's expired row goes", await one(db, "quiet expired", "select count(*)::int from public.call_replay where call_key = $1", [key(900)]), 0);
+  equal("and its live row stays", await one(db, "quiet live", "select count(*)::int from public.call_replay where call_key = $1", [key(901)]), 1);
+
   for (let n = 10; n < 10 + 260; n++) await begin(key(n));
   equal("a device keeps at most 256 rows", await one(db, "count", "select count(*)::int from public.call_replay where device_id = $1", [device]), 256);
   equal("the oldest went first", await one(db, "oldest", "select count(*)::int from public.call_replay where call_key = $1", [key(10)]), 0);
