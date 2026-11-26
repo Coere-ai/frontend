@@ -46,6 +46,20 @@ export function consoleSrc(extensionId: string, tab: string, tour = false, finis
   return `chrome-extension://${extensionId}/console.html?tab=${encodeURIComponent(tab)}${tour ? "&tour=1" : ""}${finish ? "&finish=1" : ""}&embed=1`;
 }
 
+/**
+ * The host page's own address once the frame shows, without `tour` and
+ * `finish`: the frame already has them, so a reload, back and forward or a
+ * bookmark of the tab neither starts Cori's tour again nor replays the
+ * finish screen. Null when there is nothing to drop.
+ */
+export function hostAddressShown(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.has("tour") && !url.searchParams.has("finish")) return null;
+  url.searchParams.delete("tour");
+  url.searchParams.delete("finish");
+  return url.toString();
+}
+
 /** The page's own path, for the sign in page to come back to. */
 export const dashboardPath = (section: readonly string[] | undefined): string => (section && section.length > 0 ? `/dashboard/${section.join("/")}` : "/dashboard");
 

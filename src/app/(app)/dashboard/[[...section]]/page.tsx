@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { requireUser } from "@/lib/auth/user";
+import { requireFramingUser } from "@/lib/auth/user";
 import { darkViewport } from "@/lib/seo";
 import { consoleTabFor, dashboardPath } from "@/lib/dashboard/host/console-tab";
 import { frameExtensionId, helloCandidates } from "@/lib/dashboard/host/frame-id";
@@ -35,7 +35,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
   const finish = query.finish === "1";
   const tab = consoleTabFor(section);
   if (!tab) notFound();
-  await requireUser(dashboardPath(section));
+  await requireFramingUser(dashboardPath(section));
 
   const cookie = (await cookies()).get(EXTENSION_COOKIE)?.value;
   const rules = { ids: process.env.COERE_EXTENSION_IDS, production: process.env.NODE_ENV === "production" };

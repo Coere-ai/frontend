@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { consoleSrc, consoleTabFor, dashboardPath, onboardingSrc } from "./console-tab";
+import { consoleSrc, consoleTabFor, dashboardPath, hostAddressShown, onboardingSrc } from "./console-tab";
 
 describe("consoleTabFor", () => {
   it("opens Home at /dashboard", () => {
@@ -52,5 +52,22 @@ describe("onboardingSrc", () => {
   it("passes no script, address or odd key to the frame", () => {
     const src = onboardingSrc(id, { step: "<script>", next: "https://evil.example/", Embed: "0", embed: "0", ok: "fine" });
     assert.equal(src, `chrome-extension://${id}/onboarding.html?ok=fine&embed=1`);
+  });
+});
+
+describe("hostAddressShown", () => {
+  it("drops the tour and the finish screen once the frame has them, so a reload plays neither again", () => {
+    assert.equal(hostAddressShown("https://www.coere.ai/dashboard?tour=1"), "https://www.coere.ai/dashboard");
+    assert.equal(hostAddressShown("https://www.coere.ai/dashboard/memory?finish=1"), "https://www.coere.ai/dashboard/memory");
+    assert.equal(hostAddressShown("https://www.coere.ai/dashboard?tour=1&finish=1"), "https://www.coere.ai/dashboard");
+  });
+
+  it("keeps every other part of the address", () => {
+    assert.equal(hostAddressShown("https://www.coere.ai/dashboard/memory?tour=1&x=2#top"), "https://www.coere.ai/dashboard/memory?x=2#top");
+  });
+
+  it("changes nothing when neither is there", () => {
+    assert.equal(hostAddressShown("https://www.coere.ai/dashboard"), null);
+    assert.equal(hostAddressShown("https://www.coere.ai/dashboard?tab=memory"), null);
   });
 });

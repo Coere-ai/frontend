@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { extensionCookie, firstAnswering, hostStep } from "./find-extension";
+import { earlyFrameId, extensionCookie, firstAnswering, hostStep } from "./find-extension";
 
 const A = "a".repeat(32);
 const B = "b".repeat(32);
@@ -47,5 +47,18 @@ describe("extensionCookie", () => {
   it("writes coere_ext for 400 days, secure on https", () => {
     assert.equal(extensionCookie(A, true), `coere_ext=${A}; Path=/; Max-Age=34560000; SameSite=Lax; Secure`);
     assert.equal(extensionCookie(A, false), `coere_ext=${A}; Path=/; Max-Age=34560000; SameSite=Lax`);
+  });
+});
+
+describe("earlyFrameId", () => {
+  it("loads the frame at once, hidden, for the id the server already allowed and asks first", () => {
+    assert.equal(earlyFrameId(A, [A, B]), A);
+    assert.equal(earlyFrameId(A, [A]), A);
+  });
+
+  it("waits for hello when the server allowed no id, or the id is not the first asked", () => {
+    assert.equal(earlyFrameId(null, [A, B]), null);
+    assert.equal(earlyFrameId(B, [A, B]), null);
+    assert.equal(earlyFrameId(A, []), null);
   });
 });

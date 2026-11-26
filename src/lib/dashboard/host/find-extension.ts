@@ -30,6 +30,16 @@ export function hostStep(found: string | null, frameId: string | null, reloadedF
   return reloadedFor === found ? { kind: "missing" } : { kind: "reload", id: found };
 }
 
+/**
+ * The id whose frame can start loading at once, hidden, while hello runs:
+ * the one the server already put in the page's policy, when it is also the
+ * first id asked. The frame shows once that id answers; any other answer
+ * removes it and goes on as hostStep says.
+ */
+export function earlyFrameId(frameId: string | null, candidates: readonly string[]): string | null {
+  return frameId !== null && candidates[0] === frameId ? frameId : null;
+}
+
 /** The `coere_ext` cookie as a script writes it: the same flags /connect gives it, 400 days. */
 export function extensionCookie(id: string, secure: boolean): string {
   return `${EXTENSION_COOKIE}=${id}; Path=/; Max-Age=${400 * 24 * 60 * 60}; SameSite=Lax${secure ? "; Secure" : ""}`;
