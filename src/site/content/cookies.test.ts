@@ -137,3 +137,20 @@ test("signing out clears the extension cookie with the signed in hint", async ()
     ],
   );
 });
+
+test("the site statistics switch names what a yes lets the site keep, in every language", async () => {
+  // What /api/site/track stores on a yes (src/lib/analytics/record.ts): the
+  // pages and time, scroll and sections, the links clicked, the referrer,
+  // the device, browser and system, and the country and city.
+  const words: Record<string, RegExp[]> = {
+    en: [/pages/, /how long/, /links clicked/, /came from/, /device/, /browser/, /system/, /country/, /city/],
+    es: [/páginas/, /tiempo/, /enlaces/, /vienes/, /dispositivo/, /navegador/, /sistema/, /país/, /ciudad/],
+    fr: [/pages/, /temps/, /liens/, /venez/, /appareil/, /navigateur/, /système/, /pays/, /ville/],
+    ja: [/ページ/, /時間/, /リンク/, /来訪元/, /端末/, /ブラウザ/, /OS/, /国/, /都市/],
+    nl: [/pagina/, /hoe lang/, /links/, /vandaan/, /apparaat/, /browser/, /systeem/, /land/, /stad/],
+  };
+  for (const [lang, list] of Object.entries(words)) {
+    const { chrome } = (await import(`../i18n/messages/${lang}/chrome`)) as { chrome: { consent: { analyticsLine: string } } };
+    for (const word of list) assert.match(chrome.consent.analyticsLine, word, `${lang} names ${word}`);
+  }
+});

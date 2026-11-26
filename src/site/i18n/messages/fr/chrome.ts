@@ -89,7 +89,7 @@ export const chrome: Messages["chrome"] = {
     necessaryLine: "Ils gardent votre session, retiennent ce choix et font fonctionner les aperçus du produit. Ils ne contiennent aucun identifiant de suivi.",
     alwaysOn: "Toujours actifs",
     analyticsTitle: "Statistiques du site",
-    analyticsLine: "Comptent les pages lues, pendant combien de temps et depuis quel pays. Un identifiant aléatoire reste dans ce navigateur jusqu'à 395 jours. Les désactiver le supprime.",
+    analyticsLine: "Comptent les pages lues, pendant combien de temps et jusqu'où, et les liens cliqués. Notent le site d'où vous venez, votre appareil, navigateur et système, ainsi que votre pays et votre ville. Un identifiant aléatoire reste dans ce navigateur jusqu'à 395 jours. Les désactiver le supprime.",
     bookingTitle: "Calendrier de réservation",
     bookingLine: "Affiche le calendrier Cal.com dans Réserver une démo. Cal.com dépose ses propres cookies et reçoit votre adresse IP.",
     signalGpc: "Votre navigateur envoie Global Privacy Control, donc coere.ai les laisse désactivés.",

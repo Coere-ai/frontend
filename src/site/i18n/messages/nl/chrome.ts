@@ -89,7 +89,7 @@ export const chrome: Messages["chrome"] = {
     necessaryLine: "Houden je ingelogd, onthouden deze keuze en laten de productvoorbeelden werken. Ze bevatten geen volg-id.",
     alwaysOn: "Altijd aan",
     analyticsTitle: "Sitestatistieken",
-    analyticsLine: "Tellen welke pagina's worden gelezen, hoe lang en vanuit welk land. Een willekeurige id blijft tot 395 dagen in deze browser. Uitzetten wist hem.",
+    analyticsLine: "Tellen welke pagina's worden gelezen, hoe lang en hoe ver, en op welke links wordt geklikt. Noteren de site waar je vandaan komt, je apparaat, browser en systeem, en je land en stad. Een willekeurige id blijft tot 395 dagen in deze browser. Uitzetten wist hem.",
     bookingTitle: "Boekingsagenda",
     bookingLine: "Toont de agenda van Cal.com bij Plan een demo. Cal.com plaatst eigen cookies en ontvangt je IP-adres.",
     signalGpc: "Je browser stuurt Global Privacy Control, dus coere.ai laat deze uit.",

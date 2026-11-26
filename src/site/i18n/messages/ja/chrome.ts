@@ -89,7 +89,7 @@ export const chrome: Messages["chrome"] = {
     necessaryLine: "ログイン状態とこの選択を保ち、製品プレビューを動かします。追跡用のIDは含みません。",
     alwaysOn: "常にオン",
     analyticsTitle: "サイトの統計",
-    analyticsLine: "どのページが、どのくらいの時間、どの国から読まれたかを数えます。ランダムなIDが最長395日このブラウザに残ります。オフにすると削除されます。",
+    analyticsLine: "読まれたページ、その時間とどこまで読んだか、クリックされたリンクを数えます。来訪元のサイト、端末、ブラウザ、OS、国と都市も記録します。ランダムなIDが最長395日このブラウザに残ります。オフにすると削除されます。",
     bookingTitle: "予約カレンダー",
     bookingLine: "「デモを予約」にCal.comのカレンダーを表示します。Cal.comは独自のCookieを設定し、あなたのIPアドレスを受け取ります。",
     signalGpc: "ブラウザがGlobal Privacy Controlを送っているため、coere.aiはこれらをオフのままにします。",

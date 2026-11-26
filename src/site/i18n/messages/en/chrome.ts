@@ -89,7 +89,7 @@ export const chrome = {
     necessaryLine: "Keep you signed in, remember this choice and run the product previews. They hold no tracking id.",
     alwaysOn: "Always on",
     analyticsTitle: "Site statistics",
-    analyticsLine: "Counts which pages are read, for how long and from which country. A random id stays in this browser for up to 395 days. Turning this off deletes it.",
+    analyticsLine: "Counts the pages read, for how long and how far down, and the links clicked. Notes the site you came from, your device, browser and system, and your country and city. A random id stays in this browser for up to 395 days. Turning this off deletes it.",
     bookingTitle: "Booking calendar",
     bookingLine: "Shows the Cal.com calendar in Book a demo. Cal.com sets its own cookies and receives your IP address.",
     signalGpc: "Your browser sends Global Privacy Control, so coere.ai keeps these off.",

@@ -77,9 +77,9 @@ export const cookieRows: CookieRow[] = [
     name: "coere_vid",
     kind: "localStorage",
     category: "analytics",
-    purpose: "The older form of the site statistics id. It is moved into site.vid if you allow site statistics, and deleted if you do not.",
+    purpose: "The older form of the site statistics id. It is left alone until you choose, then moved into site.vid if you allow site statistics, and deleted if you do not.",
     setBy: "coere.ai, before the cookie banner existed",
-    lasts: "Removed on your next visit",
+    lasts: "Until your cookie choice",
   },
   {
     name: "coere.dashboard.reloaded",
