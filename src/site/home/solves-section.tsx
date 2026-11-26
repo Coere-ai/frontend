@@ -21,7 +21,7 @@ const SWITCH = "solves-side";
  * moving into place) need Motion's layout features, which no other part of
  * the site uses, so only this section loads them, after the page is drawn.
  */
-const layoutFeatures = () => import("motion/react").then((mod) => mod.domMax);
+const layoutFeatures = () => import("./solves/layout-features").then((mod) => mod.default);
 
 /**
  * What Coere solves, right under the film: the three ways AI loses what

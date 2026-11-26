@@ -6,6 +6,8 @@ import { MotionConfigContext } from "motion/react";
 import { createElement, useContext } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import nextConfig from "../../../next.config";
+
 import { SiteMotion } from "./site-motion";
 
 function Probe() {
@@ -29,5 +31,12 @@ describe("SiteMotion", () => {
     const site = join(import.meta.dirname, "..");
     const full = sources(site).filter((path) => /\bmotion\.[a-z]+\b/.test(readFileSync(path, "utf8").replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "")));
     assert.deepEqual(full.map((path) => path.slice(site.length + 1)), []);
+  });
+
+  it("bundles framer-motion's own entry, whose re-exports drop the full motion component", () => {
+    assert.equal((nextConfig.turbopack?.resolveAlias as Record<string, string> | undefined)?.["motion/react"], "framer-motion");
+    const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, "../../../node_modules", name, "package.json"), "utf8"));
+    // The alias swaps the entry, not the code: motion/react is this very framer-motion re-exported.
+    assert.equal(read("motion").dependencies["framer-motion"].replace(/^\D*/, ""), read("framer-motion").version);
   });
 });
