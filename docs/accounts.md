@@ -907,6 +907,49 @@ laptop is lost:
   'user'`, one `device_revoked` event). Each asks first.
 - **Memory backup**: both switches, on and off. Turning one on writes
   `memory_backup_on`; turning the backup off writes `memory_deleted`.
+- **Your data**: what coere.ai keeps for the account, in counts and
+  dates: the profile, the connected browsers, the memory copy with its
+  size and date, this month's AI use, the synced settings (how many, and
+  how many sites Browser Use may not open), and the usage statistics totals
+  while they are shared. **Download my data** is `GET /api/account/export`:
+  one JSON file of every row keyed to the person. Each table's columns are
+  named in `src/lib/account/export.ts`, so no token or code hash, no token
+  hint, no placeholder address and no other person's id is in it, and a
+  table or column the database lacks is left out and named in `left_out`.
+  The body streams a page of 1,000 rows at a time, one row a line, so a
+  long history is not held to the 4.5 MB limit on a buffered function
+  answer (see the organization index, 8.11). The first byte goes only
+  after the profile and the organization are read, so a failed start
+  answers 503; a read that fails later breaks the download instead of
+  ending it as a file that looks whole. The web session only, five an hour per account and server
+  instance, and a press that made no file is given back. **Download memory
+  file** is `GET /api/account/memory-file`: a redirect to a signed link for
+  the stored .coere file that lives 60 seconds, as `GET /api/v1/memory`
+  gives a token, twenty an hour. With `?link=1` it answers
+  `{ url, seconds }` as JSON instead. Both buttons fetch on the page, so a
+  401, 429, 404 or 503 shows a plain line under the button rather than a
+  failed download; with no script they are plain links. The backup switch
+  and Delete account keep their own parts; Your data links to them.
+- **Usage statistics**: **Share** or **Do not share** writes
+  `profiles.share_usage` and `share_usage_at` (6.7, 8.9). **Delete my usage
+  statistics** removes the person's `activity_daily_user` and
+  `activity_user_hours` rows, sets `user_id` and `device_id` to null on
+  their `app_events`, and zeroes the feature columns of `user_totals`
+  (tokens saved, context imports, transfers, extractions, Cori chats,
+  action runs, chats saved, memory sent, tokens sent). The billing columns
+  stay. It runs three times a UTC day per account at most, since cutting
+  today's counts off the account frees the day's room under
+  `record_app_events_capped`. The limit holds across server instances: it
+  is counted with `hit_sign_up_limit` under its own key, the SHA-256 of
+  `usage-delete`, the account id and the UTC day, so the row names no one
+  and is cleared within a day. When the database cannot answer, the
+  instance's own limit of three holds. Before migration
+  20261126100000_activity the switch shows On and saving answers a plain error. **Cookie settings**
+  opens the cookie choice (3.2). The sign up page says in one line that the
+  memory backup is on and usage statistics are shared, with links to the
+  policy and `/account`. A sign up that sends `Sec-GPC: 1` puts
+  `share_usage: false` in the new user's metadata, so the profile starts
+  off, and the line says so.
 - **Organization**, for an admin: invite a coworker by username
   with a role, and **Make admin** for each member, by the same rules as
   `POST /org/{action}`.
@@ -1648,7 +1691,15 @@ The README's "What each version sends" gains a v4 paragraph:
   they come from, never the chats themselves. Sensitive memories are left
   out unless the person turns them on. Turning the backup off or deleting
   the account removes it.
-- Synced settings and feature counts are stored with the account.
+- Synced settings are stored with the account, the Browser Use list of
+  sites it may not open and the AIs left out of memory among them.
+- Usage statistics (feature counts with their AI, hour and tokens sent,
+  6.7) are stored with the account while the person shares them. They are
+  on at sign up, off from the start with Global Privacy Control, and the
+  person turns them off and deletes them on `/account`.
+- In v4 each of the three Include sensitive memories switches names what
+  it controls: the backup ("in the backup"), Add my context ("in Add my
+  context") and an export ("in this file").
 - Coere does not sell or share any of it, and does not train a model on it.
 - Until the memory holds enough, Add my context to chats in Auto puts short
   excerpts of the closest saved chats in front of the person's message,
@@ -1656,7 +1707,8 @@ The README's "What each version sends" gains a v4 paragraph:
   numbers and passwords. They go to the AI site as part of the message,
   never to coere.ai. Suggest only shows them. Temporary chats, the current
   chat, AIs and chats left out of memory, sensitive chats unless Include
-  sensitive memories is on, and forgotten words never go (section 6.9).
+  sensitive memories in Add my context is on, and forgotten words never go
+  (section 6.9).
 - The build speed benchmark in Dev Tools (evals-page.md 11) sends what a
   memory build sends, the same way, only when the person presses its Start.
 - Add memory on any website (6.10) sends coere.ai nothing: the field's

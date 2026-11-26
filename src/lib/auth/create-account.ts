@@ -27,12 +27,17 @@ export type Created = { ok: true; userId: string; email: string } | { ok: false;
 
 const EMAIL_TAKEN = new Set(["email_exists", "user_already_exists"]);
 
-/** Takes a username already in stored form (identity.ts) and a password that passed passwordProblem. */
-export async function createAccount(username: string, password: string): Promise<Created> {
+/**
+ * Takes a username already in stored form (identity.ts) and a password that
+ * passed passwordProblem. `shareUsage: false` (a sign up with Global Privacy
+ * Control) puts share_usage false in the metadata, and the profile starts
+ * with usage statistics off (migration 20261126100000_activity).
+ */
+export async function createAccount(username: string, password: string, options: { shareUsage?: boolean } = {}): Promise<Created> {
   const db = supabase();
   for (const suffix of [undefined, randomBytes(3).toString("hex")]) {
     const email = placeholderEmail(username, suffix);
-    const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { username } });
+    const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { username, ...(options.shareUsage === false ? { share_usage: false } : {}) } });
     if (error && EMAIL_TAKEN.has(error.code ?? "")) {
       if (await usernameTaken(username)) return { ok: false, reason: "taken" };
       continue;

@@ -1,13 +1,47 @@
+import type { AppEvent, AppEventKind } from "@/lib/v1/events";
+
 /**
  * The privacy policy's words, shown at /privacy. Every line is taken from
  * docs/accounts.md and the code it describes. The owner (and a lawyer if
- * possible) must review this text before launch. When a fact changes in the
- * product, change it here in the same commit, and move PRIVACY_EFFECTIVE.
+ * possible) must review this text before launch, and must give the
+ * controller's legal name and postal address, which it leaves out until
+ * then. When a fact changes in the product, change it here in the same
+ * commit, and move PRIVACY_EFFECTIVE.
  */
 
 /** The day this text took effect, as a date and as the page says it. */
-export const PRIVACY_EFFECTIVE = "2026-11-25";
-export const PRIVACY_EFFECTIVE_LABEL = "November 25, 2026";
+export const PRIVACY_EFFECTIVE = "2026-11-26";
+export const PRIVACY_EFFECTIVE_LABEL = "November 26, 2026";
+
+/**
+ * What each field of a usage statistics entry holds, as POST
+ * /api/v1/events takes it (src/lib/v1/events.ts). privacy.test.ts holds
+ * the keys to the fields the route keeps, so a new field cannot ship unnamed.
+ */
+export const USAGE_FIELDS: Record<keyof AppEvent, string> = {
+  kind: "which feature you used, from the fixed list below",
+  count: "how many times",
+  tokensSaved: "for memory sent into a chat, how many tokens Coere estimates it saved you",
+  tokensSent: "for memory sent into a chat, how many tokens it put into the chat",
+  ai: "which AI the use was about, such as ChatGPT or Claude: where a saved chat came from, or where memory went",
+  hour: "the hour it happened in, in UTC",
+};
+
+/** Each feature a count can name, in the words the policy uses (held to APP_EVENT_KINDS by privacy.test.ts). */
+export const USAGE_KINDS: Record<AppEventKind, string> = {
+  extract_chat: "a chat saved into Coere",
+  extract_all: "an Extract all run",
+  transfer: "a chat transferred to another AI",
+  context_import: "memory added to a chat by Add my context",
+  memory_search: "a memory search",
+  cori_chat: "a chat with Cori",
+  action_run: "a Coere Action",
+  rewrite: "a Rewrite",
+  voice: "a use of voice mode",
+  file_upload: "a file added to a chat",
+  memory_built: "a finished memory build",
+  onboarding_done: "the end of setup",
+};
 
 /** One part of the policy: a heading, its paragraphs, and an optional list after them. */
 export type PrivacySection = { id: string; title: string; paragraphs: string[]; list?: string[]; after?: string[] };
@@ -19,6 +53,7 @@ export const privacySummary: string[] = [
   "Your saved chats stay in your browser. coere.ai never stores them.",
   "To build your memory, Coere sends cleaned parts of your saved chats through coere.ai to Anthropic's Claude. coere.ai keeps no request and no answer, only counts.",
   "With the backup on, coere.ai keeps a copy of your memory, never your chats. You can turn it off, and that deletes the copy.",
+  "You can see, download and delete what coere.ai keeps on your account page, turn usage statistics off, and change your cookie choice at any time.",
   "Coere does not sell your data and does not train any model on it.",
 ];
 
@@ -27,8 +62,8 @@ export const privacySections: PrivacySection[] = [
     id: "who",
     title: "Who runs Coere",
     paragraphs: [
-      "Coere runs the website coere.ai and the Coere extension for Chrome, called Coere Connect. This policy covers both. It says what each one reads, what it keeps, where it goes and how you control it.",
-      "Questions, requests and complaints go to {email}.",
+      "Coere AI runs the website coere.ai and the Coere extension for Chrome, called Coere Connect, and decides how the data this policy describes is used. This policy covers both. It says what each one reads, what it keeps, where it goes, why, and how you control it.",
+      "Questions, requests and complaints go to {email}. That address reaches the person who runs Coere.",
     ],
   },
   {
@@ -42,7 +77,7 @@ export const privacySections: PrivacySection[] = [
     list: [
       "With Search as I type on, it reads the box after each pause to search your saved chats in your browser. With it off, it reads the box only while the search sheet is open.",
       "With Add my context to chats on, it matches what you type against your memory in your browser. When you send, it puts the matching memories in front of your message, so the AI site receives them as part of your message.",
-      "Until your memory has enough in it, Add my context to chats matches what you type against your saved chats instead, also in your browser. In Auto, when you send, it puts short excerpts of the closest chats in front of your message, each with its chat's title, the AI site it came from and its date, so the AI site receives them as part of your message. API keys, card numbers and passwords are taken out of the excerpts. In Suggest, it only shows them. It never takes them from a temporary chat, the chat you are in, a chat outside what Coere builds memory from, or a sensitive chat unless Include sensitive memories is on.",
+      "Until your memory has enough in it, Add my context to chats matches what you type against your saved chats instead, also in your browser. In Auto, when you send, it puts short excerpts of the closest chats in front of your message, each with its chat's title, the AI site it came from and its date, so the AI site receives them as part of your message. API keys, card numbers and passwords are taken out of the excerpts. In Suggest, it only shows them. It never takes them from a temporary chat, the chat you are in, a chat outside what Coere builds memory from, or a sensitive chat unless Include sensitive memories in Add my context is on.",
     ],
     after: [
       "Your draft is never saved, never logged and never sent to coere.ai or to a model.",
@@ -75,32 +110,61 @@ export const privacySections: PrivacySection[] = [
     title: "The memory backup",
     paragraphs: [
       "The backup is on by default. With it on, the extension uploads a copy of your memory to coere.ai a few minutes after your memory changes. The copy holds your memories with their quotes, the documents Coere writes from them (such as a project's notes or plan), and the titles of the chats they come from. It never holds the chats themselves, their links or the projects they sit in, or a document Coere keeps word for word from a chat, such as a resume, offer or contract you pasted, your own draft or code you used. It keeps each chat's id on its AI's site, which is part of the chat's link, so each memory can name the chat it came from. Opening that link still needs your own sign in to that site.",
-      "Memories Coere marks sensitive are left out unless you turn on Include sensitive memories. With it off, the Health, Money, and Beliefs and values sections are left out whole, with their folders, their documents and the titles of chats only they came from. A memory Coere holds for you to confirm is never in the copy.",
-      "coere.ai uses the copy to show your memory and the titles of its chats in your dashboard, to let you download it, and to build your organization's shared memory if you are in one.",
-      "To turn it off, open your dashboard on coere.ai, go to Settings and turn off Back up memory to coere.ai. That deletes the stored copy, its index and your part of your organization's shared memory, and the extension stops uploading. Your memory in Coere stays in your browser. Delete memory copy, beside it, deletes the stored copy too, but with the backup on a new copy arrives at the next upload.",
+      "Memories Coere marks sensitive are left out unless you turn on Include sensitive memories in the backup, under Memory backup on your account page. That switch is for the backup only: Add my context has its own, and so does each export file you save. With it off, the Health, Money, and Beliefs and values sections are left out whole, with their folders, their documents and the titles of chats only they came from. A memory Coere holds for you to confirm is never in the copy.",
+      "coere.ai uses the copy to show your memory and the titles of its chats in your dashboard, to let you download it, and to build your organization's shared memory if you are in one. You can download it from any browser with Download memory file on your account page at coere.ai/account, so a lost laptop does not lock it away.",
+      "To turn it off, use Memory backup on your account page at coere.ai/account, or turn off Back up memory to coere.ai in Coere's Settings. Either deletes the stored copy, its index and your part of your organization's shared memory, and the extension stops uploading. Your memory in Coere stays in your browser. Delete memory copy, in Coere's Settings, deletes the stored copy too, but with the backup on a new copy arrives at the next upload.",
     ],
   },
   {
     id: "settings",
-    title: "Synced settings and usage counts",
+    title: "Synced settings",
     paragraphs: [
-      "Your Coere settings sync through your account, so each browser you connect gets the same ones: which AIs Coere works on, memory and context choices, voice and similar preferences. Whether Browser Use is turned on never syncs; you turn it on in each browser yourself.",
-      "Every 10 minutes the extension sends how many times you used each feature, such as saving a chat, a transfer or a memory search, and how many tokens Coere saved you. It sends numbers only, never text.",
+      "Your Coere settings sync through your account, so each browser you connect gets the same ones. coere.ai stores them with your account:",
+    ],
+    list: [
+      "which AIs Coere works on, and which AIs and projects you left out of memory",
+      "memory and context choices, such as Add my context, core memory in each AI and the sensitive memories switch for Add my context",
+      "for Browser Use, its level, its model and the list of sites you told it never to open, kept as each site's address without a path",
+      "voice, display, file and similar preferences",
+    ],
+    after: [
+      "Whether Browser Use is turned on never syncs; you turn it on in each browser yourself. You can see when your settings last changed under Your data on your account page.",
+    ],
+  },
+  {
+    id: "usage",
+    title: "Usage statistics",
+    paragraphs: [
+      "Every 10 minutes the extension sends coere.ai counts of how you use Coere. They are numbers and fixed names only. They never hold chat text, titles, memory text, what you searched for, a chat's link, a site's address, a key or a memory's section. Each entry holds:",
+    ],
+    list: [
+      ...Object.entries(USAGE_FIELDS).map(([field, words]) => `${field}: ${words}`),
+      `The features counted are ${Object.values(USAGE_KINDS).join(", ")}.`,
+    ],
+    after: [
+      "coere.ai adds them into totals for you, for your organization and for the whole product, by hour and by day, so the person who runs Coere can see how much it is used, which AIs people use it with and at what times. The admin panel shows each account's totals with its username.",
+      "Usage statistics are on when you make an account, and the sign up page says so. If your browser sends Global Privacy Control when you sign up, they start off. You can turn them off at any time with Share usage statistics on your account page. While they are off, the extension stops sending them and coere.ai stores and adds nothing it receives. Delete my usage statistics, beside it, removes the totals kept for you and cuts your account off the counts already stored, which then name nobody.",
+      "A few counts stay with usage statistics off, because Coere needs them to run or to bill: the end of your first memory build, which ends the free first build; each model request, as the next sections say; and how many accounts were active in each hour, day, week and month, which is a number with no row for any person, taken from when Coere last reached coere.ai. With usage statistics off, your tokens saved stop counting toward your organization's totals.",
     ],
   },
   {
     id: "account",
     title: "Your account",
     paragraphs: [
-      "Your account is a username and a password. coere.ai collects no email for it and sends you none. Your account holds your username, a display name if you set one, your plan and limits, when you joined and when you were last seen. Sign in runs through Supabase Auth: coere.ai passes your password to it, and it keeps the password hashed. Supabase Auth needs an address for each account, so coere.ai gives yours a made up one at users.coere.ai that receives no mail and is never shown. The extension never sees your password. If you forget it, write to {email} and the person who runs Coere can set a new one.",
+      "Your account is a username and a password. coere.ai collects no email for it and sends you none. Your account holds your username, a display name if you set one, your plan and limits, your backup and usage statistics choices, when you joined and when you were last seen. Sign in runs through Supabase Auth: coere.ai passes your password to it, and it keeps the password hashed. Supabase Auth needs an address for each account, so coere.ai gives yours a made up one at users.coere.ai that receives no mail and is never shown. The extension never sees your password. If you forget it, write to {email} and the person who runs Coere can set a new one.",
       "For each browser you connect, coere.ai keeps a name such as Chrome on macOS, the extension's id and version, and when it was last used.",
       "For security, coere.ai records sign ins, failed tries, connected and revoked browsers and similar events, each with a keyed hash of your network address and your country. The address itself is never stored.",
-      "coere.ai sets cookies only to keep you signed in and to talk to the extension:",
+      "coere.ai sets these cookies without asking, because the site needs them. The list under Cookies and storage, at the end of this page, gives each one's purpose and how long it lasts:",
     ],
     list: [
-      "The sign in cookies keep your session for up to 400 days, until you sign out. Scripts cannot read them.",
+      "coere_consent remembers your cookie choice for 180 days.",
+      "The sign in cookies, sb-<project>-auth-token, keep your session for up to 400 days, until you sign out. Scripts cannot read them.",
       "coere_signed_in holds only the value 1, so the menu shows Dashboard instead of Sign in.",
-      "coere_ext holds the id of your Coere extension, so the dashboard can talk to it.",
+      "coere_ext holds the id of your Coere extension, so the dashboard can talk to it. Signing out clears it.",
+      "coere_stats keeps the person who runs Coere signed in to the admin pages. Visitors never get it.",
+    ],
+    after: [
+      "The site also keeps a few things in your browser's storage that hold no id: coere.dashboard.reloaded, so the dashboard reloads at most once; and for the product previews on our pages, coere-console, coere.memory.view and coere.solution.scope.",
     ],
   },
   {
@@ -117,45 +181,89 @@ export const privacySections: PrivacySection[] = [
     id: "analytics",
     title: "Site analytics",
     paragraphs: [
-      "coere.ai counts its own visits with its own code. It sets no cookie for this and does not identify you. It does not run on the account pages: sign in, sign up, sign out, connect, your account, the dashboard and the welcome page. For each page view it records:",
+      "coere.ai counts its own visits with its own code, and only after you allow site statistics in the cookie banner or in Cookie settings. Until you choose, and if you say no, it sends and stores nothing. Global Privacy Control and Do Not Track count as a no. It does not run on the account pages: sign in, sign up, sign out, connect, your account, the dashboard and the welcome page. For each page view it records:",
     ],
     list: [
       "the page, and the site you came from",
-      "the device, browser and operating system, read from your browser's user agent",
-      "your approximate location (country, region, city and rough coordinates) as Vercel reports it from your network address, which is not stored",
+      "the device, browser and operating system, worked out from your browser's user agent when the visit arrives; the user agent itself is not stored",
+      "your approximate location (country, region, city, and coordinates rounded to about 11 km) as Vercel reports it from your network address, which is not stored",
       "how long you read, how far you scrolled and which parts of the page you read",
       "the buttons you press that are marked for counting, and links that leave the site",
     ],
     after: [
-      "To tell a returning visit from a new one, your browser keeps a random id in its local storage. It holds nothing else, and clearing your site data removes it.",
+      "To tell a returning visit from a new one, your browser keeps a random id, site.vid, in its local storage, and a new one after 395 days. Visits are tied to that id, so they are about one browser, but the id is never joined to your account. Turning site statistics off deletes it at once. An older form of it, coere_vid, is moved into site.vid if you say yes and deleted if you say no. You can change your choice at any time with Cookie settings, at the foot of every page, on this page and on your account page.",
     ],
   },
   {
     id: "lists",
     title: "The waitlist and interest emails",
     paragraphs: [
-      "If you join the developer waitlist, or say you are interested in Coere Connect or Coere for Teams, coere.ai stores your email, which list you joined, the page, the time and a keyed hash of your network address. Coere uses your email to tell you when that product opens. To be taken off a list, write to {email}.",
+      "If you join the developer waitlist, or say you are interested in Coere Connect or Coere for Teams, coere.ai stores your email, which list you joined, the page, the time and a keyed hash of your network address. Coere uses your email only to tell you when that product opens, and sends no mail today. To be taken off a list, write to {email}.",
     ],
   },
   {
     id: "where",
-    title: "Where your data is stored",
-    paragraphs: ["coere.ai uses these services to run:"],
+    title: "Who else handles your data, and where",
+    paragraphs: ["coere.ai uses these services to run. Each handles your data only to provide its service to Coere:"],
     list: [
       "Supabase holds the database, sign in and file storage. Memory copies sit in a private storage bucket, each person's in their own folder.",
-      "Vercel hosts coere.ai and runs its server, including the step that forwards model requests.",
+      "Vercel hosts coere.ai and runs its server, including the step that forwards model requests. It reads your network address to place a visit and to deliver each page.",
       "Anthropic answers the model requests, and TypeSafe answers the Jev requests, as described above.",
+      "Cal.com runs the booking calendar, only after you allow it or press Load Cal.com. It then sets its own cookies and receives your network address.",
+      "Hugging Face serves the speech models voice mode downloads once. It sees your network address, as any download does, and receives no audio.",
+    ],
+    after: [
+      "These services may handle data outside your country, including in the United States. Where the law where you live requires a safeguard for such a transfer, Coere relies on the safeguards in each service's data processing terms, such as the European Commission's standard contractual clauses. Write to {email} to ask which applies.",
+    ],
+  },
+  {
+    id: "bases",
+    title: "Why Coere may use your data",
+    paragraphs: ["Where the law asks for a reason, Coere relies on these:"],
+    list: [
+      "To give you what you signed up for: your account, the model requests that build your memory and run Cori, the memory backup, synced settings, your organization's shared memory, and the usage records that bill and limit your use.",
+      "Coere's legitimate interest in keeping accounts safe: the security records and the limits on sign in and sign up.",
+      "Coere's legitimate interest in knowing how Coere is used, so it can be made better: usage statistics. They are counts only, the sign up page says they are on, and you can turn them off in one click.",
+      "Your consent: site statistics and the Cal.com booking calendar, which run only after you allow them and stop when you withdraw.",
+      "Your request: the waitlist and interest lists, and anything you write to us about.",
     ],
   },
   {
     id: "deletion",
-    title: "Keeping and deleting your data",
+    title: "How long Coere keeps your data, and deleting it",
     paragraphs: [
-      "Your account and what it holds stay until you delete them. The memory copy stays until you turn the backup off, delete the copy or delete your account. You can download the stored .coere file at any time from your dashboard.",
-      "To delete your account, sign in at coere.ai/account, choose Delete account and type your username. coere.ai then removes your part of your organization's shared memory, your memory copy and every other file in your folder, revokes your browsers, and deletes your profile, settings, devices and totals. If you are your organization's only admin, make another member an admin first.",
-      "Some numbers stay after you delete your account, with you removed from them: the usage records (model, tokens, cost, status, duration), the feature counts and the security records. They name nobody. The product's daily totals and your organization's past totals keep your numbers too.",
-      "Site analytics, the waitlist and interest lists, the usage numbers and the security records are not deleted on a schedule.",
+      "Your account and what it holds stay until you delete them. The memory copy stays until you turn the backup off, delete the copy or delete your account. You can download the stored .coere file at any time with Download memory file on your account page.",
+      "To delete your account, sign in at coere.ai/account, choose Delete account and type your username. coere.ai then removes your part of your organization's shared memory, your memory copy and every other file in your folder, revokes your browsers, and deletes your profile, settings, devices, totals and the usage statistics kept for you. If you are your organization's only admin, make another member an admin first.",
+      "Some records stay after you delete your account, with your account removed from them: the usage records of each model request (model, tokens, cost, status, duration and Anthropic's id for the request), the feature counts and the security records. They no longer carry your account, but they are pseudonymous, not anonymous: a security record keeps the keyed hash of a network address, and a usage record keeps Anthropic's request id, so someone with access to coere.ai's systems could in some cases link them back to you. The product's totals and your organization's past totals keep your numbers too, in sums that name nobody.",
+    ],
+    list: [
+      "Site statistics, feature counts and security records are deleted 25 months after they were made.",
+      "The usage statistics kept for you, by day and by hour, are deleted after 25 months, with your account, or when you press Delete my usage statistics.",
+      "The usage records of model requests are kept as billing records.",
+      "The waitlist and interest lists are kept until you ask to be taken off.",
+      "Anthropic keeps a batch of model requests for 29 days.",
+      "Each cookie lasts as the list under Cookies and storage says.",
+    ],
+    after: [
       "Removing the extension from Chrome removes what it keeps in your browser. Files it saved to a folder you chose stay there until you delete them.",
+    ],
+  },
+  {
+    id: "rights",
+    title: "Your rights",
+    paragraphs: ["Depending on where you live, you have these rights over the data coere.ai keeps about you, and Coere gives them to everyone:"],
+    list: [
+      "To see it and get a copy: Your data on your account page shows what coere.ai keeps, Download my data gives all of it as one JSON file, and Download memory file gives your memory copy.",
+      "To correct it: change your name, username and password on your account page.",
+      "To delete it: Delete account, Memory backup and Delete my usage statistics on your account page.",
+      "To object to or limit a use: turn usage statistics off on your account page, and say no to site statistics in Cookie settings.",
+      "To withdraw consent at any time, with Cookie settings. It does not undo what was done before.",
+      "To take your data elsewhere: the JSON file and the .coere file are open formats.",
+    ],
+    after: [
+      "For anything the account page does not do, write to {email}. Coere answers within one month, and asks only what it needs to know the request is yours.",
+      "Coere honours Global Privacy Control and Do Not Track: with either, coere.ai runs no site statistics and no booking calendar and shows no cookie banner, and an account made with Global Privacy Control starts with usage statistics off.",
+      "If you think Coere handles your data wrongly, you can complain to the data protection authority where you live or work. Please write to {email} first, so Coere can try to put it right.",
     ],
   },
   {

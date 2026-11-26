@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 
 import { listDevices } from "@/lib/account/devices";
+import { readHeld, type ExportDb, type Held } from "@/lib/account/export";
+import { readUsageChoice, type UsageChoice, type UsageDb } from "@/lib/account/usage-choice";
 import { requireUser, signedInJustNow } from "@/lib/auth/user";
 import { readMembership } from "@/lib/org/membership";
 import { readOrgPage } from "@/lib/org/page-data";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
+import { monthKey } from "@/lib/v1/account-body";
 import type { DeviceRow } from "@/lib/v1/devices-body";
 import { SignOutButton } from "@/site/account/sign-out-button";
 import { Backup } from "@/site/account/web/backup";
@@ -14,6 +17,8 @@ import { Organization } from "@/site/account/web/organization";
 import { Password } from "@/site/account/web/password";
 import { Profile } from "@/site/account/web/profile";
 import { Part } from "@/site/account/web/rows";
+import { UsageStatistics } from "@/site/account/web/usage-statistics";
+import { YourData } from "@/site/account/web/your-data";
 import { ButtonLink } from "@/site/ui/button";
 import { Container } from "@/site/ui/container";
 import { DarkPage } from "@/site/ui/page-theme";
@@ -21,7 +26,7 @@ import { requireEnglish } from "@/site/i18n/server";
 
 export const metadata: Metadata = {
   title: "Your account",
-  description: "Your profile, how you sign in, your browsers, your memory backup and your account on coere.ai.",
+  description: "Your profile, how you sign in, your browsers, your memory backup, your data and your account on coere.ai.",
   robots: { index: false, follow: false },
 };
 
@@ -37,8 +42,9 @@ export const dynamic = "force-dynamic";
  * signed in on coere.ai, and how the person signs in (3.1). It sets the
  * display name, changes the username and the password, signs this browser out,
  * lists and revokes the browsers Coere is connected in, turns the memory
- * backup on, lets an admin invite someone or make an admin, and deletes
- * the account. It needs no Coere, so it
+ * backup on, shows what coere.ai keeps and downloads it, sets usage
+ * statistics and the cookie choice, lets an admin invite someone or make an
+ * admin, and deletes the account. It needs no Coere, so it
  * works from a phone when a laptop is lost. Everything else stays in the
  * dashboard, which is Coere's own Console.
  */
@@ -47,11 +53,13 @@ export default async function AccountPage() {
   await requireEnglish();
   const user = await requireUser("/account");
   const ready = supabaseConfigured();
-  const [devices, profile, membership, fresh] = await Promise.all([
+  const [devices, profile, membership, fresh, held, usage] = await Promise.all([
     ready ? listDevices(user.id).catch((): DeviceRow[] => []) : Promise.resolve<DeviceRow[]>([]),
     ready ? supabase().from("profiles").select("username, display_name, memory_sync, include_sensitive").eq("id", user.id).maybeSingle().then((r) => r.data) : Promise.resolve(null),
     ready ? readMembership(user.id).catch(() => null) : Promise.resolve(null),
     signedInJustNow(),
+    ready ? readHeld(supabase() as unknown as ExportDb, user.id, monthKey()).catch((): Held | null => null) : Promise.resolve<Held | null>(null),
+    ready ? readUsageChoice(supabase() as unknown as UsageDb, user.id) : Promise.resolve<UsageChoice>({ on: true, at: null, ready: false }),
   ]);
   const username = (profile?.username as string | null | undefined) ?? null;
   const org = membership?.role === "admin" ? await readOrgPage(membership).catch(() => null) : null;
@@ -77,10 +85,22 @@ export default async function AccountPage() {
               <Part title="Sign out" line="Sign out of coere.ai in this browser. Coere in this browser signs out too.">
                 <SignOutButton variant="secondary" coere />
               </Part>
-              <Browsers devices={devices} />
-              <Backup sync={Boolean(profile?.memory_sync)} includeSensitive={Boolean(profile?.include_sensitive)} />
+              <div id="browsers" className="scroll-mt-28">
+                <Browsers devices={devices} />
+              </div>
+              <div id="backup" className="scroll-mt-28">
+                <Backup sync={Boolean(profile?.memory_sync)} includeSensitive={Boolean(profile?.include_sensitive)} />
+              </div>
+              <div id="your-data" className="scroll-mt-28">
+                <YourData held={held} sharing={usage.on} />
+              </div>
+              <div id="usage-statistics" className="scroll-mt-28">
+                <UsageStatistics on={usage.on} since={usage.at} />
+              </div>
               {org ? <Organization name={org.name} members={org.members.map((m) => ({ userId: m.userId, name: m.name, role: m.role }))} /> : null}
-              <DeleteAccount username={username ?? ""} fresh={fresh} signInAgain={<SignOutButton variant="secondary" label="Sign in again" next="/sign-in?next=%2Faccount" />} />
+              <div id="delete-account" className="scroll-mt-28">
+                <DeleteAccount username={username ?? ""} fresh={fresh} signInAgain={<SignOutButton variant="secondary" label="Sign in again" next="/sign-in?next=%2Faccount" />} />
+              </div>
             </div>
           </div>
         </Container>

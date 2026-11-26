@@ -25,7 +25,7 @@ export function Backup({ sync, includeSensitive }: { sync: boolean; includeSensi
         <Row name="Back up memory to coere.ai" detail={sync ? "On" : "Off"}>
           <Switch field="sync" on={sync} />
         </Row>
-        <Row name="Include sensitive memories" detail={!sync ? "Waits until the backup is on" : includeSensitive ? "On" : "Off"}>
+        <Row name="Include sensitive memories in the backup" detail={!sync ? "Waits until the backup is on" : includeSensitive ? "On" : "Off"}>
           {sync ? <Switch field="includeSensitive" on={includeSensitive} /> : null}
         </Row>
       </ul>
