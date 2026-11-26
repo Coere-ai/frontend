@@ -146,7 +146,8 @@ export function UsersPanel() {
               <p className="mb-2 text-[12px] text-[color:var(--color-muted)]">Only the people with some {SORT_NAME[data.sort]} in the last 30 days are listed.</p>
             ) : null}
             {rows.length ? (
-              <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+              // relative keeps the headers' screen reader words inside the box that scrolls, not the page.
+              <div className="relative overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
                 <table className="w-full text-[12.5px] whitespace-nowrap">
                   <thead>
                     <tr style={{ background: "var(--color-canvas-soft)" }}>
