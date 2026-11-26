@@ -165,10 +165,14 @@ optional and show no banner. Until a choice, nothing optional runs: the
 site statistics beacon stores no id and sends nothing, and Cal.com loads
 only after booking consent or a press on Load Cal.com. `/api/site/track`
 drops every beacon without site statistics consent or with either signal.
-The visitor id is `site.vid` in localStorage, `{ id, at }`, replaced after
-395 days and deleted at once when site statistics are turned off. Every
-cookie and storage key is listed in `src/site/content/cookies.ts`, drawn on
-`/privacy#cookies`.
+After a yes, counting starts with the next page view: the page where the
+choice was made sends nothing more. The visitor id is `site.vid` in
+localStorage, `{ id, at }`, replaced after 395 days and deleted at once when
+site statistics are turned off. An id deleted that way is never sent again,
+even by a page still open. The older `coere_vid` key is left alone until a
+choice: a yes moves it into `site.vid`, and a no or either signal deletes it.
+Every cookie and storage key is listed in `src/site/content/cookies.ts`,
+drawn on `/privacy#cookies`.
 
 ### 3.3 Pages
 
