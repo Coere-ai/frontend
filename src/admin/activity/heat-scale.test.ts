@@ -33,7 +33,26 @@ test("each step is a token, never a computed colour", () => {
   assert.equal(heatColor(4), "var(--color-heat-4)");
 });
 
+const words = (t: number[]) => heatLegend(t, String).map((s) => s.words);
+
 test("the legend names each step's range", () => {
-  assert.deepEqual(heatLegend([2, 4, 6], String), ["None", "Up to 2", "Up to 4", "Up to 6", "More than 6"]);
-  assert.deepEqual(heatLegend([], String), ["None"]);
+  assert.deepEqual(words([2, 4, 6]), ["None", "Up to 2", "Up to 4", "Up to 6", "More than 6"]);
+  assert.deepEqual(heatLegend([2, 4, 6], String).map((s) => s.level), [0, 1, 2, 3, 4]);
+  assert.deepEqual(words([]), ["None"]);
+});
+
+test("a legend over equal values names each step once, and only the steps that can be drawn", () => {
+  // Every active day has one chat: the cuts are all 1, so levels 2 and 3 are never drawn.
+  const t = heatThresholds([1, 1, 1, 1, 0, 1]);
+  assert.deepEqual(t, [1, 1, 1]);
+  const legend = heatLegend(t, String);
+  assert.deepEqual(legend.map((s) => s.words), ["None", "Up to 1", "More than 1"]);
+  assert.deepEqual(legend.map((s) => s.level), [0, 1, 4]);
+  // Each step is its own key: no two share a level or words.
+  assert.equal(new Set(legend.map((s) => s.level)).size, legend.length);
+  assert.equal(new Set(legend.map((s) => s.words)).size, legend.length);
+  // Every level drawn has its step in the legend.
+  for (const v of [1]) assert.ok(legend.some((s) => s.level === heatLevel(v, t)));
+  assert.deepEqual(words([1, 1, 3]), ["None", "Up to 1", "Up to 3", "More than 3"]);
+  assert.deepEqual(heatLegend([1, 1, 3], String).map((s) => s.level), [0, 1, 3, 4]);
 });

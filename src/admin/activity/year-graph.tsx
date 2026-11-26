@@ -162,15 +162,15 @@ export function HeatGrid({
 
 /** The steps of the ramp with what each one holds. */
 export function HeatLegend({ thresholds, format = compact }: { thresholds: number[]; format?: (n: number) => string }) {
-  const words = heatLegend(thresholds, format);
+  const steps = heatLegend(thresholds, format);
   return (
     <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[color:var(--color-muted)]">
-      {words.map((w, i) => (
-        <li key={w} className="flex items-center gap-1.5">
+      {steps.map((s) => (
+        <li key={s.level} className="flex items-center gap-1.5">
           <svg width="10" height="10" aria-hidden="true">
-            <rect width="10" height="10" rx="2" fill={heatColor(i as HeatLevel)} stroke={i === 0 ? "var(--color-heat-edge)" : "none"} />
+            <rect width="10" height="10" rx="2" fill={heatColor(s.level)} stroke={s.level === 0 ? "var(--color-heat-edge)" : "none"} />
           </svg>
-          {w}
+          {s.words}
         </li>
       ))}
     </ul>

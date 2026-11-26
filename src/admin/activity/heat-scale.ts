@@ -32,9 +32,22 @@ export function heatLevel(value: number, thresholds: readonly number[]): HeatLev
 
 export const heatColor = (level: HeatLevel): string => `var(--color-heat-${level})`;
 
-/** The legend's words for each step: none, then each level's range. */
-export function heatLegend(thresholds: readonly number[], format: (n: number) => string): string[] {
-  if (!thresholds.length) return ["None"];
-  const t = thresholds.map((v) => format(v));
-  return ["None", `Up to ${t[0]}`, `Up to ${t[1]}`, `Up to ${t[2]}`, `More than ${t[2]}`];
+export interface HeatStep {
+  level: HeatLevel;
+  words: string;
+}
+
+/**
+ * The legend: none, then each level's range. A level whose cut equals the
+ * one below it is never drawn (heatLevel stops at the lower one), so it is
+ * left out, and each bound is named once.
+ */
+export function heatLegend(thresholds: readonly number[], format: (n: number) => string): HeatStep[] {
+  const steps: HeatStep[] = [{ level: 0, words: "None" }];
+  if (!thresholds.length) return steps;
+  thresholds.forEach((v, i) => {
+    if (i === 0 || v > thresholds[i - 1]!) steps.push({ level: (i + 1) as HeatLevel, words: `Up to ${format(v)}` });
+  });
+  steps.push({ level: HEAT_LEVELS as HeatLevel, words: `More than ${format(thresholds.at(-1)!)}` });
+  return steps;
 }
