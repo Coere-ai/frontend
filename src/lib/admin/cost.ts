@@ -1,3 +1,4 @@
+import { MODEL_NAMES } from "@/lib/dashboard/usage";
 import { toSpend, type Spend } from "@/lib/v1/spend";
 
 import { num } from "./totals";
@@ -8,6 +9,9 @@ import { num } from "./totals";
  * in the database. Money stays in integer micro dollars. Pure, so the tests
  * pin the ranges, the totals and the order.
  */
+
+/** A model as the operator reads it. "" is a batch charged its reservation, which names no model. */
+export const modelName = (m: string): string => (m === "" ? "Charged reservations" : (MODEL_NAMES[m] ?? m));
 
 /** The ranges the page offers. Days are UTC, as the database keys them. */
 export const COST_RANGES = [
@@ -128,4 +132,159 @@ export function sortAccounts(rows: readonly AccountUsage[], by: AccountSort, n =
 /** The total of the days on or after `fromDay` ("2026-11-01"), for this month from the daily series. */
 export function sumFromDay(days: readonly { date: string; count: number }[], fromDay: string): number {
   return days.reduce((s, d) => (d.date >= fromDay ? s + d.count : s), 0);
+}
+
+// Spending ------------------------------------------------------------------------------
+//
+// The figures the Spending page adds on top of the ones above: this month
+// against the same days of last month, the split by kind of call and the
+// batch share, and each model's spend by day for the main chart.
+
+/** The kinds usage_events records, as the operator reads them. */
+export const KIND_NAMES: Readonly<Record<string, string>> = {
+  message: "Messages",
+  batch_result: "Batch results",
+  count_tokens: "Token counts",
+  jev: "Jev classifier",
+};
+
+/** One kind of call's use in the range (admin_usage_by_kind). */
+export interface KindUsage {
+  kind: string;
+  label: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  costMicros: number;
+}
+
+/** admin_usage_by_kind's rows, largest cost first, ties by requests then kind. */
+export function toKindUsage(rows: readonly Raw[]): KindUsage[] {
+  return rows
+    .map((r) => {
+      const kind = typeof r.kind === "string" ? r.kind : "";
+      return {
+        kind,
+        label: KIND_NAMES[kind] ?? kind,
+        requests: num(r.requests),
+        inputTokens: num(r.input_tokens),
+        outputTokens: num(r.output_tokens),
+        costMicros: num(r.cost_micros),
+      };
+    })
+    .sort((a, b) => b.costMicros - a.costMicros || b.requests - a.requests || a.kind.localeCompare(b.kind));
+}
+
+/**
+ * What the Message Batches API carried in the range: its cost and its
+ * results, and each as a share of every call. A share is null when the
+ * range has nothing to divide by.
+ */
+export function batchShare(kinds: readonly KindUsage[]): { costMicros: number; requests: number; costShare: number | null; requestShare: number | null } {
+  let cost = 0;
+  let requests = 0;
+  let allCost = 0;
+  let allRequests = 0;
+  for (const k of kinds) {
+    allCost += k.costMicros;
+    allRequests += k.requests;
+    if (k.kind === "batch_result") {
+      cost += k.costMicros;
+      requests += k.requests;
+    }
+  }
+  return { costMicros: cost, requests, costShare: allCost > 0 ? cost / allCost : null, requestShare: allRequests > 0 ? requests / allRequests : null };
+}
+
+/** A share as a whole percent, "under 1%" for a sliver, "No calls" for none. */
+export function shareText(share: number | null): string {
+  if (share === null) return "No calls";
+  if (share > 0 && share < 0.005) return "under 1%";
+  return `${Math.round(share * 100)}%`;
+}
+
+const DAY_MS = 86_400_000;
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * This month so far, the same days of last month (the 1st up to today's
+ * date, or the whole month when it is shorter), the whole of last month,
+ * today and yesterday, all from the daily series. Days are UTC.
+ */
+export function monthCompare(days: readonly { date: string; count: number }[], now: number = Date.now()) {
+  const d = new Date(now);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const thisStart = isoDay(Date.UTC(y, m, 1));
+  const lastStart = isoDay(Date.UTC(y, m - 1, 1));
+  const lastLength = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lastSameEnd = isoDay(Date.UTC(y, m - 1, Math.min(d.getUTCDate(), lastLength)));
+  const today = isoDay(Date.UTC(y, m, d.getUTCDate()));
+  const yesterday = isoDay(Date.UTC(y, m, d.getUTCDate()) - DAY_MS);
+  let month = 0;
+  let lastSameDays = 0;
+  let lastMonth = 0;
+  let todayMicros = 0;
+  let yesterdayMicros = 0;
+  for (const p of days) {
+    if (p.date >= thisStart && p.date <= today) month += p.count;
+    if (p.date >= lastStart && p.date < thisStart) {
+      lastMonth += p.count;
+      if (p.date <= lastSameEnd) lastSameDays += p.count;
+    }
+    if (p.date === today) todayMicros = p.count;
+    if (p.date === yesterday) yesterdayMicros = p.count;
+  }
+  return { monthMicros: month, lastSameDaysMicros: lastSameDays, lastMonthMicros: lastMonth, todayMicros, yesterdayMicros };
+}
+
+/** A change for a stat card: "+12%" or "−8%", with its direction, or none when there is nothing before. */
+export function percentChange(now: number, before: number): { change?: string; tone: "up" | "down" | "flat" } {
+  if (before <= 0) return { tone: "flat" };
+  const pct = Math.round(((now - before) / before) * 100);
+  if (pct === 0) return { change: "0%", tone: "flat" };
+  return { change: `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`, tone: pct > 0 ? "up" : "down" };
+}
+
+/** How many models the main chart draws as their own line; the rest fold into Other. */
+export const CHART_MODELS = 5;
+
+/** One model's spend per UTC day, oldest first, for the main chart. `model` is "other" for the folded rest. */
+export interface ModelDayLine {
+  model: string;
+  label: string;
+  points: { date: string; count: number }[];
+}
+
+/**
+ * usage_model_daily's rows (day, model, cost_micros) as one line per model
+ * over the last `dayCount` UTC days, every day present (0 when none). The
+ * models are ordered by their cost over those days, largest first, so the
+ * brand blue goes to the biggest; past `CHART_MODELS`, the rest add up
+ * into one Other line. A model with no cost in the window has no line.
+ */
+export function modelDayLines(rows: readonly Raw[], dayCount: number, now: number = Date.now(), name: (m: string) => string = (m) => m): ModelDayLine[] {
+  const end = Math.floor(now / DAY_MS) * DAY_MS;
+  const keys: string[] = [];
+  for (let i = Math.max(1, dayCount) - 1; i >= 0; i--) keys.push(isoDay(end - i * DAY_MS));
+  const index = new Map(keys.map((k, i) => [k, i]));
+  const byModel = new Map<string, number[]>();
+  for (const r of rows) {
+    const at = index.get(String(r.day ?? "").slice(0, 10));
+    if (at === undefined) continue;
+    const model = typeof r.model === "string" ? r.model : "";
+    const line = byModel.get(model) ?? new Array<number>(keys.length).fill(0);
+    line[at]! += num(r.cost_micros);
+    byModel.set(model, line);
+  }
+  const total = (v: number[]) => v.reduce((s, n) => s + n, 0);
+  const ranked = [...byModel.entries()].filter(([, v]) => total(v) > 0).sort((a, b) => total(b[1]) - total(a[1]) || a[0].localeCompare(b[0]));
+  const shown = ranked.length > CHART_MODELS ? ranked.slice(0, CHART_MODELS - 1) : ranked;
+  const rest = ranked.slice(shown.length);
+  const lines = shown.map(([model, v]) => ({ model, label: name(model), points: keys.map((date, i) => ({ date, count: v[i]! })) }));
+  if (rest.length) {
+    const sum = keys.map((_, i) => rest.reduce((s, [, v]) => s + v[i]!, 0));
+    lines.push({ model: "other", label: "Other", points: keys.map((date, i) => ({ date, count: sum[i]! })) });
+  }
+  return lines;
 }

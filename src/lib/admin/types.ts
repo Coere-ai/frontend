@@ -4,7 +4,7 @@ import type { Spend } from "@/lib/v1/spend";
 
 import type { ActivityDay, ActivityTotals, BreakdownRow, PeakCell, PeopleSort, PeopleWindow, RangeDates } from "./activity";
 import type { DayPoint } from "./by-day";
-import type { AccountUsage, CostRange, ModelUsage, TokenCounts } from "./cost";
+import type { AccountUsage, CostRange, KindUsage, ModelDayLine, ModelUsage, TokenCounts } from "./cost";
 import type { LimitKind } from "./limit-input";
 import type { DayTotals } from "./totals";
 
@@ -289,6 +289,14 @@ export interface CostPayload {
   accounts: AccountUsage[];
   storageBytes: number;
   storageMonthMicros: number;
+  /** Today, yesterday, the whole of last month and its same days as this month so far (the 1st to today's date). UTC days. */
+  yesterdayMicros: number;
+  lastMonthMicros: number;
+  lastSameDaysMicros: number;
+  /** The range split by kind of call, largest cost first; null until migration 20261203300000_admin_readers runs. */
+  byKind: KindUsage[] | null;
+  /** Each model's spend by day over the last year, the largest first, the rest folded into Other. */
+  modelDays: ModelDayLine[];
 }
 
 /** /admin/limits: each plan's limits, and how many accounts override each with their own. */

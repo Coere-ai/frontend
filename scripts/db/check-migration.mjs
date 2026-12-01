@@ -21,10 +21,11 @@ import { checkActivity } from "./checks-activity.mjs";
 import { checkAdminPeople } from "./checks-admin-people.mjs";
 import { checkCallReplay } from "./checks-replay.mjs";
 import { checkShareUsage } from "./checks-share-usage.mjs";
+import { checkSpendingReaders } from "./checks-admin-readers.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql", "20261203300000_admin_readers.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -103,6 +104,9 @@ async function main() {
 
   // No admin function gives a person who turned usage statistics off a feature count.
   await checkShareUsage(bootDatabase, sql);
+
+  // The Spending page's split by kind of call.
+  await checkSpendingReaders(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);
