@@ -288,11 +288,21 @@ the local library and start Browser Use; it is gone.
   voice and Cori.
 - The memory runtime's batch size cap is 4 MiB in v4 (24 MiB in v2 and v3),
   because the site's host refuses a request body over 4.5 MB.
-- v4 sends no new batch: every memory job is a direct call, whatever a
-  click or Settings names, and Settings has no Large reads choice. A
-  batch's reservation holds its whole worst case until it is read, which
-  refuses every other call meanwhile, and a first build must land chat by
-  chat (2026-11-11). Every call to Claude starts through one budget
+- v4 sends no batch for a click or a Settings choice, and Settings has no
+  Large reads choice. A batch's reservation holds its whole worst case
+  until it is read, which refuses every other call meanwhile, and a first
+  build must land chat by chat (2026-11-11). One exception (2026-12-01,
+  cost/batch-tail): in a first build, after 20 of its chats have memory
+  and while 10 or more extraction jobs wait, v4 sends extraction
+  (extract_short and extract_long) by batch through coere.ai, one batch at
+  a time, with a worst case under $3 at the site's rates. The direct lane
+  reads every other job meanwhile. A later build goes direct. A batch's
+  requests and results stay at Anthropic until the batch is read and
+  deleted, up to 29 days if it is never read. After a restore, batches the
+  old device left are read through coere.ai a day after they end, then
+  deleted. The memory setting `batch_tail` set to `off` sends every job
+  direct. The site prices a batch at batch rates: the create's worst case,
+  its hold and reservation, and the metered results. Every call to Claude starts through one budget
   (`runtime/ai-budget.ts`, the speed overhaul of 2026-11-24): at most 100
   in flight, a start rate of 6 a second with a burst of 16, and a class
   each for Sonnet (32 in flight at first, up to 100) and Haiku (32, up to
