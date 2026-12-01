@@ -3,7 +3,7 @@ import "server-only";
 import { supabase } from "@/lib/supabase";
 
 import type { DeviceAccount } from "./device-auth";
-import { isUnknownFunction, letHoldGo, readReservation, reserveArgs, settleArgs, wantsWorstOnly, worstOnlyArgs, type Reservation, type UsageShare } from "./hold-rules";
+import { capRefusal, isUnknownFunction, letHoldGo, readReservation, reserveArgs, settleArgs, wantsWorstOnly, worstOnlyArgs, type Reservation, type SettleKind, type UsageShare } from "./hold-rules";
 import { recordUsage } from "./meter";
 
 export { HOLD_SECONDS, MAX_LIVE_HOLDS, OVERRUN_MICROS, type Reservation } from "./hold-rules";
@@ -29,6 +29,8 @@ export async function reserveSpend(userId: string, cost: { worstMicros: number; 
   const args = reserveArgs(userId, cost, o);
   const { data, error } = await supabase().rpc("reserve_spend", args);
   if (wantsWorstOnly(error)) return reserveWorstOnly(args);
+  const capped = capRefusal(error);
+  if (capped) return capped;
   if (error) {
     console.error("reserve_spend failed", error.code);
     return { ok: false, refused: null };
@@ -44,6 +46,8 @@ export async function reserveSpend(userId: string, cost: { worstMicros: number; 
 async function reserveWorstOnly(args: ReturnType<typeof reserveArgs>): Promise<Reservation> {
   console.error("reserve_spend has no expected cost yet, holding the worst case");
   const { data, error } = await supabase().rpc("reserve_spend", worstOnlyArgs(args));
+  const capped = capRefusal(error);
+  if (capped) return capped;
   if (error) {
     console.error("reserve_spend failed", error.code);
     return { ok: false, refused: null };
@@ -93,7 +97,7 @@ export async function releaseHold(holdId: string): Promise<void> {
 export async function settleCall(
   account: Pick<DeviceAccount, "userId" | "deviceId">,
   holdId: string | null,
-  kind: "message" | "count_tokens",
+  kind: SettleKind,
   rows: UsageShare[],
   o: { status: number; durationMs: number; requestId: string | null },
 ): Promise<boolean> {
@@ -120,7 +124,7 @@ export async function settleCall(
 async function settleApart(
   account: Pick<DeviceAccount, "userId" | "deviceId">,
   holdId: string | null,
-  kind: "message" | "count_tokens",
+  kind: SettleKind,
   rows: UsageShare[],
   o: { status: number; durationMs: number; requestId: string | null },
 ): Promise<boolean> {

@@ -1,4 +1,5 @@
 import { isRecord } from "./body";
+import { costMicros } from "./prices";
 
 /**
  * The checks and usage reading of the Jev proxy (docs/accounts.md 8.5).
@@ -31,4 +32,16 @@ export function jevAnswerHeaders(upstream: Headers): Headers {
     if (v !== null) out.set(name, v);
   }
   return out;
+}
+
+/**
+ * The most a Jev call can cost, for its spend hold (docs/accounts.md 8.10).
+ * Jev bills input tokens only, and no token is shorter than a byte, so the
+ * request's bytes, and a margin for anything Jev adds, bound them. Under the
+ * 256 KiB cap that is about a cent.
+ */
+export const JEV_TOKEN_MARGIN = 1024;
+
+export function jevWorstMicros(model: string, bytes: number): number {
+  return Math.ceil(costMicros(model, { input: Math.max(0, bytes) + JEV_TOKEN_MARGIN, output: 0, cacheRead: 0, cacheWrite: 0 }, "direct"));
 }

@@ -304,3 +304,20 @@ describe("a keyed call's hold", () => {
     assert.equal(cut.reason(), "aborted");
   });
 });
+
+describe("the monthly ceiling's refusals", () => {
+  it("reads reserve_spend's ceiling as its own refusal", async () => {
+    const { readReservation } = await import("./hold-rules");
+    assert.deepEqual(readReservation([{ hold_id: null, refused: "ceiling" }]), { ok: false, refused: "ceiling" });
+  });
+
+  it("reads the trigger's error as the refusal it names, and nothing else", async () => {
+    const { capRefusal } = await import("./hold-rules");
+    assert.deepEqual(capRefusal({ code: "P0001", message: "spend_cap: ceiling" }), { ok: false, refused: "ceiling" });
+    assert.deepEqual(capRefusal({ code: "P0001", message: "spend_cap: pending" }), { ok: false, refused: "pending" });
+    assert.deepEqual(capRefusal({ code: "P0001", message: "spend_cap: monthly" }), { ok: false, refused: "monthly" });
+    assert.equal(capRefusal({ code: "P0001", message: "something else" }), null);
+    assert.equal(capRefusal({ code: "XX000", message: "spend_cap: ceiling" }), null);
+    assert.equal(capRefusal(null), null);
+  });
+});

@@ -23,3 +23,16 @@ describe("jev rules", () => {
     assert.equal(out.get("cache-control"), "no-store");
   });
 });
+
+describe("a Jev call's worst case", () => {
+  it("prices every byte as a token, with a margin, at the model's input price", async () => {
+    const { jevWorstMicros, JEV_TOKEN_MARGIN, JEV_BODY_CAP } = await import("./jev-rules");
+    const { costMicros } = await import("./prices");
+    const tokens = { input: 1000 + JEV_TOKEN_MARGIN, output: 0, cacheRead: 0, cacheWrite: 0 };
+    assert.equal(jevWorstMicros("jev-1.14.0", 1000), Math.ceil(costMicros("jev-1.14.0", tokens, "direct")));
+    // A whole 256 KiB body is held at about a cent.
+    const full = jevWorstMicros("jev-1.14.0", JEV_BODY_CAP);
+    assert.ok(full > 10_000 && full < 20_000, String(full));
+    assert.ok(jevWorstMicros("jev-1.14.0", 0) > 0);
+  });
+});

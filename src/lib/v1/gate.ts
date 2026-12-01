@@ -1,6 +1,7 @@
 import "server-only";
 
-import { logSecurityEventAfter } from "@/lib/security/events";
+import { addressOf, logSecurityEventAfter } from "@/lib/security/events";
+import { hitLimit, ipSubject, userSubject, type LimitAnswer } from "@/lib/security/limit";
 import { securityOnce } from "@/lib/security/once";
 
 import { authenticateDevice, type DeviceAccount } from "./device-auth";
@@ -22,6 +23,12 @@ export type { GateRefusal, SpentLimit } from "./gate-types";
  *
  * `rate_limited` and `usage_limited` are logged once per device per window,
  * so a runaway loop does not write a security row per request.
+ *
+ * An AI route (`ai: true`, the Anthropic and Jev routes) also counts every
+ * request in the shared limits (src/lib/security/limit.ts): per address,
+ * asked while the token is checked, then per account a minute and a day.
+ * They hold across server instances, where the per minute lanes below are
+ * kept in each instance's memory.
  */
 
 export type GateResult =
@@ -33,11 +40,22 @@ export type GateResult =
  * may always do about their own account: see and revoke their browsers,
  * and delete the account.
  */
-export async function gate(req: Request, o: { metered: boolean; lane?: Lane | "later"; suspended?: "allow" }): Promise<GateResult> {
+export async function gate(req: Request, o: { metered: boolean; lane?: Lane | "later"; suspended?: "allow"; ai?: boolean }): Promise<GateResult> {
+  // Never rejects (hitLimit falls back to memory), so it can run beside the token check.
+  const addressHit = o.ai ? hitLimit("ai.ip", ipSubject(addressOf(req.headers))) : null;
   const auth = await authenticateDevice(req);
+  const address = addressHit ? await addressHit : null;
+  if (address && !address.allowed) return aiRefused(address, "address", null, req.headers);
   if (!auth.ok) return { ok: false, refusal: auth.reason };
   const account = auth.account;
   if (account.status === "suspended" && o.suspended !== "allow") return { ok: false, refusal: "suspended" };
+
+  if (o.ai) {
+    const subject = userSubject(account.userId);
+    const [minute, day] = await Promise.all([hitLimit("ai.user", subject), hitLimit("ai.user_day", subject)]);
+    if (!minute.allowed) return aiRefused(minute, "account", account, req.headers);
+    if (!day.allowed) return aiRefused(day, "day", account, req.headers);
+  }
 
   if (o.lane !== "later") {
     const rate = hitRate(account, o.lane ?? "default", req.headers);
@@ -50,6 +68,22 @@ export async function gate(req: Request, o: { metered: boolean; lane?: Lane | "l
     return { ok: false, refusal: "usage_limit", retryAfter: spendRetryAfter(spent), limit: spent };
   }
   return { ok: true, account };
+}
+
+/**
+ * A refusal by one of the shared AI limits. The per minute ones are a rate
+ * limit, with a retry-after of 30 seconds at most. The day's is a spent
+ * daily limit, so the extension holds its queue and tries again hourly
+ * instead of knocking all day. Logged once a minute per account or address.
+ */
+function aiRefused(answer: LimitAnswer, which: "address" | "account" | "day", account: DeviceAccount | null, headers: Headers): Extract<GateResult, { ok: false }> {
+  const retry = answer.allowed ? 1 : answer.retryAfterSeconds;
+  const who = account?.userId ?? addressOf(headers) ?? "unknown";
+  if (securityOnce.firstIn(`ai_limit:${which}:${who}`, 60_000)) {
+    logSecurityEventAfter("rate_limited", { userId: account?.userId ?? null, orgId: account?.orgId ?? null, headers, reason: `AI request limit (${which})` });
+  }
+  if (which === "day") return { ok: false, refusal: "usage_limit", retryAfter: retry, limit: "daily" };
+  return { ok: false, refusal: "rate_limited", retryAfter: rateRetryAfter(retry) };
 }
 
 /**
@@ -77,9 +111,18 @@ export function noteConcurrencyLimited(account: DeviceAccount, headers: Headers)
   }
 }
 
-/** Logs `usage_limited` once an hour per device, for the gate and for a refused spend reservation alike. */
-export function noteUsageLimited(account: DeviceAccount, headers: Headers): void {
+/** The short reason a refused hold is logged with. */
+export function holdReason(refused: string): string {
+  return refused === "ceiling" ? "Monthly spend ceiling reached" : `Spend limit reached (${refused})`;
+}
+
+/**
+ * Logs `usage_limited` once an hour per device, for the gate and for a
+ * refused spend reservation alike. `reason` says which limit, such as the
+ * monthly ceiling, so the Security page can tell them apart.
+ */
+export function noteUsageLimited(account: DeviceAccount, headers: Headers, reason?: string): void {
   if (securityOnce.firstIn(`usage:${account.deviceId}`, 3_600_000)) {
-    logSecurityEventAfter("usage_limited", { userId: account.userId, orgId: account.orgId, headers });
+    logSecurityEventAfter("usage_limited", { userId: account.userId, orgId: account.orgId, headers, reason: reason ?? null });
   }
 }

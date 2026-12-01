@@ -1,5 +1,5 @@
 import { costMicros } from "../prices";
-import { allBlocks, MAX_TOKENS_CAP } from "./params";
+import { ALLOWED_MODELS, allBlocks, MAX_TOKENS_CAP } from "./params";
 
 /**
  * The most a request can cost, before it is forwarded, for the spend
@@ -13,6 +13,12 @@ import { allBlocks, MAX_TOKENS_CAP } from "./params";
  * a full size picture's tokens on top of its base64. Every input token is
  * priced as a cache write, the dearest kind. Output is the request's
  * max_tokens, or the proxy's cap when it names none. A batch is half price.
+ *
+ * A request with a refusal fallback (`fallbacks: "default"`) can run twice
+ * in one call: the declined run is billed, and so is the run on the
+ * fallback model, which the request does not name. So it holds a second
+ * run on the dearest model the proxy allows, or the hold, and the monthly
+ * ceiling behind it, could be passed by a whole call.
  */
 
 const BYTES_PER_TOKEN = 2;
@@ -38,8 +44,10 @@ const modelOf = (params: Record<string, unknown>): string => (typeof params.mode
 
 /** One request's worst case. `params` has already passed checkParams. */
 export function worstCaseMicros(params: Record<string, unknown>, via: "direct" | "batch"): number {
-  const input = inputTokensOf(params, BYTES_PER_TOKEN);
-  return costMicros(modelOf(params), { input: 0, output: maxTokensOf(params), cacheRead: 0, cacheWrite: input }, via);
+  const tokens = { input: 0, output: maxTokensOf(params), cacheRead: 0, cacheWrite: inputTokensOf(params, BYTES_PER_TOKEN) };
+  const run = costMicros(modelOf(params), tokens, via);
+  if (params.fallbacks === undefined) return run;
+  return run + Math.max(...[...ALLOWED_MODELS].map((model) => costMicros(model, tokens, via)));
 }
 
 /**

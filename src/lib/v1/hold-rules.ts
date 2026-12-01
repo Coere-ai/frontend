@@ -48,6 +48,11 @@ export const CONCURRENCY_RETRY_SECONDS = 2;
  * (site_settings). Answered as a spent limit, so the extension holds its
  * queue and tries again hourly.
  *
+ * `ceiling`: the account's month, every hold and this call's worst case
+ * would pass the monthly ceiling every account has (site_settings
+ * spend.monthly_ceiling, $10 unless the operator changed it; migration
+ * 20261203200000_spend_cap). Answered as a spent month.
+ *
  * `refused: null` means reserve_spend could not be asked.
  */
 export type Reservation =
@@ -56,15 +61,27 @@ export type Reservation =
   | { ok: false; refused: null }
   | { ok: false; refused: "pending" }
   | { ok: false; refused: "concurrency" }
-  | { ok: false; refused: "site_budget" };
+  | { ok: false; refused: "site_budget" }
+  | { ok: false; refused: "ceiling" };
 
 /** A reserve_spend row as a Reservation. A refusal it does not know reads as the month, as before. */
 export function readReservation(data: unknown): Reservation {
   const row = (Array.isArray(data) ? data[0] : data) as { hold_id?: unknown; refused?: unknown } | null | undefined;
   if (typeof row?.hold_id === "string" && row.hold_id) return { ok: true, holdId: row.hold_id };
   const refused = typeof row?.refused === "string" ? row.refused : null;
-  if (refused === "pending" || refused === "concurrency" || refused === "site_budget") return { ok: false, refused };
+  if (refused === "pending" || refused === "concurrency" || refused === "site_budget" || refused === "ceiling") return { ok: false, refused };
   return { ok: false, refused: refusedLimit(refused) };
+}
+
+/**
+ * The refusal in an error the trigger on spend_holds raised ("spend_cap:
+ * <reason>", Postgres code P0001), or null for any other error. Only the
+ * four argument reserve_spend, which an older site calls, meets it.
+ */
+export function capRefusal(error: { code?: string; message?: string } | null | undefined): Reservation | null {
+  if (error?.code !== "P0001") return null;
+  const m = /^spend_cap: ([a-z_]+)$/.exec(error.message ?? "");
+  return m ? readReservation({ hold_id: null, refused: m[1] }) : null;
 }
 
 /** The arguments of the seven argument reserve_spend. */
@@ -235,11 +252,14 @@ export interface UsageShare {
   costMicros: number;
 }
 
+/** The kinds of call settle_call records: usage_events.kind allows each. */
+export type SettleKind = "message" | "count_tokens" | "jev";
+
 /** The arguments of settle_call: the call's usage rows, then its hold, if it has one. */
 export function settleArgs(
   account: { userId: string; deviceId: string },
   holdId: string | null,
-  kind: "message" | "count_tokens",
+  kind: SettleKind,
   rows: UsageShare[],
   o: { status: number; durationMs: number; requestId: string | null },
 ) {

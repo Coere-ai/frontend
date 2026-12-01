@@ -80,3 +80,26 @@ describe("the x-coere-limit marker on refusals", () => {
     assert.equal(problemFor("rate_limited", 20).headers.get("x-coere-limit"), null);
   });
 });
+
+describe("a refused Jev hold", () => {
+  it("is a short marked wait for calls in flight, a spent month for the ceiling, and a 503 with no answer", async () => {
+    const { jevHoldRefused } = await import("./refusals");
+    const pending = jevHoldRefused("pending");
+    assert.equal(pending.status, 429);
+    assert.equal(pending.headers.get("x-coere-limit"), "spend-pending");
+    assert.equal(jevHoldRefused("concurrency").headers.get("x-coere-limit"), "concurrency");
+    const ceiling = jevHoldRefused("ceiling");
+    assert.equal(ceiling.status, 429);
+    assert.equal(ceiling.headers.get("x-coere-limit"), null);
+    assert.deepEqual(await ceiling.json(), { error: "usage_limit" });
+    assert.ok(Number(ceiling.headers.get("retry-after")) > 0);
+    assert.equal(jevHoldRefused(null).status, 503);
+  });
+
+  it("answers the ceiling on the proxy as Anthropic's spent month", async () => {
+    const { holdRefusedAnswer } = await import("./anthropic/errors");
+    const res = holdRefusedAnswer("ceiling");
+    assert.equal(res.status, 400);
+    assert.match(((await res.json()) as { error: { message: string } }).error.message, /specified monthly usage limit/);
+  });
+});

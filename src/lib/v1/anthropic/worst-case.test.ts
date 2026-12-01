@@ -33,6 +33,23 @@ describe("worstCaseMicros", () => {
   });
 });
 
+describe("a refusal fallback's worst case", () => {
+  it("holds a second run on the dearest model, since the declined run is billed too", () => {
+    const plain = { ...message("x".repeat(4_000), 8_000), model: "claude-sonnet-5-5" };
+    const withFallback = { ...plain, fallbacks: "default" };
+    const bytes = JSON.stringify(withFallback).length;
+    const tokens = { input: 0, output: 8_000, cacheRead: 0, cacheWrite: Math.ceil(bytes / 2) };
+    const both = costMicros("claude-sonnet-5-5", tokens, "direct") + costMicros("claude-opus-5-5", tokens, "direct");
+    assert.equal(worstCaseMicros(withFallback, "direct"), both);
+    assert.ok(worstCaseMicros(withFallback, "direct") > worstCaseMicros(plain, "direct") * 2);
+  });
+
+  it("keeps the expected cost at or under the worst case", () => {
+    const withFallback = { ...message("hello", 8_000), fallbacks: "default" };
+    assert.ok(expectedCaseMicros(withFallback, "direct") <= worstCaseMicros(withFallback, "direct"));
+  });
+});
+
 describe("a picture's worst case", () => {
   const picture = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } };
   const withPictures = (...content: object[]) => ({ model: "claude-opus-5-5", max_tokens: 1, messages: [{ role: "user", content }] });

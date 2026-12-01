@@ -71,6 +71,17 @@ export const LIMITS = {
   "export.user": { max: 5, windowSeconds: 3600 },
   /** Download memory file links, per account. */
   "memory_file.user": { max: 20, windowSeconds: 3600 },
+  /**
+   * Every AI request (the Anthropic and Jev routes), per address, per
+   * account and per account a day (docs/accounts.md 8.10). A memory build
+   * makes about 300 model calls a minute and a few thousand Haiku sorts, so
+   * these sit well above one build and stop a loop or a stolen token. The
+   * spend ceiling is what bounds the money; these bound the count, which
+   * matters most for the free calls such as token counts.
+   */
+  "ai.ip": { max: 6000, windowSeconds: 60 },
+  "ai.user": { max: 3000, windowSeconds: 60 },
+  "ai.user_day": { max: 200_000, windowSeconds: 86400 },
 } as const satisfies Record<string, LimitRule>;
 
 export type LimitName = keyof typeof LIMITS;
