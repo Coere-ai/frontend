@@ -60,10 +60,20 @@ export function codeEmail(purpose: CodePurpose, code: string): EmailMessage {
   };
 }
 
-/** Sent instead of a code when someone signs up with an address that already has an account, so the form never says which addresses do. */
-export function alreadyRegisteredEmail(): EmailMessage {
-  const first = "Someone tried to make a new Coere account with this email, but it already has one.";
-  const second = "If that was you, sign in instead, or set a new password from the sign in page. If it was not you, you can ignore this email.";
+/**
+ * Sent instead of a code when someone signs up with an address that already
+ * has an account, or tries to add it to another account, so the form never
+ * says which addresses have one.
+ */
+export function alreadyRegisteredEmail(purpose: "sign_up" | "add_email" = "sign_up"): EmailMessage {
+  const first =
+    purpose === "add_email"
+      ? "Someone tried to add this email to another Coere account, but it already has an account of its own. Nothing was changed."
+      : "Someone tried to make a new Coere account with this email, but it already has one.";
+  const second =
+    purpose === "add_email"
+      ? "If that was you, use another email for the other account. If it was not you, you can ignore this email."
+      : "If that was you, sign in instead, or set a new password from the sign in page. If it was not you, you can ignore this email.";
   return { subject: "You already have a Coere account", text: `${first}\n\n${second}\n\nCoere\n`, html: page([first, second]) };
 }
 

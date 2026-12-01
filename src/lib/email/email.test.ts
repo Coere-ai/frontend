@@ -46,7 +46,7 @@ describe("email templates", () => {
   });
 
   it("use none of the words the site avoids", () => {
-    for (const m of [codeEmail("sign_up", "123456"), codeEmail("sign_in", "123456"), codeEmail("reset", "123456"), codeEmail("add_email", "123456"), alreadyRegisteredEmail(), adminCheckEmail()]) {
+    for (const m of [codeEmail("sign_up", "123456"), codeEmail("sign_in", "123456"), codeEmail("reset", "123456"), codeEmail("add_email", "123456"), alreadyRegisteredEmail(), alreadyRegisteredEmail("add_email"), adminCheckEmail()]) {
       for (const t of [m.subject, m.text]) {
         assert.doesNotMatch(t, /\btest\b|\bfake\b|\bdemo\b|\bexample\b|—|–/i);
       }
@@ -55,6 +55,7 @@ describe("email templates", () => {
 
   it("put no code in the email for an address that already has an account", () => {
     assert.doesNotMatch(alreadyRegisteredEmail().text, /\d{6}/);
+    assert.doesNotMatch(alreadyRegisteredEmail("add_email").text, /\d{6}/);
   });
 });
 

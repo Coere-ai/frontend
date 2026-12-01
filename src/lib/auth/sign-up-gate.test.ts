@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { checkSignUpGate, countSignUp, SIGN_UPS_PER_ADDRESS_DAY, type GateDeps } from "./sign-up-gate";
+import { checkSignUpGate, releaseSignUp, reserveSignUp, SIGN_UPS_PER_ADDRESS_DAY, type GateDeps } from "./sign-up-gate";
 
 /** A stand in for the database: devices that made an account, lifts, and the per address day counter. */
 function world(o: { taken?: string[]; lifted?: string[]; dayHits?: Record<string, number> } = {}) {
@@ -10,8 +10,14 @@ function world(o: { taken?: string[]; lifted?: string[]; dayHits?: Record<string
     deviceTaken: async (id) => (o.taken ?? []).includes(id),
     isLifted: async (kind, subject) => (o.lifted ?? []).includes(`${kind}:${subject}`),
     peekDay: async (subject) => day.get(subject) ?? 0,
-    hitDay: async (subject) => {
-      day.set(subject, (day.get(subject) ?? 0) + 1);
+    // One step, as rate_limit_hit is: add, then answer from the new count.
+    takeDay: async (subject) => {
+      const hits = (day.get(subject) ?? 0) + 1;
+      day.set(subject, hits);
+      return hits <= SIGN_UPS_PER_ADDRESS_DAY;
+    },
+    giveBackDay: async (subject) => {
+      day.set(subject, Math.max(0, (day.get(subject) ?? 0) - 1));
     },
   };
   return { deps, day };
@@ -41,14 +47,14 @@ describe("sign ups per address a day", () => {
     const { deps } = world();
     for (let i = 0; i < SIGN_UPS_PER_ADDRESS_DAY; i += 1) {
       assert.equal((await checkSignUpGate(deps, `dev${i}`, "203.0.113.7")).ok, true);
-      await countSignUp(deps, "203.0.113.7");
+      assert.equal(await reserveSignUp(deps, "203.0.113.7"), true);
     }
     assert.deepEqual(await checkSignUpGate(deps, "dev9", "203.0.113.7"), { ok: false, reason: "address_day" });
   });
 
   it("counts every address in one IPv6 /64 as one", async () => {
     const { deps } = world();
-    for (let i = 1; i <= SIGN_UPS_PER_ADDRESS_DAY; i += 1) await countSignUp(deps, `2001:db8:1:2::${i}`);
+    for (let i = 1; i <= SIGN_UPS_PER_ADDRESS_DAY; i += 1) await reserveSignUp(deps, `2001:db8:1:2::${i}`);
     assert.deepEqual(await checkSignUpGate(deps, "devx", "2001:db8:1:2::ffff"), { ok: false, reason: "address_day" });
     assert.equal((await checkSignUpGate(deps, "devx", "2001:db8:1:3::1")).ok, true);
   });
@@ -56,6 +62,25 @@ describe("sign ups per address a day", () => {
   it("lets a lifted address past the day limit", async () => {
     const { deps } = world({ dayHits: { "ip:203.0.113.7": 3 }, lifted: ["ip:ip:203.0.113.7"] });
     assert.equal((await checkSignUpGate(deps, "dev1", "203.0.113.7")).ok, true);
+  });
+
+  it("lets only the places left through when many sign ups finish at once", async () => {
+    const { deps, day } = world({ dayHits: { "ip:203.0.113.7": 1 } });
+    const answers = await Promise.all(Array.from({ length: 8 }, () => reserveSignUp(deps, "203.0.113.7")));
+    assert.equal(answers.filter(Boolean).length, SIGN_UPS_PER_ADDRESS_DAY - 1);
+    assert.equal(day.get("ip:203.0.113.7"), SIGN_UPS_PER_ADDRESS_DAY, "the refused ones are given back");
+  });
+
+  it("gives a place back when the account was not made", async () => {
+    const { deps, day } = world({ dayHits: { "ip:203.0.113.7": 2 } });
+    assert.equal(await reserveSignUp(deps, "203.0.113.7"), true);
+    await releaseSignUp(deps, "203.0.113.7");
+    assert.equal(day.get("ip:203.0.113.7"), 2);
+  });
+
+  it("keeps a lifted address's place past the limit", async () => {
+    const { deps } = world({ dayHits: { "ip:203.0.113.7": 3 }, lifted: ["ip:ip:203.0.113.7"] });
+    assert.equal(await reserveSignUp(deps, "203.0.113.7"), true);
   });
 
   it("checks the device before the address", async () => {

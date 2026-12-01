@@ -17,7 +17,7 @@ import { normalizeEmail, normalizeUsername, ownEmailProblem, passwordProblem, us
 import { accountByEmail, usernameTaken } from "./lookup";
 import { emailStepsReady, signInBrowser } from "./password-check";
 import { clearPending, readPending, writePending, type Pending } from "./pending";
-import { checkSignUpGate, countSignUp, type Gate } from "./sign-up-gate";
+import { checkSignUpGate, releaseSignUp, reserveSignUp, type Gate } from "./sign-up-gate";
 import type { SignUpField, SignUpState } from "./sign-up-state";
 
 /**
@@ -92,7 +92,17 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
     if (await usernameTaken(username)) return { ...base, errors: { username: "That username is taken." } };
     const decoy = (await accountByEmail(email)) !== null;
     const sent = await sendCode({ purpose: "sign_up", email, userId: null, headers, route: ROUTE, decoy });
-    if (!sent.ok) return { ...base, error: sent.reason === "not_set_up" ? NO_EMAIL : sendRefusal(sent) };
+    if (!sent.ok) {
+      // A code went out a moment ago for this same sign up (the page was reloaded): open its code step again.
+      if (sent.reason === "wait") {
+        const held = await pendingSignUp();
+        if (held && held.email === email && held.username === username) {
+          await writePending({ ...held, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers) });
+          return { ...base, step: "code", sentTo: maskEmail(email), notice: null };
+        }
+      }
+      return { ...base, error: sent.reason === "not_set_up" ? NO_EMAIL : sendRefusal(sent) };
+    }
     await writePending({ step: "sign_up", codeId: sent.codeId, username, email, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers) });
     return { ...base, step: "code", sentTo: maskEmail(email), notice: null };
   } catch (error) {
@@ -127,20 +137,35 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
       await clearPending();
       return { ...base, step: "form", sentTo: null, error: await refuseGate(gate, deviceId, headers) };
     }
-    const made = await createAccount(pending.username, pending.email, pending.password, { shareUsage: pending.shareUsage });
+    // The address's place for today is taken in one step before the account
+    // is made, so sign ups finishing at the same moment cannot all pass a
+    // count read before any of them was made.
+    if (!(await reserveSignUp(gateDeps, addressOf(headers)))) {
+      await clearPending();
+      return { ...base, step: "form", sentTo: null, error: await refuseGate({ ok: false, reason: "address_day" }, deviceId, headers) };
+    }
+    let made: Awaited<ReturnType<typeof createAccount>>;
+    try {
+      made = await createAccount(pending.username, pending.email, pending.password, { shareUsage: pending.shareUsage });
+    } catch (error) {
+      await releaseSignUp(gateDeps, addressOf(headers));
+      throw error;
+    }
     if (!made.ok) {
+      await releaseSignUp(gateDeps, addressOf(headers));
       await clearPending();
       if (made.reason === "taken") return { ...base, step: "form", sentTo: null, errors: { username: "That username is taken." } };
       if (made.reason === "email_taken") return { ...base, step: "form", sentTo: null, errors: { email: "That email already has an account. Sign in instead." } };
       if (made.reason === "weak_password") return { ...base, step: "form", sentTo: null, errors: { password: "Pick a stronger password." } };
       return { ...base, error: UNAVAILABLE };
     }
-    if (!(await claimDeviceSignUp(deviceId as string, made.userId, gate.deviceLifted))) {
+    const claimed = await claimDeviceSignUp(deviceId as string, made.userId, gate.deviceLifted).catch(() => false);
+    if (!claimed) {
       await removeAccount(made.userId);
+      await releaseSignUp(gateDeps, addressOf(headers));
       await clearPending();
       return { ...base, step: "form", sentTo: null, error: gateRefusal({ ok: false, reason: "device" }, deviceId) };
     }
-    await countSignUp(gateDeps, addressOf(headers));
     await logSecurityEvent("sign_up", { userId: made.userId, headers, route: ROUTE });
     await trustDevice(made.userId, deviceId as string);
     await clearPending();

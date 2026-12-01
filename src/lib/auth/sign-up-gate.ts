@@ -21,8 +21,10 @@ export interface GateDeps {
   isLifted(kind: "ip" | "device", subject: string): Promise<boolean>;
   /** How many accounts the address made in its day window. */
   peekDay(subject: string): Promise<number>;
-  /** Counts one account made from the address. */
-  hitDay(subject: string): Promise<void>;
+  /** Counts one account for the address in one step, and answers whether it was still within the day's limit. */
+  takeDay(subject: string): Promise<boolean>;
+  /** Gives one back, for a place taken by an account that was not made. */
+  giveBackDay(subject: string): Promise<void>;
 }
 
 export type Gate = { ok: true; deviceLifted: boolean } | { ok: false; reason: "device" | "address_day" | "no_device" };
@@ -39,7 +41,22 @@ export async function checkSignUpGate(d: GateDeps, deviceId: string | null, addr
   return { ok: true, deviceLifted };
 }
 
-/** After an account is made: counts it against its address's day. */
-export async function countSignUp(d: GateDeps, address: string | null): Promise<void> {
-  await d.hitDay(ipSubject(address));
+/**
+ * Takes the address's place for one account, right before it is made. The
+ * count and the check are one step in the limiter, so sign ups finishing
+ * at the same moment cannot all read a count below the limit. A lifted
+ * address keeps its place past the limit. False, with nothing kept, when
+ * the day is spent.
+ */
+export async function reserveSignUp(d: GateDeps, address: string | null): Promise<boolean> {
+  const subject = ipSubject(address);
+  if (await d.takeDay(subject)) return true;
+  if (await d.isLifted("ip", subject)) return true;
+  await d.giveBackDay(subject);
+  return false;
+}
+
+/** Gives the place back when the account was not made after all. */
+export async function releaseSignUp(d: GateDeps, address: string | null): Promise<void> {
+  await d.giveBackDay(ipSubject(address));
 }

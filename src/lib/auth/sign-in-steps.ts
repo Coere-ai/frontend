@@ -1,6 +1,8 @@
 import "server-only";
 
 import { logSecurityEvent } from "@/lib/security/events";
+import { hitLimit, LIMITS, userSubject } from "@/lib/security/limit";
+import { securityOnce } from "@/lib/security/once";
 import { supabase } from "@/lib/supabase";
 
 import { checkCode, codeRefusal, maskEmail, sendCode, sendRefusal } from "./challenge";
@@ -10,6 +12,7 @@ import { isPlaceholderEmail, normalizeEmail, normalizeUsername, ownEmailProblem 
 import { accountByEmail, accountByUsername, type AccountRef } from "./lookup";
 import { checkPassword, emailStepsReady, signInBrowser } from "./password-check";
 import { clearPending, readPending, writePending, type Pending } from "./pending";
+import { signInRoute } from "./sign-in-route";
 import type { SignInState } from "./sign-in-state";
 
 /**
@@ -60,7 +63,12 @@ export async function passwordSignIn(prev: SignInState, rawUsername: unknown, ra
   }
 
   let found: Awaited<ReturnType<typeof findAccount>>;
+  let deviceId: string | null;
   try {
+    // The device cookie is set before the lookup, so a name nobody has and a
+    // wrong password set the same cookies, and the headers never say which
+    // names have accounts.
+    deviceId = emailStepsReady() ? await ensureDevice() : null;
     found = await findAccount(typed);
   } catch {
     console.error("sign in lookup failed");
@@ -76,13 +84,11 @@ export async function passwordSignIn(prev: SignInState, rawUsername: unknown, ra
   }
 
   try {
-    const ready = emailStepsReady();
-    const deviceId = ready ? await ensureDevice() : null;
     const trust = deviceId ? await deviceTrusted(account.id, deviceId) : "missing";
     const legacy = isPlaceholderEmail(account.email);
-    const needsEmailStep = deviceId !== null && trust !== "missing" && (legacy || trust === false);
+    const route = signInRoute({ deviceId, trust, legacy });
 
-    if (!needsEmailStep) {
+    if (route === "password") {
       const userId = await signInBrowser(account.email, password);
       if (!userId) {
         await logSecurityEvent("sign_in_failed", { userId: account.id, headers, route: ROUTE });
@@ -104,12 +110,22 @@ export async function passwordSignIn(prev: SignInState, rawUsername: unknown, ra
     }
     if (account.username) await signedInFrom(headers, account.username);
 
-    if (legacy) {
-      await writePending({ step: "add_email", userId: account.id, username: account.username, oldEmail: account.email, password, next: prev.next, codeId: null, email: null });
+    const held = await readPending();
+    if (route === "add_email") {
+      // A code already sent to the address being added stays usable after a reload.
+      const kept = held?.step === "add_email" && held.userId === account.id ? { codeId: held.codeId, email: held.email } : { codeId: null, email: null };
+      await writePending({ step: "add_email", userId: account.id, username: account.username, oldEmail: account.email, password, next: prev.next, ...kept });
       return { ...failed, step: "add_email", error: null };
     }
     const sent = await sendCode({ purpose: "sign_in", email: account.email, userId: account.id, headers, route: ROUTE });
-    if (!sent.ok) return { ...failed, error: sendRefusal(sent) };
+    if (!sent.ok) {
+      // A code went out a moment ago, for this same sign in: open its code step again rather than refuse.
+      if (sent.reason === "wait" && held?.step === "sign_in" && held.userId === account.id && held.email === account.email) {
+        await writePending({ ...held, password, next: prev.next });
+        return { ...failed, step: "code", sentTo: maskEmail(account.email), error: null };
+      }
+      return { ...failed, error: sendRefusal(sent) };
+    }
     await writePending({ step: "sign_in", codeId: sent.codeId, userId: account.id, username: account.username, email: account.email, password, next: prev.next });
     return { ...failed, step: "code", sentTo: maskEmail(account.email), error: null };
   } catch (error) {
@@ -167,10 +183,23 @@ export async function startAddEmail(prev: SignInState, form: FormData, headers: 
   const email = normalizeEmail(raw);
   if (problem || !email) return { ...base, error: problem, field: "email" };
   try {
+    // Counted before the lookup, so one account cannot test addresses without end.
+    if (!(await hitLimit("add_email.user", userSubject(pending.userId))).allowed) {
+      if (securityOnce.firstIn(`rate_limited:add_email:${pending.userId}`, LIMITS["add_email.user"].windowSeconds * 1000)) {
+        await logSecurityEvent("rate_limited", { userId: pending.userId, headers, route: ROUTE, reason: "Addresses one account tried to add" });
+      }
+      return { ...base, error: "Too many tries. Wait an hour and try again." };
+    }
+    // An address another account has gets an email saying so instead of a
+    // code, and the form goes on the same way, so it never says which
+    // addresses have accounts. Its code step can only answer "wrong".
     const owner = await accountByEmail(email);
-    if (owner && owner.id !== pending.userId) return { ...base, error: "That email is already used by another account.", field: "email" };
-    const sent = await sendCode({ purpose: "add_email", email, userId: pending.userId, headers, route: ROUTE });
-    if (!sent.ok) return { ...base, error: sendRefusal(sent) };
+    const decoy = owner !== null && owner.id !== pending.userId;
+    const sent = await sendCode({ purpose: "add_email", email, userId: pending.userId, headers, route: ROUTE, decoy });
+    if (!sent.ok) {
+      if (sent.reason === "wait" && pending.codeId && pending.email === email) return { ...base, step: "add_email_code", sentTo: maskEmail(email) };
+      return { ...base, error: sendRefusal(sent) };
+    }
     await writePending({ ...pending, codeId: sent.codeId, email });
     return { ...base, step: "add_email_code", sentTo: maskEmail(email) };
   } catch {
@@ -217,7 +246,11 @@ export async function resendSignInCode(prev: SignInState, headers: Headers): Pro
   }
   if (p?.step === "add_email" && p.email) {
     const base: SignInState = { ...prev, step: "add_email_code", sentTo: maskEmail(p.email), error: null, notice: null, field: null };
-    const sent = await sendCode({ purpose: "add_email", email: p.email, userId: p.userId, headers, route: ROUTE }).catch(() => null);
+    const email = p.email;
+    const owner = await accountByEmail(email).catch(() => undefined);
+    if (owner === undefined) return { ...base, error: UNAVAILABLE };
+    const decoy = owner !== null && owner.id !== p.userId;
+    const sent = await sendCode({ purpose: "add_email", email, userId: p.userId, headers, route: ROUTE, decoy }).catch(() => null);
     if (!sent) return { ...base, error: UNAVAILABLE };
     if (!sent.ok) return { ...base, error: sendRefusal(sent) };
     await writePending({ ...p, codeId: sent.codeId });

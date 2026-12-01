@@ -2,7 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
-import { deviceSubject, hitLimit, isLifted, limitKey, peekLimit } from "@/lib/security/limit";
+import { deviceSubject, hitLimit, isLifted, limitKey, peekLimit, refundLimit } from "@/lib/security/limit";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 
 import { mintDevice, readDevice } from "./device-id";
@@ -97,9 +97,8 @@ export const gateDeps: GateDeps = {
   },
   isLifted,
   peekDay: async (subject) => (await peekLimit("sign_up.ip_day", subject)).hits,
-  hitDay: async (subject) => {
-    await hitLimit("sign_up.ip_day", subject);
-  },
+  takeDay: async (subject) => (await hitLimit("sign_up.ip_day", subject)).allowed,
+  giveBackDay: (subject) => refundLimit("sign_up.ip_day", subject),
 };
 
 /** Marks the device as having made the account. False when another sign up from it won the race. */
