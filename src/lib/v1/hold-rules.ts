@@ -213,6 +213,21 @@ export function keptCharge(
   return Math.ceil(Math.min(call.worstMicros, call.expectedMicros + made));
 }
 
+/** A signal no caller ever aborts. */
+const NEVER = new AbortController().signal;
+
+/**
+ * The caller's signal a forward follows. A keyed message (replay.ts) does
+ * not follow it: once Chrome closes or the laptop sleeps, the call runs to
+ * its answer, is settled once and is kept sealed for the rerun, so its hold
+ * goes when Anthropic answers instead of being kept to run out and charged,
+ * and the rerun pays nothing. The proxy's own 285 s cut still ends it.
+ * Every other call follows its caller, as before.
+ */
+export function followedSignal(caller: AbortSignal, o: { keyed: boolean }): AbortSignal {
+  return o.keyed ? NEVER : caller;
+}
+
 /** One model's share of a call, as settle_call and meter_batch take it. */
 export interface UsageShare {
   model: string;
