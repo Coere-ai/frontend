@@ -11,7 +11,7 @@ import { accountsConfigured } from "@/lib/supabase/server";
 
 import { checkCode, codeRefusal, maskEmail, NOT_SET_UP, sendCode, sendRefusal } from "./challenge";
 import { createAccount, removeAccount } from "./create-account";
-import { claimDeviceSignUp, currentDevice, ensureDevice, gateDeps, trustDevice } from "./device";
+import { claimDeviceSignUp, currentDevice, EmailMigrationMissing, ensureDevice, gateDeps, trustDevice } from "./device";
 import { overLimit, signUpOverLimit } from "./guard";
 import { normalizeEmail, normalizeUsername, ownEmailProblem, passwordProblem, usernameProblem } from "./identity";
 import { accountByEmail, usernameTaken } from "./lookup";
@@ -96,6 +96,7 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
     await writePending({ step: "sign_up", codeId: sent.codeId, username, email, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers) });
     return { ...base, step: "code", sentTo: maskEmail(email), notice: null };
   } catch (error) {
+    if (error instanceof EmailMigrationMissing) return { ...base, error: NO_EMAIL };
     console.error("sign up not started", error instanceof Error ? error.message : "");
     return { ...base, error: UNAVAILABLE };
   }

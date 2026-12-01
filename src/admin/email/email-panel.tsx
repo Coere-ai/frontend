@@ -29,7 +29,7 @@ const muted = "text-[12px] text-[color:var(--color-muted)]";
 
 function messageRows(rows: EmailMessageRow[]): React.ReactNode[][] {
   return rows.map((m) => [
-    <span key="to" className="break-all">
+    <span key="to" className="whitespace-nowrap">
       {m.to}
     </span>,
     emailKindLabel(m.kind),

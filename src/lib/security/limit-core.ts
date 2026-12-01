@@ -76,6 +76,8 @@ export const LIMITS = {
   /** Email codes sent, per address and per email address (sign up, sign in, reset, adding an email). */
   "email_code.ip": { max: 10, windowSeconds: 3600 },
   "email_code.email": { max: 5, windowSeconds: 3600 },
+  /** And 15 a day to one email address, so codes guessed at 5 tries each stay far below one in a million a day. */
+  "email_code.email_day": { max: 15, windowSeconds: 86400 },
   /** Tries at an email code, per address, on top of each code's own 5. */
   "code_try.ip": { max: 30, windowSeconds: 15 * 60 },
   /** Password reset requests, per address. */

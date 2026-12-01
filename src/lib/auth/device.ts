@@ -50,6 +50,16 @@ export const deviceKey = (id: string): string => limitKey(deviceSubject(id));
 
 const MISSING = new Set(["PGRST202", "42883", "PGRST205", "42P01"]);
 
+/** Thrown when migration 20261203100000_email_auth has not run, so the steps can say email is not set up. */
+export class EmailMigrationMissing extends Error {
+  constructor() {
+    super("email auth migration not run");
+  }
+}
+
+/** True for PostgREST's and Postgres's "no such function or table". */
+export const migrationMissing = (code: string | undefined): boolean => MISSING.has(code ?? "");
+
 /** "missing" when the email auth migration has not run yet. */
 export async function deviceTrusted(userId: string, deviceId: string): Promise<boolean | "missing"> {
   if (!supabaseConfigured()) return "missing";
@@ -81,6 +91,7 @@ export async function forgetDevices(userId: string): Promise<void> {
 export const gateDeps: GateDeps = {
   async deviceTaken(deviceId) {
     const { data, error } = await supabase().rpc("device_sign_up_taken", { p_device_key: deviceKey(deviceId) });
+    if (error && migrationMissing(error.code)) throw new EmailMigrationMissing();
     if (error) throw new Error(`device sign up read failed (${error.code})`);
     return data === true;
   },
