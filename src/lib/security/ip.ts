@@ -160,3 +160,18 @@ export function rangeHas(range: IpRange, ip: Ip): boolean {
 export function isSingle(range: IpRange): boolean {
   return range.bits === (range.family === 4 ? 32 : 128);
 }
+
+/**
+ * The unit every per address limit, fold and automatic block counts: the
+ * IPv4 address itself, or the IPv6 /64 it sits in, written `net::/64`. One
+ * IPv6 home or server is handed a whole /64, so counting each of its 2^64
+ * addresses apart would give one machine endless fresh budgets. Null for
+ * anything that is not one address.
+ */
+export function limitUnit(input: string | null | undefined): string | null {
+  const ip = parseIp(input);
+  if (!ip) return null;
+  if (ip.family === 4) return ip.text;
+  const shift = BigInt(64);
+  return `${v6Text((ip.value >> shift) << shift)}/64`;
+}

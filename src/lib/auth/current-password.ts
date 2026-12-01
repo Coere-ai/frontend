@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { logSecurityEvent } from "@/lib/security/events";
 
-import { overLimit, wrongAnswerDelay } from "./guard";
+import { overLimit, signedInFrom, wrongAnswerDelay } from "./guard";
 import { usernameOf } from "./lookup";
 import { isWrongLogin } from "./password-refusal";
 import type { AccountUser } from "./user";
@@ -29,7 +29,8 @@ export async function checkCurrentPassword(user: AccountUser, password: string, 
   const key = process.env.SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) return "unavailable";
   const username = await usernameOf(user.id).catch(() => null);
-  if (await overLimit(headers, username ?? `id:${user.id}`)) return "limited";
+  const limitName = username ?? `id:${user.id}`;
+  if (await overLimit(headers, limitName)) return "limited";
   if (!password) {
     await wrongAnswerDelay(startedAt);
     return "wrong";
@@ -48,5 +49,7 @@ export async function checkCurrentPassword(user: AccountUser, password: string, 
   }
   // The check's own session is not wanted: end it so no stray session stays on the account.
   await client.auth.signOut({ scope: "local" }).catch(() => undefined);
-  return data.user.id === user.id ? "ok" : "wrong";
+  if (data.user.id !== user.id) return "wrong";
+  await signedInFrom(headers, limitName);
+  return "ok";
 }

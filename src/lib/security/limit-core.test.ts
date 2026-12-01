@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createAttemptLimiter } from "../auth/attempts";
-import { createSharedLimiter, limitKey, LIMITS, readAnswer, type LimitRpc } from "./limit-core";
+import { createSharedLimiter, ipSubject, limitKey, LIMITS, readAnswer, type LimitRpc } from "./limit-core";
 
 /** A stand in for rate_limit_hit: one table every "server instance" shares, as Postgres is. */
 function fakeDatabase() {
@@ -92,4 +92,20 @@ test("only a well formed answer is trusted", () => {
   assert.equal(readAnswer(null), null);
   assert.equal(readAnswer({ allowed: "yes", hits: 1 }), null);
   assert.deepEqual(readAnswer({ allowed: false, hits: 3, retry_after: 0 }), { allowed: false, hits: 3, retryAfterSeconds: 1 });
+});
+
+test("the address subject is one spelling per limit unit, so a raw header cannot mint fresh budgets", () => {
+  assert.equal(ipSubject("203.0.113.7"), ipSubject(" ::ffff:203.0.113.7"));
+  assert.equal(ipSubject("2001:db8:1:2::1"), ipSubject("2001:DB8:1:2:0:0:0:9999"), "addresses in one IPv6 /64 share one budget");
+  assert.equal(ipSubject("not an address"), ipSubject(null), "a header that is not an address falls in the shared unknown bucket");
+  assert.equal(ipSubject("1.2.3.4, 5.6.7.8"), "ip:unknown");
+});
+
+test("a peek reads the count and adds nothing", async () => {
+  const db = fakeDatabase();
+  const limiter = createSharedLimiter({ rpc: db.rpc, secret: () => "s" });
+  await limiter.hit("admin_sign_in.all", "all");
+  await limiter.hit("admin_sign_in.all", "all");
+  assert.equal((await limiter.peek("admin_sign_in.all", "all")).hits, 2);
+  assert.equal((await limiter.peek("admin_sign_in.all", "all")).hits, 2);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isSingle, parseIp, parseRange, rangeHas } from "./ip";
+import { isSingle, limitUnit, parseIp, parseRange, rangeHas } from "./ip";
 
 test("addresses parse to one spelling", () => {
   assert.equal(parseIp("203.0.113.7")?.text, "203.0.113.7");
@@ -36,4 +36,14 @@ test("a range wider than the database allows is refused", () => {
   assert.equal(parseRange("2001::/16"), null);
   assert.equal(parseRange("1.2.3.4/33"), null);
   assert.equal(parseRange("1.2.3.4/x"), null);
+});
+
+test("an address's limit unit: the IPv4 address, or the IPv6 /64 it sits in", () => {
+  assert.equal(limitUnit("203.0.113.7"), "203.0.113.7");
+  assert.equal(limitUnit("::ffff:203.0.113.7"), "203.0.113.7", "the same IPv4 address in IPv6 spelling is one unit");
+  assert.equal(limitUnit("2001:DB8:1:2:aaaa:bbbb:cccc:dddd"), "2001:db8:1:2::/64");
+  assert.equal(limitUnit("2001:db8:1:2::1"), limitUnit("2001:db8:1:2:ffff:ffff:ffff:ffff"), "one /64 is one unit");
+  assert.notEqual(limitUnit("2001:db8:1:2::1"), limitUnit("2001:db8:1:3::1"));
+  assert.equal(limitUnit("junk"), null);
+  assert.equal(limitUnit(null), null);
 });

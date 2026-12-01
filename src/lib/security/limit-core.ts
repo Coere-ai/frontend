@@ -1,5 +1,7 @@
 import { createHmac } from "node:crypto";
 
+import { limitUnit } from "./ip";
+
 /**
  * The shared rate limiter (docs/security.md 2), without the database, so the
  * tests hand it a stand in.
@@ -35,8 +37,20 @@ export const LIMITS = {
   "sign_in.user": { max: 50, windowSeconds: 15 * 60 },
   /** Sign up attempts per address an hour. */
   "sign_up.ip": { max: 10, windowSeconds: 3600 },
+  /**
+   * A network that signed in to a username lately (a mark, not a limit). It
+   * lets the owner past "sign_in.user" when others spent that username's
+   * budget. The window is fixed, so a mark lasts up to 7 days.
+   */
+  "sign_in.known": { max: 1_000_000_000, windowSeconds: 7 * 86400 },
   /** The admin sign in form, per address. */
   "admin_sign_in.ip": { max: 10, windowSeconds: 15 * 60 },
+  /**
+   * Failed admin sign ins from every address together. Once spent, the form
+   * refuses everyone but SECURITY_ALLOW_IPS until the hour ends, so rotating
+   * addresses buys no more guesses at the one shared password.
+   */
+  "admin_sign_in.all": { max: 30, windowSeconds: 3600 },
   /** Every admin write, per address, so a stolen admin cookie in a loop is slowed and seen. */
   "admin_action.ip": { max: 120, windowSeconds: 60 },
   /** Security console writes (blocks, unblocks, lifts), per address. */
@@ -78,6 +92,15 @@ export function limitKey(subject: string, secret: string = limitSecret()): strin
   return createHmac("sha256", secret).update(subject).digest("hex").slice(0, 32);
 }
 
+/**
+ * The subject for an address: its limit unit (ip.ts limitUnit), so every
+ * spelling of one address, and every address in one IPv6 /64, is one
+ * budget. A header that is not one address shares the "unknown" budget.
+ */
+export const ipSubject = (address: string | null): string => `ip:${limitUnit(address) ?? "unknown"}`;
+export const userSubject = (id: string): string => `user:${id}`;
+export const deviceSubject = (id: string): string => `device:${id}`;
+
 /** Reads rate_limit_hit's answer; null for anything else. */
 export function readAnswer(data: unknown): LimitAnswer | null {
   if (typeof data !== "object" || data === null) return null;
@@ -118,6 +141,8 @@ export interface SharedLimiter {
   hit(name: LimitName, subject: string, cost?: number): Promise<LimitAnswer>;
   /** Gives one hit back, for a try that did nothing (a failed export). Never throws. */
   refund(name: LimitName, subject: string): Promise<void>;
+  /** Reads the count without adding to it. Never throws. */
+  peek(name: LimitName, subject: string): Promise<LimitAnswer>;
 }
 
 /**
@@ -154,5 +179,6 @@ export function createSharedLimiter(o: {
     async refund(name, subject) {
       await run(name, subject, -1);
     },
+    peek: (name, subject) => run(name, subject, 0),
   };
 }

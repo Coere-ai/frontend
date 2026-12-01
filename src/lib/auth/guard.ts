@@ -1,28 +1,42 @@
 import "server-only";
 
-import { hitLimit, ipSubject, LIMITS } from "@/lib/security/limit";
+import { hitLimit, ipSubject, LIMITS, sharedLimits } from "@/lib/security/limit";
 import { addressOf, logSecurityEvent } from "@/lib/security/events";
+import { securityOnce } from "@/lib/security/once";
+
+import { checkSignInLimit, rememberSignIn } from "./sign-in-limit";
 
 import { WRONG_GUESS_DELAY_MS } from "./credentials";
 
 /**
  * The limits on every sign in path and every check of a current password
- * (docs/accounts.md section 3.1): 10 tries in 15 minutes for each network
- * address, and 50 for each username, counted only from addresses still
- * within their own 10. One machine gets 10 guesses and cannot lock anyone
- * out; many machines aimed at one account get 50.
+ * (docs/accounts.md section 3.1, rules in sign-in-limit.ts): 10 tries in 15
+ * minutes for each network address (an IPv6 /64 counts as one), and 50 for
+ * each username, counted only from addresses still within their own 10.
+ * One machine gets 10 guesses. Many machines aimed at one account get 50,
+ * and then only a network the owner signed in from lately gets through.
  *
  * Both are kept in the shared limiter (src/lib/security/limit.ts), so they
- * hold across every server instance. Before, they lived in each instance's
- * memory, and every cold start gave an address a fresh 10.
+ * hold across every server instance.
+ *
+ * A refusal is logged once per address in the window, not once per try: the
+ * log is for the operator, and a crowd behind one school address retrying
+ * would otherwise write a row a click.
  */
 export async function overLimit(headers: Headers, username: string | null): Promise<boolean> {
-  const address = ipSubject(addressOf(headers));
-  const byAddress = await hitLimit("sign_in.ip", address);
-  let spent = !byAddress.allowed;
-  if (!spent && username) spent = !(await hitLimit("sign_in.user", `username:${username}`)).allowed;
-  if (spent) await logSecurityEvent("rate_limited", { headers, reason: byAddress.allowed ? "Sign in limit for one username" : "Sign in limit for one address" });
-  return spent;
+  const address = addressOf(headers);
+  const limit = await checkSignInLimit(sharedLimits, address, username);
+  if (!limit.spent) return false;
+  const reason = limit.reason === "address" ? "Sign in limit for one address" : "Sign in limit for one username";
+  if (securityOnce.firstIn(`rate_limited:sign_in:${limit.reason}:${ipSubject(address)}`, LIMITS["sign_in.ip"].windowSeconds * 1000)) {
+    await logSecurityEvent("rate_limited", { headers, reason });
+  }
+  return true;
+}
+
+/** After a right password, so this network may still sign in to the username when others spend its budget. */
+export async function signedInFrom(headers: Headers, username: string): Promise<void> {
+  await rememberSignIn(sharedLimits, addressOf(headers), username);
 }
 
 /**
@@ -45,7 +59,9 @@ export async function signUpOverLimit(headers: Headers): Promise<boolean> {
   const address = addressOf(headers);
   if (!address) return false;
   if ((await hitLimit("sign_up.ip", ipSubject(address))).allowed) return false;
-  await logSecurityEvent("rate_limited", { headers, route: "/sign-up", reason: "Sign up limit for one address" });
+  if (securityOnce.firstIn(`rate_limited:sign_up:${ipSubject(address)}`, SIGN_UP_WINDOW_SECONDS * 1000)) {
+    await logSecurityEvent("rate_limited", { headers, route: "/sign-up", reason: "Sign up limit for one address" });
+  }
   return true;
 }
 

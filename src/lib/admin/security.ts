@@ -1,6 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 
 import { addressOf } from "@/lib/security/events";
 import { parseIp } from "@/lib/security/ip";
@@ -74,8 +75,11 @@ async function readConsole(db: Db): Promise<ConsoleParts> {
   if (errors.some((e) => MISSING.has(e.code ?? ""))) return empty;
   if (errors.length) throw new Error(`security console read failed: ${errors[0].code ?? "unknown"}`);
 
-  // Now and then drop what the 30 day promise covers, in case few events were written lately.
-  if (Math.random() < 0.1) void db.rpc("security_forget_old_ips", { p_limit: 5000 }).then(({ error }) => error && console.error("security_forget_old_ips failed", error.code));
+  // Every visit drops what the 30 day promise covers, once the page is out, on top of the hourly upkeep.
+  after(async () => {
+    const { error } = await db.rpc("security_forget_old_ips", { p_limit: 50_000 });
+    if (error) console.error("security_forget_old_ips failed", error.code);
+  });
 
   type EventRow = { id: number; kind: string; user_id: string | null; ip: string | null; route: string | null; reason: string | null; country: string | null; hits: number | null; created_at: string };
   const rows = (recent.data ?? []) as EventRow[];

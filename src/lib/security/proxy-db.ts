@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { isAllowedIp } from "./allow";
 import { createBlocklist } from "./blocklist";
+import { parseIp } from "./ip";
 
 /**
  * The proxy's two database calls: the live block list (active_ip_blocks,
@@ -57,24 +58,28 @@ export interface ProxyNote {
   reason: string;
   country: string | null;
   weight: number;
+  /** False when the hit must not count toward an automatic block (front-door.ts). */
+  auto: boolean;
 }
 
 /** Writes one note. Never throws; a failure is one line in the server log. */
 export async function noteFromProxy(n: ProxyNote): Promise<void> {
   const c = db();
   if (!c) return;
+  // One spelling per address, the same as events.ts writes.
+  const address = parseIp(n.address)?.text ?? null;
   try {
     const { data, error } = await c.rpc("security_note", {
       p_kind: n.kind,
-      p_ip: n.address,
-      p_ip_hash: n.address ? hashOf(n.address) : null,
+      p_ip: address,
+      p_ip_hash: address ? hashOf(address) : null,
       p_user: null,
       p_org: null,
       p_route: n.route.slice(0, 200),
       p_reason: n.reason.slice(0, 200),
       p_country: n.country?.slice(0, 8) ?? null,
       p_weight: n.weight,
-      p_auto: !isAllowedIp(n.address),
+      p_auto: n.auto && !isAllowedIp(address),
     });
     if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("security note not stored", n.kind, error.code);
     // A note that started a block shows on the next refresh; drop the cache so this instance sees it at once.
@@ -82,4 +87,26 @@ export async function noteFromProxy(n: ProxyNote): Promise<void> {
   } catch {
     console.error("security note not stored", n.kind);
   }
+}
+
+const HOUR = 3_600_000;
+let upkeepAt = -Infinity;
+
+/**
+ * At most once an hour per server instance: security_upkeep, which drops
+ * the raw addresses and rows the 30 day promise covers (docs/security.md
+ * 3). The database runs it at most once an hour across every instance, so
+ * the promise holds even when no security event is written for a while.
+ * Null when it is not this instance's turn.
+ */
+export function proxyUpkeep(now: number = Date.now()): Promise<void> | null {
+  if (now - upkeepAt < HOUR) return null;
+  upkeepAt = now;
+  const c = db();
+  if (!c) return null;
+  return Promise.resolve(c.rpc("security_upkeep"))
+    .then(({ error }) => {
+      if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("security upkeep failed", error.code);
+    })
+    .catch(() => console.error("security upkeep failed"));
 }

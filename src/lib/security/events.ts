@@ -64,8 +64,10 @@ export type SecurityKind =
 
 /** The first 16 hex characters of HMAC-SHA256(address, SECURITY_SALT). Null with no address. */
 export function ipHash(headers: Headers): string | null {
-  const address = addressOf(headers);
-  if (!address) return null;
+  const raw = addressOf(headers);
+  if (!raw) return null;
+  // One spelling per address, so ::ffff:203.0.113.7 and 203.0.113.7 hash alike.
+  const address = parseIp(raw)?.text ?? raw;
   const salt = process.env.SECURITY_SALT || process.env.SUPABASE_SECRET_KEY || "coere";
   return createHmac("sha256", salt).update(address).digest("hex").slice(0, 16);
 }

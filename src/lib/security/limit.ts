@@ -3,9 +3,9 @@ import "server-only";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 
 import { securityOnce } from "./once";
-import { createSharedLimiter, limitKey, type LimitAnswer, type LimitName } from "./limit-core";
+import { createSharedLimiter, limitKey, userSubject, type LimitAnswer, type LimitName } from "./limit-core";
 
-export { LIMITS, limitKey, type LimitAnswer, type LimitName } from "./limit-core";
+export { deviceSubject, ipSubject, LIMITS, limitKey, userSubject, type LimitAnswer, type LimitName } from "./limit-core";
 
 /**
  * The one shared limiter every server instance uses (limit-core.ts). When
@@ -22,7 +22,7 @@ const shared = createSharedLimiter({
   },
 });
 
-/** Counts one hit of `subject` ("ip:<address>", "user:<id>") in the bucket. */
+/** Counts one hit of `subject` (ipSubject, userSubject) in the bucket. */
 export function hitLimit(name: LimitName, subject: string, cost = 1): Promise<LimitAnswer> {
   return shared.hit(name, subject, cost);
 }
@@ -32,10 +32,13 @@ export function refundLimit(name: LimitName, subject: string): Promise<void> {
   return shared.refund(name, subject);
 }
 
-/** The subject for an address: the address itself, or "unknown" when the platform gave none. */
-export const ipSubject = (address: string | null): string => `ip:${address ?? "unknown"}`;
-export const userSubject = (id: string): string => `user:${id}`;
-export const deviceSubject = (id: string): string => `device:${id}`;
+/** Reads the count without adding to it. */
+export function peekLimit(name: LimitName, subject: string): Promise<LimitAnswer> {
+  return shared.peek(name, subject);
+}
+
+/** The shared limiter in the shape src/lib/auth/sign-in-limit.ts takes. */
+export const sharedLimits = { hit: (name: LimitName, subject: string) => hitLimit(name, subject), peek: peekLimit };
 
 /**
  * Whether the operator lifted this device or address from the sign up

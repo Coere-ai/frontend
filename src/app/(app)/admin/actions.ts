@@ -6,8 +6,11 @@ import { redirect } from "next/navigation";
 import { configuredCredentials, credentialsMatch, wrongGuessDelay } from "@/lib/auth/credentials";
 import { cookieOptions } from "@/lib/auth/session";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, issueSessionToken } from "@/lib/auth/session-token";
+import { adminSignInFailed, adminSignInGate } from "@/lib/auth/sign-in-limit";
+import { isAllowedIp } from "@/lib/security/allow";
 import { addressOf, logSecurityEvent } from "@/lib/security/events";
-import { hitLimit, ipSubject } from "@/lib/security/limit";
+import { ipSubject, LIMITS, sharedLimits } from "@/lib/security/limit";
+import { securityOnce } from "@/lib/security/once";
 
 // Sign in and out of /admin.
 //
@@ -21,22 +24,28 @@ import { hitLimit, ipSubject } from "@/lib/security/limit";
 const REJECTED = "Those details were not recognised.";
 
 /**
- * Per-IP attempt budget: 10 in 15 minutes (LIMITS["admin_sign_in.ip"]).
- *
- * The 800 ms wait already makes each guess slow; this caps how many one
- * address gets at all, in the shared limiter, so it holds across server
- * instances. Before, each instance kept its own count in memory, and every
- * cold start gave a guesser 10 more. Repeated failures also block the
- * address for a while (security_note's automatic rules).
+ * Two budgets in the shared limiter, so they hold across server instances
+ * (src/lib/auth/sign-in-limit.ts): 10 tries in 15 minutes for each address
+ * (an IPv6 /64 counts as one), and 30 failures an hour from every address
+ * together. Past the second the form refuses everyone but SECURITY_ALLOW_IPS
+ * until the hour ends, so a guesser who rotates addresses gets no more
+ * than 30 guesses an hour at the one password. Repeated failures from one
+ * address also block it for a while (security_note's automatic rules).
  */
 
 export type SignInState = { error: string | null };
 
 export async function signIn(_prev: SignInState, formData: FormData): Promise<SignInState> {
   const head = await headers();
-  if (!(await hitLimit("admin_sign_in.ip", ipSubject(addressOf(head)))).allowed) {
-    await logSecurityEvent("rate_limited", { headers: head, route: "/admin", reason: "Admin sign in limit for one address" });
-    return { error: "Too many attempts. Try again in a few minutes." };
+  const address = addressOf(head);
+  const gate = await adminSignInGate(sharedLimits, address, isAllowedIp(address));
+  if (gate !== "ok") {
+    const window = gate === "address" ? LIMITS["admin_sign_in.ip"].windowSeconds : LIMITS["admin_sign_in.all"].windowSeconds;
+    if (securityOnce.firstIn(`rate_limited:admin:${gate}:${gate === "address" ? ipSubject(address) : "all"}`, window * 1000)) {
+      const reason = gate === "address" ? "Admin sign in limit for one address" : "Admin sign in paused for every address after many failures";
+      await logSecurityEvent("rate_limited", { headers: head, route: "/admin", reason });
+    }
+    return { error: gate === "address" ? "Too many attempts. Try again in a few minutes." : "Too many attempts. Try again within the hour." };
   }
 
   const username = String(formData.get("username") ?? "");
@@ -47,6 +56,7 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
     console.error("[admin] USER and PASSWORD must both be set for sign-in");
   }
   if (!credentialsMatch(username, password)) {
+    await adminSignInFailed(sharedLimits);
     await logSecurityEvent("admin_sign_in_failed", { headers: head, route: "/admin" });
     await wrongGuessDelay();
     return { error: REJECTED };

@@ -6,7 +6,7 @@ import { frameExtensionId, frameSource } from "@/lib/dashboard/host/frame-id";
 import { createNoteFolder } from "@/lib/security/blocklist";
 import { addressOf } from "@/lib/security/address";
 import { frontDoor, type FrontDoorDeps } from "@/lib/security/front-door";
-import { blocklist, noteFromProxy } from "@/lib/security/proxy-db";
+import { blocklist, noteFromProxy, proxyUpkeep } from "@/lib/security/proxy-db";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
 import { refreshSession } from "@/lib/supabase/refresh";
 
@@ -154,7 +154,7 @@ function liveDoor(event: NextFetchEvent | undefined): FrontDoorDeps {
   };
   return {
     isBlocked: (address, background) => blocklist.isBlocked(address, background),
-    fold: (key) => folder.take(key),
+    fold: (kind, unit, auto) => folder.take(`${kind}|${auto ? "counted" : "weightless"}|${unit ?? "unknown"}`, kind),
     note: noteFromProxy,
     later,
   };
@@ -178,9 +178,15 @@ export async function proxy(request: NextRequest, event?: NextFetchEvent): Promi
       userAgent: request.headers.get("user-agent"),
       country: request.headers.get("x-vercel-ip-country"),
       admin: adminSession,
+      fetchSite: request.headers.get("sec-fetch-site"),
     },
     liveDoor(event),
   );
+  const upkeep = proxyUpkeep();
+  if (upkeep) {
+    if (event) event.waitUntil(upkeep);
+    else void upkeep;
+  }
   if (door) return refusal(door.status, door.body);
 
   if (ACCOUNT_PATH.test(pathname)) return accountPage(request);

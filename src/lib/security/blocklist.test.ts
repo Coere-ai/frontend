@@ -80,11 +80,53 @@ test("a burst is folded into few rows that carry every hit", () => {
   let now = 0;
   const f = createNoteFolder({ now: () => now, everyMs: 10_000, batch: 20 });
   const weights: number[] = [];
-  for (let i = 0; i < 100; i++) weights.push(f.take("scanner_probe|203.0.113.7"));
+  for (let i = 0; i < 100; i++) weights.push(f.take("scanner_probe|203.0.113.7").weight);
   const written = weights.filter((w) => w > 0);
   assert.equal(written.length, 5);
   assert.equal(written.reduce((a, b) => a + b, 0), 81, "the first hit, then four batches of 20");
   now = 11_000;
-  assert.equal(f.take("scanner_probe|203.0.113.7"), 20, "the rest go with the next hit after the window");
-  assert.equal(f.take("other|1.2.3.4"), 1);
+  assert.equal(f.take("scanner_probe|203.0.113.7").weight, 20, "the rest go with the next hit after the window");
+  assert.equal(f.take("other|1.2.3.4").weight, 1);
+});
+
+test("a flood from rotating addresses writes a bounded number of rows that still carry every hit", () => {
+  let now = 0;
+  const f = createNoteFolder({ now: () => now, newPerMinute: 60, manyEveryMs: 10_000 });
+  let rows = 0;
+  let carried = 0;
+  // 1000 new addresses a second for a minute.
+  for (let i = 0; i < 60_000; i++) {
+    now = Math.floor(i / 1000) * 1000;
+    const { weight, many } = f.take(`scanner_probe|10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`, "scanner_probe");
+    if (weight > 0) {
+      rows++;
+      carried += weight;
+    }
+    if (many > 0) {
+      rows++;
+      carried += many;
+    }
+  }
+  now = 120_000;
+  const tail = f.take("scanner_probe|192.0.2.1", "scanner_probe");
+  carried += tail.weight + tail.many;
+  assert.ok(rows <= 80, `${rows} rows`);
+  assert.equal(carried, 60_001, "every hit is counted in some row");
+  assert.ok(f.size() <= 200, `the folder holds ${f.size()} keys`);
+});
+
+test("the folder's map stays bounded and a sweep does not run on every new key", () => {
+  let now = 0;
+  const f = createNoteFolder({ now: () => now, everyMs: 10_000, newPerMinute: 1_000_000 });
+  for (let i = 0; i < 30_000; i++) f.take(`k|${i}`, "k");
+  now = 20_000;
+  for (let i = 0; i < 3_000; i++) f.take(`k|fresh${i}`, "k");
+  assert.ok(f.size() < 5_000, `old keys are swept once the map grows (${f.size()})`);
+});
+
+test("an IPv6 /64 block covers every address in it", () => {
+  const s = compileBlocks(["2001:db8:1:2::/64"]);
+  assert.ok(snapshotHas(s, "2001:db8:1:2::1"));
+  assert.ok(snapshotHas(s, "2001:db8:1:2:ffff:ffff:ffff:ffff"));
+  assert.ok(!snapshotHas(s, "2001:db8:1:3::1"));
 });
