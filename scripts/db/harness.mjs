@@ -80,3 +80,16 @@ export async function one(db, name, sql, params = []) {
   if (!result || result.length === 0) return null;
   return Object.values(result[0])[0];
 }
+
+// As refused, inside an open transaction: a savepoint keeps the refusal from
+// aborting the rest of it.
+export async function refusedInside(db, name, sql, pattern, params = []) {
+  await db.exec("savepoint refused_inside");
+  try {
+    await db.query(sql, params);
+    check(name, false, "was allowed");
+  } catch (error) {
+    check(name, pattern.test(error.message), error.message);
+  }
+  await db.exec("rollback to savepoint refused_inside");
+}
