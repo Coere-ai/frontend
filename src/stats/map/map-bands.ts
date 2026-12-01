@@ -1,12 +1,13 @@
 import type { CountryStat } from "@/lib/analytics/types";
 
 /**
- * Five steps of Coere's blue, light to dark, for the country shading. One hue
- * getting darker, never a rainbow, because a rainbow implies categories where
- * there is only more and less. The steps are the tokens in stats.css.
+ * Five steps of Coere's blue, dim to bright, for the country shading. One
+ * hue getting brighter on the dark card, never a rainbow, because a rainbow
+ * implies categories where there is only more and less. The steps are the
+ * tokens in stats.css.
  *
- * Countries with no visits keep --color-map-land, a pale neutral rather than
- * the lightest step: "nobody came from here" and "a few people did" must not
+ * Countries with no visits keep --color-map-land, a quiet neutral rather than
+ * the dimmest step: "nobody came from here" and "a few people did" must not
  * look like neighbours on the same scale.
  */
 export const SCALE = [

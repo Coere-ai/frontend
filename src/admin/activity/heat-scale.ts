@@ -3,7 +3,7 @@
  * of one hue, never a gradient. Level 0 is nothing at all and has its own
  * neutral cell; levels 1 to 4 split the cells that have something into four
  * groups of about the same size by value, so one huge day does not wash
- * every other day into the lightest step. Pure.
+ * every other day into the bottom step. Pure.
  *
  * The colours are tokens in stats.css (--color-heat-0 to --color-heat-4),
  * one set for light and one for dark, each checked with the dataviz

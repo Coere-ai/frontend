@@ -181,7 +181,7 @@ export function StatisticsPanel() {
           {a.ready ? (
             <>
               <ActivityTiles a={a} />
-              <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} note="Each square is a UTC day. Darker is more, in four steps that each hold about a quarter of the days with any." />
+              <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} note="Each square is a UTC day. Brighter is more, in four steps that each hold about a quarter of the days with any." />
               <PeakGrid
                 title="Peak times"
                 cells={a.peak}
