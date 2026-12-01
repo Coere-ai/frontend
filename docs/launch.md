@@ -414,8 +414,8 @@ cut off.
    its tiles, and an hour of activity in Peak times. **Users** shows your
    account and its cost, and opening it shows Their last year, When they are
    busy and What they moved where. **Spending** shows this month's cost,
-   the cost per day by model, the split by model and by kind of call, and
-   tokens by model,
+   the cost per day by model and for all models, the split by model and by
+   kind of call, and tokens by model,
    **Security** shows your sign ins and the connected device.
 7. On `/account`, press Do not share under Usage statistics, use Coere for a
    minute, and check that `/admin/users` reads 0 feature counts for you while

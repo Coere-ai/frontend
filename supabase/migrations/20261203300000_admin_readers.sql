@@ -17,7 +17,9 @@
 -- from the UTC day p_from on (every day when null). Each metered call is
 -- one row, so requests is the row count, the same way record_usage counts
 -- them into usage_model_daily. It reads usage_events by its created_at
--- index; all time reads the whole table, which the admin alone can ask for.
+-- index. A null p_from reads the whole table, so the page never sends one:
+-- for all time it asks for the last 90 days (kindStart in
+-- src/lib/admin/cost.ts).
 create or replace function public.admin_usage_by_kind(p_from date)
 returns table (kind text, requests bigint, input_tokens bigint, output_tokens bigint, cost_micros bigint)
 language sql

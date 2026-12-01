@@ -93,6 +93,12 @@ export async function shootAdmin(browser, base, shooter, { user, password, mayaI
     // Users lists every account; the picture keeps the first screens of the list.
     await shooter.shot(page, "admin", name, { full: true, ...(name === "launch" ? { still: true } : {}), ...(name === "users" ? { clip: { x: 0, y: 0, width: 1440, height: 2600 } } : {}) });
   }
+  // Spending's main chart in its other view: the whole spend of each day.
+  await page.goto(`${base}/admin/spending`);
+  await settle(page);
+  await page.getByRole("button", { name: "All models" }).click();
+  await page.waitForTimeout(500);
+  await shooter.shot(page, "admin", "spending-all-models", { clip: { x: 0, y: 0, width: 1440, height: 900 } });
   for (const [name, path] of [["user", `/admin/users/${mayaId}`], ["organization", `/admin/organizations/${orgId}`]]) {
     await page.goto(`${base}${path}`);
     await settle(page);

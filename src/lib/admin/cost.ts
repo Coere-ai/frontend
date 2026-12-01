@@ -175,6 +175,37 @@ export function toKindUsage(rows: readonly Raw[]): KindUsage[] {
     .sort((a, b) => b.costMicros - a.costMicros || b.requests - a.requests || a.kind.localeCompare(b.kind));
 }
 
+/** How many UTC days the split by kind covers when the range is all time. */
+export const KIND_ALL_DAYS = 90;
+
+/**
+ * The first UTC day the split by kind reads. It adds up usage_events, a
+ * row per metered call with no rollup, so all time is held to the last
+ * KIND_ALL_DAYS days and the created_at index bounds every read. The page
+ * names that window. Every other range reads from its own first day.
+ */
+export function kindStart(from: string | null, now: number = Date.now()): string {
+  if (from) return from;
+  const end = Math.floor(now / DAY_MS) * DAY_MS;
+  return isoDay(end - (KIND_ALL_DAYS - 1) * DAY_MS);
+}
+
+/** "ok" when the split was read, "missing" before the admin readers migration, "failed" when the read failed. */
+export type KindState = "ok" | "missing" | "failed";
+
+/** The answer PostgREST gives for a function the database does not have yet. */
+const MISSING_FUNCTION = new Set(["PGRST202", "42883"]);
+
+/**
+ * admin_usage_by_kind's answer as the page's split. The split is optional:
+ * any error, a timeout as much as a missing function, leaves it null so the
+ * cards, the chart, the models and the accounts still show.
+ */
+export function kindSplit(result: { data: unknown; error: { code?: string | null } | null }): { byKind: KindUsage[] | null; kindState: KindState } {
+  if (result.error) return { byKind: null, kindState: MISSING_FUNCTION.has(result.error.code ?? "") ? "missing" : "failed" };
+  return { byKind: toKindUsage(Array.isArray(result.data) ? (result.data as Raw[]) : []), kindState: "ok" };
+}
+
 /**
  * What the Message Batches API carried in the range: its cost and its
  * results, and each as a share of every call. A share is null when the
@@ -246,7 +277,7 @@ export function percentChange(now: number, before: number): { change?: string; t
   return { change: `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`, tone: pct > 0 ? "up" : "down" };
 }
 
-/** How many models the main chart draws as their own line; the rest fold into Other. */
+/** How many models the main chart draws as their own line; the rest fold into one Other line, a sixth at most. */
 export const CHART_MODELS = 5;
 
 /** One model's spend per UTC day, oldest first, for the main chart. `model` is "other" for the folded rest. */
@@ -260,8 +291,8 @@ export interface ModelDayLine {
  * usage_model_daily's rows (day, model, cost_micros) as one line per model
  * over the last `dayCount` UTC days, every day present (0 when none). The
  * models are ordered by their cost over those days, largest first, so the
- * brand blue goes to the biggest; past `CHART_MODELS`, the rest add up
- * into one Other line. A model with no cost in the window has no line.
+ * brand blue goes to the biggest. The `CHART_MODELS` largest each get a
+ * line; any past them add up into one Other line. A model with no cost in the window has no line.
  */
 export function modelDayLines(rows: readonly Raw[], dayCount: number, now: number = Date.now(), name: (m: string) => string = (m) => m): ModelDayLine[] {
   const end = Math.floor(now / DAY_MS) * DAY_MS;
@@ -279,7 +310,7 @@ export function modelDayLines(rows: readonly Raw[], dayCount: number, now: numbe
   }
   const total = (v: number[]) => v.reduce((s, n) => s + n, 0);
   const ranked = [...byModel.entries()].filter(([, v]) => total(v) > 0).sort((a, b) => total(b[1]) - total(a[1]) || a[0].localeCompare(b[0]));
-  const shown = ranked.length > CHART_MODELS ? ranked.slice(0, CHART_MODELS - 1) : ranked;
+  const shown = ranked.slice(0, CHART_MODELS);
   const rest = ranked.slice(shown.length);
   const lines = shown.map(([model, v]) => ({ model, label: name(model), points: keys.map((date, i) => ({ date, count: v[i]! })) }));
   if (rest.length) {

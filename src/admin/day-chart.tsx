@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import type { DayPoint } from "@/lib/admin/by-day";
 import type { ChartType } from "@/stats/charts/chart-type-toggle";
@@ -31,6 +31,7 @@ export function DayChart({
   ranges = ["week", "month", "year"],
   height = 280,
   colors,
+  extra,
 }: {
   title: string;
   lines: DayLine[];
@@ -38,6 +39,8 @@ export function DayChart({
   height?: number;
   /** A colour per line, in order, for a chart whose lines keep their colour across pages; else the series order. */
   colors?: string[];
+  /** A control shown before the range switches, such as a choice of what the lines are. */
+  extra?: ReactNode;
 }) {
   const [range, setRange] = useState<Range>("month");
   const [chartType, setChartType] = useState<ChartType>("line");
@@ -57,15 +60,18 @@ export function DayChart({
     <Section
       title={title}
       control={
-        <RangeToggle
-          value={range}
-          onChange={setRange}
-          ranges={ranges}
-          chartType={chartType}
-          onChartType={setChartType}
-          cumulative={cumulative}
-          onCumulative={setCumulative}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {extra}
+          <RangeToggle
+            value={range}
+            onChange={setRange}
+            ranges={ranges}
+            chartType={chartType}
+            onChartType={setChartType}
+            cumulative={cumulative}
+            onCumulative={setCumulative}
+          />
+        </div>
       }
     >
       <Framed>

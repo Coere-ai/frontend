@@ -4,6 +4,9 @@ import { test } from "node:test";
 import {
   batchShare,
   CHART_MODELS,
+  KIND_ALL_DAYS,
+  kindSplit,
+  kindStart,
   modelDayLines,
   modelName,
   monthCompare,
@@ -185,11 +188,45 @@ test("each model gets a line over every day, largest first, the rest folded into
   ]);
 });
 
-test("past the chart's models, the smallest add up into one Other line", () => {
+test("the five largest models each get a line, and the rest add up into one Other line", () => {
   const now = Date.parse("2026-12-04T12:00:00Z");
+  assert.equal(CHART_MODELS, 5);
   const rows = Array.from({ length: CHART_MODELS + 2 }, (_, i) => ({ day: "2026-12-04", model: `m${i}`, cost_micros: 100 - i }));
   const lines = modelDayLines(rows, 1, now);
-  assert.equal(lines.length, CHART_MODELS);
-  assert.deepEqual(lines.at(-1), { model: "other", label: "Other", points: [{ date: "2026-12-04", count: 96 + 95 + 94 }] });
+  assert.deepEqual(lines.map((l) => l.model), ["m0", "m1", "m2", "m3", "m4", "other"]);
+  assert.deepEqual(lines.at(-1), { model: "other", label: "Other", points: [{ date: "2026-12-04", count: 95 + 94 }] });
   assert.equal(modelName(""), "Charged reservations");
+});
+
+test("six models draw five lines and Other, which holds only the sixth", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const rows = Array.from({ length: 6 }, (_, i) => ({ day: "2026-12-04", model: `m${i}`, cost_micros: 60 - i }));
+  const lines = modelDayLines(rows, 1, now);
+  assert.deepEqual(lines.map((l) => l.model), ["m0", "m1", "m2", "m3", "m4", "other"]);
+  assert.equal(lines.at(-1)!.points[0]!.count, 55);
+});
+
+test("five models or fewer draw no Other line", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const rows = Array.from({ length: CHART_MODELS }, (_, i) => ({ day: "2026-12-04", model: `m${i}`, cost_micros: 50 - i }));
+  assert.deepEqual(modelDayLines(rows, 1, now).map((l) => l.model), ["m0", "m1", "m2", "m3", "m4"]);
+});
+
+test("the split by kind reads its range's first day, and all time only its last days", () => {
+  assert.equal(kindStart("2026-11-01", NOW), "2026-11-01");
+  assert.equal(KIND_ALL_DAYS, 90);
+  // 2026-11-04 and the 89 days before it.
+  assert.equal(kindStart(null, NOW), "2026-08-07");
+  assert.equal(kindStart(rangeStart("all", NOW), NOW), "2026-08-07");
+});
+
+test("the split by kind is optional: any failed read leaves it null and says why", () => {
+  const rows = [{ kind: "message", requests: 2, input_tokens: 1, output_tokens: 1, cost_micros: 10 }];
+  assert.deepEqual(kindSplit({ data: rows, error: null }), { byKind: toKindUsage(rows), kindState: "ok" });
+  assert.deepEqual(kindSplit({ data: null, error: null }), { byKind: [], kindState: "ok" });
+  assert.deepEqual(kindSplit({ data: null, error: { code: "PGRST202" } }), { byKind: null, kindState: "missing" });
+  assert.deepEqual(kindSplit({ data: null, error: { code: "42883" } }), { byKind: null, kindState: "missing" });
+  // A statement timeout, or anything else, must not fail the whole page.
+  assert.deepEqual(kindSplit({ data: null, error: { code: "57014" } }), { byKind: null, kindState: "failed" });
+  assert.deepEqual(kindSplit({ data: null, error: { code: null } }), { byKind: null, kindState: "failed" });
 });
