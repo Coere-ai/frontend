@@ -127,6 +127,12 @@ After file 4, **Table Editor** also lists `call_replay`. After file 9 it
 also lists `rate_limits`, `ip_blocks`, `security_lifts` and
 `security_event_kinds`, and `/admin/security` shows the block form.
 
+Optional, after file 9: turn on **pg_cron** (Database, Extensions, search
+for pg_cron, enable it), then run file 9 again. It then drops security
+record addresses older than 30 days every hour on its own. Without it the
+site does the same at most once an hour whenever it gets traffic, so this
+only matters for a site nobody visits for weeks.
+
 If a file fails, copy the error message (not the SQL) and send it to the
 developer with the file's name. `npm run db:check` runs every file in order,
 twice, on PGlite and checks what they build, so a failure on Supabase would
@@ -205,9 +211,11 @@ limit must be at least 50 MB (the free plan's default is 50 MB).
 - **`SECURITY_ALLOW_IPS`** (optional): your own network's address, or a few
   addresses or ranges, comma separated, for example `203.0.113.7` or
   `203.0.113.0/24`. These are never blocked, so a mistyped admin password
-  cannot lock you out. You can find your address on `/admin/security`, where
-  the block form names it. Leave it unset if your address changes often; a
-  signed in admin can always reach `/admin` to lift a block anyway.
+  cannot lock you out, and the admin form still answers you after many
+  failed tries from other addresses pause it for everyone else. You can find
+  your address on `/admin/security`, where the block form names it. Leave it
+  unset if your address changes often; a signed in admin can always reach
+  `/admin` to lift a block anyway, but a signed out one waits out the hour.
 - **`USER` and `PASSWORD`**: the sign in for `/admin`. Pick a username and a
   password of 20 or more characters from your password manager. Changing the
   password later signs every admin session out.
@@ -470,7 +478,8 @@ cut off.
 | Every extension call fails | Deployment protection covers `/api/v1` | Section 7.3 |
 | An admin page says it needs migration 20261126100000_activity or 20261126300000_admin_people | that file has not run | Section 4.2 |
 | Usage statistics on `/account` says it cannot be changed yet | migration 20261126100000_activity has not run | Section 4.2 |
-| You get a page that says only Forbidden | your address is blocked, by hand or automatically after many failed tries | Sign in at `/admin` from another network (a phone off Wi-Fi) and unblock it on `/admin/security`, or wait: automatic blocks end after an hour. Add your address to `SECURITY_ALLOW_IPS` (section 5) |
+| You get a page that says only Forbidden | your address is blocked, by hand or automatically after 9 wrong admin passwords or many probe paths in a few minutes | Sign in at `/admin` from another network (a phone off Wi-Fi) and unblock it on `/admin/security`, or wait: automatic blocks end after an hour. Add your address to `SECURITY_ALLOW_IPS` (section 5) |
+| `/admin` says too many attempts, try again within the hour | 30 wrong admin passwords in an hour from all addresses together paused the form for everyone | Wait for the hour to end, or sign in from an address on `SECURITY_ALLOW_IPS` (section 5), which the pause skips |
 | `/admin/security` says blocks turn on once a migration has run | migration 20261203000000_security_core has not run | Section 4.2 |
 | Backup never appears in Storage | the backup switch is off on `/account`, or the file is over 50 MB | `/account`, section 4.5 |
 

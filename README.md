@@ -636,10 +636,12 @@ USER=owner PASSWORD='a long password' npm run dev
   session again itself. An account session never opens the panel, and the
   admin cookie is never an account session.
 - `USER` and `PASSWORD` are compared as SHA-256 digests with
-  `timingSafeEqual`. A wrong guess waits 800 ms, and one address gets ten
-  tries in fifteen minutes, counted in the shared limiter across every
-  server instance. Nine failures in fifteen minutes also block the address
-  for an hour (`docs/security.md`).
+  `timingSafeEqual`. A wrong guess waits 800 ms, and one address (an IPv6
+  /64 counts as one) gets ten tries in fifteen minutes, counted in the
+  shared limiter across every server instance. Thirty failures in an hour
+  from every address together pause the form for everyone but
+  `SECURITY_ALLOW_IPS` until the hour ends. Nine failures in fifteen
+  minutes from one address also block it for an hour (`docs/security.md`).
 - The session is a cookie signed with HMAC-SHA256 under a key made from
   `USER` and `PASSWORD`, so changing the password signs everyone out. It is
   httpOnly, sameSite lax, secure in production, and lasts twelve hours.

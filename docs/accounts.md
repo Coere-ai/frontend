@@ -123,12 +123,18 @@ unique.
 
 Every sign in, sign up and current password check counts against the
 network address and the username: 10 tries in 15 minutes for each
-address, and 50 for each username. A try from an address past its own 10
-is refused there and does not count against the username, so one machine
-cannot lock anyone out; many machines aimed at one account get 50 guesses
-in 15 minutes. The trade-off: usernames are public to an organization's
-members, so someone with five or more addresses can still keep one
-username locked while they keep trying. A wrong username or password waits
+address (an IPv6 /64 counts as one address), and 50 for each username. A
+try from an address past its own 10 is refused there and does not count
+against the username, so one machine cannot lock anyone out; many machines
+aimed at one account get 50 guesses in 15 minutes. Usernames are public to
+an organization's members, so someone with five or more addresses can
+spend one username's 50. A right password marks the network it came from
+for up to 7 days, and a marked network still reaches the password check
+when the username's 50 are spent, so the owner is not locked out of their
+usual network. A refusal is logged once per address and window, not once
+per try. Failed sign ins never block an address from the site: only the
+form's own wait applies, so a school or office behind one address meets at
+worst a 15 minute wait on the form. A wrong username or password waits
 at least 800 ms and about 1.5 seconds in all, like the admin guard.
 These limits, and sign up's own (10 accounts an hour from one address,
 since each new account gets a first build on Coere's key), are held in the
