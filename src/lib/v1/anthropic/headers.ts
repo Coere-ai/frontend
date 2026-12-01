@@ -5,7 +5,9 @@ import { markUpstream } from "../limit-marker";
  * version, the content type, a checked beta header and Coere's key, and
  * nothing the extension sent besides. Coming back: the four the runtime
  * reads, and on a 429 the `x-coere-limit` marker naming Anthropic as the
- * source (limit-marker.ts). Anthropic's rate limit headers stay behind, since
+ * source (limit-marker.ts). The call key and seal headers (replay.ts) are
+ * never among those that go up: the seal key reaches no one but the
+ * proxy's own sealing. Anthropic's rate limit headers stay behind, since
  * they describe Coere's whole account rather than the person's.
  */
 

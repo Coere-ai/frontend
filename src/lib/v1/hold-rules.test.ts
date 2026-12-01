@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { expectedCaseMicros, worstCaseMicros } from "./anthropic/worst-case";
+import { cutSignal } from "./anthropic/upstream-cut";
 import {
   CONCURRENCY_RETRY_SECONDS,
+  followedSignal,
   holdOutcome,
   keptCharge,
   letHoldGo,
@@ -275,5 +277,30 @@ describe("keptCharge", () => {
     const batch = { model: null, worstMicros: 16_000_000, expectedMicros: 16_000_000, batch: true };
     for (const event of ["unreachable", "aborted", "timeout", "unsent"] as const) assert.equal(keptCharge(event, { ...batch, elapsedMs: 2_000 }), null, event);
     assert.equal(keptCharge("read_failed", { ...batch, elapsedMs: 2_000 }), 16_000_000);
+  });
+});
+
+describe("a keyed call's hold", () => {
+  it("is seen through when its caller aborts, so it settles when Anthropic answers and is never kept to run out", async () => {
+    const caller = new AbortController();
+    const cut = cutSignal(followedSignal(caller.signal, { keyed: true }), { seenThrough: false, ms: 20 });
+    caller.abort();
+    // The caller going ends nothing: the call answers, settle_call lets the hold go ("settled" keeps nothing).
+    assert.equal(cut.signal?.aborted, false);
+    assert.equal(holdOutcome("settled"), "none");
+    // Today a caller abort keeps the hold to run out and charges it, and the rerun pays again.
+    assert.equal(holdOutcome("aborted"), "keep");
+    // The proxy's own cut still ends a keyed call that runs too long.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(cut.signal?.aborted, true);
+    assert.equal(cut.reason(), "timeout");
+  });
+
+  it("leaves an unkeyed call following its caller, as before", () => {
+    const caller = new AbortController();
+    const cut = cutSignal(followedSignal(caller.signal, { keyed: false }), { seenThrough: false, ms: 60_000 });
+    caller.abort();
+    assert.equal(cut.signal?.aborted, true);
+    assert.equal(cut.reason(), "aborted");
   });
 });

@@ -421,7 +421,58 @@ access hook at `memory.changed`.
   Storage's `PUT`, waits for a smaller file; `400` and `403` wait for the
   next change. A `404` at the commit, a `429`, a `503`, any other Storage
   refusal or no answer at all back off.
-- Failures back off from 1 minute, doubling to 30 minutes.
+- Failures back off from 1 minute, doubling to 30 minutes. The browser's
+  `online` event ends that wait: the push goes 10 seconds later.
+- A build's checkpoints push too: each time its progress moves on (a
+  slice or a stage), the push goes in 10 seconds, and at most once every 5
+  minutes while the build runs. A dirty mark in the memory file's
+  `setting` table (`cloud_dirty`), set at each change and checkpoint and
+  cleared once the site holds the file, makes the next start push soon
+  whatever the stored copy's age, so a close before the 5 minute wait
+  loses nothing.
+- The build checkpoint (W2-RESUME-CLOUD): the copy carries one more
+  entry, `chats/.work/checkpoint.txt`, listed and sealed by the manifest
+  like every file, so a changed checkpoint is a changed file. For each
+  chat the copy's own source records keep, it holds the chat's sorting
+  state, its pieces as message offsets and hashes with their sorting
+  labels (catalog ids, fixed enums and numbers; a route only once its
+  extraction ended), and its settled message ranges (hashes). For the
+  build it holds whether it was asked for, the person's Pause or Stop, and
+  counts of what is left. It holds no chat text, no title, no queue row
+  and no chat id the copy does not already name; every string in it is a
+  token with no space, which the reader checks. It follows the same cut as
+  the copy: with sensitive memories off, a chat with any piece filed under
+  Health, Money or Beliefs is left out whole and is read again on a
+  restored device, and a chat only a held fact came from is not in the
+  copy's sources at all. Every reader of a 2.0 file passes `chats/` text
+  files over unread, so an older extension and the site take the file as
+  before.
+- The restore at sign in: when the site holds a copy (`digest` not null)
+  that this device never stored or merged (the digests it did are kept in
+  `setting.cloud_seen`), the worker reads it (`GET /api/v1/memory`, then
+  the download address it answers) and imports it. Into an empty memory
+  the import also seeds the checkpoint into the work tables, so a chat
+  that Extract all saves again with the same messages plans no job, a
+  copy with a new capture time is sorted with every unchanged piece known
+  (no AI call for those), only what was not yet read goes to extraction,
+  and the build goes on with no click unless the person had paused it.
+  The planner waits for the restore, 2 minutes at most. A memory that is
+  not empty merges the copy instead, and the push after stores the union,
+  so a new device never writes over another device's copy. A push checks
+  the same before it uploads. Forget keys stay home, so a fact forgotten
+  on one device can come back from another device's copy.
+- One account's memory (from 2026-11-26): the account a memory last
+  restored, merged or pushed for is kept in `setting.cloud_owner` (the
+  account's id from `GET /api/v1/account`, never sent anywhere). When
+  another account signs in on the same browser and the memory is not
+  empty, the worker neither merges that account's copy nor pushes over
+  it: the backup waits until the memory's own account signs in again, or
+  the memory is empty, when the copy restores as on a new install. So one
+  account's memory never flows into another's. A memory from before this
+  rule belongs to the first account that signs in. After a restore, the
+  Memory page's live build and the onboarding build view say "Restored
+  your memory from coere.ai. Coere picks up the build where it stopped."
+  for a day.
 
 ### 6.6 Settings sync
 
@@ -1111,9 +1162,10 @@ Another path answers 404. Before forwarding:
 `x-coere-limit`, naming what refused the call: `spend-pending` (other
 calls' expected costs fill a limit, `retry-after: 10`), `per-minute` (a
 per minute lane, at most 30), `concurrency` (the live holds cap or the
-overrun bound, 2) or `upstream` (Anthropic's or Jev's own 429, with its
-own `retry-after`). The proxy's 504 for a call it cut at 285 seconds
-carries `duration` (below). The value is one of these five and carries
+overrun bound, 2), `upstream` (Anthropic's or Jev's own 429, with its
+own `retry-after`) or `replay-wait` (a keyed call's rerun waited on the
+first call with its key, below). The proxy's 504 for a call it cut at 285
+seconds carries `duration` (below). The value is one of these six and carries
 nothing about the person. A Jev `usage_limit` 429 is a spent limit and carries
 none. An extension that does not know the header ignores it, and a 429
 without it reads as an ordinary rate limit. The site deploys before an
@@ -1130,6 +1182,7 @@ error classes keep working unchanged:
 | Per minute limit | `429 {…rate_limit_error, message:'rate_limited'}` with `retry-after` and `x-coere-limit: per-minute` |
 | Spend held by other calls (`pending`) | `429 {…rate_limit_error, message:'rate_limited'}` with `retry-after: 10` and `x-coere-limit: spend-pending` |
 | Too many calls at once (`concurrency`) | `429 {…rate_limit_error, message:'rate_limited'}` with `retry-after: 2` and `x-coere-limit: concurrency` |
+| A keyed call's rerun waited on its key (`replay-wait`) | `429 {…rate_limit_error, message:'rate_limited'}` with `retry-after: 10`, or `1` when the key came free, and `x-coere-limit: replay-wait` |
 | Model not allowed | `404 {…not_found_error, message:'model: <name>'}` |
 | Beta not allowed | `400 {…invalid_request_error, message:'Unexpected value(s) for the \`anthropic-beta\` header.'}` |
 | Body too large | `413 {…request_too_large, message:'request_too_large'}` |
@@ -1160,8 +1213,9 @@ rather than deleting a batch that was not metered.
 plan: it is the most Hobby allows and Pro's default with Fluid compute. Most
 calls end well inside it. The v4 extension waits up to 330 seconds for a non
 streaming call (600 before 2026-11-24). From 2026-11-25 the proxy ends the
-upstream fetch itself at 285 seconds (`UPSTREAM_CUT_MS`), with the caller's
-own abort beside it, and answers the marked `504` above, so the extension
+upstream fetch itself at 285 seconds (`UPSTREAM_CUT_MS`), counted from the
+route's start, so the checks and any wait before the forward come off it
+(from 2026-11-26), with the caller's own abort beside it, and answers the marked `504` above, so the extension
 no longer reads Vercel's bare 504 as a passing server error and sends the
 same too long call again. A batch create and a batch delete are not cut,
 since once Anthropic has either the proxy must store or forget its row.
@@ -1169,6 +1223,36 @@ The cut call may be billed upstream and is not metered; its hold stays
 until it runs out (section 8.10). A Pro team may raise the Claude route to
 800, Vercel's ceiling there; then HOLD_SECONDS becomes 860 and the
 extension's wait 830 seconds.
+
+Keyed message calls (W2-RESUME-CLOUD, from 2026-11-26). A v4 extension
+sends two headers on each message call: `x-coere-call-key`, an HMAC-SHA256
+under a 32 byte secret only the device holds (kept in the memory file's
+`setting` table, never exported or sent) of the job's id, its counted tries
+and the SHA-256 of the body, and `x-coere-call-seal`, a second HMAC of that
+key. A requeue that counts no try (a start after a close, the network, a
+limit) sends the same key again; a counted retry sends a new one. A body the
+same run of the job already had an answer for adds how many it had, so a
+deliberate second ask of the same request (the sorting router's single
+item re-ask) is a new call and never the stored answer it asks again. Neither
+header goes to Anthropic. A keyed call is seen through when its caller
+goes, so Chrome closing, a laptop sleeping or a dropped network no longer
+cuts it upstream: it runs to its answer and is settled once, and its hold
+goes then instead of running out. Its 2xx answer is sealed with
+AES-256-GCM under the seal key and kept 24 hours in `call_replay`, at most
+256 a device. coere.ai never stores the seal key, so it cannot read a
+stored answer. A rerun with the same key and body is answered from it,
+unsealed with the key it brings, with no hold, no charge and no call
+upstream, marked `x-coere-replay: 1`. A key still running is waited for up
+to 240 seconds, then answered `429` with `retry-after: 10` and
+`x-coere-limit: replay-wait`, which the extension waits out with no try
+counted and no cut to its calls in flight. A rerun that waited never sends
+the call itself, since the wait took the route's time: when the key comes
+free (the first call ended with no answer worth keeping), it lets the row go
+and answers the same `429` with `retry-after: 1`, and its retry claims the
+key with the route's full time. A different body, a
+missing table or any read error goes as today's unkeyed call. The cost:
+a person who never comes back pays once for the calls in flight when they
+left, at their real cost.
 
 ### 8.5 Jev: `POST /api/v1/jev/v1/systemone`
 
@@ -1596,6 +1680,7 @@ and is the only thing that writes.
 | `developer_waitlist` | `id bigint identity pk, email unique (stored lowercase), source, ip_hash, created_at` | server only |
 | `product_interest` | `id bigint identity pk, email (stored lowercase, checked as an address), product ('connect'\|'teams'), source, ip_hash, created_at, unique (email, product)` | server only |
 | `site_settings` | `key text pk, value jsonb (an object, at most 8 KiB), updated_at`. Seeds `launch.connect` and `launch.teams`, each `{"at": "2026-11-23T17:00:00.000Z", "show": true}`; a rerun keeps a saved moment. | server only |
+| `call_replay` | `user_id fk cascade, device_id fk cascade, call_key (43 characters), body_sha256, state ('running'\|'done'), sealed bytea, created_at, expires_at; pk (device_id, call_key)`. A keyed message call's answer, sealed with AES-256-GCM under a key only the device holds (section 8.4). Rows run out after 24 hours, and a device keeps at most 256. Each keyed call deletes up to 64 expired rows of any device, so a device that never calls again loses its rows too. From `20261126000000_call_replay.sql`. | server only |
 
 `ip_hash` is the first 16 hex characters of HMAC-SHA256(address,
 `SECURITY_SALT`). The address itself is never stored.
@@ -1619,6 +1704,9 @@ come through signed upload URLs that the server makes.
 | `reserve_spend(p_user uuid, p_amount bigint, p_ttl_seconds integer, p_batch boolean, p_expected bigint, p_overrun bigint, p_max_live integer)` | The same lock and batch charge. A message holds `p_amount` (its worst case) and `p_expected` (never read above it), and is refused as its spent limit, then `pending`, then `concurrency` at `p_max_live` holds or past `p_overrun` (section 8.10). A batch keeps the four argument rules, but for `pending` when only message holds keep it out. Expired holds are charged as spend before they are deleted. While the account is in its first build it is also refused as `site_budget` once the site's first build spend today, with every first build batch not yet metered and the call's own cost, passes `budget.first_build_daily`. From `20261124000000_build_lane_holds.sql`, with the last two rules from `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
 | `settle_call(p_hold uuid, p_user uuid, p_device uuid, p_kind text, p_rows jsonb, p_status integer, p_duration_ms integer, p_request_id text)` | Writes a message's or a count's usage rows, one per model through `record_usage`, then deletes the call's hold (when `p_hold` is set and the account's), in one transaction, so a failed write keeps the hold (section 8.4). From `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
 | `store_batch(p_hold uuid, p_id text, p_user uuid, p_device uuid, p_request_count integer, p_reserved bigint)` | Stores a new batch as the caller's with its worst case as `reserved_micros`, and deletes the create's hold (when set and the account's) in the same transaction, so its cost is never held twice (section 8.4). False, with the hold kept, when the id is another account's. From `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
+| `call_replay_begin(p_user uuid, p_device uuid, p_key text, p_body text)` | Deletes the device's expired rows and up to 64 expired rows of any other device, then claims the key with a running row (`new`), or answers `running`, `done` with the sealed answer, or `mismatch` for another body or account. A running row older than 330 seconds belongs to a killed call and is claimed anew; a device's 257th row pushes out its oldest. From `20261126000000_call_replay.sql`. |
+| `call_replay_done(p_user uuid, p_device uuid, p_key text, p_sealed bytea)` | Stores the sealed answer on the running row and keeps it 24 hours. False when no running row is there. |
+| `call_replay_drop(p_user uuid, p_device uuid, p_key text)` | Deletes a running row, so a rerun calls again. A stored answer is never dropped. |
 | `hit_sign_up_limit(p_hash text, p_max integer, p_window_seconds integer)` | Counts one sign up attempt for an address hash in a fixed window and answers true past `p_max` (section 3.1). From `20261125000000_proxy_settle.sql`. |
 | `record_app_events_capped(p_user uuid, p_device uuid, p_events jsonb, p_day_count integer, p_day_saved bigint)` | Clamps each entry to what the account has left today across all its devices, `p_day_count` a kind and `p_day_saved` tokens saved in all, drops an entry with none left, then calls `record_app_events` (section 8.9). Calls of one account take turns. From `20261125000000_proxy_settle.sql`. |
 | `record_usage(...)` | Inserts a `usage_events` row and adds it to `usage_monthly`, `usage_daily`, `user_totals`, the person's `org_totals`, today's `daily_totals` and today's `usage_model_daily` row for its model in one statement. |
@@ -1714,6 +1802,16 @@ The README's "What each version sends" gains a v4 paragraph:
 - Add memory on any website (6.10) sends coere.ai nothing: the field's
   words, the page's address and the memory chosen stay in the browser,
   and no usage kind counts it yet.
+- Each memory call carries a call key and a seal key, two codes made on
+  the device that name no chat. The answer to a call is kept on coere.ai
+  for 24 hours, locked with the seal key, which coere.ai does not keep, so
+  a call a closed browser cut off is not paid for twice. coere.ai cannot
+  read the kept answer.
+- With the backup on, the copy also holds where the memory build stands,
+  so a new device carries on instead of starting over: for each chat the
+  copy already names, which parts were read and how they were sorted, as
+  hashes, positions and category names, and counts of what is left. Never
+  chat text or a title. It follows the same sensitive rule as the copy.
 
 ## 14. Organizations
 
