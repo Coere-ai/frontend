@@ -1,6 +1,6 @@
 // Checks of migration 20261203100000_email_auth (docs/accounts.md 3,
 // docs/security.md 10): email codes (one a minute, 5 tries, used once, the
-// newest only), one account per device and its lift, trusted devices for
+// newest only once it is sent), one account per device and its lift, trusted devices for
 // 30 days, the email log's forward only status, upkeep, the new kinds, and
 // that a person can reach none of it. Runs on a database of its own, after
 // every migration, then again over its rows.
@@ -53,12 +53,17 @@ async function checkCodes(db) {
   equal("and not twice", await spend(db, C3), false);
   equal("a used code says so", (await take(db, C3, "sign_up")).state, "used");
 
-  // A code past its minute ends the older one, so only the newest works.
+  // A new code ends the older one only once its email went out (auth_code_supersede),
+  // so a send that fails leaves the code already in the inbox working.
   await db.query("update public.auth_codes set created_at = now() - interval '2 minutes', expires_at = now() + interval '8 minutes' where id = $1", [C4]);
   const newer = "10000000-0000-4000-8000-000000000005";
   equal("a new code after the minute is stored", (await start(db, newer, "reset", EMAIL, U1)).ok, true);
-  equal("and ends the older one", (await take(db, C4, "reset")).state, "used");
+  equal("and leaves the older one alive until its email is sent", (await take(db, C4, "reset")).state, "ok");
+  equal("superseding ends the older one", await asServer(db, () => one(db, "supersede", "select public.auth_code_supersede($1)", [newer])), 1);
+  equal("which then says so", (await take(db, C4, "reset")).state, "used");
   equal("the newer one works", (await take(db, newer, "reset")).user_id, U1);
+  equal("superseding again ends nothing", await asServer(db, () => one(db, "supersede again", "select public.auth_code_supersede($1)", [newer])), 0);
+  equal("another address keeps its code", (await take(db, C3, "sign_up")).state, "used");
 
   await db.query("update public.auth_codes set expires_at = now() - interval '1 second', created_at = now() - interval '11 minutes' where id = $1", [newer]);
   equal("an expired code says so", (await take(db, newer, "reset")).state, "expired");
@@ -144,6 +149,7 @@ async function checkLocked(db) {
         `select public.auth_code_start(gen_random_uuid(), 'sign_up', '${EMAIL}', null, '${HASH}', 10)`,
         `select public.auth_code_take('${C1}', 'sign_up')`,
         `select public.auth_code_use('${C1}')`,
+        `select public.auth_code_supersede('${C1}')`,
         `select public.device_sign_up_claim('${DEVICE}', null, true)`,
         `select public.device_trust('${U1}', '${DEVICE}')`,
         `select public.device_trusted('${U1}', '${DEVICE}')`,

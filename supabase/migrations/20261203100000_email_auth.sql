@@ -20,7 +20,7 @@
 -- add, and upserts for the kinds. Everything here is server only: Row Level
 -- Security on with no policy, and only service_role may run the functions.
 -- The site works before this runs: sign up and sign in then say email is
--- not set up, and nothing else changes (src/lib/auth/email-steps.ts).
+-- not set up, and nothing else changes (src/lib/auth/password-check.ts, device.ts).
 
 
 -- 1. Sign in by email ---------------------------------------------------------------
@@ -63,9 +63,10 @@ grant select, insert, update, delete on public.auth_codes to service_role;
 
 -- Stores a new code. Refuses with {ok: false, wait} while a code for the same
 -- purpose and address is less than 60 seconds old, so a new code can be sent
--- once a minute at most. A new code ends every older unused one for the same
--- purpose and address, so only the newest works. The advisory lock keeps two
--- sends at once from both passing the minute check.
+-- once a minute at most. The advisory lock keeps two sends at once from both
+-- passing the minute check. It does not end the older codes: that waits for
+-- auth_code_supersede, after the new code's email went out, so a send that
+-- fails leaves the code already in the inbox working.
 create or replace function public.auth_code_start(
   p_id uuid, p_purpose text, p_email_key text, p_user uuid, p_code_hash text, p_minutes integer
 ) returns jsonb
@@ -83,8 +84,6 @@ begin
     return jsonb_build_object('ok', false,
       'wait', greatest(ceil(extract(epoch from (v_last + interval '60 seconds' - now())))::integer, 1));
   end if;
-  update public.auth_codes c set used_at = now()
-   where c.purpose = p_purpose and c.email_key = p_email_key and c.used_at is null;
   insert into public.auth_codes (id, purpose, email_key, user_id, code_hash, expires_at)
   values (p_id, p_purpose, p_email_key, p_user, p_code_hash,
           now() + make_interval(mins => least(greatest(coalesce(p_minutes, 10), 1), 60)));
@@ -92,6 +91,31 @@ begin
     perform public.email_auth_upkeep();
   end if;
   return jsonb_build_object('ok', true, 'wait', 0);
+end;
+$$;
+
+-- After a new code's email went out: ends every older unused code for the
+-- same purpose and address, so only the newest works. Answers how many it
+-- ended.
+create or replace function public.auth_code_supersede(p_id uuid)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_row public.auth_codes%rowtype;
+  v_count integer;
+begin
+  select * into v_row from public.auth_codes c where c.id = p_id;
+  if not found then
+    return 0;
+  end if;
+  update public.auth_codes c set used_at = now()
+   where c.purpose = v_row.purpose and c.email_key = v_row.email_key and c.id <> v_row.id
+     and c.used_at is null and c.created_at <= v_row.created_at;
+  get diagnostics v_count = row_count;
+  return v_count;
 end;
 $$;
 
@@ -395,6 +419,7 @@ $$;
 revoke all on function public.auth_code_start(uuid, text, text, uuid, text, integer) from public, anon, authenticated;
 revoke all on function public.auth_code_take(uuid, text) from public, anon, authenticated;
 revoke all on function public.auth_code_use(uuid) from public, anon, authenticated;
+revoke all on function public.auth_code_supersede(uuid) from public, anon, authenticated;
 revoke all on function public.device_sign_up_taken(text) from public, anon, authenticated;
 revoke all on function public.device_sign_up_claim(text, uuid, boolean) from public, anon, authenticated;
 revoke all on function public.device_trusted(uuid, text) from public, anon, authenticated;
@@ -408,6 +433,7 @@ revoke all on function public.email_auth_upkeep() from public, anon, authenticat
 grant execute on function public.auth_code_start(uuid, text, text, uuid, text, integer) to service_role;
 grant execute on function public.auth_code_take(uuid, text) to service_role;
 grant execute on function public.auth_code_use(uuid) to service_role;
+grant execute on function public.auth_code_supersede(uuid) to service_role;
 grant execute on function public.device_sign_up_taken(text) to service_role;
 grant execute on function public.device_sign_up_claim(text, uuid, boolean) to service_role;
 grant execute on function public.device_trusted(uuid, text) to service_role;
