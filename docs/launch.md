@@ -485,7 +485,8 @@ cut off.
 | You get a page that says only Forbidden | your address is blocked, by hand or automatically after 9 wrong admin passwords or many probe paths in a few minutes | Sign in at `/admin` from another network (a phone off Wi-Fi) and unblock it on `/admin/security`, or wait: automatic blocks end after an hour. Add your address to `SECURITY_ALLOW_IPS` (section 5) |
 | `/admin` says too many attempts, try again within the hour | 30 wrong admin passwords in an hour from all addresses together paused the form for everyone | Wait for the hour to end, or sign in from an address on `SECURITY_ALLOW_IPS` (section 5), which the pause skips |
 | `/admin/security` says blocks turn on once a migration has run | migration 20261203000000_security_core has not run | Section 4.2 |
-| `/admin/limits` says the ceiling is not saved yet | migration 20261203200000_spend_cap has not run; until it does, no ceiling is enforced | Section 4.2 |
+| `/admin/limits` says no ceiling holds AI calls yet | migration 20261203200000_spend_cap has not run; until it does, no ceiling is enforced, even if a value was saved | Section 4.2 |
+| `/admin/limits` says the ceiling is not saved yet, so $10 applies | the migration ran, but the `spend.monthly_ceiling` row is missing or broken; the database reads $10 | Set the ceiling on `/admin/limits` |
 | Every account's AI stops before the plan's monthly limit | the monthly ceiling, $10 by default, is lower than that plan's limit | Raise it on `/admin/limits` |
 | Backup never appears in Storage | the backup switch is off on `/account`, or the file is over 50 MB | `/account`, section 4.5 |
 

@@ -89,9 +89,10 @@ operator's own network, and a signed in operator keeps their session.
 once per try, for sign in, sign up and the admin form.
 
 Later packages add their own rows: the email code steps and sign up per
-day. The AI routes count every request in the three `ai.*` buckets, the
-address one asked while the token is checked (`gate` in
-`src/lib/v1/gate.ts`). Two limits stay in memory on purpose: the per device
+day. The AI routes count every request with a token's shape in the three
+`ai.*` buckets, the address one asked while the token is checked (`gate`
+in `src/lib/v1/gate.ts`). A request with no token is refused before any
+of them, with no database write. Two limits stay in memory on purpose: the per device
 per minute lanes of the AI routes (the shared `ai.*` buckets, the spend
 ceiling and the live holds cap bound those), and the
 analytics beacon's first filter, where a database call per beacon would
@@ -360,6 +361,22 @@ only by this site). Private pages keep the nonce policy from the proxy with
 - **A refusal fallback holds two runs.** Both runs of a call with
   `fallbacks: "default"` are billed, so its worst case adds a run on the
   dearest allowed model.
+- **A held call is seen through its caller going.** A message that holds
+  spend no longer follows the caller's signal upstream. Dropping the
+  connection used to cut the call, and its hold was charged its expected
+  cost while Anthropic may have billed the whole run, so an account holder
+  could pass the ceiling many times over. Now the proxy waits for the
+  answer and settles the real cost; a kept hold is charged its worst case
+  unless its cost is known. The cost is server time on a call nobody
+  waits for, bounded by the 285 second cut.
+- **The worst case counts a token a byte.** Two bytes a token could be
+  passed by dense text, found first with the free `count_tokens`, and a
+  Haiku call near 100K tokens was held at the base price and settled at
+  the long prompt price. Holds are now bigger, so fewer calls fit under
+  the ceiling at once (27 Sonnet extractions from $0, not 38).
+- **No token, no database write.** The `ai.ip` bucket is counted only for
+  a header with a token's shape, so a flood with no token costs the
+  database nothing.
 - **The free calls are bounded by count.** `count_tokens` and batch reads
   start no spend, so no hold applies; the `ai.*` limits bound how many.
 
