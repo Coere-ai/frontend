@@ -1,9 +1,10 @@
 /**
- * A fixed window attempt counter, held in memory.
+ * A fixed window attempt counter, held in one server instance's memory.
  *
- * Per server instance, like the admin guard's: each guess already waits
- * 800 ms, and this caps how many one key gets at all. A shared store would be
- * a dependency bought for a limit that only has to be rough.
+ * Instances share no memory, so this is never the limit on a real
+ * boundary: those live in the shared limiter (src/lib/security/limit.ts).
+ * It stays for the analytics beacon's cheap first filter, where a database
+ * call per beacon would cost more than the write it guards.
  */
 
 export interface AttemptLimiter {

@@ -1,7 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { createAttemptLimiter, type AttemptLimiter } from "@/lib/auth/attempts";
-
 import { CONNECT_CODE_TTL_MS, newConnectCode, sha256Hex } from "./code";
 
 /**
@@ -11,13 +9,18 @@ import { CONNECT_CODE_TTL_MS, newConnectCode, sha256Hex } from "./code";
  * the database. Codes past their 5 minutes can never be traded, so each new
  * code first clears every expired one, and one account makes at most
  * `CODES_PER_ACCOUNT` codes in 15 minutes, far more than any person
- * pressing the button needs. Takes the database client, so the tests hand
- * it a stand in.
+ * pressing the button needs. The count is the caller's `limiter`: the
+ * connect action hands it the shared limiter (LIMITS["connect_code.user"]),
+ * which holds across server instances. Takes the database client and the
+ * limiter, so the tests hand it stand ins.
  */
 
 export const CODES_PER_ACCOUNT = 20;
 
-const accountCodes = createAttemptLimiter({ max: CODES_PER_ACCOUNT, windowMs: 15 * 60_000 });
+/** Counts one code for the account; true when it is over the limit. */
+export interface CodeLimiter {
+  hit(userId: string, now: number): boolean | Promise<boolean>;
+}
 
 export interface CodeRequest {
   userId: string;
@@ -30,9 +33,9 @@ export type StoredCode = { ok: true; code: string } | { ok: false; reason: "limi
 
 type Db = Pick<SupabaseClient, "from">;
 
-export async function storeConnectCode(db: Db, r: CodeRequest, o: { limiter?: AttemptLimiter; now?: number } = {}): Promise<StoredCode> {
+export async function storeConnectCode(db: Db, r: CodeRequest, o: { limiter: CodeLimiter; now?: number }): Promise<StoredCode> {
   const now = o.now ?? Date.now();
-  if ((o.limiter ?? accountCodes).hit(r.userId, now)) return { ok: false, reason: "limited" };
+  if (await o.limiter.hit(r.userId, now)) return { ok: false, reason: "limited" };
 
   const cleared = await db.from("device_codes").delete().lt("expires_at", new Date(now).toISOString());
   if (cleared.error) console.error("expired connect codes not cleared", cleared.error.code);

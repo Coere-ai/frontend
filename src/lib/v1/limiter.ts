@@ -1,7 +1,8 @@
 /**
  * A fixed one minute window per key, held in this server instance's memory
  * (docs/accounts.md 8.10). Used per device with the plan's
- * requests_per_minute, and per address for /auth/token. Instances do not
+ * requests_per_minute. /auth/token moved to the shared limiter
+ * (src/lib/security/limit.ts). Instances do not
  * share it, so the true ceiling is the limit times the instances; that is
  * fine for a guard against a runaway loop, which is what it is for.
  */
@@ -45,6 +46,3 @@ export function createLimiter(now: () => number = Date.now): Limiter {
 
 /** The per device limiter every bearer route shares. */
 export const deviceLimiter = createLimiter();
-/** /auth/token: 20 a minute per address. */
-export const tokenLimiter = createLimiter();
-export const TOKEN_TRIES_PER_MINUTE = 20;
