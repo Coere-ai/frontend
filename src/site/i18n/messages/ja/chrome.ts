@@ -34,6 +34,7 @@ export const chrome: Messages["chrome"] = {
   },
   footer: {
     tagline: "あらゆるAIで使える、あなた自身の記憶レイヤー。",
+    linkedin: "LinkedIn の Coere",
     products: "製品",
     guides: "ガイド",
     company: "会社",

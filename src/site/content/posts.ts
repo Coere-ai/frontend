@@ -45,6 +45,7 @@ const input: PostInput[] = [
       { h2: "What comes next" },
       "Coere Connect launches soon, and we cannot wait to put it in your hands. [Join the launch](/install) to hear the moment it is out, and [read the developer docs](/developers) if you want to build on Coere.",
       "Thank you to everyone who has tried Coere and sent us notes along the way. We are just getting started.",
+      "Follow along on [LinkedIn](https://www.linkedin.com/company/coere/) as we get ready to launch.",
     ],
   },
   {

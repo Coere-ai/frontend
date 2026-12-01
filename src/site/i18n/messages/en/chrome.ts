@@ -33,6 +33,7 @@ export const chrome = {
   },
   footer: {
     tagline: "The memory layer you own, across every AI.",
+    linkedin: "Coere on LinkedIn",
     products: "Products",
     guides: "Guides",
     company: "Company",

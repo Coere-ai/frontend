@@ -5,14 +5,14 @@ import { parseInline } from "./inline";
 const LINK =
   "font-medium text-brand-600 underline decoration-brand-300 decoration-[1.5px] underline-offset-[5px] transition-colors hover:text-brand-700 hover:decoration-brand-600 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-brand-300 dark:decoration-brand-400/60 dark:hover:text-brand-200 dark:hover:decoration-brand-200";
 
-/** A link inside post text: a page of this site through Next's Link, anything else as a plain anchor. */
+/** A link inside post text: a page of this site through Next's Link, anything else as an anchor that opens in a new tab. */
 function TextLink({ href, children }: { href: string; children: ReactNode }) {
   return href.startsWith("/") ? (
     <Link href={href} className={LINK}>
       {children}
     </Link>
   ) : (
-    <a href={href} className={LINK}>
+    <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>
       {children}
     </a>
   );

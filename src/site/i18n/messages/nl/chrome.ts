@@ -34,6 +34,7 @@ export const chrome: Messages["chrome"] = {
   },
   footer: {
     tagline: "De geheugenlaag die van jou is, in elke AI.",
+    linkedin: "Coere op LinkedIn",
     products: "Producten",
     guides: "Gidsen",
     company: "Bedrijf",
