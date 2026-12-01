@@ -5,7 +5,7 @@ import { aurora } from "@/components/dot-art/scenes/aurora";
 
 /**
  * The blog's aurora: slow curtains of Coere blue and violet drawn in
- * octagon tiles. 30 frames a second and a capped pixel ratio are plenty for
+ * hexagons. 30 frames a second and a capped pixel ratio are plenty for
  * a slow sky; it pauses off screen and shows a still frame under reduced
  * motion.
  */

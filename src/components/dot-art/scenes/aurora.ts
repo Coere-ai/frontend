@@ -2,7 +2,7 @@ import { defineScene } from "../core/types";
 
 /**
  * The blog's backdrop: slow curtains of light in Coere blue and violet over
- * a soft blue horizon, drawn in octagon tiles, with a few stars. The left
+ * a soft blue horizon, drawn in hexagons. The left
  * third stays dark for the heading. Started from the dot-art skill's aurora
  * scene, recoloured and without its treeline.
  */
@@ -33,15 +33,12 @@ export const aurora = defineScene({
         float t=luma(acc)*.6+max(acc.r,max(acc.g,acc.b))*.5; t=1.-exp(-t*1.9);
         vec3 col=acc/(max(acc.r,max(acc.g,acc.b))+1e-4); col=mix(col,vec3(.93,.95,1.),smoothstep(.72,1.05,t)*.75);
         float hor=.36*exp(-abs(p.y+.66)*4.6)*mix(.45,1.,smoothstep(0.,.75,uv.x)); vec3 hc=mix(vec3(.10,.16,.52),vec3(.20,.28,.82),smoothstep(.3,.75,uv.x));
-        vec2 id=cellId(uv); float hs=hash12(id), tw=.35+.65*pow(.5+.5*sin(TAU*(u_phase*floor(2.+4.*hash12(id+3.))+hs*9.)),2.);
-        float st=step(.9945,hash12(id+17.))*tw*mix(.12,.75,hs*hs)*smoothstep(.45,.05,t)*smoothstep(-.35,.1,p.y);
         float tone=.035+hor+t; vec3 cc=mix(mix(vec3(.08,.16,.42),hc,sat(hor*5.)),col,sat(t*2.2));
-        cc=mix(cc,vec3(.85,.92,1.),step(.02,st)); tone=max(tone,st);
         tone*=mix(.18,1.,smoothstep(-1.,-.55,p.y));                 // below the horizon falls away to near black, where the treeline was
         c.tone=sat(tone); c.color=cc;
       }`,
   }],
-  style: { cell: 7.5, mark: "octagon", size: [0.88, 0.97], gamma: 1.12, color: { by: "source", shade: 0.9 } },
+  style: { cell: 8, mark: "hex", size: [0.58, 0.86], gamma: 1.12, color: { by: "source", shade: 0.9 } },
   bloom: { strength: 0.4 },
   fade: { hole: [0.24, 0.44, 0.30, 0.34], strength: 0.75 },
   pointer: { mode: "glow", radius: 170, strength: 0.4 },
