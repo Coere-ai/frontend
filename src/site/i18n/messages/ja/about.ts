@@ -3,9 +3,9 @@ import type { Messages } from "../types";
 export const about: Messages["about"] = {
   seo: {
     title: "Coereについて：あなたのものになる記憶レイヤーをつくるチーム",
-    description: "Coereが生まれた理由と、つくっている人たち。Coereは、あなたが所有する持ち運べるAIの記憶レイヤーです。",
+    description: "Coereが生まれた理由と、つくっている人たち。UC Berkeley出身の2人の創業者が立ち上げ、Not Yet Venturesが支援しています。Coereは、あなたが所有する持ち運べるAIの記憶です。",
   },
-  title: "私たちについて",
+  title: "Coereについて",
   line: "人が自分で持つ記憶レイヤーを、つくっています",
   story: [
     "Coereは、乗り換えるたびにどのAIにも同じプロジェクトを説明し直している自分たちに気づいたことから始まりました。どのAIも私たちの一部を知っていて、残りはどれも知りませんでした。",

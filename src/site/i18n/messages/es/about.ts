@@ -2,10 +2,10 @@ import type { Messages } from "../types";
 
 export const about: Messages["about"] = {
   seo: {
-    title: "Sobre Coere: el equipo que construye la capa de memoria que es tuya",
-    description: "Por qué existe Coere y quién lo construye. Coere es la capa de memoria de IA portátil que te pertenece.",
+    title: "Sobre Coere: el equipo detrás de la memoria que es tuya",
+    description: "Por qué existe Coere y quién lo construye: dos fundadores de UC Berkeley, con el respaldo de Not Yet Ventures. Coere es la memoria de IA portátil que es tuya.",
   },
-  title: "Sobre nosotros",
+  title: "Sobre Coere",
   line: "Construimos la capa de memoria que pertenece a las personas",
   story: [
     "Coere nació cuando nos vimos explicando los mismos proyectos a cada IA a la que cambiábamos. Cada una sabía una parte de nosotros, y ninguna sabía el resto.",
@@ -62,7 +62,7 @@ export const about: Messages["about"] = {
   demo: {
     seo: {
       title: "Demo de Coere: el producto, en directo",
-      description: "Mira cómo Coere se configura, importa tus chats de todas las IA, construye una memoria que es tuya y la lleva a cada chat nuevo, en directo sobre el propio código de Coere.",
+      description: "Mira cómo Coere se configura, importa tus chats de todas las IA, construye una memoria que es tuya y la lleva a cada chat nuevo, en directo.",
     },
     title: "Mira Coere en acción",
     line: "Todo el producto, en directo sobre el propio código de Coere: la configuración, la importación, la memoria que construye y lo que puedes hacer con ella.",

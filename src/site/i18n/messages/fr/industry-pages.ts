@@ -4,7 +4,7 @@ export const industryPages: Messages["industryPages"] = {
   index: {
     seo: {
       title: "Une mémoire d’IA pour chaque secteur",
-      description: "Comment une mémoire qui vous appartient fonctionne dans le droit, la finance, la tech, le commerce, la grande consommation, l’industrie, l’énergie et l’éducation, avec la mémoire de chaque client à part.",
+      description: "Une mémoire qui vous appartient, dans le droit, la finance, la tech, le commerce, la consommation, l’industrie, l’énergie et l’éducation, chaque client à part.",
     },
     title: "Une mémoire pour chaque secteur",
     line: "Coere donne aux personnes, aux équipes et aux apps une mémoire qu’elles contrôlent. Commencez par le public visé, puis ouvrez votre secteur.",
@@ -31,7 +31,7 @@ export const industryPages: Messages["industryPages"] = {
   ],
   fields: {
     finance: {
-      seoTitle: "Coere pour la finance : une mémoire d’IA pour les conseillers",
+      seoTitle: "Coere pour la finance : mémoire d’IA des conseillers",
       seoDescription: "Chaque conseiller part de l’historique complet du client, pas d’une page blanche. Une mémoire d’IA pour les conseillers financiers, dans ChatGPT, Claude et Gemini.",
       title: "Coere pour la finance",
       how: "Ce que les équipes de la finance font avec Coere",
@@ -55,8 +55,8 @@ export const industryPages: Messages["industryPages"] = {
       ],
     },
     technology: {
-      seoTitle: "Coere pour la tech : une mémoire d’IA pour les équipes logicielles",
-      seoDescription: "Votre stack et vos décisions vous suivent de Claude à ChatGPT et jusqu’à vos propres outils, pour que personne ne les explique deux fois. Une mémoire d’IA pour les équipes logicielles.",
+      seoTitle: "Coere pour la tech : mémoire d’IA des équipes logicielles",
+      seoDescription: "Votre stack et vos décisions vous suivent de Claude à ChatGPT et dans vos outils, et personne ne les explique deux fois. Une mémoire d’IA pour les équipes logicielles.",
       title: "Coere pour la tech",
       how: "Ce que les équipes tech font avec Coere",
       closing: "Apportez la mémoire à la tech.",
@@ -103,7 +103,7 @@ export const industryPages: Messages["industryPages"] = {
       ],
     },
     consumer: {
-      seoTitle: "Coere pour la grande consommation : une mémoire d’IA pour les marques",
+      seoTitle: "Coere pour les marques : une mémoire d’IA de la marque",
       seoDescription: "Connaissez chaque enseigne partenaire et ses clients, et planifiez à partir de ce qui a marché. Une mémoire d’IA pour les marques, dans ChatGPT, Claude et Gemini.",
       title: "Coere pour la grande consommation",
       how: "Ce que les équipes de la grande consommation font avec Coere",
@@ -127,7 +127,7 @@ export const industryPages: Messages["industryPages"] = {
       ],
     },
     manufacturing: {
-      seoTitle: "Coere pour l’industrie : une mémoire d’IA pour les fabricants",
+      seoTitle: "Coere pour l’industrie : mémoire d’IA des fabricants",
       seoDescription: "Ce que la ligne a appris reste dans l’usine, pas avec une seule équipe. Une mémoire d’IA pour les fabricants, dans ChatGPT, Claude et Gemini.",
       title: "Coere pour l’industrie",
       how: "Ce que les équipes de l’industrie font avec Coere",
@@ -152,7 +152,7 @@ export const industryPages: Messages["industryPages"] = {
       ],
     },
     energy: {
-      seoTitle: "Coere pour l’énergie : une mémoire d’IA pour les énergéticiens",
+      seoTitle: "Coere pour l’énergie : mémoire d’IA des énergéticiens",
       seoDescription: "Le savoir du terrain reste dans l’entreprise quand les équipes changent de site. Une mémoire d’IA pour les entreprises de l’énergie, dans ChatGPT, Claude et Gemini.",
       title: "Coere pour l’énergie",
       how: "Ce que les équipes de l’énergie font avec Coere",
@@ -175,8 +175,8 @@ export const industryPages: Messages["industryPages"] = {
       ],
     },
     education: {
-      seoTitle: "Coere pour l’éducation : une mémoire d’IA pour les enseignants",
-      seoDescription: "Préparez chaque cours à partir de ce qui a déjà été vu, dans l’IA que vous ouvrez. Une mémoire d’IA pour les enseignants et les établissements, dans ChatGPT, Claude et Gemini.",
+      seoTitle: "Coere pour l’éducation : mémoire d’IA des enseignants",
+      seoDescription: "Préparez chaque cours à partir de ce qui a déjà été vu, dans l’IA que vous ouvrez. Une mémoire d’IA pour les enseignants, dans ChatGPT, Claude et Gemini.",
       title: "Coere pour l’éducation",
       how: "Ce que les équipes pédagogiques font avec Coere",
       closing: "Apportez la mémoire à l’éducation.",
@@ -200,7 +200,7 @@ export const industryPages: Messages["industryPages"] = {
     },
     legal: {
       seoTitle: "Coere pour le juridique : une mémoire d’IA pour les cabinets",
-      seoDescription: "Préparez chaque dossier à partir de tout ce que vous avez déjà établi, avec la mémoire de chaque client réservée à ce client. Une mémoire d’IA pour les cabinets d’avocats.",
+      seoDescription: "Préparez chaque dossier à partir de ce que vous avez déjà établi, la mémoire de chaque client réservée à ce client. Une mémoire d’IA pour les cabinets d’avocats.",
       title: "Coere pour le juridique",
       how: "Ce que les équipes juridiques font avec Coere",
       closing: "Apportez la mémoire au juridique.",

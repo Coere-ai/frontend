@@ -19,7 +19,7 @@ type PageSeo = {
   path: string;
   /** Phrases this page answers best, before the shared ones. */
   keywords?: string[];
-  /** The title as it is, with no "| Coere" after it. */
+  /** The title as it is, with no "| Coere" after it. A title that opens with "Coere" is always taken as it is. */
   absolute?: boolean;
   /** The language the page is drawn in. */
   locale?: Locale;
@@ -54,8 +54,12 @@ export const SHARE_ALT = "Coere: Accelerating AI with memory you own. The Coere 
  */
 const SHARE_IMAGE = { url: "/opengraph-image", width: 1200, height: 630, type: "image/png", alt: SHARE_ALT };
 
+/** A title that already opens with the brand ("Coere for law", "Coereについて"), which needs no "| Coere" after it. */
+const OPENS_WITH_BRAND = new RegExp(`^${siteConfig.name}(?![A-Za-z])`);
+
 /** A page's title, description, keywords, canonical link and share text, all from one place. */
-export function pageMetadata({ title, description, path, keywords = [], absolute = false, locale = defaultLocale, translated = false }: PageSeo): Metadata {
+export function pageMetadata({ title, description, path, keywords = [], absolute: asIs = false, locale = defaultLocale, translated = false }: PageSeo): Metadata {
+  const absolute = asIs || OPENS_WITH_BRAND.test(title);
   const full = absolute ? title : `${title} | ${siteConfig.name}`;
   const url = translated ? localizePath(path, locale) : path;
   return {

@@ -36,14 +36,14 @@ const input: PostInput[] = [
       {
         list: [
           "**Make the tool better.** Faster builds, sharper memory, and the fixes people ask for once they use Coere every day.",
-          "**Launch it well.** Coere Connect is close to the Chrome Web Store. This helps us launch it properly and support everyone who installs it.",
-          "**Open it up to developers.** Forge, our API, MCP server and SDKs, so any app can give its users a memory they own.",
+          "**Launch it well.** [Coere Connect](/products/connect) is close to the Chrome Web Store. This helps us launch it properly and support everyone who installs it.",
+          "**Open it up to developers.** [Forge](/products/forge), our API, MCP server and SDKs, so any app can give its users a memory they own.",
         ],
       },
       { h2: "What stays the same" },
       "Your memory still belongs to you. It lives on your computer. Nothing goes to an AI to build memory until you say so, and you can forget anything at any time.",
       { h2: "What comes next" },
-      "Coere Connect launches soon, and we cannot wait to put it in your hands. [Join the launch](/install) to hear the moment it is out, and [read the developer docs](/developers) if you want to build on Coere.",
+      "Coere Connect launches soon, and we cannot wait to put it in your hands. [Join the launch](/install) to hear the moment it is out, and [read the developer docs](/resources) if you want to build on Coere.",
       "Thank you to everyone who has tried Coere and sent us notes along the way. We are just getting started.",
     ],
   },

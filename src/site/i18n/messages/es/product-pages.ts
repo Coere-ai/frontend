@@ -5,8 +5,8 @@ export const productPages: Messages["productPages"] = {
   explore: "Descubrir",
   connect: {
     seo: {
-      title: "Coere Connect: una memoria de IA para ChatGPT, Claude y Gemini",
-      description: "Una extensión de Chrome que guarda en tu ordenador tus chats de ChatGPT, Claude, Gemini y otras seis IA, y añade el contexto adecuado a cada chat nuevo.",
+      title: "Coere Connect: memoria de IA en ChatGPT, Claude y Gemini",
+      description: "Extensión de Chrome que guarda en tu ordenador tu historial de chats de ChatGPT, Claude, Gemini y otras seis IA, y añade el contexto adecuado a cada chat nuevo.",
     },
     hero: {
       title: "Tu memoria, en todas las IA",
@@ -78,8 +78,8 @@ export const productPages: Messages["productPages"] = {
   },
   solutions: {
     seo: {
-      title: "Coere Solutions: memoria de IA compartida para equipos y clientes",
-      description: "Una memoria de tu empresa, su gente y sus clientes, construida con los chats que tu equipo ya tiene. Un cliente por envío, con una fuente en cada respuesta.",
+      title: "Coere Solutions: memoria de IA para equipos y clientes",
+      description: "Memoria de IA para equipos, hecha con los chats que tu equipo ya tiene: una memoria de la empresa, su gente y sus clientes, con un cliente por envío.",
     },
     hero: {
       title: "Una sola memoria para toda la empresa",
@@ -129,8 +129,8 @@ export const productPages: Messages["productPages"] = {
   },
   forge: {
     seo: {
-      title: "Coere Forge: API de memoria de IA, servidor MCP y SDK",
-      description: "Una API de memoria de IA con permiso del usuario: REST, un servidor MCP y SDK para TypeScript y Python que permiten a tus apps y agentes leer la memoria de Coere de una persona.",
+      title: "Coere Forge: API de memoria, servidor MCP de memoria y SDK",
+      description: "Una API de memoria de IA con permiso del usuario: REST, un servidor MCP y SDK de TypeScript y Python para que tus apps y agentes lean la memoria de Coere.",
     },
     hero: {
       title: "La API de memoria para tus apps y agentes",
@@ -161,7 +161,7 @@ export const productPages: Messages["productPages"] = {
   agents: {
     seo: {
       title: "Coere Agents: Cori, el agente de IA que trabaja con tu memoria",
-      description: "Cori, el agente de Coere, trabaja con tu memoria. Redacta correos en Gmail, añade eventos al calendario, corrige textos, rellena formularios y pregunta antes de enviar.",
+      description: "Cori, el agente de Coere, trabaja con tu memoria: redacta correos en Gmail, añade eventos, corrige textos, rellena formularios y pregunta antes de enviar.",
     },
     hero: {
       title: "Un solo trabajador, infinitas posibilidades",

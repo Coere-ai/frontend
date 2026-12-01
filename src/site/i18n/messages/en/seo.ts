@@ -15,7 +15,7 @@ export const seo = {
     description: pricingSeo.description,
   },
   blog: {
-    title: "Blog",
-    description: "The latest news, launches, and insights from Coere.",
+    title: "Coere blog: company news and product launches",
+    description: "News from the Coere team: product launches, developer updates and company news, including Coere's first check from Not Yet Ventures.",
   },
 } as const;

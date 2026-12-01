@@ -4,7 +4,7 @@ export const industryPages: Messages["industryPages"] = {
   index: {
     seo: {
       title: "Memoria de IA para cada sector",
-      description: "Cómo funciona una memoria que es tuya en el derecho, las finanzas, la tecnología, el comercio, el consumo, la industria, la energía y la educación, con la memoria de cada cliente por separado.",
+      description: "Cómo funciona una memoria que es tuya en derecho, finanzas, tecnología, comercio, consumo, industria, energía y educación, con cada cliente por separado.",
     },
     title: "Memoria para cada sector",
     line: "Coere da a personas, equipos y apps una memoria que ellos controlan. Empieza por para quién es y luego abre tu sector.",
@@ -56,7 +56,7 @@ export const industryPages: Messages["industryPages"] = {
     },
     technology: {
       seoTitle: "Coere para tecnología: memoria de IA para equipos de software",
-      seoDescription: "Tu stack y tus decisiones te siguen de Claude a ChatGPT y a tus propias herramientas, para que nadie los explique dos veces. Una memoria de IA para equipos de software.",
+      seoDescription: "Tu stack y tus decisiones te siguen de Claude a ChatGPT y a tus herramientas, y nadie los explica dos veces. Una memoria de IA para equipos de software.",
       title: "Coere para tecnología",
       how: "Lo que hacen con Coere los equipos de tecnología",
       closing: "Lleva la memoria a la tecnología.",

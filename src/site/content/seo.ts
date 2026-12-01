@@ -29,23 +29,23 @@ export const demoSeo: Seo = {
 /** Each product's own phrase: Connect cross-AI memory, Solutions team memory, Forge the memory API, Agents the agent. */
 export const productSeo: Record<Product["slug"], Seo> = {
   connect: {
-    title: "Coere Connect: one AI memory for ChatGPT, Claude and Gemini",
+    title: "Coere Connect: AI memory across ChatGPT, Claude and Gemini",
     description:
-      "A Chrome extension that saves your chats from ChatGPT, Claude, Gemini and six more AIs on your computer and adds the right context to each new chat.",
-    keywords: ["AI memory Chrome extension", "memory across ChatGPT Claude and Gemini", "same memory across AI assistants", "save AI chats", "context as you type"],
+      "A Chrome extension that saves your AI chat history from ChatGPT, Claude, Gemini and six more AIs on your computer, and adds the right context to each new chat.",
+    keywords: ["AI memory Chrome extension", "AI chat history saver", "save ChatGPT chats", "memory across ChatGPT Claude and Gemini", "same memory across AI assistants", "save AI chats", "context as you type"],
     absolute: true,
   },
   solutions: {
-    title: "Coere Solutions: shared AI memory for teams and clients",
+    title: "Coere Solutions: team AI memory for companies and clients",
     description:
-      "One memory of your company, its people and its clients, built from the chats your team already has. One client per send, with a source on every answer.",
-    keywords: ["shared AI memory for teams", "team AI memory", "client memory", "AI for agencies", "company AI knowledge"],
+      "Team AI memory built from the chats your team already has: one memory of the company, its people and its clients, with one client per send.",
+    keywords: ["team AI memory", "shared AI memory for teams", "client memory", "AI for agencies", "company AI knowledge"],
     absolute: true,
   },
   forge: {
-    title: "Coere Forge: AI memory API, MCP server and SDKs",
+    title: "Coere Forge: memory API, MCP memory server and SDKs",
     description:
-      "A user-permissioned AI memory API: REST, an MCP server, and TypeScript and Python SDKs that let your apps and agents read a person's Coere memory.",
+      "A user-permissioned AI memory API: REST, an MCP memory server, and TypeScript and Python SDKs that let your apps and agents read a person's Coere memory.",
     keywords: ["AI memory API", "user context API", "memory SDK for developers", "MCP memory server", "TypeScript SDK", "Python SDK"],
     absolute: true,
   },
@@ -78,7 +78,7 @@ export const industriesSeo: Seo = {
 };
 
 export const docsSeo: Seo = {
-  title: "Developer docs: Coere memory API, MCP server and SDKs",
+  title: "Coere developer docs: memory API, MCP server and SDKs",
   description:
     "How to read a person's Coere memory from your app or agent: tokens and scopes, every endpoint, the MCP server, and the TypeScript and Python SDKs.",
   keywords: ["Coere API docs", "memory API documentation", "MCP server docs", "AI memory SDK"],
@@ -87,7 +87,7 @@ export const docsSeo: Seo = {
 export const aboutSeo: Seo = {
   title: "About Coere: the team building the memory layer you own",
   description:
-    "Why Coere exists and who is building it. Coere is the portable AI memory layer you own.",
+    "Why Coere exists and who is building it: two UC Berkeley founders, backed by Not Yet Ventures. Coere is the portable AI memory layer you own.",
   keywords: ["Coere team", "Coere founders", "about Coere AI", "Coere not Cohere"],
   absolute: true,
 };
@@ -102,14 +102,15 @@ export const waitlistSeo: Seo = {
 
 /** The pricing page: the three plans. The site names no prices, so neither does this. */
 export const pricingSeo: Seo = {
-  title: "Pricing: free for you, plans for teams and developers",
+  title: "Coere pricing: free for you, plans for teams and apps",
+  absolute: true,
   description: "Coere is free for one person, with unlimited transfers and extraction across every AI. Teams get SSO and audit logs, and developers pay per user.",
   keywords: ["Coere pricing", "AI memory pricing", "free AI memory", "team AI memory plan", "memory API pricing"],
 };
 
 /** The privacy policy: what the extension and coere.ai read, keep and send. */
 export const privacySeo: Seo = {
-  title: "Privacy policy",
+  title: "Privacy policy: what Coere reads, keeps and sends",
   description:
     "What the Coere extension and coere.ai read, keep and send. Your chats stay in your browser, and the memory backup is yours to turn off.",
   keywords: ["Coere privacy policy", "Coere Connect privacy", "AI memory privacy", "Chrome extension privacy policy"],

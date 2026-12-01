@@ -4,7 +4,7 @@ export const industryPages: Messages["industryPages"] = {
   index: {
     seo: {
       title: "AI-geheugen voor elke sector",
-      description: "Hoe een geheugen dat van jou is werkt in de advocatuur, financiën, technologie, handel, consumentenmerken, productie, energie en onderwijs, met het geheugen van elke klant apart.",
+      description: "Hoe een geheugen dat van jou is werkt in advocatuur, financiën, technologie, handel, consumentenmerken, productie, energie en onderwijs, per klant apart.",
     },
     title: "Geheugen voor elke sector",
     line: "Coere geeft mensen, teams en apps een geheugen dat ze zelf beheren. Begin bij voor wie het is en open dan je eigen sector.",

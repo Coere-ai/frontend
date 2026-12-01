@@ -3,9 +3,9 @@ import type { Messages } from "../types";
 export const about: Messages["about"] = {
   seo: {
     title: "Over Coere: het team achter de geheugenlaag die van jou is",
-    description: "Waarom Coere bestaat en wie het bouwt. Coere is de draagbare AI-geheugenlaag die van jou is.",
+    description: "Waarom Coere bestaat en wie het bouwt: twee oprichters van UC Berkeley, gesteund door Not Yet Ventures. Coere is het draagbare AI-geheugen dat van jou is.",
   },
-  title: "Over ons",
+  title: "Over Coere",
   line: "We bouwen de geheugenlaag die van mensen zelf is",
   story: [
     "Coere begon toen we steeds dezelfde projecten opnieuw uitlegden aan elke AI waar we naar overstapten. Elke AI kende een stukje van ons, en geen enkele kende de rest.",
@@ -62,7 +62,7 @@ export const about: Messages["about"] = {
   demo: {
     seo: {
       title: "Coere-demo: het product, live",
-      description: "Zie hoe Coere zich instelt, je chats uit elke AI importeert, één geheugen bouwt dat van jou is en dat meeneemt naar elke nieuwe chat, live op de eigen code van Coere.",
+      description: "Zie hoe Coere zich instelt, je chats uit elke AI importeert, één geheugen bouwt dat van jou is en dat meeneemt naar elke nieuwe chat, live.",
     },
     title: "Zie Coere in actie",
     line: "Het hele product, live op de eigen code van Coere: de installatie, het importeren, het geheugen dat het bouwt en wat je ermee kunt.",

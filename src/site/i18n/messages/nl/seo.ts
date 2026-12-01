@@ -6,11 +6,11 @@ export const seo: Messages["seo"] = {
     description: "Coere is een draagbare AI-geheugenlaag die van jou is. Hij bewaart je chats uit ChatGPT, Claude, Gemini en meer, en geeft elke nieuwe chat de juiste context.",
   },
   pricing: {
-    title: "Prijzen: gratis voor jou, abonnementen voor teams",
+    title: "Prijzen van Coere: gratis voor jou, abonnementen voor teams",
     description: "Coere is gratis voor één persoon, met onbeperkt overzetten en extraheren in elke AI. Teams krijgen SSO en auditlogs, ontwikkelaars betalen per gebruiker.",
   },
   blog: {
-    title: "Blog",
-    description: "Het laatste nieuws, lanceringen en inzichten van Coere.",
+    title: "Coere-blog: bedrijfsnieuws en productlanceringen",
+    description: "Nieuws van het Coere-team: lanceringen, updates voor ontwikkelaars en bedrijfsnieuws, zoals de eerste investering van Not Yet Ventures.",
   },
 };

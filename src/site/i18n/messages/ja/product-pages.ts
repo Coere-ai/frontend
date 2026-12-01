@@ -5,8 +5,8 @@ export const productPages: Messages["productPages"] = {
   explore: "詳しく見る",
   connect: {
     seo: {
-      title: "Coere Connect：ChatGPT、Claude、Geminiでひとつの記憶",
-      description: "ChatGPT、Claude、Geminiなど9つのAIのチャットをパソコンに保存し、新しいチャットのたびにふさわしいコンテキストを加えるChrome拡張機能。",
+      title: "Coere Connect：ChatGPT、Claude、GeminiをまたぐAIの記憶",
+      description: "ChatGPT、Claude、Geminiなど9つのAIのチャット履歴をパソコンに保存し、新しいチャットのたびにふさわしいコンテキストを加えるChrome拡張機能。",
     },
     hero: {
       title: "あなたの記憶を、すべてのAIで",
@@ -129,7 +129,7 @@ export const productPages: Messages["productPages"] = {
   },
   forge: {
     seo: {
-      title: "Coere Forge：AIメモリAPI、MCPサーバー、SDK",
+      title: "Coere Forge：メモリAPI、MCPメモリサーバー、SDK",
       description: "ユーザーの許可にもとづくAIメモリAPI。REST、MCPサーバー、TypeScriptとPythonのSDKで、アプリやエージェントがその人のCoereの記憶を読めます。",
     },
     hero: {

@@ -30,7 +30,7 @@ export const guides: Guide[] = [
     name: "Portable AI memory",
     kind: "What it is",
     seo: {
-      title: "Portable AI memory: one memory across every AI",
+      title: "Portable AI memory across ChatGPT, Claude and Gemini",
       description:
         "Portable AI memory follows you from one AI to the next. Coere saves your chats from ChatGPT, Claude, Gemini and six more, and builds one memory you own.",
       keywords: ["portable AI memory", "cross-AI memory", "universal AI memory", "persistent AI memory", "AI memory across apps", "AI memory that follows you", "user-owned AI memory", "shared AI memory"],
@@ -41,10 +41,10 @@ export const guides: Guide[] = [
     name: "ChatGPT to Claude memory",
     kind: "Switching AIs",
     seo: {
-      title: "ChatGPT to Claude memory: bring your context with you",
+      title: "How to move ChatGPT memory to Claude",
       description:
-        "How to move your ChatGPT memory to Claude: Claude's own import, Gemini's, and Coere, which keeps every chat and adds the right context to new Claude chats.",
-      keywords: ["transfer ChatGPT memory to Claude", "ChatGPT to Claude memory", "import ChatGPT conversations", "move AI conversations between platforms", "share memory between ChatGPT and Gemini", "switch from ChatGPT to Claude"],
+        "How to move your ChatGPT memory to Claude: Claude's own import, Gemini's, and Coere, which keeps every chat and adds context to each new Claude chat.",
+      keywords: ["move ChatGPT memory to Claude", "transfer ChatGPT memory to Claude", "ChatGPT to Claude memory", "import ChatGPT conversations", "move AI conversations between platforms", "share memory between ChatGPT and Gemini", "switch from ChatGPT to Claude"],
     },
   },
   {
@@ -52,10 +52,10 @@ export const guides: Guide[] = [
     name: "AI agent memory",
     kind: "For developers",
     seo: {
-      title: "AI agent memory, with the user's permission",
+      title: "Memory for AI agents, with the user's permission",
       description:
         "Give your AI agent the memory of the person it works for. Coere Forge serves it over REST, MCP and TypeScript and Python SDKs, with scoped tokens they allow.",
-      keywords: ["AI agent memory", "memory layer for AI agents", "long-term memory for AI agents", "shared memory MCP server", "persistent memory for LLMs", "user context API", "AI agent memory infrastructure"],
+      keywords: ["AI agent memory", "memory for AI agents", "memory layer for AI agents", "long-term memory for AI agents", "shared memory MCP server", "persistent memory for LLMs", "user context API", "AI agent memory infrastructure"],
     },
   },
 ];

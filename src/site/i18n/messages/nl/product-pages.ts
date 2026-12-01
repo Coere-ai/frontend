@@ -5,8 +5,8 @@ export const productPages: Messages["productPages"] = {
   explore: "Ontdek",
   connect: {
     seo: {
-      title: "Coere Connect: één AI-geheugen voor ChatGPT, Claude en Gemini",
-      description: "Een Chrome-extensie die je chats uit ChatGPT, Claude, Gemini en zes andere AI's op je computer bewaart en elke nieuwe chat de juiste context geeft.",
+      title: "Coere Connect: AI-geheugen voor ChatGPT, Claude en Gemini",
+      description: "Een Chrome-extensie die je chatgeschiedenis uit ChatGPT, Claude, Gemini en zes andere AI's op je computer bewaart en elke nieuwe chat de juiste context geeft.",
     },
     hero: {
       title: "Jouw geheugen, in elke AI",
@@ -78,8 +78,8 @@ export const productPages: Messages["productPages"] = {
   },
   solutions: {
     seo: {
-      title: "Coere Solutions: gedeeld AI-geheugen voor teams en klanten",
-      description: "Eén geheugen van je bedrijf, zijn mensen en zijn klanten, gebouwd uit de chats die je team al heeft. Eén klant per verzending, met een bron bij elk antwoord.",
+      title: "Coere Solutions: AI-geheugen voor teams en klanten",
+      description: "AI-geheugen voor teams, gebouwd uit de chats die je team al heeft: één geheugen van je bedrijf, zijn mensen en zijn klanten, met één klant per verzending.",
     },
     hero: {
       title: "Eén geheugen voor het hele bedrijf",
@@ -129,8 +129,8 @@ export const productPages: Messages["productPages"] = {
   },
   forge: {
     seo: {
-      title: "Coere Forge: AI-geheugen-API, MCP-server en SDK's",
-      description: "Een AI-geheugen-API met toestemming van de gebruiker: REST, een MCP-server en SDK's voor TypeScript en Python waarmee je apps en agents iemands Coere-geheugen lezen.",
+      title: "Coere Forge: geheugen-API, MCP-geheugenserver en SDK's",
+      description: "Een AI-geheugen-API met toestemming van de gebruiker: REST, een MCP-server en SDK's voor TypeScript en Python waarmee apps en agents iemands geheugen lezen.",
     },
     hero: {
       title: "De geheugen-API voor je apps en agents",
@@ -161,7 +161,7 @@ export const productPages: Messages["productPages"] = {
   agents: {
     seo: {
       title: "Coere Agents: Cori, de AI-agent die vanuit je geheugen werkt",
-      description: "Cori, de agent in Coere, werkt vanuit je geheugen. Hij schrijft e-mail in Gmail, zet afspraken in je agenda, verbetert tekst, vult formulieren in en vraagt het eerst voordat hij verstuurt.",
+      description: "Cori, de agent in Coere, werkt vanuit je geheugen: e-mail in Gmail, afspraken in je agenda, betere tekst, ingevulde formulieren, en hij vraagt het eerst.",
     },
     hero: {
       title: "Eén werker, eindeloze mogelijkheden",

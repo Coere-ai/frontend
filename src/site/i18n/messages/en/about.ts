@@ -12,7 +12,7 @@ export const about = {
     title: aboutSeo.title,
     description: aboutSeo.description,
   },
-  title: "About us",
+  title: "About Coere",
   line: "We're building the memory layer people own",
   story: [
     "Coere started when we kept explaining the same projects to every AI we switched to. Each one knew a piece of us, and none of them knew the rest.",
