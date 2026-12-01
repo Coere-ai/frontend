@@ -88,7 +88,7 @@ username** and a password with **Set a new password**, and tell the person.
 
 ### 4.2 Run the migrations, in order
 
-The database is eight files in `supabase/migrations`. Run them in this
+The database is nine files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -101,6 +101,7 @@ order, oldest first:
 | 6 | `20261126300000_admin_people.sql` | The admin Users list a page at a time with search and sorts, the Statistics page's current counts, the storage totals, and a faster peak times reader |
 | 7 | `20261201000000_share_usage_readers.sql` | Makes the admin per person readers read 0 for anyone who turned usage statistics off |
 | 8 | `20261202000000_admin_peak_last_hour.sql` | Makes the faster peak times count the last part hour of a range again, in a time zone whose offset is not whole hours |
+| 9 | `20261203300000_admin_readers.sql` | The admin Spending page's split of AI cost by kind of call (messages, batch results, token counts, Jev), which gives the batch share |
 
 For each file, in order:
 
@@ -110,7 +111,7 @@ For each file, in order:
 
 Every file is safe to run again: a second run changes nothing. The site
 keeps working before each one runs, so you can run them before or after a
-deploy. Until file 5 or 6 runs, the admin pages say which migration they
+deploy. Until file 5, 6 or 9 runs, the admin pages say which migration they
 need and show the older numbers. If you already ran the first ones, start at
 the first file you have not run and go on from there.
 
@@ -412,7 +413,9 @@ cut off.
 6. In `/admin`: **Statistics** shows the chats saved and the memory build in
    its tiles, and an hour of activity in Peak times. **Users** shows your
    account and its cost, and opening it shows Their last year, When they are
-   busy and What they moved where. **Cost** shows tokens by model,
+   busy and What they moved where. **Spending** shows this month's cost,
+   the cost per day by model, the split by model and by kind of call, and
+   tokens by model,
    **Security** shows your sign ins and the connected device.
 7. On `/account`, press Do not share under Usage statistics, use Coere for a
    minute, and check that `/admin/users` reads 0 feature counts for you while
@@ -453,7 +456,7 @@ cut off.
 | The dashboard says to install Coere with Coere installed | the same | the same |
 | Memory never builds, the card says coere.ai is unavailable | `ANTHROPIC_API_KEY` missing or out of credit | Section 1 and 7.2 |
 | Every extension call fails | Deployment protection covers `/api/v1` | Section 7.3 |
-| An admin page says it needs migration 20261126100000_activity or 20261126300000_admin_people | that file has not run | Section 4.2 |
+| An admin page says it needs migration 20261126100000_activity, 20261126300000_admin_people or 20261203300000_admin_readers | that file has not run | Section 4.2 |
 | Usage statistics on `/account` says it cannot be changed yet | migration 20261126100000_activity has not run | Section 4.2 |
 | Backup never appears in Storage | the backup switch is off on `/account`, or the file is over 50 MB | `/account`, section 4.5 |
 

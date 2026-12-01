@@ -1642,7 +1642,14 @@ then monthly, then daily.
 
 `/statistics` becomes `/admin`, and `/statistics` redirects there. The guard
 stays the USER and PASSWORD pair with its signed cookie, and an account
-session never opens it. It keeps its own look (`stats.css`). Sections:
+session never opens it. It keeps its own look (`stats.css`), always dark
+whatever the system setting: a near black graphite ground, a sidebar about
+260 wide with the product name at the top and the sections grouped under
+quiet labels (Overview: Statistics, Analytics; People: Users,
+Organizations, Interested; Money: Spending, Limits; Trust: Security, Email;
+Site: Launch, Database), with a count in muted mono beside Users,
+Organizations and Interested, and the page on the right. On a phone the
+sidebar folds into one menu button. Sections:
 
 | Path | Shows |
 |---|---|
@@ -1654,7 +1661,8 @@ session never opens it. It keeps its own look (`stats.css`). Sections:
 | `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. |
 | `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. `GET /api/admin/database` answers `{ tables, buckets }`, with buckets from `admin_storage_totals()`; the largest folders come from `GET /api/admin/database/folders`, read on open and on refresh only. |
 | `/admin/security` | Sign ins and failures by day, rate limit hits, refused tokens, revoked devices, connect refusals, deleted accounts, and any table with Row Level Security off. |
-| `/admin/cost` | AI spend today, this month and by day, storage bytes and their cost at $0.021 per GB month. For a range (today, this month, the last 30 days, all time): each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()` and `admin_top_accounts()`, never from reading every call. |
+| `/admin/spending` | **Spending**, titled with the month: AI spend this month against the same days of last month, today against yesterday, the batch share (what batch results cost and how many there were, as a share of every call) and storage's cost at $0.021 per GB month with the bytes held. The main chart is each model's cost by UTC day (week, month or year, the five largest models each a line and the rest added into Other). For a range (today, this month, the last 30 days, all time): the cost per model and per kind of call (messages, batch results, token counts, Jev) as ranked lists, each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top spending accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()`, `admin_top_accounts()`, `usage_model_daily` and `admin_usage_by_kind()`, never from reading every call into the server. Before migration `20261203300000_admin_readers` the split by kind and the batch share say they need it. `/admin/cost` redirects here. |
+| `/admin/email` | **Email**. Until its page is built it shows one line: Email is not set up yet. |
 | `/admin/limits` | **Limits**: each plan's daily, first build, monthly and lifetime limits in dollars and cents (a blank daily limit means off, a blank lifetime limit none), one daily limit set on every plan at once (blank turns it off on every plan), how many accounts override each limit with their own, and **Clear all** for each after a confirm. An account's own value always wins over its plan's. |
 
 The admin panel reads memory through the server's secret key. Each time an
@@ -1981,7 +1989,7 @@ tokens sorts, and their page reads none of their activity. Since migration
 `admin_user_days`, `admin_user_breakdown` and `admin_user_peak` apply the
 same rule themselves: for such a person the feature counts read 0 or no
 rows, and `admin_user_activity`'s chats and tokens sorts leave them out.
-Spend and requests are always returned, as billing. `/admin/cost` prices
+Spend and requests are always returned, as billing. `/admin/spending` prices
 storage from `admin_storage_totals()`.
 
 Measured on 2026-11-26 on a 4 CPU machine with 100,000 accounts, 6 million

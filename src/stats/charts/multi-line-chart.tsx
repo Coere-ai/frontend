@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { fmtCompact, labelIndexes } from "./chart-axis";
 import { ChartTypeToggle, type ChartType } from "./chart-type-toggle";
 import { niceScale } from "./nice-scale";
+import { smoothPath } from "./smooth-path";
 
 // Dependency-free multi-series chart. A single (left) Y axis whose scale spans
 // ALL series, so every metric is plotted on the same scale and stays directly
@@ -21,9 +22,9 @@ export interface MultiSeries {
   format?: (n: number) => string;
 }
 
-/** Axis numbers in the page's own font, Geist, with figures of equal width so
- *  a column of ticks lines up. */
-const AXIS_TEXT = { fontVariantNumeric: "tabular-nums" } as const;
+/** Axis numbers in the panel's mono partner, muted, with figures of equal
+ *  width so a column of ticks lines up. */
+const AXIS_TEXT = { fontVariantNumeric: "tabular-nums", fontFamily: "var(--font-mono)" } as const;
 
 export function MultiLineChart({
   labels,
@@ -33,6 +34,7 @@ export function MultiLineChart({
   type = "line",
   switchable = true,
   legend = false,
+  curve = "smooth",
 }: {
   labels: string[];
   /** Axis-tick text per bucket (undefined = this bucket carries no label), from
@@ -45,6 +47,8 @@ export function MultiLineChart({
   switchable?: boolean;
   /** Names each series under the chart, for a chart whose series are told apart by colour alone. */
   legend?: boolean;
+  /** "smooth" draws each line as a monotone curve that never overshoots a point; "linear" joins the points straight. */
+  curve?: "smooth" | "linear";
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
@@ -88,7 +92,9 @@ export function MultiLineChart({
   const yAt = (v: number) => padTop + innerH - (v / max) * innerH;
 
   const lineFor = (s: MultiSeries) =>
-    s.values.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+    curve === "smooth"
+      ? smoothPath(s.values.map((v, i) => ({ x: xAt(i), y: yAt(v) })))
+      : s.values.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
   const areaFor = (s: MultiSeries) =>
     s.values.length > 0
       ? `${lineFor(s)} L${xAt(s.values.length - 1).toFixed(1)},${baseY.toFixed(1)} L${xAt(0).toFixed(1)},${baseY.toFixed(1)} Z`
@@ -136,7 +142,7 @@ export function MultiLineChart({
           return (
             <g key={t}>
               <line x1={padLeft} y1={y} x2={padLeft + innerW} y2={y} stroke="var(--color-line)" strokeWidth={1} />
-              <text x={padLeft - 7} y={y + 3} textAnchor="end" fontSize="9" fill="var(--color-ink)" style={AXIS_TEXT}>
+              <text x={padLeft - 8} y={y + 3} textAnchor="end" fontSize="10" fill="var(--color-muted-soft)" style={AXIS_TEXT}>
                 {axisFmt(max * t)}
               </text>
             </g>
@@ -154,19 +160,19 @@ export function MultiLineChart({
             )
           : series.map((s) => (
               <g key={s.id}>
-                {ct === "area" && <path d={areaFor(s)} fill={s.color} fillOpacity={0.12} />}
+                {ct === "area" && <path d={areaFor(s)} fill={s.color} fillOpacity={0.1} />}
                 <path d={lineFor(s)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                {n <= 60 && s.values.map((v, i) => <circle key={i} cx={xAt(i)} cy={yAt(v)} r={2} fill={s.color} />)}
+                {curve === "linear" && n <= 60 && s.values.map((v, i) => <circle key={i} cx={xAt(i)} cy={yAt(v)} r={2} fill={s.color} />)}
               </g>
             ))}
 
         {/* Hover crosshair + per-series points. */}
         {hover != null && n > 0 && (
           <>
-            <line x1={hoverX} y1={padTop} x2={hoverX} y2={baseY} stroke="var(--color-muted)" strokeWidth={1} strokeDasharray="3 3" />
+            <line x1={hoverX} y1={padTop} x2={hoverX} y2={baseY} stroke="var(--color-muted-soft)" strokeWidth={1} strokeDasharray="3 3" />
             {ct !== "bar" &&
               series.map((s) => (
-                <circle key={s.id} cx={hoverX} cy={yAt(s.values[hover] ?? 0)} r={3.5} fill={s.color} stroke="var(--color-canvas)" strokeWidth={1.5} />
+                <circle key={s.id} cx={hoverX} cy={yAt(s.values[hover] ?? 0)} r={4} fill={s.color} stroke="var(--color-surface)" strokeWidth={2} />
               ))}
           </>
         )}
@@ -177,8 +183,8 @@ export function MultiLineChart({
             x={cx(i)}
             y={height - 6}
             textAnchor={ct === "bar" ? "middle" : i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
-            fontSize="9"
-            fill="var(--color-ink)"
+            fontSize="10"
+            fill="var(--color-muted-soft)"
             style={AXIS_TEXT}
           >
             {tickText(i)}
@@ -187,7 +193,7 @@ export function MultiLineChart({
       </svg>
 
       {legend && series.length > 1 ? (
-        <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-zinc-500">
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[color:var(--color-muted)]">
           {series.map((s) => (
             <li key={s.id} className="flex items-center gap-1.5">
               <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} />
@@ -200,16 +206,16 @@ export function MultiLineChart({
       {/* Multi-series tooltip. */}
       {hover != null && n > 0 && (
         <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[color:var(--color-border)] bg-white px-2.5 py-1.5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.25)]"
+          className="pointer-events-none absolute z-10 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-raised)] px-2.5 py-1.5"
           style={{ left: tipLeft, top: 6 }}
         >
-          <div className="mb-1 text-[10px] font-medium uppercase tracking-wider text-zinc-400">{labels[hover]}</div>
+          <div className="mb-1 font-mono text-[11px] text-[color:var(--color-muted-soft)]">{labels[hover]}</div>
           <div className="space-y-0.5">
             {series.map((s) => (
-              <div key={s.id} className="flex items-center gap-1.5 text-[11px]">
+              <div key={s.id} className="flex items-center gap-1.5 text-[12px]">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} />
-                <span className="text-zinc-500">{s.label}</span>
-                <span className="ml-auto pl-3 font-semibold tabular-nums text-zinc-900">
+                <span className="text-[color:var(--color-muted)]">{s.label}</span>
+                <span className="ml-auto pl-3 font-medium tabular-nums text-[color:var(--color-ink)]">
                   {s.format ? s.format(s.values[hover] ?? 0) : (s.values[hover] ?? 0).toLocaleString()}
                 </span>
               </div>

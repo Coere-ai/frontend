@@ -8,6 +8,7 @@ import type { SiteAnalytics } from "@/lib/analytics/types";
 import type { ChartType } from "../charts/chart-type-toggle";
 import { buildSeries, seriesAxis, toCumulativeValues, type Range } from "../charts/chart-series";
 import { MultiLineChart, type MultiSeries } from "../charts/multi-line-chart";
+import { Framed } from "./ui";
 import { RangeToggle } from "../charts/range-toggle";
 
 import { Section } from "./ui";
@@ -96,7 +97,7 @@ export function TrafficSection({
         />
       }
     >
-      <div className="mt-1">
+      <Framed>
         <MultiLineChart
           labels={chart.labels}
           ticks={chart.ticks}
@@ -105,7 +106,7 @@ export function TrafficSection({
           switchable={false}
           height={300}
         />
-      </div>
+      </Framed>
     </Section>
   );
 }

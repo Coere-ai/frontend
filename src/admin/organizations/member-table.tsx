@@ -8,6 +8,7 @@ import type { AdminResult } from "@/lib/admin/action";
 import type { OrgDetailPayload, OrgMemberRow } from "@/lib/admin/types";
 import { compact, day, dollars } from "@/lib/dashboard/format";
 import type { OrgAccess } from "@/lib/org/access";
+import { headCellClass } from "@/stats/panel/ui";
 
 import { Button, fieldClass, fieldStyle } from "../controls";
 
@@ -44,12 +45,12 @@ export function MemberTable({ data, run, pending }: { data: OrgDetailPayload; ru
 
   if (data.members.length === 0) return <p className="text-[12.5px] text-[color:var(--color-ink)]">Nobody is in this organization.</p>;
   return (
-    <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+    <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <table className="w-full text-[12.5px] whitespace-nowrap">
         <thead>
-          <tr style={{ background: "var(--color-canvas-soft)" }}>
+          <tr>
             {["Member", "Role", "Access", "Sharing", "Joined", "Tokens saved", "Memories", "Cost", ""].map((h, i) => (
-              <th key={i} className={`px-3 py-2 text-[11px] font-semibold tracking-[0.07em] uppercase ${i < 4 ? "text-left" : "text-right"}`}>
+              <th key={i} className={`${headCellClass} ${i < 4 ? "text-left" : "text-right"}`}>
                 {h}
               </th>
             ))}
@@ -90,7 +91,7 @@ export function MemberTable({ data, run, pending }: { data: OrgDetailPayload; ru
                 </td>
               </tr>
               {editing === m.userId ? (
-                <tr style={{ background: "var(--color-canvas-soft)" }}>
+                <tr>
                   <td colSpan={9} className="px-3 py-3 whitespace-normal">
                     <MemberAccessEditor
                       value={m.effective}

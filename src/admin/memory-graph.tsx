@@ -32,8 +32,8 @@ export function MemoryGraph({ url, what }: { url: string; what: string }) {
   if (!data) return <p className="text-[12.5px] text-[color:var(--color-muted)]">Loading the graph…</p>;
   if (!data.view) return <p className="text-[12.5px] text-[color:var(--color-ink)]">There is no memory to show yet.</p>;
   return (
-    <div className="rounded-xl border bg-white p-4" style={{ borderColor: "var(--color-border)" }}>
-      <MemoryExplorer view={data.view} center={data.center} names={data.names} />
+    <div className="rounded-2xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <MemoryExplorer view={data.view} center={data.center} names={data.names} tone="dark" />
     </div>
   );
 }

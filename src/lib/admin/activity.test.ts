@@ -5,6 +5,7 @@ import {
   aiName,
   byAi,
   byDirection,
+  changeParts,
   changeText,
   decodeCursor,
   encodeCursor,
@@ -184,4 +185,12 @@ test("a cursor round trips for its own sort and is refused for another", () => {
 test("a people row keeps the numbers and the display name, never an email", () => {
   const p = toPersonActivity({ user_id: ID, username: "maya_collins", display_name: "Maya Collins", share_usage: false, chats_saved: "3", memory_sent: 1, tokens_sent: 50, ai_tokens: 9, cost_micros: "70", email: "x@users.coere.ai" });
   assert.deepEqual(p, { id: ID, displayName: "Maya Collins", shareUsage: false, chatsSaved: 3, memorySent: 1, tokensSent: 50, aiTokens: 9, periodCostMicros: 70 });
+});
+
+test("a stat card's change splits into its figure and its period", () => {
+  assert.deepEqual(changeParts(112, 100, "30 days"), { change: "+12%", against: "vs prior 30 days", tone: "up" });
+  assert.deepEqual(changeParts(97, 100, "7 days"), { change: "−3%", against: "vs prior 7 days", tone: "down" });
+  assert.deepEqual(changeParts(100, 100, "7 days"), { change: "0%", against: "vs prior 7 days", tone: "flat" });
+  assert.deepEqual(changeParts(5, 0, "7 days"), { against: "None in the 7 days before", tone: "flat" });
+  assert.deepEqual(changeParts(0, 0, "7 days"), { against: "None in this or the 7 days before", tone: "flat" });
 });

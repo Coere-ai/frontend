@@ -1,5 +1,7 @@
 // The admin panel's pictures: signed in with the USER and PASSWORD the run
-// was started with, every page at 1440 wide, one account (Maya's) and one
+// was started with, every page at 1440 wide and at 390, each checked for a
+// page that scrolls sideways and for light words on a light ground (the
+// panel is always dark), one account (Maya's) and one
 // organization (Fernhill Creative) each with its knowledge graph opened,
 // and Security after them, so it lists those two memory views. Then the
 // activity pages (Statistics, Users and Maya's page) in light and dark, at
@@ -22,10 +24,48 @@ const PAGES = [
   ["organizations", "/admin/organizations"],
   ["interested", "/admin/interested"],
   ["launch", "/admin/launch"],
+  ["spending", "/admin/spending"],
   ["limits", "/admin/limits"],
+  ["email", "/admin/email"],
   ["database", "/admin/database"],
-  ["cost", "/admin/cost"],
 ];
+
+/**
+ * Every element whose own words are light and whose ground, the first
+ * painted background behind it, is light too: light words on a white
+ * ground, which the dark panel must never have.
+ */
+async function lightOnLight(page) {
+  return page.evaluate(() => {
+    const lum = (c) => {
+      const m = c.match(/rgba?\(([^)]+)\)/);
+      if (!m) return null;
+      const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+      if (a < 0.5) return null;
+      const f = (v) => {
+        const x = v / 255;
+        return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const ground = (el) => {
+      for (let e = el; e; e = e.parentElement) {
+        const l = lum(getComputedStyle(e).backgroundColor);
+        if (l !== null) return l;
+      }
+      return 0;
+    };
+    const out = [];
+    for (const el of document.querySelectorAll("body *")) {
+      if (!el.childNodes.length || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      const text = lum(getComputedStyle(el).color);
+      if (text !== null && text > 0.45 && ground(el) > 0.45) out.push(`${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 30)}"`);
+    }
+    return out.slice(0, 5);
+  });
+}
 
 async function settle(page) {
   await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
@@ -45,9 +85,11 @@ export async function shootAdmin(browser, base, shooter, { user, password, mayaI
   await page.click("button[type=submit]");
   await page.getByRole("button", { name: "Sign out" }).waitFor({ timeout: 30_000 });
 
+  const problems = [];
   for (const [name, path] of PAGES) {
     await page.goto(`${base}${path}`);
     await settle(page);
+    for (const p of await lightOnLight(page)) problems.push(`${name} 1440: light words on a light ground: ${p}`);
     // Users lists every account; the picture keeps the first screens of the list.
     await shooter.shot(page, "admin", name, { full: true, ...(name === "launch" ? { still: true } : {}), ...(name === "users" ? { clip: { x: 0, y: 0, width: 1440, height: 2600 } } : {}) });
   }
@@ -64,11 +106,38 @@ export async function shootAdmin(browser, base, shooter, { user, password, mayaI
   await page.goto(`${base}/admin/security`);
   await settle(page);
   await shooter.shot(page, "admin", "security", { full: true });
+  for (const p of await lightOnLight(page)) problems.push(`security 1440: light words on a light ground: ${p}`);
   const shared = await checkStoppedSharing(page, base);
   const session = await context.storageState();
   await context.close();
+  problems.push(...(await shootPhone(browser, base, shooter, { session, mayaId, orgId, scale })));
   await shootActivity(browser, base, shooter, { session, mayaId, scale });
   if (shared.length) throw new Error(`usage statistics off:\n${shared.join("\n")}`);
+  if (problems.length) throw new Error(`admin pages:\n${problems.join("\n")}`);
+}
+
+/** Every admin page at a phone's width, with the sideways scroll and light on light checks, and the menu opened once. */
+async function shootPhone(browser, base, shooter, { session, mayaId, orgId, scale }) {
+  const out = [];
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: scale, storageState: session });
+  const page = await context.newPage();
+  await shooter.prepare(page);
+  const all = [...PAGES, ["security", "/admin/security"], ["user", `/admin/users/${mayaId}`], ["organization", `/admin/organizations/${orgId}`]];
+  for (const [name, path] of all) {
+    await page.goto(`${base}${path}`);
+    await settle(page);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (wide > 0) out.push(`${name} 390: the page scrolls ${wide}px sideways`);
+    for (const p of await lightOnLight(page)) out.push(`${name} 390: light words on a light ground: ${p}`);
+    await shooter.shot(page, "admin", `${name}-390`, { full: true, ...(name === "launch" ? { still: true } : {}), ...(name === "users" ? { clip: { x: 0, y: 0, width: 390, height: 3200 } } : {}) });
+  }
+  await page.goto(`${base}/admin/spending`);
+  await settle(page);
+  await page.getByRole("button", { name: "Spending" }).click();
+  await page.waitForTimeout(300);
+  await shooter.shot(page, "admin", "menu-390");
+  await context.close();
+  return out;
 }
 
 const FEATURE_TOTALS = ["tokensSaved", "contextImports", "transfers", "extractions", "coriChats", "actionRuns"];

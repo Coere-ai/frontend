@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { PeopleSort, PeopleWindow } from "@/lib/admin/activity";
 import type { PersonRow, UsersPayload } from "@/lib/admin/types";
 import { ago, bytes, compact, day, dollars, whole } from "@/lib/dashboard/format";
-import { Kpi, Section, Segmented } from "@/stats/panel/ui";
+import { headCellClass, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { fieldClass, fieldStyle } from "../controls";
@@ -149,10 +149,10 @@ export function UsersPanel() {
             ) : null}
             {rows.length ? (
               // relative keeps the headers' screen reader words inside the box that scrolls, not the page.
-              <div className="relative overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)" }}>
+              <div className="relative overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
                 <table className="w-full text-[12.5px] whitespace-nowrap">
                   <thead>
-                    <tr style={{ background: "var(--color-canvas-soft)" }}>
+                    <tr>
                       {COLUMNS.map((c, i) => {
                         const on = c.sort === data.sort;
                         return (
@@ -160,11 +160,10 @@ export function UsersPanel() {
                             key={c.label}
                             scope="col"
                             aria-sort={c.sort ? (on ? "descending" : "none") : undefined}
-                            className={`px-3 py-2 text-[11px] font-semibold tracking-[0.07em] uppercase ${i === 0 ? "text-left" : "text-right"}`}
-                            style={{ color: "var(--color-ink)" }}
+                            className={`${headCellClass} ${i === 0 ? "text-left" : "text-right"}`}
                           >
                             {c.sort && data.ready ? (
-                              <button type="button" onClick={() => pick(c.sort!)} className={`uppercase tracking-[0.07em] ${on ? "underline underline-offset-4" : "hover:underline"}`}>
+                              <button type="button" onClick={() => pick(c.sort!)} className={`transition-colors ${on ? "text-[color:var(--color-ink)] underline underline-offset-4" : "hover:text-[color:var(--color-ink)]"}`}>
                                 {c.label}
                                 <span className="sr-only">{on ? ", sorted highest first" : ", sort by this"}</span>
                               </button>

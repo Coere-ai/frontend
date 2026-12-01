@@ -15,7 +15,7 @@ import { Button, fieldClass, fieldStyle, Label } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
 
-/** An on and off switch in the panel's look: ink when on. */
+/** An on and off switch in the panel's look: off white when on, with a dark knob. */
 function Toggle({ id, on, onChange }: { id: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
     <button
@@ -25,9 +25,9 @@ function Toggle({ id, on, onChange }: { id: string; on: boolean; onChange: (v: b
       aria-checked={on}
       onClick={() => onChange(!on)}
       className="relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full border transition-colors"
-      style={{ background: on ? "var(--color-accent)" : "var(--color-canvas-soft)", borderColor: on ? "var(--color-accent)" : "var(--color-border)" }}
+      style={{ background: on ? "var(--color-accent)" : "var(--color-raised)", borderColor: on ? "var(--color-accent)" : "var(--color-border)" }}
     >
-      <span className="absolute h-4 w-4 rounded-full bg-white shadow transition-transform" style={{ transform: `translateX(${on ? 18 : 2}px)` }} />
+      <span className="absolute h-4 w-4 rounded-full transition-transform" style={{ background: on ? "var(--color-on-ink)" : "var(--color-muted)", transform: `translateX(${on ? 18 : 2}px)` }} />
     </button>
   );
 }
@@ -66,9 +66,9 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
   const left = now === null ? null : timeLeft(draft, now);
 
   return (
-    <section className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <section className="rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <div className="flex items-baseline gap-2.5">
-        <h3 className="text-[13.5px] font-semibold text-[color:var(--color-ink)]">{copy.name}</h3>
+        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{copy.name}</h3>
         <a href={copy.path} target="_blank" rel="noreferrer" className={textButton}>
           coere.ai{copy.path}
         </a>
@@ -78,8 +78,8 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
         Shown on coere.ai{copy.path} until {copy.name} is out.
       </p>
 
-      {/* What a visitor sees, small: the page's title and its countdown, drawn by the page's own component. */}
-      <div className="mt-4 rounded-lg border px-4 py-5 text-center text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-border)", background: "white" }} aria-label="Preview">
+      {/* What a visitor sees, small: the page's title and its countdown, drawn by the page's own component, on the panel's dark ground. */}
+      <div className="mt-4 rounded-xl border px-4 py-6 text-center text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas)" }} aria-label="Preview">
         <p className="text-[15px] font-medium tracking-[-0.02em]">{left?.done ? copy.here : copy.title}</p>
         {show && !left?.done ? (
           <div className="mt-3">

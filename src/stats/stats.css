@@ -4,64 +4,143 @@
  * reach a public page. Tailwind itself comes from globals.css, which the root
  * layout already loads, so this file only names colours.
  *
- * Text, rules and grounds are the neutrals the dashboard was designed with.
- * Every mark that carries a quantity (bars, lines, areas, meters, map shading
- * and points) is Coere's brand blue, the ramp in globals.css. The values are
+ * Text, rules and grounds are one graphite ramp, dark only. Every mark that
+ * carries a quantity (bars, lines, areas, meters, map shading and points) is
+ * Coere's brand blue, the ramp in globals.css. The values are
  * repeated here rather than read through var(--color-brand-*), because
  * Tailwind only emits the theme variables the site's own classes use. */
 .stats {
-  color-scheme: light;
+  /* Always dark. The panel is designed for a dark ground and does not follow
+     the system setting, so no part of it can be left on a white ground. */
+  color-scheme: dark;
 
-  /* Type and rules. */
-  --color-ink: #172324;
-  --color-muted: #5c6566;
-  --color-muted-soft: #8b9294;
+  /* Type: three roles from one graphite ramp. */
+  --color-ink: #ededed;
+  --color-muted: #a1a1a6;
+  --color-muted-soft: #85858b;
 
-  /* Grounds. Panels are white; one that sits back a step gets a faint wash. */
-  --color-canvas: #ffffff;
-  --color-canvas-soft: #f7f8f8;
-  --color-surface: #ffffff;
+  /* Grounds, darkest to lightest. The sidebar sits deepest, the page one
+     step up, cards one more, and an active row or a field one more again.
+     Depth comes from these steps and the hairlines, never from shadows. */
+  --color-sidebar: #0f0f10;
+  --color-canvas: #141415;
+  --color-surface: #19191b;
+  --color-canvas-soft: #202023;
+  --color-raised: #26262a;
 
-  --color-line: rgba(23, 35, 36, 0.14);
-  --color-border: rgba(23, 35, 36, 0.14);
-  --color-rule-subtle: rgba(23, 35, 36, 0.09);
+  /* Hairlines: the primary text at a low opacity. */
+  --color-line: rgba(237, 237, 237, 0.07);
+  --color-border: rgba(237, 237, 237, 0.09);
+  --color-rule-subtle: rgba(237, 237, 237, 0.06);
+  --color-highlight: rgba(255, 255, 255, 0.06);
 
-  /* Controls. The "on" state of a switch is emphasis, not data, so it is ink. */
-  --color-accent: #172324;
-  --color-on-ink: #ffffff;
+  /* The action a form exists for: an off white with dark words. A picked
+     option in a switch is a surface step instead (--color-raised). */
+  --color-accent: #ededed;
+  --color-on-ink: #141415;
 
-  /* Marks. The main blue for single series, and two more steps of the same
-     ramp for the traffic chart's second and third lines. */
-  --color-chart: #5267f7; /* brand-500 */
-  --color-chart-soft: #a3b0fd; /* brand-300 */
-  --color-chart-deep: #283285; /* brand-900 */
-  --color-chart-track: #eef1ff; /* brand-50 */
+  /* Changes that mean something, toned to sit in the ramp. */
+  --color-positive: #4cc38a;
+  --color-negative: #e5484d;
 
-  /* The map. Land is the site's own pale sky rather than the lightest step of
-     the ramp, so "nobody came from here" never reads as "a few people did". */
-  --color-map-land: #f2f5fc; /* mist */
-  --color-map-border: rgba(40, 50, 133, 0.42);
-  --color-map-1: #c6cfff; /* brand-200 */
-  --color-map-2: #a3b0fd; /* brand-300 */
+  /* Marks. Coere's brand blue leads, in the steps of its ramp that read on
+     the dark card. */
+  --color-chart: #7f8bfa; /* brand-400 */
+  --color-chart-soft: #3f4ceb; /* brand-600 */
+  --color-chart-deep: #c6cfff; /* brand-200 */
+  --color-chart-track: #24263a;
+
+  /* One hue per series where a chart has to tell several apart, in a fixed
+     order, blue first. Checked with the dataviz validator on the card
+     (#19191b): every hue inside the dark lightness band, each adjacent pair
+     apart for colour blind readers, all at 3:1 or more. A sixth series and
+     on fold into Other, in the muted grey. */
+  --color-series-1: #7f8bfa;
+  --color-series-2: #e76624;
+  --color-series-3: #00a888;
+  --color-series-4: #d28e05;
+  --color-series-5: #e24d8b;
+  --color-series-other: #85858b;
+
+  /* The map. Land is a quiet step of the ramp, so "nobody came from here"
+     never reads as "a few people did". */
+  --color-map-land: #232327;
+  --color-map-border: rgba(163, 176, 253, 0.32);
+  --color-map-1: #283285; /* brand-900 */
+  --color-map-2: #333cd0; /* brand-700 */
   --color-map-3: #5267f7; /* brand-500 */
-  --color-map-4: #333cd0; /* brand-700 */
-  --color-map-5: #283285; /* brand-900 */
+  --color-map-4: #7f8bfa; /* brand-400 */
+  --color-map-5: #c6cfff; /* brand-200 */
 
   /* The heat ramp of the year graph and the peak times: a neutral cell for
-     none, then four steps of the brand blue, light to dark. Checked with the
-     dataviz validator as an ordinal ramp on white (each step apart, the
-     lightest at 2.06:1). The edge outlines a cell with nothing in it. */
-  --color-heat-0: #eef0f0;
-  --color-heat-1: #a3b0fd; /* brand-300 */
-  --color-heat-2: #7f8bfa; /* brand-400 */
-  --color-heat-3: #3f4ceb; /* brand-600 */
-  --color-heat-4: #283285; /* brand-900 */
-  --color-heat-edge: rgba(23, 35, 36, 0.08);
+     none, then four steps of the brand blue, dim to bright on the dark
+     card. The dimmest step still clears 2:1 against the card. */
+  --color-heat-0: #232327;
+  --color-heat-1: #333cd0; /* brand-700 */
+  --color-heat-2: #5267f7; /* brand-500 */
+  --color-heat-3: #a3b0fd; /* brand-300 */
+  --color-heat-4: #e0e5ff; /* brand-100 */
+  --color-heat-edge: rgba(237, 237, 237, 0.08);
+
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   background: var(--color-canvas);
   color: var(--color-ink);
 }
 
+/* Figures and meta in the mono partner. */
+.stats .font-mono {
+  font-family: var(--font-mono);
+}
+
+/* A keyboard user always sees where they are. */
+.stats :focus-visible {
+  outline: 2px solid var(--color-chart);
+  outline-offset: 2px;
+}
+
+/* Native date and select popups follow the dark scheme; their options get
+   the card colour so no white list opens over the panel. */
+.stats option {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+/* A few shared parts made for the light site (the memory list and its
+   search box) paint white grounds and neutral words of their own. Inside the
+   panel they take its tokens instead. These rules sit outside Tailwind's
+   layers, so they win, and only inside the panel. */
+.stats .bg-white {
+  background-color: var(--color-raised);
+}
+.stats .text-neutral-950 {
+  color: var(--color-ink);
+}
+.stats .text-neutral-500,
+.stats .text-neutral-400,
+.stats .placeholder\:text-neutral-400::placeholder {
+  color: var(--color-muted);
+}
+.stats .border-neutral-200 {
+  border-color: var(--color-border);
+}
+.stats .divide-neutral-100 > :not(:last-child) {
+  border-color: var(--color-rule-subtle);
+}
+.stats .hover\:bg-neutral-100:hover {
+  background-color: var(--color-raised);
+}
+.stats .focus\:border-neutral-950:focus {
+  border-color: var(--color-muted);
+}
+
 /* The browser and platform marks keep their real brand colours. They are
    identifiers, not decoration: Chrome's four colours and Firefox's orange are
    how you recognise the row at a glance. */
+
+/* The page behind the panel, so an overscroll or a short page never shows a
+   white edge. Only a document that holds the panel matches. */
+html:has(.stats) {
+  background: #141415;
+  color-scheme: dark;
+}

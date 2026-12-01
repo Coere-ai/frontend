@@ -100,6 +100,21 @@ export async function seedUsage(db, { people, orgId, dayOf }) {
 
   await insertRows(db, "public.usage_daily", daily);
   await insertRows(db, "public.usage_model_daily", [...modelDay.values()]);
+  // The calls themselves, one row each, for the Spending page's split by
+  // kind of call: the same day and model totals, with about one Haiku call
+  // in five answered as a batch result. They name no account, and the
+  // triggers stay off while they go in, so no rollup counts them twice.
+  await db.exec("set session_replication_role = replica");
+  await db.query(
+    `insert into public.usage_events (kind, model, input_tokens, output_tokens, cost_micros, created_at)
+     select case when m.model = 'claude-haiku-5-5' and g % 5 = 0 then 'batch_result' else 'message' end,
+            m.model, m.input_tokens / m.requests, m.output_tokens / m.requests,
+            m.cost_micros / m.requests,
+            m.day::timestamp at time zone 'UTC' + make_interval(secs => (g * 37) % 86400)
+       from public.usage_model_daily m, generate_series(1, m.requests::int) g
+      where m.requests > 0`,
+  );
+  await db.exec("set session_replication_role = origin");
   const monthly = new Map();
   for (const d of daily) {
     const key = `${d.user_id}|${d.day.slice(0, 7)}`;
