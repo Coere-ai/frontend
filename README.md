@@ -194,7 +194,7 @@ npm run build     # production build
 npm run start     # serve the production build
 npm run lint
 npm test          # unit tests
-npm run db:check  # the migration, against Postgres in WebAssembly
+npm run db:check  # every migration, in order, against Postgres in WebAssembly
 node scripts/screenshots/run.mjs --user owner --password '…'   # every picture above
 ```
 
@@ -203,6 +203,10 @@ use `npx next dev --webpack` and `npx next build --webpack`.
 
 `NEXT_PUBLIC_SITE_URL` sets the site's canonical address and defaults to
 `https://www.coere.ai`. It should match the host that serves the site.
+`GOOGLE_SITE_VERIFICATION` and `BING_SITE_VERIFICATION` put Search Console's
+and Bing Webmaster Tools' codes in the page head when set. Every variable the
+code reads, and which ones Vercel needs, is listed in `docs/launch.md`
+section 7.2.
 
 ## Where things live
 
@@ -460,6 +464,13 @@ copied here.
   current password typed again), and delete the account after a sign in from
   the last ten minutes and the username typed out. It also sets the display name and signs the site
   out. It needs no Coere, so it works from a phone.
+- `/account` also holds the privacy controls: Your data (what coere.ai
+  keeps, in counts and dates), Download my data (`GET /api/account/export`,
+  one JSON file, a web session only, five an hour), Download memory file
+  (`GET /api/account/memory-file`, a signed link that lives 60 seconds),
+  Usage statistics (Share or Do not share on `profiles.share_usage`, and
+  Delete my usage statistics, which keeps billing) and Cookie settings. A
+  sign up that sends `Sec-GPC: 1` starts with usage statistics off.
 
 ### Settings
 
@@ -574,9 +585,9 @@ lists what each page shows.
 
 | Page | What it is |
 | --- | --- |
-| `/admin` | Statistics: the product's running totals, by day and in total, and the top accounts and organizations by tokens saved |
+| `/admin` | Statistics: the activity tiles, The last year, Peak times (an average hour), What moved where and Trends by day over a range in UTC or your own time zone, CSV downloads, what the product holds, and the top accounts and organizations by tokens saved. Until migration `20261126100000_activity` runs it shows the older totals and says so |
 | `/admin/analytics` | The site analytics: the Optagon landing page's dashboard, ported whole |
-| `/admin/users` | Every account, and whether its free first build is used. One opens to its totals, devices and graph, with its plan, its own daily, first build, monthly and lifetime dollar limits, each limit in force with its spend, a reset of the free first build, suspend and restore, and revoke every device |
+| `/admin/users` | Every account a page at a time, searchable by username and sorted by chats saved, tokens moved, AI spend, last active or joined, and whether its free first build is used. A person with usage statistics off reads 0 for every feature count, and spend always shows. One opens to its totals, Their last year, When they are busy, What they moved where, devices and graph, with its plan, its own daily, first build, monthly and lifetime dollar limits, each limit in force with its spend, a reset of the free first build, suspend and restore, and revoke every device |
 | `/admin/organizations` | Every organization, and the only place one is made. One opens to its members, roles, access, settings, invites and graph, and can be deleted |
 | `/admin/interested` | Who is interested: the developer waitlist, Coere Connect and Coere for Teams, each by day with a CSV download, and Export all. `/admin/waitlist` leads here |
 | `/admin/launch` | The launch countdowns on `/install` and `/try-teams`: the moment, whether the timer shows, and the countdown line the page shows |
@@ -634,9 +645,11 @@ USER=owner PASSWORD='a long password' npm run dev
 
 ## The database
 
-Paste `supabase/migrations/20261103000000_coere.sql` into the Supabase SQL
-editor on a blank project and run it. It is the whole database in one file
-and safe to run again. Part 1 is the site analytics: three tables
+The database is the eight files in `supabase/migrations`, run in order in
+the Supabase SQL editor. `docs/launch.md` section 4.2 lists them with what
+each adds. Each is safe to run again, and the site keeps working before each
+one runs. The first, `20261103000000_coere.sql`, is the whole first
+database. Part 1 is the site analytics: three tables
 (`site_visits`, `site_events`, `site_section_views`) and three write
 functions. Part 2 is the accounts of `docs/accounts.md`: plans, profiles,
 devices, usage, the memory copy, synced settings, organizations, the running
@@ -657,10 +670,10 @@ server writes, with the secret key, through `src/lib/supabase.ts`, which is
 npm run db:check
 ```
 
-proves the migration works without a Supabase project. It boots PGlite
+proves the migrations work without a Supabase project. It boots PGlite
 (Postgres in WebAssembly), adds stand ins for what Supabase provides (the
 `anon`, `authenticated` and `service_role` roles, `auth.users` with
-`auth.uid()`, and Storage's buckets and objects), runs the migration twice,
+`auth.uid()`, and Storage's buckets and objects), runs every migration in order twice,
 then checks that the second run changed nothing, the sign up trigger, every
 server function, the running totals, the per account limits, and the Row
 Level Security rules as one person against another. It exits non zero on
@@ -678,9 +691,14 @@ else worth counting; links off the site are counted on their own. It skips
 pages shown inside a frame, and crawlers are labelled by their user agent and
 shown apart from people.
 
+It sends nothing until the visitor allows Site statistics in the cookie
+choice (`src/lib/consent`, the banner and Cookie settings in
+`src/site/consent`). Global Privacy Control or Do Not Track keeps it off.
 Nothing identifies a person. The visitor id is a random string in
-`localStorage`, no cookie is set, the referrer is cut to its host, and the
-place comes from the edge's own headers.
+`localStorage` (`site.vid`, up to 395 days), deleted when Site statistics
+is turned off, the referrer is cut to its host, and the place comes from the
+edge's own headers. `/privacy` lists every cookie and stored key the site
+uses (`src/site/content/cookies.ts`).
 
 `POST /api/site/track` is public. It checks the origin, caps the body at 8 KB,
 validates every field, allows 120 requests a minute per address, and always
@@ -714,6 +732,6 @@ npm test
 ```
 
 runs the unit tests (`src/**/*.test.ts`) with Node's test runner through
-`tsx`. `npm run db:check` checks the migration (see The database), and
+`tsx`. `npm run db:check` checks the migrations (see The database), and
 `npx next typegen && npx tsc --noEmit` checks the types, route props
 included.
