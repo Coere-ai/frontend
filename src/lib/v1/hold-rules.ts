@@ -1,5 +1,5 @@
 import type { SpentLimit } from "./gate-types";
-import { PRICES, type TokenCounts } from "./prices";
+import type { TokenCounts } from "./prices";
 import { refusedLimit } from "./spend";
 
 /**
@@ -150,8 +150,9 @@ export type HoldEvent =
  * record. When Anthropic may have billed a call whose cost was never
  * recorded, the hold stays and runs out at HOLD_SECONDS, so that spend
  * keeps counting against the limits instead of vanishing at once. Whether
- * Anthropic bills a call its caller aborted is still to be measured; if it
- * does, the hold's expected cost should be charged on abort.
+ * Anthropic bills a call its caller aborted is not measured, so a call that
+ * holds spend no longer follows its caller (followedSignal), and `aborted`
+ * comes only from a call that holds nothing.
  *
  * A batch create whose forward failed lets its hold go. Anthropic may hold
  * the batch if the connection broke after the request went, but the proxy
@@ -198,36 +199,30 @@ export async function letHoldGo(steps: { remove: () => Promise<boolean>; zero: (
 }
 
 /**
- * The most output a model can make in a second, well above any rate
- * measured on the account, for bounding what a call that ended early could
- * have been billed.
- */
-export const MAX_OUTPUT_TOKENS_PER_SECOND = 300;
-
-/**
  * What a kept hold is charged when it runs out unreleased (charge_micros;
  * reserve_spend records it as spend before it deletes the hold), or null
  * for its worst case. An expired hold used to be deleted for free, so a
  * call that outran the route could be repeated forever with nothing
- * charged. The proxy's 285 s cut, a lost record and a killed function
- * charge the worst case. A call that ended early (its caller went, a
- * connection that broke, a failed read) is charged its expected cost and
- * the most output it could have made in the time it ran, never above its
- * worst case, so a person who closes a tab mid build is not charged every
- * call's worst case. A cost known but not recorded is charged as it is.
- * A batch create's hold is kept only on a failed read, and is charged its
- * worst case, which is also its expected cost.
+ * charged. A cost known but not recorded is charged as it is. Every other
+ * kept hold (the proxy's 285 s cut, a connection that broke after it
+ * opened, a failed read, a lost record, a killed function) is charged its
+ * worst case, because what Anthropic billed for it is not known, and the
+ * monthly ceiling counts only what is bounded.
+ *
+ * A call that ended early used to be charged its expected cost and the
+ * output it could have made in the time it ran. A caller could drop the
+ * connection a second in and have a few cents charged while Anthropic
+ * billed the whole run, which let an account pass the ceiling. A call
+ * that holds spend is now seen through its caller going (followedSignal),
+ * so closing a tab mid build is settled at its real cost instead.
  */
 export function keptCharge(
   event: HoldEvent,
   call: { model: string | null; worstMicros: number; expectedMicros: number; elapsedMs: number; knownMicros?: number; batch?: boolean },
 ): number | null {
   if (holdOutcome(event, { batch: call.batch }) !== "keep") return null;
-  if (event === "record_failed") return call.knownMicros === undefined ? null : Math.max(0, Math.ceil(call.knownMicros));
-  if (event === "timeout") return null;
-  const perToken = (PRICES[call.model ?? ""] ?? PRICES["claude-opus-5-5"])!.base.output;
-  const made = Math.ceil(Math.max(0, call.elapsedMs) / 1000) * MAX_OUTPUT_TOKENS_PER_SECOND * perToken;
-  return Math.ceil(Math.min(call.worstMicros, call.expectedMicros + made));
+  if (event === "record_failed" && call.knownMicros !== undefined) return Math.max(0, Math.ceil(call.knownMicros));
+  return null;
 }
 
 /** A signal no caller ever aborts. */
@@ -238,11 +233,15 @@ const NEVER = new AbortController().signal;
  * not follow it: once Chrome closes or the laptop sleeps, the call runs to
  * its answer, is settled once and is kept sealed for the rerun, so its hold
  * goes when Anthropic answers instead of being kept to run out and charged,
- * and the rerun pays nothing. The proxy's own 285 s cut still ends it.
- * Every other call follows its caller, as before.
+ * and the rerun pays nothing. Nor does any other call that holds spend
+ * (`held`): Anthropic may bill a call whose caller went, so the proxy waits
+ * for the answer and settles its real cost. Otherwise a caller who drops
+ * the connection could leave Anthropic billing a whole run that was never
+ * metered. The proxy's own 285 s cut still ends both. A call that holds
+ * nothing (a count, a batch read) follows its caller, as before.
  */
-export function followedSignal(caller: AbortSignal, o: { keyed: boolean }): AbortSignal {
-  return o.keyed ? NEVER : caller;
+export function followedSignal(caller: AbortSignal, o: { keyed: boolean; held?: boolean }): AbortSignal {
+  return o.keyed || o.held === true ? NEVER : caller;
 }
 
 /** One model's share of a call, as settle_call and meter_batch take it. */

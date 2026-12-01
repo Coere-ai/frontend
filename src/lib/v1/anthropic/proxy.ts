@@ -35,7 +35,9 @@ import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } 
  * A message's usage and its hold's release are one settle_call before the
  * answer goes; a hold whose call may have been billed unrecorded is kept to
  * run out (holdOutcome in hold-rules.ts), and is charged as spend when it
- * does (keptCharge), so a call that outruns the route is never free. A
+ * does (keptCharge, its worst case unless its cost is known), so a call
+ * that outruns the route is never free. A call that holds spend is seen
+ * through its caller going, so its real cost is settled. A
  * call that never reached Anthropic, and a batch create whose forward
  * failed, let their holds go. A keyed message (replay.ts) is looked up
  * before any hold: a rerun of an answered call gets its sealed answer back
@@ -138,6 +140,7 @@ async function forwardAndSettle(
       body: prepared.body,
       seenThrough: outlivesCaller(op),
       keyed: claim !== null,
+      held: holdId !== null,
       cutMs: cutLeftMs(forwarded - started),
     });
     if (!up.ok) {

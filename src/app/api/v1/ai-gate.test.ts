@@ -153,6 +153,8 @@ const db = {
   /** Buckets rate_limit_hit refuses. */
   refuse: new Set<string>(),
   steps: [] as Step[],
+  /** How long a provider takes to answer. Its request ends early if the signal it was sent with aborts. */
+  providerDelayMs: 0,
 };
 
 const read = (req: IncomingMessage): Promise<string> =>
@@ -161,6 +163,18 @@ const read = (req: IncomingMessage): Promise<string> =>
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
   });
+
+/** A provider still working: it answers after `ms`, unless the request's signal aborts it first. */
+function providerWait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException("aborted", "AbortError"));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new DOMException("aborted", "AbortError"));
+    }, { once: true });
+  });
+}
 
 let server: Server;
 const realFetch = globalThis.fetch;
@@ -227,6 +241,7 @@ before(async () => {
     if (url.host === "api.anthropic.com" || url.host === "api.typesafe.ai") {
       const method = init?.method ?? (input instanceof Request ? input.method : "GET");
       db.steps.push({ what: "provider", name: `${method} ${url.host}${url.pathname}` });
+      if (db.providerDelayMs > 0) await providerWait(db.providerDelayMs, init?.signal ?? undefined);
       return providerAnswer(url, method);
     }
     return realFetch(input, init);
@@ -242,6 +257,7 @@ beforeEach(() => {
   db.reserve = { grant: true };
   db.refuse.clear();
   db.steps = [];
+  db.providerDelayMs = 0;
 });
 
 const HEADERS = { authorization: `Bearer ${TOKEN}`, "content-type": "application/json", "anthropic-version": "2023-06-01", "x-forwarded-for": "198.51.100.23" };
@@ -262,22 +278,22 @@ const CALLS: Record<AnthropicOp["op"], { method: string; path: string[]; body?: 
 /** The calls that start spend. Every other one is free at Anthropic: a count, or a read, cancel or delete of a batch already held. */
 const STARTS_SPEND: ReadonlySet<AnthropicOp["op"]> = new Set(["message", "batch_create"]);
 
-async function anthropic(op: AnthropicOp["op"]): Promise<Response> {
+async function anthropic(op: AnthropicOp["op"], o: { signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<Response> {
   const call = CALLS[op];
   const mod = (await import(pathToFileURL(join(SRC, "app/api/v1/anthropic/[...path]/route.ts")).href)) as Record<string, (req: Request, ctx: unknown) => Promise<Response>>;
   const url = `https://www.coere.ai/api/v1/anthropic/${call.path.join("/")}`;
-  const req = new Request(url, { method: call.method, headers: HEADERS, body: call.body === undefined ? undefined : JSON.stringify(call.body) });
+  const req = new Request(url, { method: call.method, headers: o.headers ?? HEADERS, body: call.body === undefined ? undefined : JSON.stringify(call.body), signal: o.signal });
   const res = await mod[call.method](req, { params: Promise.resolve({ path: call.path }) });
   await res.text().catch(() => "");
   return res;
 }
 
-async function jev(): Promise<Response> {
+async function jev(o: { headers?: Record<string, string> } = {}): Promise<Response> {
   const { POST } = await import("./jev/v1/systemone/route");
   const res = await POST(
     new Request("https://www.coere.ai/api/v1/jev/v1/systemone", {
       method: "POST",
-      headers: HEADERS,
+      headers: o.headers ?? HEADERS,
       body: JSON.stringify({ model: "jev-1.14.0", items: [{ text: "hello" }] }),
     }),
   );
@@ -330,6 +346,19 @@ describe("the Anthropic route and the spend hold", () => {
     }
   }
 
+  it("message: sees a call through to Anthropic's answer when its caller goes, so its real cost is settled", async () => {
+    // Without this a caller could drop the connection a second in: the hold was kept and charged a few
+    // cents while Anthropic billed the whole run, which let an account pass the monthly ceiling.
+    db.providerDelayMs = 80;
+    const caller = new AbortController();
+    setTimeout(() => caller.abort(), 20);
+    await anthropic("message", { signal: caller.signal });
+    assert.ok(caller.signal.aborted, "the caller went before Anthropic answered");
+    const settled = db.steps.find((s) => s.what === "rpc" && s.name === "settle_call");
+    assert.equal(settled?.args?.p_hold, HOLD, "the call was settled with its hold");
+    assert.equal(db.steps.some((s) => s.what === "table" && s.name === "PATCH spend_holds"), false, "no low charge was set on a kept hold");
+  });
+
   for (const op of Object.keys(CALLS) as AnthropicOp["op"][]) {
     if (STARTS_SPEND.has(op)) continue;
     it(`${op}: starts no spend, so it asks for no hold`, async () => {
@@ -364,6 +393,18 @@ describe("the Jev route and the spend hold", () => {
 });
 
 describe("the shared limits on every AI request", () => {
+  const signedOut = { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-forwarded-for": "198.51.100.24" };
+  for (const [name, call] of [
+    ["a message", () => anthropic("message", { headers: signedOut })],
+    ["a Jev call", () => jev({ headers: signedOut })],
+  ] as const) {
+    it(`${name} with no token is turned away with no database write`, async () => {
+      const res = await call();
+      assert.equal(res.status, 401);
+      assert.deepEqual(db.steps, []);
+    });
+  }
+
   const cases: Array<[string, () => Promise<Response>]> = [
     ["a message", () => anthropic("message")],
     ["a count", () => anthropic("count_tokens")],

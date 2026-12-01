@@ -9,6 +9,7 @@ import type { GateRefusal, SpentLimit } from "./gate-types";
 import { laneBucket, rateRetryAfter, type Lane } from "./lanes";
 import { deviceLimiter } from "./limiter";
 import { spendRetryAfter, spentLimit } from "./spend";
+import { parseBearer } from "./token";
 
 export type { GateRefusal, SpentLimit } from "./gate-types";
 
@@ -25,8 +26,10 @@ export type { GateRefusal, SpentLimit } from "./gate-types";
  * so a runaway loop does not write a security row per request.
  *
  * An AI route (`ai: true`, the Anthropic and Jev routes) also counts every
- * request in the shared limits (src/lib/security/limit.ts): per address,
- * asked while the token is checked, then per account a minute and a day.
+ * request with a token's shape in the shared limits (src/lib/security/limit.ts):
+ * per address, asked while the token is checked, then per account a minute
+ * and a day. A request with no token is refused before any of them, so it
+ * costs the database nothing.
  * They hold across server instances, where the per minute lanes below are
  * kept in each instance's memory.
  */
@@ -41,8 +44,9 @@ export type GateResult =
  * and delete the account.
  */
 export async function gate(req: Request, o: { metered: boolean; lane?: Lane | "later"; suspended?: "allow"; ai?: boolean }): Promise<GateResult> {
-  // Never rejects (hitLimit falls back to memory), so it can run beside the token check.
-  const addressHit = o.ai ? hitLimit("ai.ip", ipSubject(addressOf(req.headers))) : null;
+  // Never rejects (hitLimit falls back to memory), so it can run beside the token check. Counted only for a
+  // header with a token's shape: one without is turned away with no database write, as before the shared limits.
+  const addressHit = o.ai && parseBearer(req.headers.get("authorization")) ? hitLimit("ai.ip", ipSubject(addressOf(req.headers))) : null;
   const auth = await authenticateDevice(req);
   const address = addressHit ? await addressHit : null;
   if (address && !address.allowed) return aiRefused(address, "address", null, req.headers);

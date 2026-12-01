@@ -9,7 +9,6 @@ import {
   holdOutcome,
   keptCharge,
   letHoldGo,
-  MAX_OUTPUT_TOKENS_PER_SECOND,
   settleArgs,
   HOLD_SECONDS,
   MAX_LIVE_HOLDS,
@@ -102,27 +101,28 @@ describe("readReservation", () => {
 });
 
 describe("what a build fits at once", () => {
-  // The same rules as reserve_spend, with nothing spent yet, for calls all alike.
+  // The same rules as reserve_spend, with nothing spent yet, for calls all alike: the expected costs under
+  // the limit, the worst cases under the limit and the overrun, and, since migration 20261203200000_spend_cap,
+  // the worst cases under the $10 monthly ceiling with no overrun at all.
+  const CEILING = 10_000_000;
   const fits = (worst: number, expected: number, limit: number) => {
     let n = 0;
-    while (n < MAX_LIVE_HOLDS && (n + 1) * expected <= limit && (n + 1) * worst <= limit + OVERRUN_MICROS) n += 1;
+    while (n < MAX_LIVE_HOLDS && (n + 1) * expected <= limit && (n + 1) * worst <= limit + OVERRUN_MICROS && (n + 1) * worst <= CEILING) n += 1;
     return n;
   };
   // A Sonnet extraction: about 20k tokens of prompt.
   const call = (maxTokens: number) => ({ model: "claude-sonnet-5-5", max_tokens: maxTokens, messages: [{ role: "user", content: "word ".repeat(16_000) }] });
 
-  it("fits about 57 Sonnet calls at 16,000 max_tokens in the $10 first build, where the worst case alone fit 38", () => {
+  it("fits 27 Sonnet calls at 16,000 max_tokens in the $10 first build: the ceiling holds every worst case whole", () => {
+    // The worst case counts a token a byte, so about $0.36 a call; the expected cost alone would fit more than 100.
     const c = call(16_000);
-    const worst = worstCaseMicros(c, "direct");
-    const before = Math.floor(10_000_000 / worst);
-    const now = fits(worst, expectedCaseMicros(c, "direct"), 10_000_000);
-    assert.equal(before, 38);
-    assert.equal(now, 57);
+    assert.ok(Math.floor(CEILING / expectedCaseMicros(c, "direct")) > 100);
+    assert.equal(fits(worstCaseMicros(c, "direct"), expectedCaseMicros(c, "direct"), 10_000_000), 27);
   });
 
-  it("fits about 82 at 8,192 max_tokens", () => {
+  it("fits 35 at 8,192 max_tokens", () => {
     const c = call(8_192);
-    assert.equal(fits(worstCaseMicros(c, "direct"), expectedCaseMicros(c, "direct"), 10_000_000), 82);
+    assert.equal(fits(worstCaseMicros(c, "direct"), expectedCaseMicros(c, "direct"), 10_000_000), 35);
   });
 
   it("fits the live holds cap of Haiku calls at once", () => {
@@ -247,15 +247,13 @@ describe("keptCharge", () => {
     assert.equal(keptCharge("record_failed", { ...call, elapsedMs: 5_000 }), null);
   });
 
-  it("charges a call that ended early no more than it could have made in the time it ran", () => {
-    // Ten seconds at most MAX_OUTPUT_TOKENS_PER_SECOND tokens a second, beside the expected cost.
-    assert.equal(keptCharge("aborted", { ...call, elapsedMs: 10_000 }), 87_000 + 10 * MAX_OUTPUT_TOKENS_PER_SECOND * 10);
-    assert.equal(keptCharge("read_failed", { ...call, elapsedMs: 0 }), 87_000);
-    assert.equal(keptCharge("unreachable", { ...call, elapsedMs: 1_500 }), 87_000 + 2 * MAX_OUTPUT_TOKENS_PER_SECOND * 10);
-  });
-
-  it("never charges above the worst case, so an abort just before the cut costs what the cut would", () => {
-    assert.equal(keptCharge("aborted", { ...call, elapsedMs: 280_000 }), 260_000);
+  it("charges a call that ended early its worst case, since what Anthropic billed for it is not known", () => {
+    // A caller could drop the connection a second in and have the hold charged a few cents while Anthropic
+    // billed the whole run, which let an account pass the monthly ceiling. Held calls are now seen through
+    // their caller going, and any other early end counts its worst case.
+    assert.equal(keptCharge("aborted", { ...call, elapsedMs: 1_000 }), null);
+    assert.equal(keptCharge("read_failed", { ...call, elapsedMs: 0 }), null);
+    assert.equal(keptCharge("unreachable", { ...call, elapsedMs: 1_500 }), null);
   });
 
   it("charges a known cost that could not be recorded at that cost", () => {
@@ -276,7 +274,9 @@ describe("keptCharge", () => {
     // 200 Sonnet entries at 16,000 max_tokens: about $16 at worst, held whole.
     const batch = { model: null, worstMicros: 16_000_000, expectedMicros: 16_000_000, batch: true };
     for (const event of ["unreachable", "aborted", "timeout", "unsent"] as const) assert.equal(keptCharge(event, { ...batch, elapsedMs: 2_000 }), null, event);
-    assert.equal(keptCharge("read_failed", { ...batch, elapsedMs: 2_000 }), 16_000_000);
+    // Kept on a failed read, and charged its worst case (null leaves the hold's own amount).
+    assert.equal(holdOutcome("read_failed", { batch: true }), "keep");
+    assert.equal(keptCharge("read_failed", { ...batch, elapsedMs: 2_000 }), null);
   });
 });
 
@@ -296,9 +296,19 @@ describe("a keyed call's hold", () => {
     assert.equal(cut.reason(), "timeout");
   });
 
-  it("leaves an unkeyed call following its caller, as before", () => {
+  it("sees an unkeyed call that holds spend through its caller going too, and still cuts it at the proxy's limit", async () => {
     const caller = new AbortController();
-    const cut = cutSignal(followedSignal(caller.signal, { keyed: false }), { seenThrough: false, ms: 60_000 });
+    const cut = cutSignal(followedSignal(caller.signal, { keyed: false, held: true }), { seenThrough: false, ms: 20 });
+    caller.abort();
+    assert.equal(cut.signal?.aborted, false);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(cut.signal?.aborted, true);
+    assert.equal(cut.reason(), "timeout");
+  });
+
+  it("leaves a call that holds nothing following its caller, as before", () => {
+    const caller = new AbortController();
+    const cut = cutSignal(followedSignal(caller.signal, { keyed: false, held: false }), { seenThrough: false, ms: 60_000 });
     caller.abort();
     assert.equal(cut.signal?.aborted, true);
     assert.equal(cut.reason(), "aborted");
