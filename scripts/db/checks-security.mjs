@@ -76,6 +76,10 @@ async function checkWriterAndAutoBlocks(db) {
   equal("and the row is still written", await one(db, "null ip", "select count(*)::int from public.security_events where kind = 'sign_in_failed' and ip is null"), 1);
   equal("a range is not an address", (await note(db, "sign_in_failed", "10.0.0.0/8")).blocked, false);
   equal("a kind with no rule never blocks", (await note(db, "sign_in", "203.0.113.50", { weight: 5000 })).blocked, false);
+  // The site's own limiters throttle these already; a block would shut a whole school or office out of the site.
+  for (const kind of ["rate_limited", "sign_in_failed", "token_rejected", "connect_refused"]) {
+    equal(`${kind} never blocks an address, however many`, (await note(db, kind, "203.0.113.51", { weight: 10000 })).blocked, false);
+  }
 
   equal("past the rule's hits the address is blocked", await note(db, "scanner_probe", "203.0.113.7", { weight: 25 }), { blocked: true });
   equal("the proxy's list holds it", await asServer(db, () => rows(db, "active", "select target from public.active_ip_blocks()")), [{ target: "203.0.113.7/32" }]);
@@ -94,6 +98,62 @@ async function checkWriterAndAutoBlocks(db) {
   await db.exec("begin");
   await refused(db, "a block of the whole internet is refused", "insert into public.ip_blocks (target) values ('0.0.0.0/0')", /ip_blocks_range_sane/);
   await db.exec("rollback");
+
+  // The automatic counter's key is a salted hash, never the address or an unsalted md5 of it.
+  const keys = await rows(db, "auto keys", "select key from public.rate_limits where bucket = 'auto.scanner_probe'");
+  check("automatic counters are kept", keys?.length > 0);
+  check("under a salted 64 character hash", keys?.every((k) => /^[0-9a-f]{64}$/.test(k.key)), JSON.stringify(keys));
+  equal("not md5 of the address", await one(db, "md5", "select count(*)::int from public.rate_limits where key = md5('auto:203.0.113.7')"), 0);
+}
+
+async function checkIpv6Units(db) {
+  for (let i = 1; i <= 21; i++) await note(db, "scanner_probe", `2001:db8:5:5::${i.toString(16)}`);
+  equal("a probe from 21 addresses in one IPv6 /64 blocks the /64", await asServer(db, () => one(db, "v6", "select public.ip_is_blocked('2001:db8:5:5:ffff::1')")), true);
+  equal("the block names the /64", await one(db, "v6 target", "select target::text from public.ip_blocks where source = 'auto' and family(target) = 6"), "2001:db8:5:5::/64");
+  equal("the next /64 is open", await asServer(db, () => one(db, "v6 next", "select public.ip_is_blocked('2001:db8:5:6::1')")), false);
+}
+
+async function checkUnblockAndLiftClearCounters(db) {
+  equal("an address is blocked automatically", (await note(db, "scanner_probe", "203.0.113.60", { weight: 25 })).blocked, true);
+  const id = await one(db, "auto id", "select id from public.ip_blocks where source = 'auto' and target = '203.0.113.60/32' and lifted_at is null");
+  equal("the operator unblocks it", await asServer(db, () => one(db, "unblock auto", "select public.security_unblock($1)", [id])), true);
+  equal("its next probe does not block it again at once", (await note(db, "scanner_probe", "203.0.113.60")).blocked, false);
+  equal("so no new block went in", await one(db, "no reblock", "select count(*)::int from public.ip_blocks where target = '203.0.113.60/32' and lifted_at is null"), 0);
+  equal("a full rule's worth still blocks it", (await note(db, "scanner_probe", "203.0.113.60", { weight: 25 })).blocked, true);
+  equal("for an hour, since the unblocked one does not count toward a day", await one(db, "after unblock", "select round(extract(epoch from max(expires_at) - now()) / 60)::int from public.ip_blocks where target = '203.0.113.60/32'"), 60);
+
+  equal("another address is blocked automatically", (await note(db, "scanner_probe", "203.0.113.61", { weight: 25 })).blocked, true);
+  await asServer(db, () => one(db, "lift auto", "select public.security_lift('ip', $1, '203.0.113.61', 'office', 24, '203.0.113.61')", [KEY]));
+  equal("a lift lifts the block", await asServer(db, () => one(db, "lifted auto", "select public.ip_is_blocked('203.0.113.61')")), false);
+  equal("and while it lasts no rule blocks the address", (await note(db, "scanner_probe", "203.0.113.61", { weight: 1000 })).blocked, false);
+
+  equal("an IPv6 /64 is blocked automatically", (await note(db, "scanner_probe", "2001:db8:7:7::1", { weight: 25 })).blocked, true);
+  const v6 = await one(db, "v6 id", "select id from public.ip_blocks where source = 'auto' and target = '2001:db8:7:7::/64' and lifted_at is null");
+  await asServer(db, () => one(db, "unblock v6", "select public.security_unblock($1)", [v6]));
+  equal("unblocking the /64 clears its counter too", (await note(db, "scanner_probe", "2001:db8:7:7::99")).blocked, false);
+}
+
+async function checkManualBlocksSurviveFlood(db) {
+  await asServer(db, () => one(db, "manual forever", "select public.security_block('198.51.100.99', 'abuser', null)"));
+  await db.query(`insert into public.ip_blocks (target, source, expires_at)
+                  select ('2001:db8:' || to_hex(g / 65536) || ':' || to_hex(g % 65536) || '::/64')::cidr, 'auto', now() + interval '1 hour'
+                    from generate_series(1, 10050) g`);
+  const list = await asServer(db, () => rows(db, "flooded list", "select target from public.active_ip_blocks()"));
+  check("a manual block stays on the proxy's list under 10000 newer automatic ones", list?.some((r) => r.target === "198.51.100.99/32"), String(list?.length));
+  equal("automatic blocks are capped at 10000", list?.filter((r) => r.target.includes(":")).length, 10000);
+  await db.query("delete from public.ip_blocks where target <<= '2001:db8::/32' and source = 'auto' and created_at > now() - interval '1 minute' and masklen(target) = 64 and target::text like '2001:db8:%' and target::text not in ('2001:db8:5:5::/64', '2001:db8:7:7::/64')");
+}
+
+async function checkUpkeep(db) {
+  await db.query("update public.security_upkeep set forgot_at = now() - interval '2 hours'");
+  check("upkeep runs when an hour has passed", (await asServer(db, () => one(db, "upkeep", "select public.security_upkeep()"))) >= 0);
+  equal("and not again within the hour", await asServer(db, () => one(db, "upkeep again", "select public.security_upkeep()")), -1);
+  await db.query("insert into public.rate_limits (bucket, key, window_start, hits) values ('old.thing', $1, now() - interval '9 days', 1) on conflict do nothing", [KEY2]);
+  await db.query("insert into public.security_events (kind, created_at) values ('scanner_probe', now() - interval '91 days'), ('sign_in', now() - interval '91 days')");
+  await asServer(db, () => one(db, "forget old", "select public.security_forget_old_ips(5000)"));
+  equal("limiter rows past their window are cleared", await one(db, "old window", "select count(*)::int from public.rate_limits where bucket = 'old.thing'"), 0);
+  equal("probe rows go after 90 days", await one(db, "old probe", "select count(*)::int from public.security_events where kind = 'scanner_probe' and created_at < now() - interval '90 days'"), 0);
+  equal("account rows stay", await one(db, "old sign in", "select count(*)::int from public.security_events where kind = 'sign_in' and created_at < now() - interval '90 days'"), 1);
 }
 
 async function checkManualBlocksAndLifts(db) {
@@ -154,10 +214,11 @@ async function checkLocked(db) {
       "select * from public.active_ip_blocks()",
       "select * from public.admin_security_ips(now(), 10)",
       "select public.security_lift('ip', '0123456789abcdef', '', '', 1)",
+      "select public.security_upkeep()",
     ]) {
       await refused(db, `a person cannot run ${sql.slice(7, 40)}`, sql, /permission denied/);
     }
-    for (const table of ["rate_limits", "ip_blocks", "security_lifts", "security_event_kinds"]) {
+    for (const table of ["rate_limits", "ip_blocks", "security_lifts", "security_event_kinds", "security_secret", "security_upkeep"]) {
       await refused(db, `a person cannot read ${table}`, `select * from public.${table}`, /permission denied/);
     }
   });
@@ -172,8 +233,12 @@ export async function checkSecurityCore(bootDatabase, sql) {
   await checkLimiter(db);
   await checkKinds(db);
   await checkWriterAndAutoBlocks(db);
+  await checkIpv6Units(db);
+  await checkUnblockAndLiftClearCounters(db);
+  await checkManualBlocksSurviveFlood(db);
   await checkManualBlocksAndLifts(db);
   await checkForget(db);
+  await checkUpkeep(db);
   await checkReader(db);
   await checkLocked(db);
 
@@ -185,6 +250,7 @@ export async function checkSecurityCore(bootDatabase, sql) {
   } catch (error) {
     check("a rerun over rows of the new kinds works", false, error.message);
   }
+  equal("a rerun keeps the salt", await one(db, "salt count", "select count(*)::int from public.security_secret"), 1);
   equal("the key is still a foreign key", await one(db, "fk after", "select contype::text from pg_constraint where conname = 'security_events_kind_known'"), "f");
   check("the new kinds' rows are kept", (await one(db, "kept", "select count(*)::int from public.security_events where kind in ('scanner_probe', 'ip_blocked', 'limit_lifted')")) > 0);
   await db.close();

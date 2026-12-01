@@ -52,7 +52,7 @@ export async function seedSecurity(db, people, now) {
   await insertRows(db, "public.ip_blocks", [
     { target: "203.0.113.45/32", source: "auto", reason: "Automatic: scanner probe", created_at: at(84), expires_at: at(-36) },
     { target: "192.0.2.0/24", source: "manual", reason: "Password guessing from a hosting range", created_at: at(250), expires_at: at(-6 * 24 * 60) },
-    { target: "203.0.113.120/32", source: "auto", reason: "Automatic: rate limited", created_at: at(3 * 24 * 60), expires_at: at(3 * 24 * 60 - 60) },
+    { target: "203.0.113.120/32", source: "auto", reason: "Automatic: suspicious request", created_at: at(3 * 24 * 60), expires_at: at(3 * 24 * 60 - 60) },
   ]);
   await insertRows(db, "public.security_lifts", [
     { kind: "ip", key_hash: "5d41402abc4b2a76b9719d911017c592", label: "198.51.100.64", reason: "A school lab behind one address", created_at: at(2 * 24 * 60), expires_at: at(-5 * 24 * 60) },

@@ -4192,17 +4192,78 @@ as $$
                     and p_ip <<= b.target);
 $$;
 
--- Every live block, for the proxy's cache. At most 10000, newest first.
+-- Every live block, for the proxy's cache: every manual block, then the
+-- newest 10000 automatic ones. Only the automatic ones are capped, so a
+-- flood of automatic blocks can never push an operator's block off the
+-- list the proxy enforces.
 create or replace function public.active_ip_blocks()
 returns table (target text, expires_at timestamptz)
 language sql
 stable
 set search_path = ''
 as $$
-  select b.target::text, b.expires_at from public.ip_blocks b
-   where b.lifted_at is null and (b.expires_at is null or b.expires_at > now())
-   order by b.created_at desc
-   limit 10000;
+  (select b.target::text, b.expires_at from public.ip_blocks b
+    where b.source = 'manual' and b.lifted_at is null and (b.expires_at is null or b.expires_at > now()))
+  union all
+  (select b.target::text, b.expires_at from public.ip_blocks b
+    where b.source = 'auto' and b.lifted_at is null and (b.expires_at is null or b.expires_at > now())
+    order by b.created_at desc
+    limit 10000);
+$$;
+
+-- The secret behind the automatic rules' counter keys, made once here from
+-- Postgres's strong random source and never shown anywhere. The counters
+-- live in rate_limits like every limit, and their key must not be
+-- something a reader can turn back into an address (md5 of an IPv4
+-- address is undone in seconds).
+create table if not exists public.security_secret (
+  id   boolean primary key default true,
+  salt text    not null,
+
+  constraint security_secret_one check (id),
+  constraint security_secret_long check (char_length(salt) >= 32)
+);
+
+alter table public.security_secret enable row level security;
+revoke all on public.security_secret from anon, authenticated, service_role;
+
+insert into public.security_secret (id, salt)
+values (true, replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
+on conflict (id) do nothing;
+
+-- The unit an automatic rule counts and blocks: the IPv4 address, or the
+-- IPv6 /64 it sits in (one IPv6 machine is handed a whole /64, so counting
+-- its addresses apart would let it rotate past every rule).
+create or replace function public.security_auto_unit(p_ip inet)
+returns cidr
+language sql
+immutable
+set search_path = ''
+as $$
+  select network(set_masklen(p_ip, case when family(p_ip) = 4 then 32 else 64 end));
+$$;
+
+-- The automatic counter's key for one unit: SHA-256 of the secret and the unit.
+create or replace function public.security_auto_key(p_unit cidr)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select encode(sha256(convert_to(s.salt || '|' || p_unit::text, 'UTF8')), 'hex')
+    from public.security_secret s where s.id;
+$$;
+
+-- Clears every automatic counter of the unit that holds p_ip, after an
+-- operator's unblock or lift, so the next event does not block it again.
+create or replace function public.security_clear_auto(p_ip inet)
+returns void
+language sql
+set search_path = ''
+as $$
+  delete from public.rate_limits r
+   where r.bucket like 'auto.%' and r.key = public.security_auto_key(public.security_auto_unit(p_ip));
 $$;
 
 -- An operator's block of an address or range, for p_minutes or (null) until
@@ -4244,7 +4305,9 @@ begin
 end;
 $$;
 
--- Lifts one block. True when it was live.
+-- Lifts one block. True when it was live. For a block of one address or one
+-- IPv6 /64 it also clears that unit's automatic counters, so its next event
+-- does not block it again at once.
 create or replace function public.security_unblock(p_id bigint)
 returns boolean
 language plpgsql
@@ -4259,6 +4322,10 @@ begin
   returning b.target into v_target;
   if v_target is null then
     return false;
+  end if;
+  -- One address or one /64: its automatic counters start again from zero.
+  if (family(v_target) = 4 and masklen(v_target) = 32) or (family(v_target) = 6 and masklen(v_target) >= 64) then
+    perform public.security_clear_auto(host(v_target)::inet);
   end if;
   insert into public.security_events (kind, ip, route, reason)
   values ('ip_unblocked', case when masklen(v_target) in (32, 128) then host(v_target)::inet end, '/admin/security', 'Unblocked by the operator');
@@ -4289,7 +4356,16 @@ create table if not exists public.security_lifts (
   constraint security_lifts_reason_sane check (char_length(reason) <= 200)
 );
 
+-- auto_key is the automatic counter key of a lifted address's unit
+-- (security_auto_key): while the lift lasts, no automatic rule blocks it.
+alter table public.security_lifts
+  add column if not exists auto_key text;
+alter table public.security_lifts
+  drop constraint if exists security_lifts_auto_key_hashed,
+  add constraint security_lifts_auto_key_hashed check (auto_key is null or auto_key ~ '^[0-9a-f]{64}$');
+
 create index if not exists security_lifts_key_idx on public.security_lifts (kind, key_hash) where revoked_at is null;
+create index if not exists security_lifts_auto_idx on public.security_lifts (auto_key) where revoked_at is null and auto_key is not null;
 
 alter table public.security_lifts enable row level security;
 revoke all on public.security_lifts from anon, authenticated;
@@ -4297,7 +4373,9 @@ grant select, insert, update, delete on public.security_lifts to service_role;
 
 -- Lifts a device or address for p_hours (1 hour to 90 days), clears every
 -- limiter window of its key, and for an address (p_ip) lifts a live block of
--- exactly that address. Answers the lift's id.
+-- exactly that address or its IPv6 /64, clears its automatic counters, and
+-- keeps the automatic rules off it while the lift lasts. Answers the lift's
+-- id.
 create or replace function public.security_lift(
   p_kind text, p_key_hash text, p_label text, p_reason text, p_hours integer, p_ip text default null
 ) returns bigint
@@ -4306,24 +4384,33 @@ security invoker
 set search_path = ''
 as $$
 declare
-  v_id bigint;
-  v_ip inet;
+  v_id   bigint;
+  v_ip   inet;
+  v_unit cidr;
 begin
-  insert into public.security_lifts (kind, key_hash, label, reason, expires_at)
-  values (p_kind, p_key_hash, left(coalesce(p_label, ''), 64), left(coalesce(btrim(p_reason), ''), 200),
-          now() + make_interval(hours => least(greatest(coalesce(p_hours, 24), 1), 2160)))
-  returning id into v_id;
-  perform public.rate_limit_clear(p_key_hash);
   if p_ip is not null then
     begin
       v_ip := btrim(p_ip)::inet;
     exception when others then
       v_ip := null;
     end;
+    if v_ip is not null and masklen(v_ip) not in (32, 128) then
+      v_ip := null;
+    end if;
   end if;
   if v_ip is not null then
+    v_unit := public.security_auto_unit(v_ip);
+  end if;
+  insert into public.security_lifts (kind, key_hash, label, reason, expires_at, auto_key)
+  values (p_kind, p_key_hash, left(coalesce(p_label, ''), 64), left(coalesce(btrim(p_reason), ''), 200),
+          now() + make_interval(hours => least(greatest(coalesce(p_hours, 24), 1), 2160)),
+          case when v_unit is not null then public.security_auto_key(v_unit) end)
+  returning id into v_id;
+  perform public.rate_limit_clear(p_key_hash);
+  if v_ip is not null then
     update public.ip_blocks b set lifted_at = now()
-     where b.lifted_at is null and b.target = v_ip::cidr;
+     where b.lifted_at is null and (b.target = v_ip::cidr or b.target = v_unit);
+    perform public.security_clear_auto(v_ip);
   end if;
   insert into public.security_events (kind, ip, route, reason)
   values ('limit_lifted', v_ip, '/admin/security',
@@ -4363,7 +4450,10 @@ $$;
 -- Drops what the 30 day promise covers, at most p_limit rows of each: the
 -- raw address of events older than 30 days (the keyed hash stays), blocks
 -- lifted or expired more than 30 days ago, and lifts ended more than 30
--- days ago. Answers how many rows it changed.
+-- days ago. It also clears limiter windows that ended more than 8 days
+-- ago, and the proxy's own rows (probes and blocked requests) once they
+-- are older than the console's longest view, 90 days. Answers how many rows
+-- it changed.
 create or replace function public.security_forget_old_ips(p_limit integer)
 returns integer
 language plpgsql
@@ -4390,17 +4480,79 @@ begin
    where l.ctid = any(array(select t.ctid from public.security_lifts t
                              where coalesce(t.revoked_at, t.expires_at) < v_cutoff limit v_limit));
   get diagnostics v_n = row_count;
+  v_total := v_total + v_n;
+  delete from public.rate_limits r
+   where r.ctid = any(array(select t.ctid from public.rate_limits t
+                             where t.window_start < now() - interval '8 days' limit v_limit));
+  get diagnostics v_n = row_count;
+  v_total := v_total + v_n;
+  delete from public.security_events e
+   where e.ctid = any(array(select t.ctid from public.security_events t
+                             where t.kind in ('scanner_probe', 'suspicious_request', 'blocked_request')
+                               and t.created_at < now() - interval '90 days' limit v_limit));
+  get diagnostics v_n = row_count;
   return v_total + v_n;
 end;
 $$;
 
--- The automatic block rules: an address that goes past max_hits of one
--- kind inside window_seconds is blocked for an hour, or a day once it has
--- been blocked automatically twice in the last 7 days. Kept here, next to
--- the writer, so every server instance applies the same rule. The sign in
--- rules sit under the sign in limits (10 tries in 15 minutes an address):
--- an address that keeps failing at the limit for an hour, or fails the
--- admin form 9 times, is blocked.
+-- When security_forget_old_ips last ran from security_upkeep. One row.
+create table if not exists public.security_upkeep (
+  id        boolean     primary key default true,
+  forgot_at timestamptz not null default '-infinity',
+
+  constraint security_upkeep_one check (id)
+);
+
+alter table public.security_upkeep enable row level security;
+revoke all on public.security_upkeep from anon, authenticated;
+grant select, update on public.security_upkeep to service_role;
+
+insert into public.security_upkeep (id) values (true) on conflict (id) do nothing;
+
+-- Runs security_forget_old_ips at most once an hour, whoever asks: every
+-- security event, and each server instance's proxy once an hour. Answers
+-- how many rows it changed, or -1 when it was not due. Two callers at once
+-- cannot both run it: the second waits on the row and then finds it fresh.
+-- With pg_cron installed it also runs on its own every hour (below), so the
+-- promise holds on a site nobody visits.
+create or replace function public.security_upkeep()
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  update public.security_upkeep u set forgot_at = now()
+   where u.id and u.forgot_at < now() - interval '1 hour';
+  if not found then
+    return -1;
+  end if;
+  return public.security_forget_old_ips(50000);
+end;
+$$;
+
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_extension where extname = 'pg_cron') then
+    execute $cron$select cron.schedule('coere-security-upkeep', '17 * * * *', 'select public.security_forget_old_ips(50000)')$cron$;
+  end if;
+exception when others then
+  raise notice 'security upkeep not scheduled: %', sqlerrm;
+end;
+$$;
+
+-- The automatic block rules: an address (an IPv6 /64 counts as one) that
+-- goes past max_hits of one kind inside window_seconds is blocked from the
+-- whole site for an hour, or a day once it has been blocked automatically
+-- twice in the last 7 days. Kept here, next to the writer, so every server
+-- instance applies the same rule.
+--
+-- Only clear abuse blocks: scanner paths and attack patterns, and the admin
+-- form, which only the operator has any reason to use. Failed sign ins,
+-- refused tokens, connect refusals and rate limit hits have no rule: the
+-- site's own limits already throttle those at the step itself, and a block
+-- would shut a whole school or office behind one address out of the site,
+-- the extension's AI path included.
 create or replace function public.security_auto_rule(p_kind text)
 returns table (max_hits integer, window_seconds integer)
 language sql
@@ -4410,11 +4562,7 @@ as $$
   select r.max_hits, r.window_seconds from (values
     ('scanner_probe', 20, 600),
     ('suspicious_request', 20, 600),
-    ('sign_in_failed', 20, 3600),
-    ('admin_sign_in_failed', 8, 900),
-    ('rate_limited', 60, 600),
-    ('token_rejected', 120, 600),
-    ('connect_refused', 60, 600)
+    ('admin_sign_in_failed', 8, 900)
   ) as r(kind, max_hits, window_seconds)
   where r.kind = p_kind;
 $$;
@@ -4423,8 +4571,9 @@ $$;
 -- caller's address as text; one that does not parse, or a range, is stored
 -- as null. p_weight is how many requests the row stands for (1 to 10000).
 -- p_auto false skips the rules, for an address the owner never blocks
--- (SECURITY_ALLOW_IPS). Answers {"blocked": true} when this event started a
--- block.
+-- (SECURITY_ALLOW_IPS) and for a probe another site made a browser send.
+-- An address under a live lift is never blocked automatically. Answers
+-- {"blocked": true} when this event started a block.
 create or replace function public.security_note(
   p_kind    text,
   p_ip      text    default null,
@@ -4443,6 +4592,8 @@ set search_path = ''
 as $$
 declare
   v_ip      inet;
+  v_unit    cidr;
+  v_key     text;
   v_weight  integer := least(greatest(coalesce(p_weight, 1), 1), 10000);
   v_rule    record;
   v_hit     jsonb;
@@ -4463,9 +4614,7 @@ begin
   insert into public.security_events (kind, user_id, org_id, ip_hash, ip, route, reason, country, hits)
   values (p_kind, p_user, p_org, p_ip_hash, v_ip, left(p_route, 200), left(p_reason, 200), left(p_country, 8), v_weight);
 
-  if random() < 0.02 then
-    perform public.security_forget_old_ips(5000);
-  end if;
+  perform public.security_upkeep();
 
   if not coalesce(p_auto, true) or v_ip is null then
     return jsonb_build_object('blocked', false);
@@ -4474,16 +4623,23 @@ begin
   if not found then
     return jsonb_build_object('blocked', false);
   end if;
-  v_hit := public.rate_limit_hit('auto.' || p_kind, md5('auto:' || host(v_ip)), v_rule.max_hits, v_rule.window_seconds, v_weight);
+  v_unit := public.security_auto_unit(v_ip);
+  v_key := public.security_auto_key(v_unit);
+  if exists (select 1 from public.security_lifts l
+              where l.auto_key = v_key and l.revoked_at is null and l.expires_at > now()) then
+    return jsonb_build_object('blocked', false);
+  end if;
+  v_hit := public.rate_limit_hit('auto.' || p_kind, v_key, v_rule.max_hits, v_rule.window_seconds, v_weight);
   if (v_hit ->> 'allowed')::boolean or public.ip_is_blocked(v_ip) then
     return jsonb_build_object('blocked', false);
   end if;
 
+  -- An automatic block the operator lifted does not count toward the day long one.
   select count(*) into v_recent from public.ip_blocks b
-   where b.source = 'auto' and b.target = v_ip::cidr and b.created_at > now() - interval '7 days';
+   where b.source = 'auto' and b.target = v_unit and b.lifted_at is null and b.created_at > now() - interval '7 days';
   v_minutes := case when v_recent >= 2 then 1440 else 60 end;
   insert into public.ip_blocks (target, source, reason, expires_at)
-  values (v_ip::cidr, 'auto', left('Automatic: ' || replace(p_kind, '_', ' '), 200), now() + make_interval(mins => v_minutes));
+  values (v_unit, 'auto', left('Automatic: ' || replace(p_kind, '_', ' '), 200), now() + make_interval(mins => v_minutes));
   insert into public.security_events (kind, ip_hash, ip, route, reason)
   values ('ip_blocked', p_ip_hash, v_ip, left(p_route, 200),
           left('Blocked for ' || case when v_minutes = 60 then 'an hour' else 'a day' end || ' after too many ' || replace(p_kind, '_', ' ') || ' events', 200));
@@ -4542,6 +4698,10 @@ revoke all on function public.security_forget_old_ips(integer) from public, anon
 revoke all on function public.security_auto_rule(text) from public, anon, authenticated;
 revoke all on function public.security_note(text, text, text, uuid, uuid, text, text, text, integer, boolean) from public, anon, authenticated;
 revoke all on function public.admin_security_ips(timestamptz, integer) from public, anon, authenticated;
+revoke all on function public.security_auto_unit(inet) from public, anon, authenticated;
+revoke all on function public.security_auto_key(cidr) from public, anon, authenticated;
+revoke all on function public.security_clear_auto(inet) from public, anon, authenticated;
+revoke all on function public.security_upkeep() from public, anon, authenticated;
 
 grant execute on function public.rate_limit_hit(text, text, integer, integer, integer) to service_role;
 grant execute on function public.rate_limit_clear(text) to service_role;
@@ -4556,6 +4716,10 @@ grant execute on function public.security_forget_old_ips(integer) to service_rol
 grant execute on function public.security_auto_rule(text) to service_role;
 grant execute on function public.security_note(text, text, text, uuid, uuid, text, text, text, integer, boolean) to service_role;
 grant execute on function public.admin_security_ips(timestamptz, integer) to service_role;
+grant execute on function public.security_auto_unit(inet) to service_role;
+grant execute on function public.security_auto_key(cidr) to service_role;
+grant execute on function public.security_clear_auto(inet) to service_role;
+grant execute on function public.security_upkeep() to service_role;
 
 -- ===========================================================================
 -- END migration 20261203000000_security_core
