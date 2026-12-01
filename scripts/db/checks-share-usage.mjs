@@ -50,7 +50,7 @@ const PRODUCT = {
 };
 
 // Readers with no feature count among their columns at all.
-const NONE = ["admin_levels", "admin_storage_totals", "admin_storage_usage", "admin_table_stats", "admin_top_accounts", "admin_usage_by_model"];
+const NONE = ["admin_levels", "admin_security_ips", "admin_storage_totals", "admin_storage_usage", "admin_table_stats", "admin_top_accounts", "admin_usage_by_model"];
 
 async function seed(db) {
   const today = "(now() at time zone 'utc')::date";
