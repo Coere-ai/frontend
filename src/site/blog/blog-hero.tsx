@@ -1,3 +1,4 @@
+import GlassSurface from "@/site/bits/GlassSurface";
 import Link from "@/site/i18n/link";
 import { SplitHero } from "@/site/blocks/split-hero";
 import type { Post } from "@/site/content/posts";
@@ -6,13 +7,33 @@ import { BlogBackdrop } from "./blog-backdrop";
 import { PostCover } from "./post-cover";
 import { PostMeta } from "./post-meta";
 
-/** The newest post as the hero's picture: its cover in a dark glass card, its meta and title under it in light type. */
+/**
+ * The newest post as the hero's picture: its cover, then its meta and title
+ * in light type, on the navbar's own glass (the same GlassSurface and
+ * settings), filling the card behind its content.
+ */
 function NewestPost({ post }: { post: Post }) {
   return (
     <Link
       href={`/blog/${post.slug}`}
-      className="group block rounded-[26px] bg-[rgba(14,14,28,0.5)] p-2.5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14),inset_0_1px_0_rgba(255,255,255,0.18),0_40px_120px_-30px_rgba(0,0,0,0.8)] backdrop-blur-xl backdrop-saturate-150 transition-colors duration-300 hover:bg-[rgba(24,24,44,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-300"
+      className="group relative isolate block rounded-[26px] p-2.5 shadow-[0_40px_120px_-30px_rgba(0,0,0,0.8)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-300"
     >
+      <GlassSurface
+        width="100%"
+        height="100%"
+        borderRadius={26}
+        backgroundOpacity={0.62}
+        saturation={1.5}
+        brightness={52}
+        opacity={0.9}
+        blur={10}
+        displace={0.5}
+        distortionScale={-80}
+        redOffset={0}
+        greenOffset={2}
+        blueOffset={4}
+        className="absolute! inset-0 -z-10 bg-[rgba(14,14,28,0.5)]! shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14),inset_0_1px_0_rgba(255,255,255,0.18),0_12px_32px_-14px_rgba(0,0,0,0.6)]! transition-[background-color] duration-300 group-hover:bg-[rgba(24,24,44,0.55)]!"
+      />
       <PostCover
         post={post}
         priority
