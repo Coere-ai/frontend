@@ -181,8 +181,8 @@ export async function checkAdminReaders(db) {
   await as(db, "service_role", null, async () => {
     const tables = await rows(db, "admin_table_stats", "select * from public.admin_table_stats()");
     const pub = (tables ?? []).filter((t) => t.schema_name === "public");
-    // 27 tables, first_build_daily and sign_up_attempts from 20261125000000_proxy_settle, call_replay, six rollups from 20261126100000_activity, and rate_limits, security_event_kinds, ip_blocks, security_lifts, security_secret and security_upkeep from 20261203000000_security_core.
-    equal("admin_table_stats lists every public table", pub.length, 42);
+    // 27 tables, first_build_daily and sign_up_attempts from 20261125000000_proxy_settle, call_replay, six rollups from 20261126100000_activity, and rate_limits, security_event_kinds, ip_blocks, security_lifts, security_secret and security_upkeep from 20261203000000_security_core, and auth_codes, device_sign_ups, trusted_devices and email_log from 20261203100000_email_auth.
+    equal("admin_table_stats lists every public table", pub.length, 46);
     check("admin_table_stats lists product_interest and site_settings", ["product_interest", "site_settings"].every((name) => pub.some((t) => t.table_name === name)));
     equal("every public table has Row Level Security on", pub.filter((t) => !t.rls_enabled).map((t) => t.table_name), []);
     equal("admin_table_stats counts policies", pub.find((t) => t.table_name === "profiles")?.policy_count, 2);
