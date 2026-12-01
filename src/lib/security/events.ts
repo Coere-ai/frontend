@@ -60,7 +60,14 @@ export type SecurityKind =
   | "blocked_request"
   | "ip_blocked"
   | "ip_unblocked"
-  | "limit_lifted";
+  | "limit_lifted"
+  | "code_failed"
+  | "sign_up_refused"
+  | "password_reset"
+  | "email_set"
+  | "device_trusted"
+  | "email_bounced"
+  | "email_failed";
 
 /** The first 16 hex characters of HMAC-SHA256(address, SECURITY_SALT). Null with no address. */
 export function ipHash(headers: Headers): string | null {

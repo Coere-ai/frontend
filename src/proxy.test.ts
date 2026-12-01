@@ -142,7 +142,7 @@ test("the public frame headers in next.config.ts leave every page the proxy give
   const rules = ((await nextConfig.headers?.()) ?? []).filter((rule) => rule.headers.some((h) => /^(content-security-policy|x-frame-options)$/i.test(h.key)));
   const framed = (path: string) => rules.some((rule) => getPathMatch(rule.source, { strict: true })(path) !== false);
   // Two policies on one answer both apply, so the public frame-src 'self' would block the extension frame.
-  for (const path of ["/welcome", "/dashboard", "/dashboard/memory", "/sign-in", "/sign-up", "/sign-out", "/connect", "/account", "/admin", "/admin/users"]) {
+  for (const path of ["/welcome", "/dashboard", "/dashboard/memory", "/sign-in", "/sign-up", "/reset-password", "/sign-out", "/connect", "/account", "/admin", "/admin/users"]) {
     assert.equal(framed(path), false, path);
   }
   for (const path of ["/", "/about", "/install", "/welcome-pack", "/accounts"]) assert.equal(framed(path), true, path);
@@ -186,7 +186,9 @@ test("every answer carries the site wide security headers, and private pages ref
   assert.match(header("permissions-policy"), /camera=\(\).*microphone=\(\).*geolocation=\(\)/);
   assert.equal(header("x-content-type-options"), "nosniff");
   assert.equal(header("cross-origin-opener-policy"), "same-origin-allow-popups");
-  const page = await proxy(request("/sign-in"));
-  assert.equal(page.headers.get("x-frame-options"), "DENY");
-  assert.match(page.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+  for (const path of ["/sign-in", "/sign-up", "/reset-password"]) {
+    const page = await proxy(request(path));
+    assert.equal(page.headers.get("x-frame-options"), "DENY", path);
+    assert.match(page.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/, path);
+  }
 });

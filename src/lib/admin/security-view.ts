@@ -38,6 +38,13 @@ export const KIND_LABEL: Record<string, string> = {
   ip_blocked: "Address blocked",
   ip_unblocked: "Address unblocked",
   limit_lifted: "Limit lifted",
+  code_failed: "Wrong email code",
+  sign_up_refused: "Sign up refused",
+  password_reset: "Password reset",
+  email_set: "Email added",
+  device_trusted: "Device trusted",
+  email_bounced: "Email bounced",
+  email_failed: "Email not sent",
 };
 
 /** A kind's label, or the kind itself with spaces for one added later. */
@@ -46,7 +53,7 @@ export function kindLabel(kind: string): string {
 }
 
 /** The same kinds security_event_kinds marks suspicious. */
-export const SUSPICIOUS = new Set(["sign_in_failed", "token_rejected", "rate_limited", "connect_refused", "admin_sign_in_failed", "scanner_probe", "suspicious_request", "blocked_request"]);
+export const SUSPICIOUS = new Set(["sign_in_failed", "token_rejected", "rate_limited", "connect_refused", "admin_sign_in_failed", "scanner_probe", "suspicious_request", "blocked_request", "code_failed", "sign_up_refused"]);
 
 export interface SecurityEventView {
   id: number;

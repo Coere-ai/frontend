@@ -71,6 +71,19 @@ export const LIMITS = {
   "export.user": { max: 5, windowSeconds: 3600 },
   /** Download memory file links, per account. */
   "memory_file.user": { max: 20, windowSeconds: 3600 },
+  /** Accounts made from one address a day (docs/accounts.md 3.2). Read before a sign up, counted when the account is made. */
+  "sign_up.ip_day": { max: 3, windowSeconds: 86400 },
+  /** Email codes sent, per address and per email address (sign up, sign in, reset, adding an email). */
+  "email_code.ip": { max: 10, windowSeconds: 3600 },
+  "email_code.email": { max: 5, windowSeconds: 3600 },
+  /** Tries at an email code, per address, on top of each code's own 5. */
+  "code_try.ip": { max: 30, windowSeconds: 15 * 60 },
+  /** Password reset requests, per address. */
+  "reset.ip": { max: 10, windowSeconds: 3600 },
+  /** The admin Email page's check email, per address. */
+  "email_check.ip": { max: 5, windowSeconds: 3600 },
+  /** Resend's delivery webhook, per address. */
+  "email_webhook.ip": { max: 600, windowSeconds: 60 },
 } as const satisfies Record<string, LimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

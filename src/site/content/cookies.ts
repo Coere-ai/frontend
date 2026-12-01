@@ -58,6 +58,22 @@ export const cookieRows: CookieRow[] = [
     lasts: "400 days, or until you sign out",
   },
   {
+    name: "coere_device",
+    kind: "cookie",
+    category: "necessary",
+    purpose: "A random id for this browser, signed by coere.ai. It lets each device make one account, and lets a device you confirmed with an email code sign in without a new code. It holds nothing about you.",
+    setBy: "coere.ai, when you sign up or sign in",
+    lasts: "400 days",
+  },
+  {
+    name: "coere_pending",
+    kind: "cookie",
+    category: "necessary",
+    purpose: "Holds a sign up, sign in or password reset while you type the code from your email, sealed so only coere.ai can read it.",
+    setBy: "coere.ai, when it sends you a code",
+    lasts: "15 minutes, or until the step is done",
+  },
+  {
     name: "coere_stats",
     kind: "cookie",
     category: "necessary",

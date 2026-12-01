@@ -22,7 +22,7 @@ const C4 = "10000000-0000-4000-8000-000000000004";
 const start = (db, id, purpose, emailKey, user = null, minutes = 10) =>
   asServer(db, () => one(db, `start ${id}`, "select public.auth_code_start($1, $2, $3, $4, $5, $6)", [id, purpose, emailKey, user, HASH, minutes]));
 const take = (db, id, purpose) => asServer(db, () => one(db, `take ${id}`, "select public.auth_code_take($1, $2)", [id, purpose]));
-const use = (db, id) => asServer(db, () => one(db, `use ${id}`, "select public.auth_code_use($1)", [id]));
+const spend = (db, id) => asServer(db, () => one(db, `use ${id}`, "select public.auth_code_use($1)", [id]));
 
 async function users(db) {
   await db.query(
@@ -49,8 +49,8 @@ async function checkCodes(db) {
   equal("a sixth try is refused as spent", (await take(db, C1, "sign_up")).state, "spent");
   equal("and is not counted", await one(db, "tries after", "select tries from public.auth_codes where id = $1", [C1]), 5);
 
-  equal("a right code is used once", await use(db, C3), true);
-  equal("and not twice", await use(db, C3), false);
+  equal("a right code is used once", await spend(db, C3), true);
+  equal("and not twice", await spend(db, C3), false);
   equal("a used code says so", (await take(db, C3, "sign_up")).state, "used");
 
   // A code past its minute ends the older one, so only the newest works.
@@ -62,7 +62,7 @@ async function checkCodes(db) {
 
   await db.query("update public.auth_codes set expires_at = now() - interval '1 second', created_at = now() - interval '11 minutes' where id = $1", [newer]);
   equal("an expired code says so", (await take(db, newer, "reset")).state, "expired");
-  equal("an expired code cannot be used", await use(db, newer), false);
+  equal("an expired code cannot be used", await spend(db, newer), false);
 
   await db.exec("begin");
   await refused(db, "a code that is not a hash is refused", "insert into public.auth_codes (id, purpose, email_key, code_hash, expires_at) values (gen_random_uuid(), 'sign_up', $1, '123456', now() + interval '10 minutes')", /auth_codes_hash_hashed/, [EMAIL]);

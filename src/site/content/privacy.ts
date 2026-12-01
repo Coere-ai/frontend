@@ -91,7 +91,7 @@ export const privacySections: PrivacySection[] = [
     id: "browser",
     title: "What stays in your browser",
     paragraphs: [
-      "Your saved chats and the library they make, the full text of every chat, your drafts, your chats with Cori and your memory itself are kept in your browser's storage on your computer. The extension also keeps your coere.ai sign in there: a device token, your username and your account's made up address at users.coere.ai (below).",
+      "Your saved chats and the library they make, the full text of every chat, your drafts, your chats with Cori and your memory itself are kept in your browser's storage on your computer. The extension also keeps your coere.ai sign in there: a device token, your username and your account's email (below).",
       "coere.ai never stores your chats. The parts of them that Coere sends to build your memory pass through coere.ai on their way to Anthropic, as the next section says.",
     ],
   },
@@ -154,7 +154,8 @@ export const privacySections: PrivacySection[] = [
     id: "account",
     title: "Your account",
     paragraphs: [
-      "Your account is a username and a password. coere.ai collects no email for it and sends you none. Your account holds your username, a display name if you set one, your plan and limits, your backup and usage statistics choices, when you joined and when you were last seen. Sign in runs through Supabase Auth: coere.ai passes your password to it, and it keeps the password hashed. Supabase Auth needs an address for each account, so coere.ai gives yours a made up one at users.coere.ai that receives no mail and is never shown. The extension never sees your password. If you forget it, write to {email} and the person who runs Coere can set a new one.",
+      "Your account is a username, your email and a password. Your account holds your username, your email, a display name if you set one, your plan and limits, your backup and usage statistics choices, when you joined and when you were last seen. Sign in runs through Supabase Auth: coere.ai passes your password to it, and it keeps the password hashed. The extension never sees your password. An account made before coere.ai asked for an email has a made up address at users.coere.ai that receives no mail, until you add your own at your next sign in.",
+      "coere.ai uses your email only to send you a 6 digit code: when you sign up, when you sign in on a device your account has not used in the last 30 days, when you set a new password, and when you add an email. It sends no other mail. Each email is sent through Resend. coere.ai keeps a short record of each one it sends (the address, the kind of email, when and whether it was delivered) for 90 days, never the code itself, and stores only a keyed hash of each code, deleted a day later. A browser you confirm with a code is remembered as trusted for 30 days of use, by a random id in a cookie; a new password forgets every trusted browser. Each browser may make one account, and one network may make 3 accounts a day; this keeps one person from making many accounts, and the person who runs Coere can make an exception.",
       "For each browser you connect, coere.ai keeps a name such as Chrome on macOS, the extension's id and version, and when it was last used.",
       "For security, coere.ai records sign ins, failed tries, connected and revoked browsers, requests it refused and similar events, each with your network address, a keyed hash of it, your country and the page asked for. The address itself is kept 30 days so abuse can be seen and blocked, then deleted; the keyed hash stays with the record. If an address is blocked, or let past a limit by the person who runs Coere, that address is kept while the block or exception lasts and 30 days after. It does not record every request, only these events.",
       "coere.ai sets these cookies without asking, because the site needs them. The list under Cookies and storage, at the end of this page, gives each one's purpose and how long it lasts:",
@@ -163,6 +164,8 @@ export const privacySections: PrivacySection[] = [
       "coere_consent remembers your cookie choice for 180 days.",
       "The sign in cookies, sb-<project>-auth-token, keep your session for up to 400 days, until you sign out. Scripts cannot read them.",
       "coere_signed_in holds only the value 1, so the menu shows Dashboard instead of Sign in.",
+      "coere_device holds a random id for this browser, signed by coere.ai, for one account per device and trusted devices. It lasts 400 days.",
+      "coere_pending holds a sign up, sign in or password reset for up to 15 minutes while you type the code from your email, sealed so only coere.ai can read it.",
       "coere_ext holds the id of your Coere extension, so the dashboard can talk to it. Signing out clears it.",
       "coere_stats keeps the person who runs Coere signed in to the admin pages. Visitors never get it.",
     ],
@@ -184,7 +187,7 @@ export const privacySections: PrivacySection[] = [
     id: "analytics",
     title: "Site analytics",
     paragraphs: [
-      "coere.ai counts its own visits with its own code, and only after you allow site statistics in the cookie banner or in Cookie settings. Until you choose, and if you say no, it sends and stores nothing. Global Privacy Control and Do Not Track count as a no. It does not run on the account pages: sign in, sign up, sign out, connect, your account, the dashboard and the welcome page. For each page view it records:",
+      "coere.ai counts its own visits with its own code, and only after you allow site statistics in the cookie banner or in Cookie settings. Until you choose, and if you say no, it sends and stores nothing. Global Privacy Control and Do Not Track count as a no. It does not run on the account pages: sign in, sign up, password reset, sign out, connect, your account, the dashboard and the welcome page. For each page view it records:",
     ],
     list: [
       "the page, and the site you came from",
@@ -212,6 +215,7 @@ export const privacySections: PrivacySection[] = [
       "Supabase holds the database, sign in and file storage. Memory copies sit in a private storage bucket, each person's in their own folder.",
       "Vercel hosts coere.ai and runs its server, including the step that forwards model requests. It reads your network address to place a visit and to deliver each page.",
       "Anthropic answers the model requests, and TypeSafe answers the Jev requests, as described above.",
+      "Resend sends the emails with your codes. It receives your email address and the email itself.",
       "Cal.com runs the booking calendar, only after you allow it or press Load Cal.com. It then sets its own cookies and receives your network address.",
       "Hugging Face serves the speech models voice mode downloads once. It sees your network address, as any download does, and receives no audio.",
     ],
@@ -225,7 +229,7 @@ export const privacySections: PrivacySection[] = [
     paragraphs: ["Where the law asks for a reason, Coere relies on these:"],
     list: [
       "To give you what you signed up for: your account, the model requests that build your memory and run Cori, the memory backup, synced settings, your organization's shared memory, and the usage records that bill and limit your use.",
-      "Coere's legitimate interest in keeping accounts safe: the security records and the limits on sign in and sign up.",
+      "Coere's legitimate interest in keeping accounts safe: the security records, the email codes, trusted devices, and the limits on sign in and sign up.",
       "Coere's legitimate interest in knowing how Coere is used, so it can be made better: usage statistics. They are counts only, the sign up page says they are on, and you can turn them off in one click.",
       "Your consent: site statistics and the Cal.com booking calendar, which run only after you allow them and stop when you withdraw.",
       "Your request: the waitlist and interest lists, and anything you write to us about.",
@@ -237,7 +241,7 @@ export const privacySections: PrivacySection[] = [
     paragraphs: [
       "Your account and what it holds stay until you delete them. The memory copy stays until you turn the backup off, delete the copy or delete your account. You can download the stored .coere file at any time with Download memory file on your account page.",
       "To delete your account, sign in at coere.ai/account, choose Delete account and type your username. coere.ai then removes your part of your organization's shared memory, your memory copy and every other file in your folder, revokes your browsers, and deletes your profile, settings, devices, totals and the usage statistics kept for you. If you are your organization's only admin, make another member an admin first.",
-      "Some records stay after you delete your account, with your account removed from them: the usage records of each model request (model, tokens, cost, status, duration and Anthropic's id for the request), the feature counts and the security records. They no longer carry your account, but they are pseudonymous, not anonymous: a security record keeps the keyed hash of a network address, and a usage record keeps Anthropic's request id, so someone with access to coere.ai's systems could in some cases link them back to you. The product's totals and your organization's past totals keep your numbers too, in sums that name nobody.",
+      "Some records stay after you delete your account, with your account removed from them: the usage records of each model request (model, tokens, cost, status, duration and Anthropic's id for the request), the feature counts and the security records. They no longer carry your account, but they are pseudonymous, not anonymous: a security record keeps the keyed hash of a network address, and a usage record keeps Anthropic's request id, so someone with access to coere.ai's systems could in some cases link them back to you. The product's totals and your organization's past totals keep your numbers too, in sums that name nobody. The record of emails sent to you keeps your address until it is 90 days old, then it is deleted.",
     ],
     list: [
       "Site statistics, feature counts and security records are deleted 25 months after they were made. The network address in a security record is deleted after 30 days. A blocked or excepted address is deleted 30 days after the block or exception ends.",

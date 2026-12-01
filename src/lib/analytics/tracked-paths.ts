@@ -7,7 +7,7 @@
  * before it sends, and the beacon checks it again, so a tab opened before a
  * change still stays out. Pure.
  */
-const PRIVATE = /^\/(admin|statistics|sign-in|sign-up|sign-out|auth|connect|account|dashboard|join|welcome)(\/|$)/;
+const PRIVATE = /^\/(admin|statistics|sign-in|sign-up|reset-password|sign-out|auth|connect|account|dashboard|join|welcome)(\/|$)/;
 
 export function isTrackedPath(path: string): boolean {
   return !PRIVATE.test(path);
