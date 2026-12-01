@@ -1280,7 +1280,14 @@ answers `403`, which sends the extension's classifier to Haiku at once.
 Auth and limit errors are the same as 8.4's statuses with a plain
 `{error:'…'}` body. A per minute 429 carries `x-coere-limit: per-minute`
 and Jev's own 429 `upstream`; a spent limit's `usage_limit` 429 carries
-none.
+none. Like a message, each call holds its worst case with `reserve_spend()`
+before Jev is asked (8.10): every byte of the body as an input token, and
+1,024 more, at the model's price, about a cent for a full body. The cost
+and the hold's release are one `settle_call` of kind `jev`. A refused hold
+answers as 8.10 says, in this shape: `pending` and `concurrency` a 429
+with their marker, a spent limit or the monthly ceiling the `usage_limit`
+429. Until migration 20261203200000_spend_cap's site, Jev calls took no
+hold and were only metered after the answer.
 
 ### 8.6 Memory
 
@@ -1495,11 +1502,13 @@ coere.ai/account and delete it there." The account is deleted on
 | What | Limit |
 |---|---|
 | Requests per minute per device | held in memory per server instance, in lanes (`src/lib/v1/lanes.ts`). The `default` lane, the plan's `requests_per_minute`, holds only the account, settings, events and memory routes, so a build never starves them. A message that is not Haiku, and every batch call, counts in `message`: five times that and at least 600, since a build with about 100 calls in flight starts about 300 a minute. A Haiku message counts in `haiku`, thirty times that and at least 2,000, since without Jev Haiku sorts every chat of a build. Jev calls and `count_tokens` each keep their own, ten times that and at least 1,000. A message's lane is chosen by its model, so its per minute check runs once the body is read. A refusal's `retry-after` is at most 30 seconds (MAX_RATE_RETRY_SECONDS), the longest the extension waits before giving an item up. The guard against a runaway loop on the model calls rests on the spend limits, the live holds cap and the overrun bound below |
-| Monthly spend | the person's own `monthly_limit_micros` when the operator set one, else the plan's ($5 on Free, $20 on Plus, $100 on Team), per UTC month, once the account's free first build has finished, against the month's spend after that build, checked before every metered call |
+| Monthly ceiling | $10 for every account, whatever its plan or its own limits (`site_settings` key `spend.monthly_ceiling`, `{"micros": N}`, set on `/admin/limits`), per UTC month, against the month's whole spend, the first build's included. Held hard before every metered call: see below |
+| Monthly spend | the person's own `monthly_limit_micros` when the operator set one, else the plan's ($5 on Free, $20 on Plus, $100 on Team), per UTC month, once the account's free first build has finished, against the month's spend after that build, checked before every metered call, and held as hard as the ceiling |
 | Lifetime spend | the person's own `lifetime_limit_micros` when set, else the plan's (null on every seeded plan, meaning none), against `user_totals.cost_micros`, checked before every metered call, always |
 | First build allowance | the person's own `first_build_limit_micros` when set, else the plan's ($10 on every seeded plan), in place of the monthly and daily limits until the first memory build finishes, against everything spent since the free build began |
 | Daily spend | the person's own `daily_limit_micros` when set, else the plan's: null on every seeded plan, meaning none. When the operator sets one, it applies per UTC day once the free first build has finished, against the day's spend after that build |
 | Memory file | the plan's `storage_limit_bytes`, and never over 50 MiB, Supabase Storage's default project upload limit (fixed on Free), which a bucket limit cannot raise |
+| AI requests | on the Anthropic and Jev routes, across every server instance (`src/lib/security/limit.ts`): 6,000 a minute per address, 3,000 a minute per account and 200,000 a day per account (`ai.ip`, `ai.user`, `ai.user_day`). A build makes about 300 model calls a minute, so these only stop a loop or a stolen token, and they bound the free calls, such as `count_tokens`, which no spend limit does. A minute's refusal is the per minute 429; the day's is the spent daily limit, so the extension tries again hourly. Each refusal writes a `rate_limited` security event at most once a minute |
 | `/auth/token` | 20 a minute per address |
 
 **Spend reservations.** The checks above read spend
@@ -1508,7 +1517,10 @@ message or a batch is forwarded, the proxy holds it with
 `reserve_spend()`. Each hold keeps two costs. Its worst case: input
 counted as one token per two bytes of the request's JSON and 5,000 more
 for each picture, priced as cache writes, plus `max_tokens` (or 64,000) of
-output, at the asked model's price, half for a batch. Its expected cost:
+output, at the asked model's price, half for a batch. A request with a
+refusal fallback (`fallbacks: "default"`) can run twice in one call, and
+both runs are billed, so its worst case adds a second run at the dearest
+allowed model's price. Its expected cost:
 input at three bytes a token, still as cache writes, plus
 min(`max_tokens`, HOLD_OUTPUT_TOKENS = 2,000) of output, never above the
 worst case (`anthropic/worst-case.ts`). A hold is let go once the call's
@@ -1563,8 +1575,34 @@ checked against every limit in force and refused in this order:
    concurrency refusal writes a `rate_limited` security event at most once
    a minute per device.
 
-So all of an account's calls in flight together can pass a limit by at
-most $5 even if every one used its worst case. With Sonnet at 16,000
+**The monthly ceiling and the hard month** (migration
+20261203200000_spend_cap). Before the softer `pending`, `concurrency` and
+overrun rules, once the account's own spent limits and the site's first
+build budget have passed, `reserve_spend()` asks `spend_cap_refusal()`. A
+hold is refused when the UTC month's whole spend (`usage_monthly`, the
+first build's included), plus every expired hold's charge, plus every
+batch not yet metered, plus this call's whole worst case would pass the
+ceiling: `ceiling`, answered as the spent month 400 (Jev's `usage_limit`
+429). Once the first build is done the plan's monthly limit (the
+account's own when set) is held the same way against the month's spend
+after the build: `monthly`. When the call fits alone and only the live
+holds keep it out, it is `pending`. No overrun is allowed on either, and
+a batch is held to it like a message. The ceiling is read by
+`spend_ceiling_micros()`: $10 when the row is missing or broken, so a
+mistake never lifts it, and never above $1,000. A trigger on
+`spend_holds` runs the same rule before any hold is written, so the four
+argument `reserve_spend` and any other writer meet it too; it raises
+`spend_cap: <reason>`, which the site reads as that refusal. A settled
+call costs at most its worst case, so the month's spend can never pass
+the ceiling. `src/app/api/v1/ai-gate.test.ts` proves that only the
+Anthropic and Jev routes can reach a provider, and that neither reaches
+one for a call that spends without a granted hold;
+`scripts/db/checks-spend-cap.mjs` proves the database rule.
+
+For the limits the ceiling does not cover (the first build allowance,
+the daily and the lifetime limit), all of an account's calls in flight
+together can pass a limit by at most $5 even if every one used its worst
+case. With Sonnet at 16,000
 `max_tokens` that bound is what limits calls in flight: for an extraction
 of about 20k tokens (worst case about $0.26, expected about $0.087), about
 57 Sonnet calls fit the $10 first build at once before anything is spent, about 38
@@ -1598,8 +1636,11 @@ hours later or on another day, so first build batches count in flight
 until they are metered. Message holds in flight are not counted, so the
 budget can be passed by the messages in flight when it fills.
 
-A batch may start while nothing is at a limit, since its worst case is
-far above what it costs and a small plan could otherwise never batch; its
+Under the first build allowance, the daily and the lifetime limit, a
+batch may start while nothing is at the limit, since its worst case is
+far above what it costs and a small plan could otherwise never batch. It
+never passes the ceiling or the month: there its whole worst case must
+fit. Its
 reservation then holds every other call back until its results are metered.
 A batch never metered within 30 days (its results expire after 29), or
 deleted before its results were read, is charged its reservation. So a limit can be passed by at most one batch's
@@ -1662,7 +1703,7 @@ session never opens it. It keeps its own look (`stats.css`). Sections:
 | `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. `GET /api/admin/database` answers `{ tables, buckets }`, with buckets from `admin_storage_totals()`; the largest folders come from `GET /api/admin/database/folders`, read on open and on refresh only. |
 | `/admin/security` | **Security console** (docs/security.md in the frontend repository): counts by kind over 7, 30 or 90 days (sign ins, failures, rate limit hits, scanner probes, suspicious and blocked requests, addresses blocked, refused tokens and more); the live blocks with Unblock and a form to block an address or range for a while or until lifted; the addresses of the last 30 days, most suspicious first, with Block a day; the newest 200 events with address, account, route and reason; lifts of a device or address from the sign up limits; sign ins and failures by day; the operator's own memory views; and any table with Row Level Security off. Blocks reach every server within about 30 seconds. Before migration `20261203000000_security_core` it shows the counts alone. |
 | `/admin/cost` | AI spend today, this month and by day, storage bytes and their cost at $0.021 per GB month. For a range (today, this month, the last 30 days, all time): each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()` and `admin_top_accounts()`, never from reading every call. |
-| `/admin/limits` | **Limits**: each plan's daily, first build, monthly and lifetime limits in dollars and cents (a blank daily limit means off, a blank lifetime limit none), one daily limit set on every plan at once (blank turns it off on every plan), how many accounts override each limit with their own, and **Clear all** for each after a confirm. An account's own value always wins over its plan's. |
+| `/admin/limits` | **Limits**: first, the monthly ceiling every account has ($10 unless changed, $0 to $1,000), with how many accounts reached it this UTC month and how many are past 80% of it; then each plan's daily, first build, monthly and lifetime limits in dollars and cents (a blank daily limit means off, a blank lifetime limit none), one daily limit set on every plan at once (blank turns it off on every plan), how many accounts override each limit with their own, and **Clear all** for each after a confirm. An account's own value always wins over its plan's. |
 
 The admin panel reads memory through the server's secret key. Each time an
 operator opens a person's or an organization's graph, it writes an
@@ -2124,6 +2165,14 @@ reserve_spend(p_user uuid, p_amount bigint, p_ttl_seconds integer, p_batch boole
 -- sign_up_attempts: ip_hash text pk, window_start timestamptz, attempts integer
 -- spend_holds gains charge_micros bigint: what it is charged when it runs out unreleased (null reads as amount_micros)
 -- site_settings key budget.first_build_daily: {"micros": 1000000000}
+
+-- 20261203200000_spend_cap.sql: the seven argument reserve_spend may also
+-- refuse 'ceiling'; site_settings key spend.monthly_ceiling: {"micros": 10000000}.
+-- A trigger on spend_holds (coere_spend_cap_guard) raises 'spend_cap: <reason>'
+-- for a hold that spend_cap_refusal() refuses.
+spend_ceiling_micros() returns bigint
+-- null when a hold of p_amount fits, else 'ceiling', 'monthly' or 'pending'
+spend_cap_refusal(p_user uuid, p_amount bigint) returns text
 
 -- p_rows as meter_batch takes them. Deletes p_hold only when it is p_user's.
 settle_call(p_hold uuid, p_user uuid, p_device uuid, p_kind text, p_rows jsonb,

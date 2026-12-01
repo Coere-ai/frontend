@@ -65,6 +65,9 @@ The limits (`LIMITS` in `limit-core.ts`):
 | `waitlist.ip`, `waitlist.email` | 5 a minute | the developer waitlist |
 | `export.user` | 5 an hour | Download my data |
 | `memory_file.user` | 20 an hour | Download memory file links |
+| `ai.ip` | 6,000 a minute | every AI request (Anthropic and Jev routes), per address |
+| `ai.user` | 3,000 a minute | the same, per account |
+| `ai.user_day` | 200,000 a day | the same, per account, answered as a spent daily limit |
 
 **A username others spent.** `sign_in.user` is checked before the password,
 so a few machines that know a username could spend its 50 and keep its
@@ -85,10 +88,12 @@ operator's own network, and a signed in operator keeps their session.
 **Refusals are logged once per address and window** (per instance), not
 once per try, for sign in, sign up and the admin form.
 
-Later packages add their own rows: the email code steps, sign up per day,
-and the AI routes. Two limits stay in memory on purpose: the per device
-per minute lanes of the AI routes (the spend gate and the live holds cap
-bound those; the AI route limits are their own package), and the
+Later packages add their own rows: the email code steps and sign up per
+day. The AI routes count every request in the three `ai.*` buckets, the
+address one asked while the token is checked (`gate` in
+`src/lib/v1/gate.ts`). Two limits stay in memory on purpose: the per device
+per minute lanes of the AI routes (the shared `ai.*` buckets, the spend
+ceiling and the live holds cap bound those), and the
 analytics beacon's first filter, where a database call per beacon would
 cost more than the write it guards. Delete my usage statistics already
 counted in the database with `hit_sign_up_limit` and stays as it is.
@@ -331,6 +336,32 @@ only by this site). Private pages keep the nonce policy from the proxy with
   later (docs/launch.md).
 - **The analytics beacon keeps its memory filter.** A database hit per
   beacon would double the writes it guards.
+- **A $10 ceiling for every account, in the database.** The ceiling is a
+  `site_settings` row the Limits page edits, read by `reserve_spend` under
+  the profile row's lock, so no number of instances or calls at once can
+  pass it. It counts the whole UTC month, the first build included, and
+  is held against every call's whole worst case with no overrun. A
+  missing or broken row reads as $10, never as no ceiling. It applies to
+  every plan, Team included, until the operator raises it
+  (docs/accounts.md 8.10).
+- **The plan's month is as hard as the ceiling.** The brief asked for the
+  lower of the two; after the first build both are held the same way.
+  The first build allowance, the daily and the lifetime limit keep their
+  softer rules, since the ceiling bounds them within a month anyway.
+- **A batch's whole worst case must fit the month.** Before, a batch could
+  start while nothing was at the limit and pass it by its worst case. A
+  first build near $10 may now see its tail batch refused as a spent
+  month, where the old rule let it start.
+- **A trigger behind the function.** The four argument `reserve_spend`
+  and any direct write to `spend_holds` meet the same rule, so no older
+  path can pass the ceiling.
+- **Jev holds too.** Jev calls were metered only after the answer. They
+  now hold about a cent first, like every call that spends.
+- **A refusal fallback holds two runs.** Both runs of a call with
+  `fallbacks: "default"` are billed, so its worst case adds a run on the
+  dearest allowed model.
+- **The free calls are bounded by count.** `count_tokens` and batch reads
+  start no spend, so no hold applies; the `ai.*` limits bound how many.
 
 ## 9. Contract for the other packages of this round
 
