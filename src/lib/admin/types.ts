@@ -317,8 +317,10 @@ export interface LimitsPayload {
 
 export interface CeilingState {
   micros: number;
-  /** False when the row is not there yet (the migration has not run) or broken, so $10 applies. */
+  /** False when the row is not there yet or broken, so the database reads $10. */
   stored: boolean;
+  /** False until migration 20261203200000_spend_cap has run: until then no hold reads the ceiling at all. */
+  enforced: boolean;
   /** Accounts whose spend this UTC month has reached the ceiling, and those past 80% of it. */
   reached: number;
   near: number;

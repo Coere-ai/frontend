@@ -76,16 +76,25 @@ function CeilingCard({ data, reload }: { data: LimitsPayload; reload: () => void
           Set the ceiling
         </Button>
       </form>
-      <p className="mt-2 max-w-[720px] text-[12px] text-[color:var(--color-ink)]">
-        No account can spend more than {dollars(ceiling.micros)} on AI in a UTC month, first build included, whatever its plan or its own limits. Every AI call holds its
-        largest possible cost against this before it goes out, so the ceiling cannot be passed. After the first build the plan&apos;s monthly limit is held the same way when
-        it is lower.
-      </p>
-      <p className="mt-1 text-[12px] text-[color:var(--color-muted)]">
-        {ceiling.stored ? null : "The ceiling is not saved yet, so $10 applies. "}
-        This month {whole(ceiling.reached)} {ceiling.reached === 1 ? "account has" : "accounts have"} reached it and {whole(ceiling.near)}{" "}
-        {ceiling.near === 1 ? "is" : "are"} past 80% of it.
-      </p>
+      {ceiling.enforced ? (
+        <>
+          <p className="mt-2 max-w-[720px] text-[12px] text-[color:var(--color-ink)]">
+            No account can spend more than {dollars(ceiling.micros)} on AI in a UTC month, first build included, whatever its plan or its own limits. Every AI call holds its
+            largest possible cost against this before it goes out, so the ceiling cannot be passed. After the first build the plan&apos;s monthly limit is held the same way when
+            it is lower.
+          </p>
+          <p className="mt-1 text-[12px] text-[color:var(--color-muted)]">
+            {ceiling.stored ? null : "The ceiling is not saved yet, so $10 applies. "}
+            This month {whole(ceiling.reached)} {ceiling.reached === 1 ? "account has" : "accounts have"} reached it and {whole(ceiling.near)}{" "}
+            {ceiling.near === 1 ? "is" : "are"} past 80% of it.
+          </p>
+        </>
+      ) : (
+        <p className="mt-2 max-w-[720px] text-[12px] text-[color:var(--color-ink)]">
+          <strong>No ceiling holds AI calls yet.</strong> The ceiling turns on once migration 20261203200000_spend_cap has run. Until then accounts spend up to their plan&apos;s
+          limits. A value saved now applies from then.
+        </p>
+      )}
       <Status text={message} />
     </Card>
   );

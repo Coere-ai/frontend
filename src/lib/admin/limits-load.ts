@@ -2,7 +2,8 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 
-import { CEILING_KEY, ceilingOf, LIMIT_COLUMNS, LIMIT_KINDS, type LimitKind } from "./limit-input";
+import { readCeilingInForce } from "./ceiling-read";
+import { LIMIT_COLUMNS, LIMIT_KINDS, type LimitKind } from "./limit-input";
 import type { CeilingState, LimitsPayload } from "./types";
 import { readPlans } from "./users";
 
@@ -36,12 +37,10 @@ export async function loadLimits(): Promise<LimitsPayload> {
 /** This UTC month's first day, as usage_monthly keys it. */
 const thisMonth = (now = new Date()) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 
-/** The ceiling as the database reads it, and how many accounts reached it, or most of it, this month. */
+/** The ceiling as the database reads it, whether it is enforced yet, and how many accounts reached it, or most of it, this month. */
 async function readCeiling(): Promise<CeilingState> {
   const db = supabase();
-  const { data, error } = await db.from("site_settings").select("value").eq("key", CEILING_KEY).maybeSingle();
-  if (error) throw new Error(`ceiling read failed: ${error.code}`);
-  const { micros, stored } = ceilingOf(data?.value ?? null);
+  const { micros, stored, enforced } = await readCeilingInForce();
   const atLeast = async (floor: number) => {
     const { count, error: e } = await db.from("usage_monthly").select("user_id", { count: "exact", head: true }).eq("month", thisMonth()).gte("cost_micros", floor);
     if (e) throw new Error(`usage_monthly count failed: ${e.code}`);
@@ -49,5 +48,5 @@ async function readCeiling(): Promise<CeilingState> {
   };
   // A ceiling of nothing: no one has spent "at least nothing" in a way worth counting, so only real spend counts.
   const [reached, near] = await Promise.all([atLeast(Math.max(micros, 1)), atLeast(Math.max(Math.ceil(micros * 0.8), 1))]);
-  return { micros, stored, reached, near: Math.max(0, near - reached) };
+  return { micros, stored, enforced, reached, near: Math.max(0, near - reached) };
 }

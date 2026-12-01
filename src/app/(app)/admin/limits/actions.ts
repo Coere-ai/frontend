@@ -71,6 +71,9 @@ export async function setSpendCeiling(form: FormData): Promise<AdminResult> {
       .from("site_settings")
       .upsert({ key: CEILING_KEY, value: { micros: ceiling.micros }, updated_at: new Date().toISOString() }, { onConflict: "key" });
     check(error, "site_settings upsert");
+    // Saved before migration 20261203200000_spend_cap has run, no hold reads it yet.
+    const enforced = await supabase().rpc("spend_ceiling_micros");
+    if (enforced.error?.code === "PGRST202") return done(`Saved at ${dollars(ceiling.micros)}. No ceiling holds AI calls until migration 20261203200000_spend_cap has run.`);
     return done(`Every account's monthly ceiling is now ${dollars(ceiling.micros)}. It applies from the next AI call.`);
   }, { limit: "admin_security.ip" });
 }

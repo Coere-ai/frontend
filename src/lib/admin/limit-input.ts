@@ -117,3 +117,27 @@ export function ceilingOf(value: unknown): { micros: number; stored: boolean } {
   if (typeof micros !== "number" || !Number.isFinite(micros) || micros < 0) return { micros: DEFAULT_CEILING_MICROS, stored: false };
   return { micros: Math.min(Math.trunc(micros), MAX_CEILING_DOLLARS * 1_000_000), stored: true };
 }
+
+/** PostgREST's code for a function it does not know (UNKNOWN_FUNCTION in src/lib/v1/hold-rules.ts). */
+const UNKNOWN_FUNCTION = "PGRST202";
+
+/**
+ * The ceiling as it stands: the stored row (`stored`), and whether the
+ * database enforces it (`enforced`), read from spend_ceiling_micros(), which
+ * arrives with reserve_spend's ceiling in migration 20261203200000_spend_cap.
+ * Before that migration the row can be saved, but no hold reads it, so the
+ * page must not call it enforced. Once it has run, the database's own
+ * reading is the figure shown. Any other error is thrown.
+ */
+export function ceilingInForce(
+  row: unknown,
+  rpc: { data: unknown; error: { code?: string } | null },
+): { micros: number; stored: boolean; enforced: boolean } {
+  const { micros, stored } = ceilingOf(row);
+  if (rpc.error) {
+    if (rpc.error.code === UNKNOWN_FUNCTION) return { micros, stored, enforced: false };
+    throw new Error(`spend_ceiling_micros failed: ${rpc.error.code ?? "unknown"}`);
+  }
+  const read = Number(Array.isArray(rpc.data) ? rpc.data[0] : rpc.data);
+  return { micros: Number.isFinite(read) && read >= 0 ? Math.trunc(read) : micros, stored, enforced: true };
+}

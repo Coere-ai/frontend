@@ -35,3 +35,20 @@ test("during the first build: the allowance in place of the month and the day", 
   assert.equal(paused(s), true);
   assert.equal(paused({ ...s, firstBuildCostMicros: 9_999_999 }), false);
 });
+
+test("the monthly ceiling shows beside the plan's limits, and pauses the account once its whole month reaches it", () => {
+  // A Plus account: a $20 month, with $10.20 spent this UTC month. reserve_spend refuses every hold as the ceiling.
+  const s = { ...built, monthlyLimitMicros: 20_000_000, monthCostMicros: 10_200_000, ceiling: { limitMicros: 10_000_000, spentMicros: 10_200_000 } };
+  assert.deepEqual(limitsInForce(s).at(-1), { label: "Monthly ceiling", spentMicros: 10_200_000, limitMicros: 10_000_000, reached: true });
+  assert.equal(paused(s), true);
+  assert.equal(paused({ ...s, ceiling: { limitMicros: 10_000_000, spentMicros: 9_000_000 } }), false);
+});
+
+test("the ceiling counts the first build too, so it can pause an account whose first build is still running", () => {
+  const s = { ...built, firstBuildDone: false, firstBuildCostMicros: 4_000_000, ceiling: { limitMicros: 3_000_000, spentMicros: 4_000_000 } };
+  assert.deepEqual(
+    limitsInForce(s).map((l) => [l.label, l.reached]),
+    [["First build", false], ["Monthly ceiling", true]],
+  );
+  assert.equal(paused(s), true);
+});

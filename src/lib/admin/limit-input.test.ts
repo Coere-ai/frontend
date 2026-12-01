@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ceilingOf, checkClear, isLimitKind, isPlanId, LIMIT_COLUMNS, readAccountLimits, readCeiling, readDailyForAll, readPlanLimits } from "./limit-input";
+import { ceilingInForce, ceilingOf, checkClear, isLimitKind, isPlanId, LIMIT_COLUMNS, readAccountLimits, readCeiling, readDailyForAll, readPlanLimits } from "./limit-input";
 
 const form = (values: Record<string, string>) => {
   const fd = new FormData();
@@ -87,4 +87,15 @@ test("a stored ceiling reads as the database reads it", () => {
   assert.deepEqual(ceilingOf({ micros: "lots" }), { micros: 10_000_000, stored: false });
   assert.deepEqual(ceilingOf(null), { micros: 10_000_000, stored: false });
   assert.deepEqual(ceilingOf({ micros: -1 }), { micros: 10_000_000, stored: false });
+});
+
+test("the ceiling is in force only once the migration that enforces it has run", () => {
+  // Before 20261203200000_spend_cap, spend_ceiling_micros is not there and reserve_spend ignores the row, even once it is saved.
+  const missing = { data: null, error: { code: "PGRST202" } };
+  assert.deepEqual(ceilingInForce({ micros: 12_500_000 }, missing), { micros: 12_500_000, stored: true, enforced: false });
+  assert.deepEqual(ceilingInForce(null, missing), { micros: 10_000_000, stored: false, enforced: false });
+  // After it, the database's own reading is the figure shown.
+  assert.deepEqual(ceilingInForce({ micros: 12_500_000 }, { data: 12_500_000, error: null }), { micros: 12_500_000, stored: true, enforced: true });
+  assert.deepEqual(ceilingInForce({ micros: "lots" }, { data: "10000000", error: null }), { micros: 10_000_000, stored: false, enforced: true });
+  assert.throws(() => ceilingInForce(null, { data: null, error: { code: "XX000" } }));
 });
