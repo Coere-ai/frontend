@@ -45,7 +45,7 @@ export function CompareSection({ words }: { words: { title: string; line: string
               tabIndex={-1}
               aria-hidden={true}
               onLoad={() => setTimeout(() => setLoaded(true), 400)}
-              className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-white"
+              className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-[#141320]"
             />
           ) : null}
           {/* eslint-disable-next-line @next/next/no-img-element */}
