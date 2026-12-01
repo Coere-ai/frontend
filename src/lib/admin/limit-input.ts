@@ -88,3 +88,32 @@ export function checkClear(kind: unknown, confirmed: unknown): { ok: true; colum
 export function isPlanId(raw: unknown): raw is string {
   return typeof raw === "string" && /^[a-z0-9_-]{1,40}$/.test(raw);
 }
+
+/** The site_settings row of the monthly spend ceiling (migration 20261203200000_spend_cap). */
+export const CEILING_KEY = "spend.monthly_ceiling";
+
+/** The ceiling when the row is missing or broken, as spend_ceiling_micros() reads it. */
+export const DEFAULT_CEILING_MICROS = 10_000_000;
+
+/** The most the ceiling may be. The database reads anything above as this. */
+export const MAX_CEILING_DOLLARS = 1_000;
+
+/**
+ * The monthly spend ceiling every account has, in dollars: an amount from
+ * $0 (no AI use at all) to $1,000. Blank is refused, since the database
+ * would read a missing ceiling as $10 anyway and the form should say so.
+ */
+export function readCeiling(raw: unknown): { ok: true; micros: number } | { ok: false; error: string } {
+  const parsed = parseDollars(raw);
+  if (!parsed.ok) return { ok: false, error: `Monthly ceiling: ${parsed.error}` };
+  if (parsed.micros === null) return { ok: false, error: "Monthly ceiling: type an amount in dollars, like 10." };
+  if (parsed.micros > MAX_CEILING_DOLLARS * 1_000_000) return { ok: false, error: `Monthly ceiling: it can be at most $${MAX_CEILING_DOLLARS.toLocaleString("en-US")}.` };
+  return { ok: true, micros: parsed.micros };
+}
+
+/** A stored ceiling value as micro dollars, the way spend_ceiling_micros() reads it. */
+export function ceilingOf(value: unknown): { micros: number; stored: boolean } {
+  const micros = typeof value === "object" && value !== null ? (value as { micros?: unknown }).micros : undefined;
+  if (typeof micros !== "number" || !Number.isFinite(micros) || micros < 0) return { micros: DEFAULT_CEILING_MICROS, stored: false };
+  return { micros: Math.min(Math.trunc(micros), MAX_CEILING_DOLLARS * 1_000_000), stored: true };
+}

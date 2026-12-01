@@ -1,14 +1,14 @@
 "use server";
 
 import { adminAction, check, done, refused, type AdminResult } from "@/lib/admin/action";
-import { checkClear, isPlanId, LIMIT_COLUMNS, LIMIT_KINDS, readDailyForAll, readPlanLimits } from "@/lib/admin/limit-input";
+import { CEILING_KEY, checkClear, isPlanId, LIMIT_COLUMNS, LIMIT_KINDS, readCeiling, readDailyForAll, readPlanLimits } from "@/lib/admin/limit-input";
 import { dollars } from "@/lib/dashboard/format";
 import { supabase } from "@/lib/supabase";
 
 /**
- * What the operator changes on /admin/limits: one plan's four spend limits,
- * the daily limit of every plan at once, and clearing every account's own
- * value for one limit. Each re-checks the admin session and the input
+ * What the operator changes on /admin/limits: the monthly spend ceiling
+ * every account has, one plan's four spend limits, the daily limit of every
+ * plan at once, and clearing every account's own value for one limit. Each re-checks the admin session and the input
  * (limit-input.ts) before it writes, and logs nothing but an error's code.
  * The limits are read on every metered call through device_auth, so a
  * change applies from the next request.
@@ -56,4 +56,21 @@ export async function clearOverrides(kind: string, confirmed: boolean): Promise<
     const n = data?.length ?? 0;
     return done(n === 0 ? "No account had its own value." : `Cleared on ${n} ${n === 1 ? "account" : "accounts"}. They follow their plan now.`);
   });
+}
+
+/**
+ * The monthly spend ceiling every account has, whatever its plan
+ * (site_settings spend.monthly_ceiling). reserve_spend reads it on every
+ * hold, so it applies from the next AI call.
+ */
+export async function setSpendCeiling(form: FormData): Promise<AdminResult> {
+  return adminAction("setSpendCeiling", async () => {
+    const ceiling = readCeiling(form.get("ceiling"));
+    if (!ceiling.ok) return refused(ceiling.error);
+    const { error } = await supabase()
+      .from("site_settings")
+      .upsert({ key: CEILING_KEY, value: { micros: ceiling.micros }, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    check(error, "site_settings upsert");
+    return done(`Every account's monthly ceiling is now ${dollars(ceiling.micros)}. It applies from the next AI call.`);
+  }, { limit: "admin_security.ip" });
 }

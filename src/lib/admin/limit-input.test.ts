@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkClear, isLimitKind, isPlanId, LIMIT_COLUMNS, readAccountLimits, readDailyForAll, readPlanLimits } from "./limit-input";
+import { ceilingOf, checkClear, isLimitKind, isPlanId, LIMIT_COLUMNS, readAccountLimits, readCeiling, readDailyForAll, readPlanLimits } from "./limit-input";
 
 const form = (values: Record<string, string>) => {
   const fd = new FormData();
@@ -68,4 +68,23 @@ test("clearing every override needs a known kind and the operator's confirm", ()
   assert.equal(checkClear("daily", "true").ok, false);
   assert.equal(checkClear("status", true).ok, false);
   assert.equal(checkClear(undefined, true).ok, false);
+});
+
+test("the monthly ceiling is an amount from nothing to $1,000, never blank", () => {
+  assert.deepEqual(readCeiling("10"), { ok: true, micros: 10_000_000 });
+  assert.deepEqual(readCeiling("$12.50"), { ok: true, micros: 12_500_000 });
+  assert.deepEqual(readCeiling("0"), { ok: true, micros: 0 });
+  assert.deepEqual(readCeiling("1000"), { ok: true, micros: 1_000_000_000 });
+  assert.equal(readCeiling("1000.01").ok, false);
+  assert.equal(readCeiling("").ok, false);
+  assert.equal(readCeiling(null).ok, false);
+  assert.match((readCeiling("-5") as { error: string }).error, /^Monthly ceiling:/);
+});
+
+test("a stored ceiling reads as the database reads it", () => {
+  assert.deepEqual(ceilingOf({ micros: 20_000_000 }), { micros: 20_000_000, stored: true });
+  assert.deepEqual(ceilingOf({ micros: 5e15 }), { micros: 1_000_000_000, stored: true });
+  assert.deepEqual(ceilingOf({ micros: "lots" }), { micros: 10_000_000, stored: false });
+  assert.deepEqual(ceilingOf(null), { micros: 10_000_000, stored: false });
+  assert.deepEqual(ceilingOf({ micros: -1 }), { micros: 10_000_000, stored: false });
 });
