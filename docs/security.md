@@ -65,9 +65,13 @@ The limits (`LIMITS` in `limit-core.ts`):
 | `waitlist.ip`, `waitlist.email` | 5 a minute | the developer waitlist |
 | `export.user` | 5 an hour | Download my data |
 | `memory_file.user` | 20 an hour | Download memory file links |
-| `sign_up.ip_day` | 3 a day | accounts made per address (read before a sign up, counted when one is made; section 10) |
-| `email_code.ip` | 10 an hour | email codes sent per address |
-| `email_code.email`, `email_code.email_day` | 5 an hour, 15 a day | email codes sent to one email address |
+| `sign_up.ip_day` | 3 a day | accounts made per address (read before a sign up, taken in one step right before one is made; section 10) |
+| `email_code.ip` | 10 an hour | email codes that need no password (sign up, reset) per address |
+| `email_code.ip_signed` | 40 an hour | email codes after a right password (sign in, adding an email) per address |
+| `email_code.email`, `email_code.email_day` | 5 an hour, 15 a day | sign in codes to an account's own email |
+| `email_code.pair` | 3 an hour | every other code to one email from one address |
+| `email_code.open_day` | 20 a day | every other code to one email from anywhere |
+| `add_email.user` | 10 an hour | addresses an older account tries to add, counted before the lookup |
 | `code_try.ip` | 30 in 15 minutes | tries at email codes per address, on top of each code's own 5 |
 | `reset.ip` | 10 an hour | password reset requests per address |
 | `email_check.ip` | 5 an hour | the admin Email page's check email |
@@ -361,30 +365,48 @@ only by this site). Private pages keep the nonce policy from the proxy with
 Migration `20261203100000_email_auth`, runs after the security core.
 
 - **Codes.** Six digits from `crypto.randomInt`, 10 minutes, 5 tries, used
-  once, one new code a minute per step and address, and a new code ends the
-  older one. `auth_codes` keeps HMAC-SHA256 of the code's id and the code,
+  once, one new code a minute per step and address. A new code ends the
+  older one only once its email went out (`auth_code_supersede`), so a
+  send that fails leaves the code already in the inbox working. `auth_codes` keeps HMAC-SHA256 of the code's id and the code,
   keyed by a key made from `SECURITY_SALT`; the email address is a keyed
   hash too. `auth_code_take` counts the try in the database first and hands
   back the hash; the server compares it in constant time
   (`src/lib/auth/code.ts`), and `auth_code_use` lets only the first right
-  try through. With 5 tries a code and at most 15 codes a day to one
-  address, a guesser gets at most 75 tries a day at a million values.
+  try through. With 5 tries a code and at most 15 sign in codes and 20
+  other codes a day to one address, a guesser gets at most 175 tries a day
+  at a million values.
+- **Two code budgets.** Codes anyone can ask for without a password (sign
+  up, reset, adding an email, and every "already has an account" email)
+  count per email and address pair (3 an hour) and per email (20 a day).
+  Sign in codes, which follow a right password, have their own per email
+  budget (5 an hour, 15 a day). Asking for resets or signing up with
+  someone's address cannot spend that person's sign in codes. Someone with
+  7 or more addresses can still spend one email's 20 other codes a day,
+  which holds back its resets for the day; sign in is untouched, and the
+  operator can set a password by hand.
 - **Nothing waits on the server.** Between the form and the code, the step
   (the password included, for sign up and a new device) rides in
   `coere_pending`, AES-256-GCM sealed with its own key, HttpOnly,
   SameSite=Strict, 15 minutes. The account is made only after a right code.
 - **No oracle.** Sign up with an email that has an account sends "you
-  already have an account" instead of a code and still shows the code step.
-  Reset always answers the same after at least 2.5 seconds. Sign in sends a
-  code only after a right password. A wrong name and a wrong password wait
-  alike.
+  already have an account" instead of a code and still shows the code step;
+  adding an email another account holds works the same way, and one account
+  may try 10 addresses an hour. Reset always answers the same words after
+  at least 2.5 seconds and sets the same step cookie, a failed send
+  included; its email goes after the answer (`after`), so Resend's speed
+  never shows, and before the migration it says email is not set up for
+  every name alike. Sign in sends a code only after a right password, and
+  sets the device cookie before the lookup, so a wrong name and a wrong
+  password set the same cookies and wait alike.
 - **One account per device.** `coere_device`: 16 random bytes and an
   HMAC-SHA256 signature, HttpOnly, 400 days. `device_sign_ups` keeps the
   limiter's keyed hash of the id, so `security_lifted('device', ...)` and
   the console's lift name the same key. A deleted account keeps its device
   marked. Accounts per address a day use `sign_up.ip_day`; the address lift
   lets an address past it. Both are checked when the code is sent and again
-  when the account is made.
+  when the account is made, where the day's place is taken in one limiter
+  step before the account is made and given back if it is not, so sign ups
+  finishing at once cannot all read a count below 3.
 - **Trusted devices.** A right code trusts the device while the account
   signs in on it once every 30 days. A reset forgets them all.
 - **Events.** `code_sent`, `code_failed` (suspicious, at most once a minute
@@ -428,6 +450,9 @@ Decisions:
   never locks everyone out.
 - **Sending fails closed.** When Resend refuses a code on a new device, the
   sign in waits; it never skips the code.
+- **A reload reopens the code step.** A second sign in or sign up within a
+  code's minute opens the code step of the code already sent, read from
+  the sealed step cookie, instead of refusing.
 - **Confirm email on in Supabase.** Off, a signed in person could change
   their own address straight through Supabase with no code.
 - **The extension gets no install id.** It has no sign in of its own: it

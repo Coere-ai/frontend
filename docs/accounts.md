@@ -70,7 +70,8 @@ A code comes from the operating system's strong random source, lasts 10
 minutes, allows 5 tries and works once, and only a keyed hash of it is
 stored (`auth_codes`, migration `20261203100000_email_auth`), compared on
 the server in constant time. A new code for the same step and address can
-be sent once a minute, and sending one ends the older one.
+be sent once a minute. Once a new code's email has gone out the older one
+stops working; a send that fails leaves the older one working.
 
 1. **Create an account.** `/sign-up` asks for a username, an email and a
    password typed twice (at least 10 characters). The server checks the
@@ -88,7 +89,9 @@ be sent once a minute, and sending one ends the older one.
    email that already has an account gets an email saying so instead of a
    code, and the form goes on to the code step all the same, so the form
    never says which addresses have accounts. A taken username is said
-   plainly, since a person has to pick a free one.
+   plainly, since a person has to pick a free one. Sending the same form
+   again within the minute, after a reload, opens the code step of the
+   code already sent.
 2. **Sign in.** `/sign-in` asks for a username or an email, and the
    password. The server finds the account in `profiles` with the secret
    key. On a device the account signed in on in the last 30 days (3.1.2),
@@ -97,8 +100,11 @@ be sent once a minute, and sending one ends the older one.
    memory and signs it out again, then sends a code to the account's email;
    only a right code signs the browser in and trusts the device. A code is
    sent only after a right password. A name nobody has and a wrong password
-   get the same answer after the same wait, so the form never says which
-   usernames or emails exist. `next` must be a path on this site: it is
+   get the same answer after the same wait and set the same cookies (the
+   device cookie is set before the account is looked up), so the form
+   never says which usernames or emails exist. A second sign in within the
+   minute, after a reload, opens the code step of the code already sent.
+   `next` must be a path on this site: it is
    parsed the way a browser reads it and only a same origin path is kept.
 3. **Accounts made before email codes.** They hold a placeholder address,
    `<username>@users.coere.ai`, a domain that receives no mail. At the next
@@ -106,9 +112,11 @@ be sent once a minute, and sending one ends the older one.
    confirms it with a code; the server then sets it with
    `auth.admin.updateUserById(id, { email, email_confirm: true })`, and the
    trigger on `auth.users` keeps `profiles.email` in step. An address
-   another account holds is refused, after the right password only. A
-   placeholder is never shown and never accepted as an email to sign in
-   with or to add.
+   another account holds gets an email saying someone tried to add it,
+   instead of a code, and the step goes on the same way, so it never says
+   which addresses have accounts; its code step only answers that the code
+   is wrong. One account may try 10 addresses an hour. A placeholder is
+   never shown and never accepted as an email to sign in with or to add.
 4. **On `/account`.** The person changes their username (checked unique on
    the server with the secret key; it writes `username_set`) and their
    password (through their own session with `auth.updateUser`; it writes
@@ -121,7 +129,9 @@ be sent once a minute, and sending one ends the older one.
    Supabase still ask for a recent sign in, the page says to sign in again.
 5. **A forgotten password.** `/reset-password` takes a username or an
    email and always answers "If an account has that username or email, we
-   sent a code to its email", after the same wait, whether or not one does.
+   sent a code to its email", after the same wait and with the same step
+   cookie, whether or not one does. The email goes after the answer, so
+   neither a send that fails nor how long Resend takes shows in it.
    A right code with a new password typed twice sets it
    (`auth.admin.updateUserById`), forgets every device the account trusts,
    writes `password_reset`, and signs this browser in; Supabase ends the
@@ -139,7 +149,9 @@ A device is the browser's `coere_device` cookie: a random id signed by the
 server, HttpOnly, kept 400 days. A device that made an account may not make
 another, even after deleting it (`device_sign_ups` keeps a keyed hash of
 the id), and one network makes at most 3 accounts a day (an IPv6 /64 counts
-as one network). A browser that keeps no cookie cannot sign up. The
+as one network; the day's place is taken in one step right before the
+account is made, so sign ups finishing at once cannot pass it together). A
+browser that keeps no cookie cannot sign up. The
 operator lifts a device or an address on the Security page; the refusal
 shows the device id for the person to quote. These raise the cost of making
 many accounts; they cannot make it impossible. Clearing cookies, a new
@@ -180,10 +192,16 @@ per try. Failed sign ins never block an address from the site: only the
 form's own wait applies, so a school or office behind one address meets at
 worst a 15 minute wait on the form. A wrong username or password waits
 at least 800 ms and about 1.5 seconds in all, like the admin guard.
-The email steps add their own: 10 codes an hour from one address, 5 an
-hour and 15 a day to one email address, 30 tries at codes in 15 minutes from
-one address, and 10 password reset requests an hour from one address. A
-press inside a code's minute costs no place in those budgets. These limits,
+The email steps add their own. A sign in code follows a right password and
+goes to the account's own email: 40 an hour from one address, and 5 an hour
+and 15 a day to one email. Every other code (sign up, reset, adding an
+email, and the emails saying an address already has an account): 10 an
+hour from one address (40 for adding an email), 3 an hour from one address
+to one email, and 20 a day to one email. Asking for resets or signing up
+with someone's address so never spends that person's sign in codes. Then
+30 tries at codes in 15 minutes from one address, and 10 password reset
+requests an hour from one address. A press inside a code's minute, or a
+send that fails, costs no place in those budgets. These limits,
 and sign up's own (10 tries an hour and 3 accounts a day from one address,
 since each new account gets a first build on Coere's key), are held in the
 shared limiter in Postgres (`rate_limit_hit`, docs/security.md in the
@@ -1743,7 +1761,7 @@ and is the only thing that writes.
 | `user_settings` | `user_id pk cascade, settings jsonb (object, at most 64 KiB), version bigint, updated_at, updated_by ('site'\|'extension')` | the owner |
 | `app_events` | `id bigint identity pk, user_id set null, device_id set null, kind (section 6.7), count, created_at` | server only |
 | `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
-| `auth_codes` | From `20261203100000_email_auth.sql`. `id uuid pk` (made on the server), `purpose` ('sign_up'\|'sign_in'\|'reset'\|'add_email'), `email_key` (a keyed hash of the address), `user_id`, `code_hash` (HMAC-SHA256 of the id and the code), `tries` (at most 5), `created_at`, `expires_at` (at most an hour; the site uses 10 minutes), `used_at`. Rows go a day after they were made. Written and read only by `auth_code_start`, `auth_code_take` and `auth_code_use` | server only |
+| `auth_codes` | From `20261203100000_email_auth.sql`. `id uuid pk` (made on the server), `purpose` ('sign_up'\|'sign_in'\|'reset'\|'add_email'), `email_key` (a keyed hash of the address), `user_id`, `code_hash` (HMAC-SHA256 of the id and the code), `tries` (at most 5), `created_at`, `expires_at` (at most an hour; the site uses 10 minutes), `used_at`. Rows go a day after they were made. Written and read only by `auth_code_start`, `auth_code_supersede` (ends older codes once a new one was sent), `auth_code_take` and `auth_code_use` | server only |
 | `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts`. One account per device (section 3.1.1) | server only |
 | `trusted_devices` | From `20261203100000_email_auth.sql`. `user_id`, `device_key`, `trusted_at`, `last_seen_at`. Trusted while used in the last 30 days (section 3.1.2); a password reset clears the account's rows | server only |
 | `email_log` | From `20261203100000_email_auth.sql`. `id`, `created_at`, `updated_at`, `kind`, `to_address`, `user_id` (set null when the account goes), `status` (moves forward only), `provider_id` (Resend's id), `error`. Never a body or a code. Rows go after 90 days | server only |
