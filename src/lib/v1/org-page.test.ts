@@ -17,8 +17,8 @@ function data(): OrgPageData {
     defaultAccess: access,
     totals: { tokensSaved: 10, memories: 2, chats: 1, members: 2, costMicros: 5, monthCostMicros: 1 },
     members: [
-      { userId: "u1", name: "Sam", username: "sam", email: null, role: "member", access: null, effective: access, shareMemory: false, joinedAt: "2026-11-01", tokensSaved: 3, shareUsage: true, memoriesShared: 1 },
-      { userId: "u2", name: "Ada", username: "ada", email: null, role: "admin", access: null, effective: access, shareMemory: true, joinedAt: "2026-11-01", tokensSaved: 7, shareUsage: true, memoriesShared: 1 },
+      { userId: "u1", name: "Sam", username: "sam", email: null, role: "member", access: null, effective: access, shareMemory: false, joinedAt: "2026-11-01", tokensSaved: 3, memoriesShared: 1 },
+      { userId: "u2", name: "Ada", username: "ada", email: null, role: "admin", access: null, effective: access, shareMemory: true, joinedAt: "2026-11-01", tokensSaved: 7, memoriesShared: 1 },
     ],
     invites: [{ id: "i1", name: "new_person", role: "member", createdAt: "2026-11-02", expiresAt: "2026-11-09" }],
     sections: [{ key: "work", name: "Work" }],

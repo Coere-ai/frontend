@@ -1,6 +1,7 @@
 import "server-only";
 
 import { parseAccess, DEFAULT_ACCESS } from "@/lib/org/access";
+import { orgTokensSaved } from "@/lib/org/member-usage";
 import { sectionChoices } from "@/lib/org/sections";
 import { supabase } from "@/lib/supabase";
 
@@ -56,13 +57,16 @@ export async function loadOrg(id: string): Promise<OrgDetailPayload | null> {
   const [row] = joinOrgs([org as OrgDbRow], totals.data ? [{ org_id: id, ...totals.data }] : []);
   if (!row) return null;
 
+  const memberList = toMemberRows(
+    memberRows.map((m) => ({ ...m, profile: profileOf.get(m.user_id) ?? null, totals: totalsOf.get(m.user_id) ?? null })),
+    org.default_access,
+  );
+  const orgTotals = toTotals(totals.data);
   return {
     org: { ...row, sharedSections: shared, defaultAccess },
-    totals: { ...toTotals(totals.data), members: num(totals.data?.members) },
-    members: toMemberRows(
-      memberRows.map((m) => ({ ...m, profile: profileOf.get(m.user_id) ?? null, totals: totalsOf.get(m.user_id) ?? null })),
-      org.default_access,
-    ),
+    // The members' own rule (member-usage.ts): while one does not share, the total is the sum shown.
+    totals: { ...orgTotals, tokensSaved: orgTokensSaved(orgTotals.tokensSaved, memberList), members: num(totals.data?.members) },
+    members: memberList,
     invites: inviteRows.map((i) => ({
       id: i.id,
       name: personName(profileOf.get(i.user_id) ?? {}),

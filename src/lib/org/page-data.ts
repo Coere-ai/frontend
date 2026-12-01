@@ -4,7 +4,7 @@ import { readOrgIndex } from "@/lib/memory/org-index";
 import { supabase } from "@/lib/supabase";
 
 import { effectiveAccess, parseAccess, type OrgAccess } from "./access";
-import { memberTokensSaved } from "./member-usage";
+import { memberFacingTokens, memberTokensSaved } from "./member-usage";
 import type { Membership } from "./membership";
 import { parseRole, type Role } from "./roles";
 import { sectionChoices } from "./sections";
@@ -31,10 +31,11 @@ export interface OrgMember {
   effective: OrgAccess;
   shareMemory: boolean;
   joinedAt: string;
-  /** 0 while the member has usage statistics off: tokens saved is a feature count (member-usage.ts). */
+  /**
+   * 0 while the member has usage statistics off: tokens saved is a feature
+   * count (member-usage.ts). The choice itself is not in the answer.
+   */
   tokensSaved: number;
-  /** Whether the member shares usage statistics; false means tokensSaved is not theirs to show. */
-  shareUsage: boolean;
   memoriesShared: number;
 }
 
@@ -89,7 +90,7 @@ export async function readOrgPage(m: Membership): Promise<OrgPageData | null> {
   const brought = new Map<string, number>();
   for (const f of index?.facts ?? []) if (f.contributor) brought.set(f.contributor, (brought.get(f.contributor) ?? 0) + 1);
 
-  const members: OrgMember[] = (rows ?? []).map((r) => ({
+  const counted = (rows ?? []).map((r) => ({
     userId: r.user_id,
     name: nameOf(profile.get(r.user_id)),
     username: profile.get(r.user_id)?.username ?? null,
@@ -102,6 +103,8 @@ export async function readOrgPage(m: Membership): Promise<OrgPageData | null> {
     ...memberTokensSaved(saved.get(r.user_id) ?? 0, profile.get(r.user_id)?.share_usage),
     memoriesShared: brought.get(r.user_id) ?? 0,
   }));
+  const tokens = memberFacingTokens(n(totals?.tokens_saved), counted);
+  const members: OrgMember[] = tokens.members;
 
   let invites: OrgInvite[] = [];
   if (m.role === "admin") {
@@ -127,7 +130,7 @@ export async function readOrgPage(m: Membership): Promise<OrgPageData | null> {
     sharedSections: org.shared_sections ?? [],
     defaultAccess: effectiveAccess(null, org.default_access),
     totals: {
-      tokensSaved: n(totals?.tokens_saved),
+      tokensSaved: tokens.total,
       memories: n(totals?.memories),
       chats: n(totals?.chats),
       members: n(totals?.members) || members.length,
