@@ -30,7 +30,7 @@ const input: PostInput[] = [
     body: [
       "We have some exciting news to share. Coere has raised its first check, and it comes from Not Yet Ventures.",
       { backer: { label: "Backed by", name: "Not Yet Ventures", logo: "/partners/not-yet-ventures.png", href: "https://notyet.vc" } },
-      "Not Yet Ventures backs founders at the very start, often before there is much to show. Having them believe in what we are building this early means a lot to us. The round values Coere at $2 million.",
+      "Not Yet Ventures backs ambitious founders. Having them believe in what we are building this early means a lot to us. The round values Coere at $2 million.",
       { h2: "What it is for" },
       "It helps us do three things we are excited about.",
       {
