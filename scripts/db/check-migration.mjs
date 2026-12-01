@@ -19,10 +19,11 @@ import { checkHoldColumns, checkLiveHolds, checkUpgradeKeepsHolds } from "./chec
 import { checkAppEventsCapped, checkBatchPending, checkExpiredHolds, checkFirstBuildBudget, checkSettleCall, checkSignUpLimit, checkStoreBatch } from "./checks-proxy.mjs";
 import { checkActivity } from "./checks-activity.mjs";
 import { checkAdminPeople } from "./checks-admin-people.mjs";
+import { checkShareUsage } from "./checks-share-usage.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -97,6 +98,9 @@ async function main() {
 
   // The admin people list and the Statistics levels, on a database of their own.
   await checkAdminPeople(bootDatabase, sql);
+
+  // No admin function gives a person who turned usage statistics off a feature count.
+  await checkShareUsage(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

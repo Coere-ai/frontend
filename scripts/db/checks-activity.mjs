@@ -234,8 +234,11 @@ async function checkReaders(db) {
         seen.push(r.username);
         after = { num: sort === "chats" ? r.chats_saved : sort === "tokens" ? r.tokens_sent : r.cost_micros, at: r.last_seen_at, id: r.user_id };
       }
-      equal(`admin_user_activity pages through every account by ${sort}`, seen.length, 3);
-      equal(`admin_user_activity names each account once by ${sort}`, new Set(seen).size, 3);
+      // lena_k signed up with usage statistics off, so the feature count sorts leave her out (20261201000000_share_usage_readers).
+      const listed = sort === "chats" || sort === "tokens" ? 2 : 3;
+      equal(`admin_user_activity pages through every account by ${sort}`, seen.length, listed);
+      equal(`admin_user_activity names each account once by ${sort}`, new Set(seen).size, listed);
+      if (listed === 2) check(`admin_user_activity leaves out a person who does not share by ${sort}`, !seen.includes("lena_k"), JSON.stringify(seen));
     }
     const first = (await rows(db, "first", "select * from public.admin_user_activity('chats', 10, null, null, null)"))?.[0];
     equal("the busiest saver comes first, by username and never by email", { user: first?.username, chats: num(first?.chats_saved), email: "email" in (first ?? {}) }, { user: "maya_c", chats: 9, email: false });
