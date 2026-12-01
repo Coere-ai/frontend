@@ -77,7 +77,7 @@ export function MemberTable({ data, run, pending }: { data: OrgDetailPayload; ru
                 </td>
                 <td className="px-3 py-2">{m.shareMemory ? "On" : "Off"}</td>
                 <td className="px-3 py-2 text-right">{day(m.joinedAt)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{compact(m.tokensSaved)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{m.shareUsage ? compact(m.tokensSaved) : "Not shared"}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{compact(m.memories)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{dollars(m.costMicros)}</td>
                 <td className="space-x-1.5 px-3 py-2 text-right">

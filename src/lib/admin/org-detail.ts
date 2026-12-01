@@ -41,10 +41,12 @@ export async function loadOrg(id: string): Promise<OrgDetailPayload | null> {
   const inviteRows = (invites.data ?? []) as Array<{ id: string; user_id: string; role: string; created_at: string; expires_at: string }>;
   const ids = memberRows.map((m) => m.user_id);
   const people = [...new Set([...ids, ...inviteRows.map((i) => i.user_id)])];
-  const [profiles, userTotals] = await Promise.all([
-    people.length ? db.from("profiles").select("id, display_name, username").in("id", people) : Promise.resolve({ data: [], error: null }),
+  const [sharedProfiles, userTotals] = await Promise.all([
+    people.length ? db.from("profiles").select("id, display_name, username, share_usage").in("id", people) : Promise.resolve({ data: [], error: null }),
     ids.length ? db.from("user_totals").select("user_id, tokens_saved, memories, cost_micros").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
   ]);
+  // Before the activity migration there is no usage statistics choice: everyone shares.
+  const profiles = sharedProfiles.error?.code === "42703" ? await db.from("profiles").select("id, display_name, username").in("id", people) : sharedProfiles;
   for (const r of [profiles, userTotals]) if (r.error) throw new Error(`member read failed: ${r.error.code}`);
   const profileOf = new Map((profiles.data ?? []).map((p) => [p.id as string, p as NonNullable<MemberDbRow["profile"]>]));
   const totalsOf = new Map((userTotals.data ?? []).map((t) => [t.user_id as string, t]));

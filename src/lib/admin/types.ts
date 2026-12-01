@@ -209,7 +209,9 @@ export interface OrgMemberRow {
   shareMemory: boolean;
   addedBy: string;
   joinedAt: string;
+  /** 0 while the member has usage statistics off. */
   tokensSaved: number;
+  shareUsage: boolean;
   memories: number;
   costMicros: number;
 }
@@ -256,6 +258,10 @@ export interface BucketStat {
 export interface DatabasePayload {
   tables: TableStat[];
   buckets: BucketStat[];
+}
+
+/** /api/admin/database/folders, read on open and on refresh, never on the minute poll. */
+export interface FoldersPayload {
   /** The largest folders in the memory bucket, named by account username where there is one. */
   folders: { folder: string; label: string; objects: number; bytes: number }[];
 }

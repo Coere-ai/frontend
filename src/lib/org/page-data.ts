@@ -4,6 +4,7 @@ import { readOrgIndex } from "@/lib/memory/org-index";
 import { supabase } from "@/lib/supabase";
 
 import { effectiveAccess, parseAccess, type OrgAccess } from "./access";
+import { memberTokensSaved } from "./member-usage";
 import type { Membership } from "./membership";
 import { parseRole, type Role } from "./roles";
 import { sectionChoices } from "./sections";
@@ -30,7 +31,10 @@ export interface OrgMember {
   effective: OrgAccess;
   shareMemory: boolean;
   joinedAt: string;
+  /** 0 while the member has usage statistics off: tokens saved is a feature count (member-usage.ts). */
   tokensSaved: number;
+  /** Whether the member shares usage statistics; false means tokensSaved is not theirs to show. */
+  shareUsage: boolean;
   memoriesShared: number;
 }
 
@@ -72,13 +76,15 @@ export async function readOrgPage(m: Membership): Promise<OrgPageData | null> {
   ]);
   if (!org) return null;
   const ids = (rows ?? []).map((r) => r.user_id as string);
-  const [{ data: profiles }, { data: userTotals }, { data: months }, index] = await Promise.all([
-    db.from("profiles").select("id, username, display_name").in("id", ids),
+  const [shared, { data: userTotals }, { data: months }, index] = await Promise.all([
+    db.from("profiles").select("id, username, display_name, share_usage").in("id", ids),
     db.from("user_totals").select("user_id, tokens_saved").in("user_id", ids),
     db.from("usage_monthly").select("cost_micros").in("user_id", ids).eq("month", thisMonth()),
     readOrgIndex(m.orgId),
   ]);
-  const profile = new Map((profiles ?? []).map((p) => [p.id as string, p]));
+  // Before the activity migration there is no usage statistics choice: everyone shares.
+  const { data: profiles } = shared.error?.code === "42703" ? await db.from("profiles").select("id, username, display_name").in("id", ids) : shared;
+  const profile = new Map(((profiles ?? []) as Array<{ id: string; username?: string | null; display_name?: string | null; share_usage?: boolean | null }>).map((p) => [p.id, p]));
   const saved = new Map((userTotals ?? []).map((t) => [t.user_id as string, n(t.tokens_saved)]));
   const brought = new Map<string, number>();
   for (const f of index?.facts ?? []) if (f.contributor) brought.set(f.contributor, (brought.get(f.contributor) ?? 0) + 1);
@@ -93,7 +99,7 @@ export async function readOrgPage(m: Membership): Promise<OrgPageData | null> {
     effective: effectiveAccess(r.access, org.default_access),
     shareMemory: r.share_memory,
     joinedAt: r.joined_at,
-    tokensSaved: saved.get(r.user_id) ?? 0,
+    ...memberTokensSaved(saved.get(r.user_id) ?? 0, profile.get(r.user_id)?.share_usage),
     memoriesShared: brought.get(r.user_id) ?? 0,
   }));
 

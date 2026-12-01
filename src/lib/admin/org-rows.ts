@@ -1,4 +1,5 @@
 import { effectiveAccess, parseAccess } from "@/lib/org/access";
+import { memberTokensSaved } from "@/lib/org/member-usage";
 import { parseRole } from "@/lib/org/roles";
 
 import { num } from "./totals";
@@ -53,7 +54,7 @@ export interface MemberDbRow {
   share_memory: boolean;
   added_by: string;
   joined_at: string;
-  profile: { display_name?: string | null; username?: string | null } | null;
+  profile: { display_name?: string | null; username?: string | null; share_usage?: boolean | null } | null;
   totals: { tokens_saved?: unknown; memories?: unknown; cost_micros?: unknown } | null;
 }
 
@@ -70,7 +71,7 @@ export function toMemberRows(rows: readonly MemberDbRow[], defaultAccess: unknow
       shareMemory: m.share_memory,
       addedBy: m.added_by,
       joinedAt: m.joined_at,
-      tokensSaved: num(m.totals?.tokens_saved),
+      ...memberTokensSaved(num(m.totals?.tokens_saved), m.profile?.share_usage),
       memories: num(m.totals?.memories),
       costMicros: num(m.totals?.cost_micros),
     }))
