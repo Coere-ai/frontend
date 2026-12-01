@@ -28,6 +28,7 @@ export function ResetForm({ next }: { next: string }) {
     return (
       <form action={action} noValidate className={`space-y-6 ${authCardClass}`}>
         <input type="hidden" name="next" value={state.next} />
+        {state.notice ? <p className="text-[15px] leading-relaxed text-neutral-600 dark:text-white/70">{state.notice}</p> : null}
         <CodeField error={state.errors.code} />
         <FormField id="password" label="New password" hint={`at least ${PASSWORD_MIN} characters`} error={state.errors.password}>
           <IconInput icon={LockIcon} {...field("password")} type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} />
@@ -43,7 +44,7 @@ export function ResetForm({ next }: { next: string }) {
             Start again
           </button>
         </div>
-        <FormStatus error={state.error} notice={state.notice} />
+        <FormStatus error={state.error} />
       </form>
     );
   }
