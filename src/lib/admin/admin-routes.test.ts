@@ -139,6 +139,43 @@ describe("the Statistics poll reads one row a bucket for storage", () => {
   });
 });
 
+describe("the Database and Cost polls read one row a bucket for storage", () => {
+  // admin_storage_usage() groups every object in the memory bucket by folder; a minute poll must not run it.
+  const code = (file: string) =>
+    readFileSync(join(process.cwd(), file), "utf8")
+      .split("\n")
+      .filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l))
+      .join("\n");
+
+  it("src/lib/admin/cost-load.ts reads the bucket totals", () => {
+    const src = code("src/lib/admin/cost-load.ts");
+    assert.match(src, /readStorageTotals\(\)/);
+    assert.doesNotMatch(src, /readStorageUsage|admin_storage_usage/);
+  });
+
+  it("src/lib/admin/database.ts reads the bucket totals for the polled payload and the folders on their own", () => {
+    const src = code("src/lib/admin/database.ts");
+    const polled = src.slice(src.indexOf("export async function loadDatabase"), src.indexOf("export async function loadFolders"));
+    assert.ok(polled.length > 0, "loadDatabase comes before loadFolders");
+    assert.match(polled, /readStorageTotals\(\)/);
+    assert.doesNotMatch(polled, /readStorageUsage|admin_storage_usage/);
+    assert.match(src.slice(src.indexOf("export async function loadFolders")), /readStorageUsage\(\)/);
+  });
+
+  it("src/lib/admin/storage-usage.ts reads admin_storage_totals and falls back only before the migration", () => {
+    const src = code("src/lib/admin/storage-usage.ts");
+    const totals = src.slice(src.indexOf("export async function readStorageTotals"));
+    assert.match(totals, /rpc\("admin_storage_totals"\)/);
+    const perFolder = totals.split("\n").filter((l) => /readStorageUsage\(\)|admin_storage_usage/.test(l));
+    assert.deepEqual(perFolder.map((l) => /isMissing\(/.test(l)), [true]);
+  });
+
+  it("src/admin/database/database-panel.tsx never polls the folders", () => {
+    const src = code("src/admin/database/database-panel.tsx");
+    assert.match(src, /useAdminData<FoldersPayload>\("\/api\/admin\/database\/folders", \{ poll: false \}\)/);
+  });
+});
+
 describe("a person who does not share usage statistics has no activity read", () => {
   it("src/lib/admin/user-detail.ts calls the admin_user_* readers only while they share", () => {
     const src = readFileSync(join(process.cwd(), "src/lib/admin/user-detail.ts"), "utf8");
