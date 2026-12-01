@@ -12,7 +12,7 @@ import { PricingSection } from "@/site/pricing/pricing-section";
 import { SolvesSection } from "@/site/home/solves-section";
 import { I18nProvider } from "@/site/i18n/client";
 import { getLocale, getMessages } from "@/site/i18n/server";
-import { faqGraph, JsonLd, siteGraph } from "@/site/seo/json-ld";
+import { faqGraph, JsonLd } from "@/site/seo/json-ld";
 import { DarkPage } from "@/site/ui/page-theme";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -32,7 +32,6 @@ export default async function HomePage() {
   const faqs = homeFaqsIn(messages.faqs.home, locale);
   return (
     <I18nProvider messages={{ home: messages.home, blog: messages.blog }}>
-      <JsonLd data={siteGraph} />
       <JsonLd data={faqGraph(faqs)} />
       <DarkPage>
         <Hero />

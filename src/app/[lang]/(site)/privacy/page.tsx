@@ -15,6 +15,7 @@ import { Container } from "@/site/ui/container";
 import { DarkPage } from "@/site/ui/page-theme";
 import { SectionHeading } from "@/site/ui/section-heading";
 import { EnglishOnly } from "@/site/i18n/english-only";
+import { JsonLd, trailGraph } from "@/site/seo/json-ld";
 
 export const metadata: Metadata = pageMetadata({ ...privacySeo, path: "/privacy" });
 
@@ -80,6 +81,7 @@ function Paragraphs({ lines }: { lines: string[] }) {
 export default function PrivacyPage() {
   return (
     <EnglishOnly>
+      <JsonLd data={trailGraph([["Privacy policy", "/privacy"]])} />
       <DarkPage>
         <section className="pt-20 pb-16 md:pt-28">
           <Container>

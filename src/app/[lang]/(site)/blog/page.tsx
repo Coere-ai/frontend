@@ -6,6 +6,7 @@ import { postsIn } from "@/site/content/posts";
 import { I18nProvider } from "@/site/i18n/client";
 import { getLocale, getMessages } from "@/site/i18n/server";
 import { Container } from "@/site/ui/container";
+import { JsonLd, trailGraph } from "@/site/seo/json-ld";
 import { DarkPage } from "@/site/ui/page-theme";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,11 +20,12 @@ export async function generateMetadata(): Promise<Metadata> {
  * the page's language; each post itself is in English for now.
  */
 export default async function BlogPage() {
-  const { blog } = await getMessages();
+  const [locale, { blog, chrome }] = await Promise.all([getLocale(), getMessages()]);
   const posts = postsIn(blog);
   return (
     <I18nProvider messages={{ blog }}>
       <DarkPage>
+        <JsonLd data={trailGraph([[chrome.footer.blog, "/blog"]], locale)} />
         <BlogHero post={posts[0]} words={blog} />
         <section aria-labelledby="more-posts" className="py-20 md:py-28">
           <Container>

@@ -6,6 +6,7 @@ import { industryPage } from "@/site/content/industry-stories";
 import { industryAudience } from "@/site/content/seo";
 import { getLocale, getMessages } from "@/site/i18n/server";
 import { IndustryPage } from "@/site/industries/industry-page";
+import { JsonLd, trailGraph } from "@/site/seo/json-ld";
 
 /** Only the listed industries have pages; any other slug is a 404. */
 export const dynamicParams = false;
@@ -34,9 +35,14 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/industries
 
 export default async function Page({ params }: PageProps<"/[lang]/industries/[slug]">) {
   const { slug } = await params;
-  const { catalog } = await getMessages();
+  const [locale, { catalog, chrome }] = await Promise.all([getLocale(), getMessages()]);
   const industry = industriesIn(catalog).find((i) => i.slug === slug);
   const content = industryPage(slug);
   if (!industry || !content) notFound();
-  return <IndustryPage industry={industry} content={content} />;
+  return (
+    <>
+      <JsonLd data={trailGraph([[chrome.footer.industries, "/industries"], [industry.name, `/industries/${industry.slug}`]], locale)} />
+      <IndustryPage industry={industry} content={content} />
+    </>
+  );
 }

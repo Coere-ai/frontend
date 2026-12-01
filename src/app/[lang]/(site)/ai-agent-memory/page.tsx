@@ -30,7 +30,7 @@ export default function AiAgentMemoryPage() {
   return (
     <EnglishOnly>
       <DarkPage>
-        <JsonLd data={guideGraph({ path, title: guide.seo.title, description: guide.seo.description, about: ["AI agent memory", "Model Context Protocol", "Memory API"], faqs: agentMemory.faqs })} />
+        <JsonLd data={guideGraph({ path, title: guide.seo.title, name: guide.name, description: guide.seo.description, about: ["AI agent memory", "Model Context Protocol", "Memory API"], faqs: agentMemory.faqs })} />
         <SplitHero
           tone="dark"
           {...agentMemory.hero}

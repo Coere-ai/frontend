@@ -7,6 +7,8 @@ import { StoryDiagram } from "@/site/about/story-diagram";
 import { TeamSection } from "@/site/about/team-section";
 import { getLocale, getMessages } from "@/site/i18n/server";
 import { UNDER_NAV } from "@/site/nav/nav-space";
+import { aboutGraph, JsonLd, trailGraph } from "@/site/seo/json-ld";
+import { localizePath } from "@/site/i18n/locales";
 import { DarkPage } from "@/site/ui/page-theme";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,9 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
  * theme, so the glass navbar and the footer stay dark with it.
  */
 export default async function AboutPage() {
-  const { about } = await getMessages();
+  const [locale, { about, chrome }] = await Promise.all([getLocale(), getMessages()]);
   return (
     <DarkPage className={UNDER_NAV}>
+      <JsonLd data={aboutGraph(localizePath("/about", locale), about.seo.title, about.seo.description, locale)} />
+      <JsonLd data={trailGraph([[chrome.footer.about, "/about"]], locale)} />
       <AboutHero title={about.title} line={about.line} story={about.story} />
       <StoryDiagram words={about.diagram} />
       <TeamSection />

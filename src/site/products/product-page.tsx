@@ -5,7 +5,7 @@ import { productBySlug, productsIn, type Product } from "@/site/content/products
 import { productSeo } from "@/site/content/seo";
 import { localizePath } from "@/site/i18n/locales";
 import { getLocale, getMessages } from "@/site/i18n/server";
-import { JsonLd, productGraph } from "@/site/seo/json-ld";
+import { JsonLd, productGraph, trailGraph } from "@/site/seo/json-ld";
 import { DarkPage } from "@/site/ui/page-theme";
 
 /**
@@ -25,7 +25,8 @@ export async function ProductPage({ slug, children }: { slug: Product["slug"]; c
   if (!product) throw new Error(`no product ${slug}`);
   return (
     <>
-      <JsonLd data={productGraph(product, localizePath(`/products/${product.slug}`, locale))} />
+      <JsonLd data={productGraph(product, localizePath(`/products/${product.slug}`, locale), locale)} />
+      <JsonLd data={trailGraph([[product.name, `/products/${product.slug}`]], locale)} />
       <DarkPage>{children}</DarkPage>
     </>
   );

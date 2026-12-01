@@ -4,6 +4,7 @@ import { ContactLayer } from "@/site/contact/contact-layer";
 import { I18nProvider } from "@/site/i18n/client";
 import { getLocale, getMessages } from "@/site/i18n/server";
 import { Footer } from "@/site/footer/footer";
+import { JsonLd, siteGraph } from "@/site/seo/json-ld";
 import { Navbar } from "@/site/nav/navbar";
 import { SiteTracker } from "@/site/tracker/site-tracker";
 import { SiteMotion } from "@/site/ui/site-motion";
@@ -22,11 +23,14 @@ export const viewport = darkViewport;
  * gets the newest posts' slug, title and cover here, on the server, so the
  * post list never ships to the browser. SiteMotion gives every animation
  * Motion's small feature set and the visitor's reduced motion setting.
+ * Every page carries the WebSite and Organization data, so what a page's
+ * own structured data points at (its publisher, its site) is on the page.
  */
 export default async function SiteLayout({ children }: LayoutProps<"/[lang]">) {
   const [locale, messages] = await Promise.all([getLocale(), getMessages()]);
   return (
     <I18nProvider locale={locale} messages={{ chrome: messages.chrome, catalog: messages.catalog }}>
+      <JsonLd data={siteGraph} />
       <SiteMotion>
         <div className="flex min-h-dvh flex-col bg-(--background) text-neutral-950">
           <Navbar posts={navPosts()} />

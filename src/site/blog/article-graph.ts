@@ -18,13 +18,14 @@ export function articleGraph(post: Post) {
     url,
     headline: post.title,
     description: post.excerpt,
-    image: `${siteConfig.url}${post.image}`,
+    // A finished cover is a 1600 by 900 PNG (post-parts); a drawn one is an SVG of the same shape.
+    image: { "@type": "ImageObject", url: `${siteConfig.url}${post.image}`, width: 1600, height: 900 },
     datePublished: post.date,
     dateModified: post.date,
     inLanguage: "en",
     articleSection: post.category,
     wordCount: post.body.map(blockText).join(" ").split(/\s+/).filter(Boolean).length,
-    author: author.role ? { "@type": "Person", name: author.name, jobTitle: author.role, worksFor: organization } : { ...organization, "@type": "Organization", name: siteConfig.name },
+    author: author.role ? { "@type": "Person", name: author.name, jobTitle: author.role, worksFor: organization } : { ...organization, "@type": "Organization", name: siteConfig.name, url: `${siteConfig.url}/` },
     publisher: organization,
     isPartOf: { "@id": `${siteConfig.url}/#website` },
   };

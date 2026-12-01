@@ -29,7 +29,7 @@ export default function ChatgptToClaudeMemoryPage() {
   return (
     <EnglishOnly>
       <DarkPage>
-        <JsonLd data={guideGraph({ path, title: guide.seo.title, description: guide.seo.description, about: ["Moving ChatGPT memory to Claude", "Importing AI chat history"], faqs: switching.faqs })} />
+        <JsonLd data={guideGraph({ path, title: guide.seo.title, name: guide.name, description: guide.seo.description, about: ["Moving ChatGPT memory to Claude", "Importing AI chat history"], faqs: switching.faqs })} />
         <SplitHero
           tone="dark"
           {...switching.hero}

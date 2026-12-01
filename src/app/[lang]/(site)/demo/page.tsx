@@ -5,6 +5,7 @@ import { DemoSection } from "@/site/home/demo-section";
 import { getLocale, getMessages } from "@/site/i18n/server";
 import { UNDER_NAV } from "@/site/nav/nav-space";
 import { Container } from "@/site/ui/container";
+import { JsonLd, trailGraph } from "@/site/seo/json-ld";
 import { DarkPage } from "@/site/ui/page-theme";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,9 +15,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The full product film on a page of its own, moved off the home page; the hero's Watch demo still opens it in place. The film itself plays Coere's English app. */
 export default async function DemoPage() {
-  const t = (await getMessages()).about.demo;
+  const [locale, { about, chrome }] = await Promise.all([getLocale(), getMessages()]);
+  const t = about.demo;
   return (
     <DarkPage className={UNDER_NAV}>
+      <JsonLd data={trailGraph([[chrome.footer.demo, "/demo"]], locale)} />
       <section data-nav-tone="dark" className="pt-[136px] pb-10 md:pt-[168px]">
         <Container className="text-center">
           <h1 className="text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.045em] text-white text-balance sm:text-6xl">{t.title}</h1>

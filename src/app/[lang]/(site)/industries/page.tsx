@@ -8,6 +8,7 @@ import { getLocale, getMessages } from "@/site/i18n/server";
 import { ApplicationsGrid } from "@/site/industries/applications-grid";
 import { IndustryGrid, PhotoCredits } from "@/site/industries/industry-grid";
 import { Container } from "@/site/ui/container";
+import { JsonLd, trailGraph } from "@/site/seo/json-ld";
 import { DarkPage } from "@/site/ui/page-theme";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,9 +17,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function IndustriesPage() {
-  const t = (await getMessages()).industryPages.index;
+  const [locale, { industryPages, chrome }] = await Promise.all([getLocale(), getMessages()]);
+  const t = industryPages.index;
   return (
     <DarkPage>
+      <JsonLd data={trailGraph([[chrome.footer.industries, "/industries"]], locale)} />
       <CenterHero plain title={t.title} line={t.line} />
       <section className="pb-8">
         <Container>

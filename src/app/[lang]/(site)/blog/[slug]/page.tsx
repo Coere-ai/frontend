@@ -7,7 +7,7 @@ import { PostArticle } from "@/site/blog/post-article";
 import { PostCard } from "@/site/blog/post-card";
 import { postAuthor, postBySlug, posts, readNext } from "@/site/content/posts";
 import { EnglishOnly } from "@/site/i18n/english-only";
-import { JsonLd } from "@/site/seo/json-ld";
+import { JsonLd, trailGraph } from "@/site/seo/json-ld";
 import { Container } from "@/site/ui/container";
 import { DarkPage } from "@/site/ui/page-theme";
 import { ArrowRightIcon } from "@/site/ui/icons/interface-icons";
@@ -50,6 +50,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/blog/[slug
     <EnglishOnly parts={["blog"]}>
       <DarkPage>
         <JsonLd data={articleGraph(post)} />
+        <JsonLd data={trailGraph([["Blog", "/blog"], [post.title, `/blog/${post.slug}`]])} />
         <PostArticle post={post} />
         <section aria-labelledby="read-next" className="border-t border-neutral-200/80 bg-[#f7f8fc] py-20 md:py-24 dark:border-white/10 dark:bg-white/[0.02]">
           <Container>

@@ -27,7 +27,7 @@ export default function PortableAiMemoryPage() {
   return (
     <EnglishOnly>
       <DarkPage>
-        <JsonLd data={guideGraph({ path, title: guide.seo.title, description: guide.seo.description, about: ["Portable AI memory", "AI memory layer"], faqs: portable.faqs })} />
+        <JsonLd data={guideGraph({ path, title: guide.seo.title, name: guide.name, description: guide.seo.description, about: ["Portable AI memory", "AI memory layer"], faqs: portable.faqs })} />
         <SplitHero
           tone="dark"
           {...portable.hero}

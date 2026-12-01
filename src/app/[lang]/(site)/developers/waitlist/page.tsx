@@ -13,6 +13,7 @@ import { ArrowLink } from "@/site/ui/arrow-link";
 import { Container } from "@/site/ui/container";
 import { DarkPage } from "@/site/ui/page-theme";
 import { EnglishOnly } from "@/site/i18n/english-only";
+import { JsonLd, trailGraph } from "@/site/seo/json-ld";
 
 export const metadata: Metadata = pageMetadata({ ...waitlistSeo, path: "/developers/waitlist" });
 
@@ -24,6 +25,7 @@ export const metadata: Metadata = pageMetadata({ ...waitlistSeo, path: "/develop
 export default function DeveloperWaitlistPage() {
   return (
     <EnglishOnly>
+      <JsonLd data={trailGraph([["Developer waitlist", "/developers/waitlist"]])} />
       <DarkPage>
         <section className={`relative isolate overflow-hidden pt-[136px] pb-24 md:pt-[168px] md:pb-32 ${UNDER_NAV}`}>
           <div aria-hidden="true" className="absolute inset-0 -z-10">
@@ -44,7 +46,7 @@ export default function DeveloperWaitlistPage() {
                 See what Coere Forge does
               </ArrowLink>
             </div>
-            <Stage background={backgrounds.ribbons} className="shadow-[0_40px_100px_-40px_rgba(23,27,77,0.45)] dark:shadow-none">
+            <Stage eager background={backgrounds.ribbons} className="shadow-[0_40px_100px_-40px_rgba(23,27,77,0.45)] dark:shadow-none">
               <div aria-hidden="true" className="absolute inset-0 bg-neutral-950/35" />
               <div className="relative p-6 md:p-12">
                 <CodeTabs samples={contextSamples} />

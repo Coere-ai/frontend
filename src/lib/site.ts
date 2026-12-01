@@ -28,9 +28,13 @@ export const siteConfig = {
   email: "coereagent@gmail.com",
   /** Profiles that speak for Coere, for search engines (schema.org sameAs). */
   profiles: [
-    "https://www.linkedin.com/company/coere",
+    "https://www.linkedin.com/company/coere/",
     "https://github.com/Coere-ai",
   ],
+  /** Who backs Coere, as the blog post /blog/backed-by-not-yet-ventures says. */
+  backer: { name: "Not Yet Ventures", url: "https://notyet.vc" },
+  /** The funding news in one plain line, for structured data and llms.txt. */
+  funding: "In December 2026 Coere raised its first check, from Not Yet Ventures, at a $2 million valuation.",
 } as const;
 
 /** The AIs Coere works with, and their logos in /public. `mono` marks a logo drawn in black alone, which a dark page shows white. */
