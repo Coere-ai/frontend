@@ -7,8 +7,8 @@ site side. Both repositories keep a copy of this file: here as
 `docs/accounts.md`. When one copy changes, change the other one too.
 
 This replaces the parts of coere-v2's `docs/design/hosted-service.md` that it
-names. An account is a username and a password, through Supabase Auth, and
-coere.ai sends no email. It is not Google through Auth.js. The site is the separate Next.js repository, not an `apps/web`
+names. An account is a username, an email and a password, through Supabase
+Auth, and coere.ai sends its own 6 digit codes by email through Resend. It is not Google through Auth.js. The site is the separate Next.js repository, not an `apps/web`
 workspace in coere-v2. The extension gets its token from a coere.ai tab,
 not from `chrome.identity`.
 
@@ -64,59 +64,103 @@ security policy keeps `connect-src 'self'`.
 
 ### 3.1 Ways in
 
-An account is a username and a password. coere.ai collects no email and
-sends none: Supabase's own sender reaches only the project team's
-addresses, a few an hour, so nothing a person does may wait on an email.
+An account is a username, an email and a password. coere.ai sends its own
+6 digit codes by email through Resend (section 12); Supabase sends no mail.
+A code comes from the operating system's strong random source, lasts 10
+minutes, allows 5 tries and works once, and only a keyed hash of it is
+stored (`auth_codes`, migration `20261203100000_email_auth`), compared on
+the server in constant time. A new code for the same step and address can
+be sent once a minute, and sending one ends the older one.
 
-1. **Create an account.** `/sign-up` asks for a username and a password
-   typed twice (at least 10 characters). The server checks the username is
-   free with the secret key, then makes the user with the secret key:
-   `auth.admin.createUser({ email: '<username>@users.coere.ai', password,
-   email_confirm: true, user_metadata: { username } })`. `email_confirm`
-   marks the placeholder address confirmed at once, so Supabase sends no
+1. **Create an account.** `/sign-up` asks for a username, an email and a
+   password typed twice (at least 10 characters). The server checks the
+   username is free, the device and network rules (3.1.1), and sends a code
+   to the email. The step waits in `coere_pending`, a sealed, HttpOnly,
+   SameSite=Strict cookie that lasts 15 minutes; nothing but the code's
+   hash is stored. Only a right code makes the user, with the secret key:
+   `auth.admin.createUser({ email, password, email_confirm: true,
+   user_metadata: { username } })`. `email_confirm` marks the address
+   confirmed, since the code just proved it, so Supabase sends no
    confirmation whatever its Confirm email setting, and the signup trigger
    sets the profile's username and counts the sign up. The server then signs
    the person in with `auth.signInWithPassword` through their own session
-   client and goes on to `next` or `/dashboard`.
-2. **Sign in.** `/sign-in` asks for the username and the password. The
-   server turns the username into the account's email by reading
-   `profiles` with the secret key, then calls `auth.signInWithPassword`. A
-   username nobody has and a wrong password get the same answer after the
-   same wait, so the form never says which usernames exist. `next` must be
-   a path on this site: it is parsed the way a browser reads it and only a
-   same origin path is kept.
-3. **The placeholder email.** Supabase Auth needs an email for every
-   account, so each one has `<username>@users.coere.ai`, a domain that
-   receives no mail. It is never shown: the site, the admin panel and the
-   extension show the username. An account that changes its username keeps
-   its first placeholder; when a new person then picks the old name, their
-   placeholder gets a short random suffix. If two people take one free name
-   at the same moment, the trigger gives it to the first, and the second
-   user, left without one, is deleted again and told the name is taken.
+   client, trusts the device, and goes on to `next` or `/dashboard`. An
+   email that already has an account gets an email saying so instead of a
+   code, and the form goes on to the code step all the same, so the form
+   never says which addresses have accounts. A taken username is said
+   plainly, since a person has to pick a free one.
+2. **Sign in.** `/sign-in` asks for a username or an email, and the
+   password. The server finds the account in `profiles` with the secret
+   key. On a device the account signed in on in the last 30 days (3.1.2),
+   it calls `auth.signInWithPassword` as before. On any other device it
+   checks the password on a throwaway client that keeps its session in
+   memory and signs it out again, then sends a code to the account's email;
+   only a right code signs the browser in and trusts the device. A code is
+   sent only after a right password. A name nobody has and a wrong password
+   get the same answer after the same wait, so the form never says which
+   usernames or emails exist. `next` must be a path on this site: it is
+   parsed the way a browser reads it and only a same origin path is kept.
+3. **Accounts made before email codes.** They hold a placeholder address,
+   `<username>@users.coere.ai`, a domain that receives no mail. At the next
+   sign in, after a right password, the person adds their email and
+   confirms it with a code; the server then sets it with
+   `auth.admin.updateUserById(id, { email, email_confirm: true })`, and the
+   trigger on `auth.users` keeps `profiles.email` in step. An address
+   another account holds is refused, after the right password only. A
+   placeholder is never shown and never accepted as an email to sign in
+   with or to add.
 4. **On `/account`.** The person changes their username (checked unique on
-   the server with the secret key; it writes `username_set`, and the
-   placeholder email stays as it was) and their password (through their
-   own session with `auth.updateUser`; it writes `password_set`). Each
-   asks for the current password first: a session lives 400 days and
-   there is no email to win an account back with, so a browser left signed
-   in must not be enough to lock the owner out. The server checks it with
-   `auth.signInWithPassword` on a throwaway client that keeps its session
-   in memory and signs it out again, so the browser's own session is not
-   touched, and the check counts against the sign in limits below.
-   Supabase's Secure password change must be off, since it would email a
-   code. Should Supabase still ask for a recent sign in, the page says to
-   sign in again.
-5. **A forgotten password or username.** There is no reset email.
-   `/sign-in` says "Forgot your password? Contact us." with the site's
-   contact email. The operator sets a new password on `/admin/users`
-   (**Set a new password**, `auth.admin.updateUserById` behind the admin
-   guard, which writes `admin_set_password` naming the account, so the log
-   tells it from the person's own `password_set`) and tells the person,
-   who then changes it on `/account`. Supabase signs the account's web
-   sessions out; its Coere browsers stay connected, so after a takeover the
-   operator also uses **Revoke every device**. **Set the username** works
-   the same way and writes `admin_set_username`; it also gives a username
-   to an account that has none, which cannot sign in until it has one.
+   the server with the secret key; it writes `username_set`) and their
+   password (through their own session with `auth.updateUser`; it writes
+   `password_set`). Each asks for the current password first: a session
+   lives 400 days, so a browser left signed in must not be enough to lock
+   the owner out. The server checks it with `auth.signInWithPassword` on a
+   throwaway client, so the browser's own session is not touched, and the
+   check counts against the sign in limits below. Supabase's Secure
+   password change must be off, since it would email a code. Should
+   Supabase still ask for a recent sign in, the page says to sign in again.
+5. **A forgotten password.** `/reset-password` takes a username or an
+   email and always answers "If an account has that username or email, we
+   sent a code to its email", after the same wait, whether or not one does.
+   A right code with a new password typed twice sets it
+   (`auth.admin.updateUserById`), forgets every device the account trusts,
+   writes `password_reset`, and signs this browser in; Supabase ends the
+   account's other web sessions. An account still on its placeholder gets
+   no code: its owner writes to the contact address and the operator sets a
+   new password on `/admin/users` (**Set a new password**, which writes
+   `admin_set_password`), as before. The account's Coere browsers stay
+   connected either way, so after a takeover the operator also uses
+   **Revoke every device**. **Set the username** works the same way and
+   writes `admin_set_username`.
+
+#### 3.1.1 One account per device
+
+A device is the browser's `coere_device` cookie: a random id signed by the
+server, HttpOnly, kept 400 days. A device that made an account may not make
+another, even after deleting it (`device_sign_ups` keeps a keyed hash of
+the id), and one network makes at most 3 accounts a day (an IPv6 /64 counts
+as one network). A browser that keeps no cookie cannot sign up. The
+operator lifts a device or an address on the Security page; the refusal
+shows the device id for the person to quote. These raise the cost of making
+many accounts; they cannot make it impossible. Clearing cookies, a new
+browser profile or a new network gets around them.
+
+#### 3.1.2 Trusted devices
+
+A right code trusts the device for the account (`trusted_devices`, the
+account and the device id's keyed hash). It stays trusted while the account
+signs in on it at least once every 30 days; past that the next sign in
+there asks for a code again. A password reset forgets every trusted device
+of the account. The extension never signs in on its own: it connects from a
+signed in coere.ai tab (section 4), so the site's device rule covers it.
+
+#### 3.1.3 Without email set up
+
+Without `RESEND_API_KEY` and `EMAIL_FROM`, or before the migration runs,
+sign up says email is not set up, reset says to write to the contact
+address, and sign in works with the password alone. Nothing else breaks.
+Local and check runs use an email sink that writes each message to a local
+folder; it never runs in production or on Vercel.
 
 Usernames are 3 to 24 characters of `a-z`, `0-9` and `_`, stored lowercase,
 unique.
@@ -136,7 +180,11 @@ per try. Failed sign ins never block an address from the site: only the
 form's own wait applies, so a school or office behind one address meets at
 worst a 15 minute wait on the form. A wrong username or password waits
 at least 800 ms and about 1.5 seconds in all, like the admin guard.
-These limits, and sign up's own (10 accounts an hour from one address,
+The email steps add their own: 10 codes an hour from one address, 5 an
+hour and 15 a day to one email address, 30 tries at codes in 15 minutes from
+one address, and 10 password reset requests an hour from one address. A
+press inside a code's minute costs no place in those budgets. These limits,
+and sign up's own (10 tries an hour and 3 accounts a day from one address,
 since each new account gets a first build on Coere's key), are held in the
 shared limiter in Postgres (`rate_limit_hit`, docs/security.md in the
 frontend repository), so they hold across every server instance. When the
@@ -185,15 +233,16 @@ drawn on `/privacy#cookies`.
 
 | Path | What it is |
 |---|---|
-| `/sign-in` | A username and a password. A signed in person goes to `next` or `/dashboard`. |
-| `/sign-up` | Create an account with a username and a password. |
+| `/sign-in` | A username or email and a password, then a code on a new device, or an email to add for an older account. A signed in person goes to `next` or `/dashboard`. |
+| `/sign-up` | Create an account with a username, an email and a password, then the code sent to the email. |
+| `/reset-password` | A username or email, then the code and a new password. A signed in person goes to `/account`. |
 | `/sign-out` | Where the Console in its own tab goes after Sign out (section 6.9). It signs this browser's session out as it loads when `Sec-Fetch-Site` is `none` or `same-origin`, and waits for its Sign out button on a visit from another site. A signed out visitor goes to `/sign-in`. |
 | `/connect` | Hands a connect code to the extension (section 4). |
 | `/account` | The steps a device token may not take, signed in on the site (section 7): the display name, username and password, Sign out, the browsers with Revoke, the backup switches, an admin's invites, deleting the account. |
 | `/dashboard/...` | The person's dashboard (section 7). |
 | `/admin/...` | The operator's panel (section 9). It keeps its own USER and PASSWORD guard, separate from accounts. |
 
-No page handles an emailed link: there is none.
+No email carries a link: every email carries a code, typed on the page that asked for it.
 
 Every private path is `noindex`, left out of the sitemap and disallowed in
 `robots.txt`. The site tracker does not run on them.
@@ -330,7 +379,7 @@ the local library and start Browser Use; it is gone.
   email: string, username: string | null, at: number }
 ```
 
-`email` is the account's placeholder address (section 3.1) and is never
+`email` is the account's email, or for an account made before email codes its placeholder address (section 3.1), and is never
 shown; pages show `username`. A rename on coere.ai reaches the record the
 next time the background reads `GET /api/v1/account` for the Account card:
 when `user.username` differs, it writes the new one back.
@@ -1411,7 +1460,7 @@ in the shape of the site's `src/lib/org/page-data.ts`:
 
 `sections` is every section an admin may share: the base ones, then any
 the graph or the settings name. A member's `email` is always null (kept so
-the shape holds; accounts hold no email a person gave), and the open
+the shape holds; an organization never sees a member's email), and the open
 `invites` are filled for an admin only. With no organization, `org`, `me` and
 `totals` are null, `members` and `invites` empty, and `myInvites` holds the
 invites waiting for the person.
@@ -1655,12 +1704,13 @@ session never opens it. It keeps its own look (`stats.css`). Sections:
 |---|---|
 | `/admin` | **Statistics**: one range (7, 30 and 90 days, 12 months) and one time zone switch (UTC or the viewer's own zone, by name) for the whole page. Tiles: accounts and how many share usage statistics; active today, in 7 days and in 30 days (the account's Coere reached coere.ai then, `profiles.last_seen_at`, said under the tiles); confirmed sign ups, chats saved, memory sent, tokens moved (tokens sent into chats), AI tokens and AI spend over the range, each with its change on the range before in plain words. A year graph as GitHub draws it (53 weeks of UTC days, four steps of one hue, month and weekday labels, one cell takes Tab and the arrow keys move, a readout line and a table by month) with a switch for chats saved, tokens moved and active accounts. Peak times: day of week by hour in the chosen zone, an average hour of the range, for saves and sends, active accounts and AI calls, with the five busiest hours listed. What moved where: chats saved into Coere by the AI they came from, memory sent into a chat by the AI it went to, the two directions side by side, and the other features by use. Trends by day with a 7 day average. **Download CSV** of the days, the breakdown or the peak grid, never a row per person. Below: organizations, memories, chats in memory and storage as they stand, the lifetime flows (tokens saved, context imports, transfers, extractions, Cori chats, actions), and the top accounts (people who share usage statistics only) and organizations by tokens saved. The range's chats saved, memory sent and tokens moved are counted only while a person shares usage statistics; the product rollups name nobody, so counts from before someone turned it off stay in them. Before migration `20261126100000_activity` the page says so and shows the totals from before it. |
 | `/admin/analytics` | Site analytics, as `/statistics` showed them. |
-| `/admin/users` | Accounts, 50 a page, paged on the server: username and display name, organization, chats saved, tokens moved, AI spend, last active, joined, whether they share usage statistics, plan, status, devices, this month's cost, whether the free first build is used, memory file size. Searchable by the start of a username; sortable, highest first, by chats saved, tokens moved, AI spend, last active and joined; the numbers over all time or the last 30 days (a 30 day sort by a number lists only the people with some of it). A person who turned usage statistics off shows no feature count, not even one kept from before they turned it off, and has no place in the sorts by chats saved or tokens moved, so no row, rank or page cursor carries one; their AI spend is billing and shows. Counts of accounts, suspended accounts, live devices and this month's cost above, and confirmed sign ups by day. Before migration `20261126300000_admin_people` the list is the newest accounts first, with no activity columns. Opening an account shows its totals, each limit in force with its spend as the gate reads it (the first build against the allowance while it runs, then this month after the build, today when a daily limit is set, and the lifetime limit when there is one), and its knowledge graph, and their own activity over a range and zone: a year graph of chats saved, tokens moved and AI calls, peak times (kept in UTC hours by month and moved by whole hours, so close but not exact across a change of clocks or in a zone half an hour off UTC) and what they moved where; or one line saying they do not share usage statistics, in which case the server reads none of their activity and their feature totals (tokens saved, context imports, transfers, extractions, Cori chats, actions) read Not shared. Actions: change plan, set the person's daily, first build, monthly and lifetime dollar limits (blank means the plan's, shown as the placeholder; a daily limit the plan does not set shows "Off (plan)"), reset the free first build, suspend or restore, revoke every device, and set a new password or username for a person who forgot theirs (each writes its own `admin_set_` event naming the account). Every page shows the username, never the placeholder email. |
+| `/admin/users` | Accounts, 50 a page, paged on the server: username and display name, organization, chats saved, tokens moved, AI spend, last active, joined, whether they share usage statistics, plan, status, devices, this month's cost, whether the free first build is used, memory file size. Searchable by the start of a username; sortable, highest first, by chats saved, tokens moved, AI spend, last active and joined; the numbers over all time or the last 30 days (a 30 day sort by a number lists only the people with some of it). A person who turned usage statistics off shows no feature count, not even one kept from before they turned it off, and has no place in the sorts by chats saved or tokens moved, so no row, rank or page cursor carries one; their AI spend is billing and shows. Counts of accounts, suspended accounts, live devices and this month's cost above, and confirmed sign ups by day. Before migration `20261126300000_admin_people` the list is the newest accounts first, with no activity columns. Opening an account shows its totals, each limit in force with its spend as the gate reads it (the first build against the allowance while it runs, then this month after the build, today when a daily limit is set, and the lifetime limit when there is one), and its knowledge graph, and their own activity over a range and zone: a year graph of chats saved, tokens moved and AI calls, peak times (kept in UTC hours by month and moved by whole hours, so close but not exact across a change of clocks or in a zone half an hour off UTC) and what they moved where; or one line saying they do not share usage statistics, in which case the server reads none of their activity and their feature totals (tokens saved, context imports, transfers, extractions, Cori chats, actions) read Not shared. Actions: change plan, set the person's daily, first build, monthly and lifetime dollar limits (blank means the plan's, shown as the placeholder; a daily limit the plan does not set shows "Off (plan)"), reset the free first build, suspend or restore, revoke every device, and set a new password or username for a person who forgot theirs (each writes its own `admin_set_` event naming the account). Every page shows the username, never the email. |
 | `/admin/organizations` | Every organization: name, members, plan, tokens saved, memories, chats, cost. **Create an organization** (name, plan, first admin picked from existing accounts by username). Opening one shows its members with their roles, access and totals, and the organization's knowledge graph, and lets the operator change its settings, add a member or admin from existing accounts, change roles, remove members and delete it. |
 | `/admin/interested` | **Interested** (section 16): three lists behind one switch, Developers (`developer_waitlist`), Coere Connect and Coere for Teams (`product_interest` by product). Each shows its count, the count by day, the newest entries and a CSV download; **Export all** is every list in one CSV with a product column. `/admin/waitlist` redirects to the Developers list. |
 | `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. |
 | `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. `GET /api/admin/database` answers `{ tables, buckets }`, with buckets from `admin_storage_totals()`; the largest folders come from `GET /api/admin/database/folders`, read on open and on refresh only. |
 | `/admin/security` | **Security console** (docs/security.md in the frontend repository): counts by kind over 7, 30 or 90 days (sign ins, failures, rate limit hits, scanner probes, suspicious and blocked requests, addresses blocked, refused tokens and more); the live blocks with Unblock and a form to block an address or range for a while or until lifted; the addresses of the last 30 days, most suspicious first, with Block a day; the newest 200 events with address, account, route and reason; lifts of a device or address from the sign up limits; sign ins and failures by day; the operator's own memory views; and any table with Row Level Security off. Blocks reach every server within about 30 seconds. Before migration `20261203000000_security_core` it shows the counts alone. |
+| `/admin/email` | **Email** (docs/launch.md in the frontend repository): how the site sends (Resend and its from address, the local sink, or not set up with what is missing); counts over 7, 30 or 90 days of emails, delivered, on the way, bounced, not sent and the delivered share; emails by day; each kind with its counts; every message with its address, kind, status, why and when, or only the bounced and failed ones; the sending domains and their status from Resend; and **Send a check email** to an address the operator types. Never a body or a code. Before migration `20261203100000_email_auth` it says so. |
 | `/admin/cost` | AI spend today, this month and by day, storage bytes and their cost at $0.021 per GB month. For a range (today, this month, the last 30 days, all time): each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()` and `admin_top_accounts()`, never from reading every call. |
 | `/admin/limits` | **Limits**: each plan's daily, first build, monthly and lifetime limits in dollars and cents (a blank daily limit means off, a blank lifetime limit none), one daily limit set on every plan at once (blank turns it off on every plan), how many accounts override each limit with their own, and **Clear all** for each after a confirm. An account's own value always wins over its plan's. |
 
@@ -1680,7 +1730,7 @@ and is the only thing that writes.
 | Table | Columns | Who reads |
 |---|---|---|
 | `plans` | `id text pk, name, monthly_limit_micros bigint, lifetime_limit_micros bigint (null means none), daily_limit_micros bigint (null means none, the default), first_build_limit_micros bigint default 10000000, storage_limit_bytes bigint, requests_per_minute int, created_at`. Seeds `free` ($5 a month, 25 MiB, 60), `plus` ($20, 100 MiB, 120), `team` ($100, 500 MiB, 300), each with a $10 first build and no daily limit. | everyone signed in: `id`, `name`, `storage_limit_bytes`, `requests_per_minute` and `created_at`, never a spend limit |
-| `profiles` | `id uuid pk references auth.users on delete cascade, email, username unique, display_name, plan_id references plans default 'free', monthly_limit_micros bigint (null means the plan's), lifetime_limit_micros bigint (null means the plan's), daily_limit_micros bigint (null means the plan's), first_build_limit_micros bigint (null means the plan's), first_build_at timestamptz (the first memory_built), first_build_mark_micros bigint default 0 (`user_totals.cost_micros` when the free build began, then when it finished), status ('active'\|'suspended'), memory_sync bool default true, include_sensitive bool default false, created_at, updated_at, last_seen_at`. `email` is the placeholder `<username>@users.coere.ai` (section 3.1), never shown. A trigger on `auth.users` insert makes the row. The username from the sign up data, and the count in `daily_totals.new_users`, wait for the email confirmation, which the server sets when it makes the account, so a user made around the site and never confirmed holds no username. | the owner, every column but the four limits, `first_build_at` and `first_build_mark_micros`; may update `display_name` only, everything else through the server |
+| `profiles` | `id uuid pk references auth.users on delete cascade, email, username unique, display_name, plan_id references plans default 'free', monthly_limit_micros bigint (null means the plan's), lifetime_limit_micros bigint (null means the plan's), daily_limit_micros bigint (null means the plan's), first_build_limit_micros bigint (null means the plan's), first_build_at timestamptz (the first memory_built), first_build_mark_micros bigint default 0 (`user_totals.cost_micros` when the free build began, then when it finished), status ('active'\|'suspended'), memory_sync bool default true, include_sensitive bool default false, created_at, updated_at, last_seen_at`. `email` is the account's own address, confirmed by a code, or for an account made before email codes the placeholder `<username>@users.coere.ai` (section 3.1); never shown to an organization. A trigger on `auth.users` insert makes the row. The username from the sign up data, and the count in `daily_totals.new_users`, wait for the email confirmation, which the server sets when it makes the account, so a user made around the site and never confirmed holds no username. | the owner, every column but the four limits, `first_build_at` and `first_build_mark_micros`; may update `display_name` only, everything else through the server |
 | `devices` | `id uuid pk, user_id references profiles cascade, name, token_hash unique, token_hint, extension_id, extension_version, created_at, last_used_at, revoked_at, revoked_reason ('signed_out'\|'user'\|'admin'\|'account')` | the owner, every column but `token_hash` |
 | `device_codes` | `code_hash pk, user_id cascade, challenge, extension_id, device_name, created_at, expires_at, used_at` | server only |
 | `usage_events` | `id bigint identity pk, user_id references profiles on delete set null, device_id references devices on delete set null, kind ('message'\|'count_tokens'\|'batch_result'\|'jev'), model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_micros bigint, status smallint, duration_ms, request_id, created_at` | the owner |
@@ -1692,7 +1742,11 @@ and is the only thing that writes.
 | `memory_files` | `user_id pk cascade, object_path, index_path, bytes, index_bytes, digest, format_version, generator_version, memories, entities, links, chats, documents, sections, includes_quotes, includes_sensitive, device_id set null, uploaded_at` | the owner |
 | `user_settings` | `user_id pk cascade, settings jsonb (object, at most 64 KiB), version bigint, updated_at, updated_by ('site'\|'extension')` | the owner |
 | `app_events` | `id bigint identity pk, user_id set null, device_id set null, kind (section 6.7), count, created_at` | server only |
-| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted` | server only |
+| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
+| `auth_codes` | From `20261203100000_email_auth.sql`. `id uuid pk` (made on the server), `purpose` ('sign_up'\|'sign_in'\|'reset'\|'add_email'), `email_key` (a keyed hash of the address), `user_id`, `code_hash` (HMAC-SHA256 of the id and the code), `tries` (at most 5), `created_at`, `expires_at` (at most an hour; the site uses 10 minutes), `used_at`. Rows go a day after they were made. Written and read only by `auth_code_start`, `auth_code_take` and `auth_code_use` | server only |
+| `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts`. One account per device (section 3.1.1) | server only |
+| `trusted_devices` | From `20261203100000_email_auth.sql`. `user_id`, `device_key`, `trusted_at`, `last_seen_at`. Trusted while used in the last 30 days (section 3.1.2); a password reset clears the account's rows | server only |
+| `email_log` | From `20261203100000_email_auth.sql`. `id`, `created_at`, `updated_at`, `kind`, `to_address`, `user_id` (set null when the account goes), `status` (moves forward only), `provider_id` (Resend's id), `error`. Never a body or a code. Rows go after 90 days | server only |
 | `security_event_kinds`, `rate_limits`, `ip_blocks`, `security_lifts` | The kinds as rows, the shared limiter's windows (keyed hashes only), blocked addresses and ranges, and lifts from the sign up limits. From `20261203000000_security_core.sql`; docs/security.md in the frontend repository. | server only |
 | `organizations` | `id uuid pk, name (1 to 80), slug unique, plan_id references plans default 'team', shared_sections text[] default '{work}', default_access jsonb default '{"read":"all","contribute":true}', created_at, updated_at`. Made only by the Coere operator in the admin panel. | its members |
 | `org_members` | `org_id cascade, user_id references profiles cascade unique, role ('admin'\|'member'), access jsonb (null means the organization's default_access), share_memory bool default true, added_by ('operator'\|'invite'), joined_at, pk (org_id, user_id)`. A person is in at most one organization. | members of the same organization |
@@ -1775,7 +1829,11 @@ When `prices.ts` changes, change the site's copy in the same week.
 | `ANTHROPIC_API_KEY` | Coere's Claude key. Server only |
 | `JEV_API_KEY` | Coere's Jev key. Server only. Optional |
 | `COERE_EXTENSION_IDS` | The extension ids allowed to connect, comma separated |
-| `SECURITY_SALT` | The key for `ip_hash` and the shared limiter's keys |
+| `SECURITY_SALT` | The key for `ip_hash`, the shared limiter's keys, the email code hashes, the signed device cookie and the sealed pending step |
+| `RESEND_API_KEY` | Resend's API key. Required for sign up and the email codes. A full access key also lets the Email page show domain status |
+| `EMAIL_FROM` | The sender, such as `Coere <no-reply@coere.ai>`, on a domain verified in Resend. Required with the key |
+| `RESEND_WEBHOOK_SECRET` | Optional. The signing secret of the Resend webhook to `/api/email/resend`, for delivered, bounced and spam reports |
+| `EMAIL_SINK_DIR` | Optional, local runs only. Where the email sink writes messages. Never read in production or on Vercel |
 | `SECURITY_ALLOW_IPS` | Optional. Addresses or ranges, comma separated, that are never blocked |
 | `USER`, `PASSWORD` | The admin guard |
 
@@ -1783,12 +1841,14 @@ Supabase's own settings (the owner sets these in the Supabase dashboard,
 listed in the frontend README and `docs/launch.md` 4.4): Allow new users to
 sign up off (the server makes every account with the secret key, which the
 switch does not stop, so nobody can make one straight through Supabase),
-the Email provider on (it keeps the placeholder emails and runs the
-password sign in), Confirm email on or off (the server confirms each
-account itself), Secure password change off, every other provider off,
+the Email provider on (it holds each account's email and runs the
+password sign in), Confirm email on (the server confirms each account
+itself, and on, a person cannot change their own address straight through
+Supabase without a confirmation link, which nobody outside the project
+team receives), Secure password change off, every other provider off,
 every security notification email off, the Site URL set to the site, and
 no session time limit or inactivity timeout. No sender, SMTP or email
-template is set up. DNS publishes a null MX for `users.coere.ai`
+template is set up in Supabase: Coere sends its own codes through Resend. DNS publishes a null MX for `users.coere.ai`
 (`users.coere.ai. MX 0 .`), so the placeholder domain accepts no mail even
 behind a registrar's catch-all.
 

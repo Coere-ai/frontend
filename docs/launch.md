@@ -52,30 +52,63 @@ extension sorts with Claude Haiku instead, so everything works. If TypeSafe
 gives you a key later, add it in section 7 and redeploy. If you never use
 Jev, remove TypeSafe from `/privacy`.
 
-## 3. Email: none to set up
+## 3. Email: Resend
 
-coere.ai sends no email. An account is a username and a password, so there
-is no sign in code, no confirmation link and no reset email, and no sender
-(Resend, SMTP or templates) to set up. Supabase's own sender reaches only
-the project team's addresses, a few an hour, so nothing may depend on it.
+coere.ai sends its own 6 digit codes by email: to make an account, to sign
+in on a new device, to set a new password and to add an email to an older
+account. It sends them through Resend. Supabase sends no mail and needs no
+sender. Until Resend is set up, sign up says email is not set up, password
+reset says to write to the contact address, and sign in works with the
+password alone. Nothing else breaks.
 
-Supabase Auth still needs an email for every account. The server gives each
-one a placeholder, `<username>@users.coere.ai`, marks it confirmed when it
-makes the account, and never shows it. No mail is ever sent to it, and a
-null MX record (section 4.4 step 7) makes sure nothing would accept any.
+Set it up:
 
-A person who forgets their password writes to the site's contact email
-(`/sign-in` says so). You then set a new one on `/admin/users`, the account,
-**Set a new password**, and tell them; they change it on `/account`. A
-person who forgot their username gets one the same way, with **Set the
-username**. If they asked because someone else got into the account, also
+1. Make an account at resend.com.
+2. **Domains**, then **Add Domain**: `coere.ai` (or a subdomain such as
+   `mail.coere.ai`). Add the DNS records Resend shows (SPF, DKIM and the MX
+   for bounces) at your DNS host, then press **Verify** and wait until it
+   says Verified.
+3. **API Keys**, then **Create API Key**. A full access key also lets the
+   admin Email page show the domain's status; a sending only key works too,
+   and the page then says it cannot show it. Copy the key once: it is
+   `RESEND_API_KEY` (section 7.2).
+4. Pick the sender: `EMAIL_FROM`, such as `Coere <no-reply@coere.ai>`, on
+   the domain you verified.
+5. Optional, for deliveries, bounces and spam reports on the admin Email
+   page: **Webhooks**, then **Add Webhook**, the endpoint
+   `https://www.coere.ai/api/email/resend`, the events `email.sent`,
+   `email.delivered`, `email.delivery_delayed`, `email.bounced`,
+   `email.complained` and `email.failed`. Copy its signing secret (it starts
+   with `whsec_`): it is `RESEND_WEBHOOK_SECRET`. Without it the route
+   answers 404.
+6. After the deploy, open `/admin/email`, type your own address under
+   **Send a check email** and press Send. It should arrive within a minute,
+   and with the webhook set its row turns Delivered.
+
+Accounts made before email codes hold a placeholder address,
+`<username>@users.coere.ai`, which receives no mail; a null MX record
+(section 4.4 step 7) makes sure nothing would accept any. At their next sign
+in they add their own email and confirm it with a code. Until then a person
+on a placeholder who forgets their password writes to the contact email,
+and you set a new one on `/admin/users`, the account, **Set a new
+password**. If they asked because someone else got into the account, also
 press **Revoke every device**: the new password signs the account out on
 coere.ai, but its Coere browsers stay connected until revoked.
 
-An account made before usernames, with an emailed code, has no username
-and no password, so it cannot sign in or be deleted by its owner. If
-`/admin/users` shows one with no username, give it one with **Set the
-username** and a password with **Set a new password**, and tell the person.
+An account made before usernames has no username and no password, so it
+cannot sign in or be deleted by its owner. If `/admin/users` shows one with
+no username, give it one with **Set the username** and a password with
+**Set a new password**, and tell the person.
+
+What the email steps refuse, so a support message makes sense:
+
+- One browser makes one account, and one network 3 accounts a day. A
+  person who needs another writes in with the reference the page shows;
+  lift that device (or their address) on `/admin/security`, **Lifts**.
+  Clearing cookies or changing networks gets around both rules: they raise
+  the cost of many accounts, they cannot make it impossible.
+- A code lasts 10 minutes and allows 5 tries; a new one can be sent once a
+  minute, 5 an hour and 15 a day to one address.
 
 ## 4. Supabase
 
@@ -88,7 +121,7 @@ username** and a password with **Set a new password**, and tell the person.
 
 ### 4.2 Run the migrations, in order
 
-The database is nine files in `supabase/migrations`. Run them in this
+The database is ten files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -102,6 +135,7 @@ order, oldest first:
 | 7 | `20261201000000_share_usage_readers.sql` | Makes the admin per person readers read 0 for anyone who turned usage statistics off |
 | 8 | `20261202000000_admin_peak_last_hour.sql` | Makes the faster peak times count the last part hour of a range again, in a time zone whose offset is not whole hours |
 | 9 | `20261203000000_security_core.sql` | The shared rate limiter every limit uses, the address, route and reason on security records (the address kept 30 days), blocked addresses with automatic blocks, lifts, and the readers behind the Security console (`docs/security.md`) |
+| 10 | `20261203100000_email_auth.sql` | Email codes kept as a keyed hash, one account per device, trusted devices, the email log behind the admin Email page, and the security kinds these steps write. Runs after file 9 |
 
 For each file, in order:
 
@@ -125,11 +159,15 @@ Check it after file 1:
 
 After file 4, **Table Editor** also lists `call_replay`. After file 9 it
 also lists `rate_limits`, `ip_blocks`, `security_lifts` and
-`security_event_kinds`, and `/admin/security` shows the block form.
+`security_event_kinds`, and `/admin/security` shows the block form. After
+file 10 it also lists `auth_codes`, `device_sign_ups`, `trusted_devices` and
+`email_log`, and `/admin/email` shows the email log.
 
 Optional, after file 9: turn on **pg_cron** (Database, Extensions, search
 for pg_cron, enable it), then run file 9 again. It then drops security
-record addresses older than 30 days every hour on its own. Without it the
+record addresses older than 30 days every hour on its own. Run file 10
+again too, and it deletes old codes, unused trusted devices and email log
+rows past 90 days every hour. Without it the
 site does the same at most once an hour whenever it gets traffic, so this
 only matters for a site nobody visits for weeks.
 
@@ -161,13 +199,17 @@ Everything here is under **Authentication** in the left menu.
    straight through Supabase, around the site's username rules and limits.
    Save.
 2. **Sign In / Providers**, then **Email**:
-   - **Enable Email provider**: on. Supabase keeps a placeholder email for
-     each account, and the password sign in runs through this provider.
-   - **Confirm email**: on or off, the site works either way: the server
+   - **Enable Email provider**: on. Supabase keeps each account's email,
+     and the password sign in runs through this provider.
+   - **Confirm email**: on. The site works either way, since the server
      confirms each account when it makes it, so Supabase never sends a
-     confirmation, and with step 1 off no other way in makes an account.
+     confirmation, and with step 1 off no other way in makes an account. On
+     matters for one thing: a signed in person could otherwise change their
+     own address straight through Supabase, with no code. On, that change
+     waits for a link Supabase would send, which nobody outside the project
+     team receives.
    - **Secure password change**: off. On, Supabase would email a code before
-     a password change on `/account`, and coere.ai sends no email. If it is
+     a password change on `/account` through its own sender. If it is
      left on, the page says to sign in again instead.
    - **Minimum password length**: `10`.
    - Save.
@@ -175,7 +217,8 @@ Everything here is under **Authentication** in the left menu.
    GitHub, phone, magic link or anonymous sign in).
 4. **URL Configuration**:
    - **Site URL**: `https://www.coere.ai`
-   - **Redirect URLs**: none are needed, since no email carries a link.
+   - **Redirect URLs**: none are needed, since no email carries a link;
+     every email carries a code.
 5. **Sessions**: leave **Time-box user sessions** and **Inactivity timeout**
    off (the default), so people stay signed in until they sign out.
 6. **Rate Limits**: every sign in reaches Supabase from the site's servers,
@@ -282,6 +325,8 @@ Required:
 | `USER` | section 5 | no |
 | `PASSWORD` | section 5 | yes |
 | `COERE_EXTENSION_IDS` | the extension's id from section 8, comma separated if more than one | no |
+| `RESEND_API_KEY` | section 3 | yes |
+| `EMAIL_FROM` | section 3, such as `Coere <no-reply@coere.ai>` | no |
 
 Optional:
 
@@ -291,13 +336,14 @@ Optional:
 | `JEV_API_KEY` | only with a TypeSafe key | the key |
 | `NEXT_PUBLIC_SITE_URL` | only if the site is not at www.coere.ai | the site's address; defaults to `https://www.coere.ai` |
 | `SECURITY_ALLOW_IPS` | to keep your own address from ever being blocked | section 5 |
+| `RESEND_WEBHOOK_SECRET` | for deliveries and bounces on `/admin/email` | section 3 step 5 (mark it Sensitive) |
 | `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | only for Search Console or Bing Webmaster Tools | their verification codes |
 
 Do not set `ANALYTICS_TRUST_GENERIC_GEO_HEADERS` on Vercel; it is for other
 hosts.
 
 The code reads a few more names that you never set on Vercel: `NODE_ENV`
-(Next sets it), `COERE_SCREENSHOTS` (the screenshot tool), `COERE_CHUNKS_DIR`
+(Next sets it), `VERCEL` and `VERCEL_ENV` (Vercel sets them), `COERE_SCREENSHOTS` (the screenshot tool), `EMAIL_SINK_DIR` (local runs only, ignored on Vercel), `COERE_CHUNKS_DIR`
 and `COERE_V2_DIR` (tests only), and `COERE_TOKEN` and `COERE_URL` (shown in
 the developer docs for the Python SDK, set on a developer's own machine).
 
@@ -468,6 +514,8 @@ cut off.
 | --- | --- | --- |
 | Sign in says the username or password is wrong for everyone at once, and the server log shows `sign in refused over_request_rate_limit` | Supabase's sign in rate limit, shared by the site's servers | Section 4.4 step 6 |
 | Sign up says the account could not be made | `SUPABASE_SECRET_KEY` missing, or the Email provider off | Section 4.4 step 2 and 7.2 |
+| Sign up says email is not set up | `RESEND_API_KEY` or `EMAIL_FROM` missing, `SECURITY_SALT` and `SUPABASE_SECRET_KEY` both missing, or file 10 not run | Section 3, 4.2 and 7.2; `/admin/email` names what is missing |
+| Codes do not arrive | The domain is not verified in Resend, or `EMAIL_FROM` is on another domain | `/admin/email`: the domain's status and each message's row say why |
 | Changing a password on `/account` says to sign in again | Secure password change is on | Section 4.4 step 2 |
 | Someone forgot their password | there is no reset email | Section 3: set a new one on `/admin/users` |
 | `/admin` never accepts the password | `USER` or `PASSWORD` missing, or not redeployed | Section 7.2, then redeploy |
