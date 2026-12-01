@@ -18,8 +18,10 @@ const DARK = ["#7f8bfa", "#5267f7", "#c6cfff"];
  * does, and lights the pixels too. On a dark page (the home page) the two
  * beside it turn dark as well: a flat raised near black with a fine light
  * rim, light words and white buttons, with the same blue pixels on hover.
+ * The plan's name is an h3 under the section's h2, or an h2 where the
+ * section has no heading of its own (the pricing page, under its h1).
  */
-export function PlanCard({ plan }: { plan: Plan }) {
+export function PlanCard({ plan, heading: Heading = "h3" }: { plan: Plan; heading?: "h2" | "h3" }) {
   const featured = plan.featured === true;
   const onDark = usePageTone() === "dark";
   const dark = featured || onDark;
@@ -47,7 +49,7 @@ export function PlanCard({ plan }: { plan: Plan }) {
     >
       <div className={`flex h-full flex-col p-8 md:p-9 ${featured ? "text-white lg:py-14" : dark ? "text-white" : "text-neutral-950"}`}>
         <div className="flex items-center justify-between gap-3">
-          <h3 className="text-[22px] font-semibold tracking-[-0.03em]">{plan.name}</h3>
+          <Heading className="text-[22px] font-semibold tracking-[-0.03em]">{plan.name}</Heading>
           <span className={`text-[13px] font-medium ${dark ? "text-brand-300" : "text-brand-600"}`}>{plan.kind}</span>
         </div>
         <p className="mt-8 text-[44px] leading-none font-semibold tracking-[-0.045em]">{plan.price}</p>

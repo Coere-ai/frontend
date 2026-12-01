@@ -15,6 +15,7 @@ import { ConnectBackdrop } from "./backdrops";
 import { asGrid, asUseCases } from "./film-cases";
 import { ProductHero } from "./hero";
 import { OtherProducts } from "./other-products";
+import { PageFaq } from "@/site/blocks/page-faq";
 import { ProductSection } from "./product-section";
 
 /** Coere Connect: what people use it for, what it saves against pasting context by hand, everything it does, then why they choose it. */
@@ -36,6 +37,7 @@ export async function ConnectPage() {
           <SlantCard heading={t.why} slides={connectSlidesIn(t)} background={backgrounds.ribbons} />
         </Container>
       </section>
+      <PageFaq page="connect" />
       <OtherProducts current="connect" />
       <ClosingCta title={t.closing} />
     </>

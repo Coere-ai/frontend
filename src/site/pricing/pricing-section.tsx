@@ -23,7 +23,7 @@ export async function PricingSection({ bare = false, id = "pricing" }: { bare?: 
         )}
         <div className={`mx-auto grid max-w-[1200px] items-stretch gap-5 lg:grid-cols-3 lg:gap-6 ${bare ? "" : "mt-14 md:mt-16"}`}>
           {plans.map((plan) => (
-            <PlanCard key={plan.key} plan={plan} />
+            <PlanCard key={plan.key} plan={plan} heading={bare ? "h2" : "h3"} />
           ))}
         </div>
       </Container>

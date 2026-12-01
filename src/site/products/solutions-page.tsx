@@ -15,6 +15,7 @@ import { AiTiles } from "./ai-tiles";
 import { asGrid, asShowcase } from "./film-cases";
 import { ProductHero } from "./hero";
 import { OtherProducts } from "./other-products";
+import { PageFaq } from "@/site/blocks/page-faq";
 import { ProductSection } from "./product-section";
 import { SolutionsBackdrop } from "./solutions-backdrop";
 
@@ -44,6 +45,7 @@ export async function SolutionsPage() {
       <ProductSection title={t.everything} link={{ href: ALL_FEATURES.href, linkLabel: catalog.seeAllFeatures }} tint>
         <FeatureGrid items={asGrid(solutionsGridIn(t))} />
       </ProductSection>
+      <PageFaq page="solutions" />
       <OtherProducts current="solutions" />
       <ClosingCta title={t.closing.title} text={t.closing.text} primary={demo} />
     </>

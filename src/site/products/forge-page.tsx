@@ -15,6 +15,7 @@ import { films } from "@/site/content/films";
 import { FilmFrame } from "@/site/ui/film-frame";
 import { ProductHero } from "./hero";
 import { OtherProducts } from "./other-products";
+import { PageFaq } from "@/site/blocks/page-faq";
 import { ProductSection } from "./product-section";
 
 /** Coere Forge: the code first, then the demo end to end, MCP, and the whole surface. */
@@ -52,6 +53,7 @@ export async function ForgePage() {
       <ProductSection title={t.everything} link={{ href: "/ai-agent-memory", linkLabel: t.everythingLink }}>
         <FeatureGrid items={asGrid(forgeGridIn(t))} />
       </ProductSection>
+      <PageFaq page="forge" />
       <OtherProducts current="forge" />
       <ClosingCta title={t.closing} />
     </>
