@@ -20,6 +20,33 @@ export { blockText, CATEGORIES, formatPostDate, postAuthor, readingMinutes, type
  */
 const input: PostInput[] = [
   {
+    slug: "backed-by-not-yet-ventures",
+    title: "Coere raises its first check, backed by Not Yet Ventures",
+    excerpt: "Our first funding, at a $2 million valuation, to make Coere better, launch it well and open it up to developers.",
+    date: "2026-12-01",
+    category: "Company",
+    cover: "venture",
+    body: [
+      "Coere has raised its first check. It comes from Not Yet Ventures, at a $2 million valuation.",
+      { backer: { label: "Backed by", name: "Not Yet Ventures", logo: "/partners/not-yet-ventures.png", href: "https://notyet.vc" } },
+      "Not Yet Ventures backs founders at the very start, before most investors would look. We are grateful they chose to back us now, and glad to have them with us.",
+      { h2: "What it is for" },
+      "The money goes into three things.",
+      {
+        list: [
+          "**A better tool.** Faster builds, sharper memory, and the fixes people ask for once they use Coere every day.",
+          "**A strong launch.** Coere Connect is close to the Chrome Web Store. This helps us launch it well and support everyone who installs it.",
+          "**More for developers.** Forge, our API, MCP server and SDKs, so any app can give its users a memory they own.",
+        ],
+      },
+      { h2: "What does not change" },
+      "Your memory still belongs to you. It lives on your computer. Nothing goes to an AI to build memory until you say so, and you can forget anything at any time.",
+      { h2: "What comes next" },
+      "Coere Connect launches soon. [Join the launch](/install) to hear the moment it is out, and [read the developer docs](/developers) if you want to build on Coere.",
+      "Thank you to everyone who has tried Coere so far. This is the start.",
+    ],
+  },
+  {
     slug: "introducing-coere-connect",
     title: "Introducing Coere Connect, one memory across every AI",
     excerpt: "Your chats with every AI, saved in one place and brought into each new chat.",

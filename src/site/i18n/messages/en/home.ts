@@ -1,5 +1,11 @@
 /** The home page, top to bottom. */
 export const home = {
+  announcement: {
+    /** The banner above the hero heading, linking to the funding post. */
+    text: "Backed by Not Yet Ventures at a $2M valuation",
+    short: "Backed by Not Yet Ventures",
+    link: "Read the news",
+  },
   hero: {
     /** The owner's heading. The word in [brackets] shimmers and each "|" starts a new line. */
     title: "[Accelerating]|AI with memory|you own",

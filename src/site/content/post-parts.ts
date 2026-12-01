@@ -13,7 +13,9 @@ export type Block =
   | { h2: string }
   | { list: string[]; ordered?: boolean }
   | { quote: string; cite?: string }
-  | { code: string };
+  | { code: string }
+  /** Who backs Coere, as their own lockup: their mark, their name and a link to them. */
+  | { backer: { name: string; logo: string; href: string; label: string } };
 
 /** What a post is about, for the blog's filters. */
 export const CATEGORIES = ["Company", "Product", "Developers"] as const;
@@ -46,7 +48,7 @@ export type Post = PostInput & {
 
 /** A block's words without the inline marks, for counting and for search snippets. */
 export function blockText(block: Block): string {
-  const raw = typeof block === "string" ? block : "h2" in block ? block.h2 : "list" in block ? block.list.join(" ") : "quote" in block ? block.quote : block.code;
+  const raw = typeof block === "string" ? block : "h2" in block ? block.h2 : "list" in block ? block.list.join(" ") : "quote" in block ? block.quote : "backer" in block ? `${block.backer.label} ${block.backer.name}` : block.code;
   return raw.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*|`/g, "");
 }
 

@@ -1,6 +1,11 @@
 import type { Messages } from "../types";
 
 export const home: Messages["home"] = {
+  announcement: {
+    text: "Not Yet Ventures が評価額200万ドルで出資",
+    short: "Not Yet Ventures が出資",
+    link: "お知らせを読む",
+  },
   hero: {
     title: "あなたが所有する記憶で、|AIを[加速する]",
     paragraph:

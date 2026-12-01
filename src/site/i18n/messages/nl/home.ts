@@ -1,6 +1,11 @@
 import type { Messages } from "../types";
 
 export const home: Messages["home"] = {
+  announcement: {
+    text: "Gesteund door Not Yet Ventures, gewaardeerd op $2M",
+    short: "Met steun van Not Yet Ventures",
+    link: "Lees het nieuws",
+  },
   hero: {
     title: "[Versnel]|AI met een geheugen|dat van jou is",
     paragraph:

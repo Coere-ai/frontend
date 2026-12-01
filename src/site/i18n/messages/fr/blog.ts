@@ -12,6 +12,10 @@ export const blog: Messages["blog"] = {
   countIn: { one: "{count} article dans {category}", other: "{count} articles dans {category}" },
   minutes: "{minutes} min de lecture",
   posts: {
+    "backed-by-not-yet-ventures": {
+      title: "Coere lève son premier ticket, avec le soutien de Not Yet Ventures",
+      excerpt: "Notre premier financement, sur une valorisation de 2 millions de dollars, pour améliorer Coere, bien le lancer et l'ouvrir aux développeurs.",
+    },
     "introducing-coere-connect": {
       title: "Voici Coere Connect, une seule mémoire dans toutes les IA",
       excerpt: "Vos conversations avec toutes les IA, réunies au même endroit et apportées à chaque nouvelle conversation.",

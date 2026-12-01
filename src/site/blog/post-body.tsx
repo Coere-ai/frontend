@@ -53,6 +53,25 @@ export function PostBody({ body }: { body: Block[] }) {
             </blockquote>
           );
         }
+        if ("backer" in block) {
+          const { name, logo, href, label } = block.backer;
+          return (
+            <a
+              key={i}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-10 flex items-center gap-4 rounded-2xl border border-neutral-200 px-5 py-4 no-underline transition-colors hover:border-neutral-300 dark:border-white/10 dark:hover:border-white/20"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- a small static mark */}
+              <img src={logo} alt="" width={44} height={44} className="h-11 w-11 shrink-0" />
+              <span className="flex flex-col">
+                <span className="text-[14px] leading-tight text-neutral-500 dark:text-white/55">{label}</span>
+                <span className="text-[19px] leading-snug font-semibold tracking-[-0.02em] text-neutral-950 dark:text-white">{name}</span>
+              </span>
+            </a>
+          );
+        }
         return (
           <pre key={i} className="mt-8 overflow-x-auto rounded-2xl bg-[#0b0d1a] p-5 font-mono text-[14.5px] leading-relaxed text-[#e0e5ff] ring-1 ring-white/5 dark:bg-[#10132a] dark:ring-white/10">
             <code>{block.code}</code>

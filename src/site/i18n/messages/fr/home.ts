@@ -1,6 +1,11 @@
 import type { Messages } from "../types";
 
 export const home: Messages["home"] = {
+  announcement: {
+    text: "Soutenus par Not Yet Ventures, valorisés à 2 M$",
+    short: "Soutenu par Not Yet Ventures",
+    link: "Lire l’annonce",
+  },
   hero: {
     title: "[Accélérer]|l’IA avec une mémoire|qui vous appartient",
     paragraph:

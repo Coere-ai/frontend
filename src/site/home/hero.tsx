@@ -6,6 +6,7 @@ import { UNDER_NAV } from "@/site/nav/nav-space";
 import { Container } from "@/site/ui/container";
 import { ArrowRightIcon } from "@/site/ui/icons/interface-icons";
 import { SoftLink } from "@/site/ui/soft-button";
+import { Announcement } from "./hero/announcement";
 import { LearnMore } from "./hero/learn-more";
 import { HERO_INK, HeroBackdrop } from "./hero/hero-backdrop";
 import { HeroStack } from "./hero/hero-stack";
@@ -66,6 +67,9 @@ export function Hero() {
       <HeroBackdrop />
       <Container className="grid min-h-[max(720px,min(100svh,980px))] gap-12 pb-16 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-10 lg:pb-0 xl:gap-14">
         <div className="max-w-[600px] self-center pt-[120px] md:pt-[136px] lg:py-[128px]">
+          <Rise delay={0} className="mb-7">
+            <Announcement />
+          </Rise>
           <Rise delay={50}>
             <h1 className="text-[clamp(2.6rem,6.2vw,3.4rem)] leading-[1.02] font-bold tracking-[-0.045em] text-balance lg:text-[clamp(3.1rem,4.4vw,4.35rem)] lg:leading-[0.98]">
               <Heading title={t.title} />

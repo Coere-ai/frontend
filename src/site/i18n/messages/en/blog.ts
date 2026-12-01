@@ -15,6 +15,10 @@ export const blog = {
   countIn: { one: "{count} post in {category}", other: "{count} posts in {category}" },
   minutes: "{minutes} min read",
   posts: {
+    "backed-by-not-yet-ventures": {
+      title: "Coere raises its first check, backed by Not Yet Ventures",
+      excerpt: "Our first funding, at a $2 million valuation, to make Coere better, launch it well and open it up to developers.",
+    },
     "introducing-coere-connect": {
       title: "Introducing Coere Connect, one memory across every AI",
       excerpt: "Your chats with every AI, saved in one place and brought into each new chat.",
