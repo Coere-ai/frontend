@@ -3685,7 +3685,8 @@ notify pgrst, 'reload schema';
 -- BEGIN migration 20261126300000_admin_people (W2-ADMIN-USAGE)
 -- The same statements as migrations/20261126300000_admin_people.sql: the
 -- Statistics levels and storage totals, the Users table a page at a time,
--- and the faster peak times.
+-- and the faster peak times, with the last hour fix from
+-- migrations/20261202000000_admin_peak_last_hour.sql.
 -- ===========================================================================
 
 -- Joined, newest first, a page at a time; and a username prefix search.
@@ -3926,7 +3927,7 @@ begin
   ), hours as (
     -- Every whole UTC hour of the range, as the rollups key them. In a zone
     -- half an hour off UTC the range starts mid hour, so the first is after it.
-    select g as at from generate_series(date_trunc('hour', v_from), v_to - interval '1 hour', interval '1 hour') g where g >= v_from
+    select g as at from generate_series(date_trunc('hour', v_from), v_to, interval '1 hour') g where g >= v_from and g < v_to
   ), acts as (
     select a.hour as at,
            sum(a.uses) filter (where a.kind = 'extract_chat') as chats,
