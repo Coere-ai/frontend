@@ -36,7 +36,8 @@ export function HeroStack() {
   const t = useMessages("home").hero;
   return (
     <>
-      <div className="relative hidden lg:block">
+      {/* data-nosnippet: the pictures hold a made up account's numbers, so search engines and AI answers must not quote them as Coere's. */}
+      <div data-nosnippet className="relative hidden lg:block">
         {/* Taller than the hero on purpose: the column is centred below the navbar, the hero clips the ends, and the top is cut straight 12px under the navbar, so the glass never sits on a white tile; the news banner keeps to the words' column beside it. No fades: the tiles end on a hard edge. */}
         <div className="absolute inset-0 flex flex-col justify-center gap-5 pt-[72px] [mask-image:linear-gradient(to_bottom,transparent_84px,black_84px)]">
           <Tile delay={150} drift={0} className="aspect-[1300/813] w-[92%] self-end">
@@ -54,7 +55,7 @@ export function HeroStack() {
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[520px] lg:hidden">
+      <div data-nosnippet className="mx-auto w-full max-w-[520px] lg:hidden">
         <Tile delay={250} drift={0}>
           <ScaleBox width={CONSOLE_COMPACT_SIZE.width} height={CONSOLE_COMPACT_SIZE.height}>
             <ConsoleDashboard compact />
