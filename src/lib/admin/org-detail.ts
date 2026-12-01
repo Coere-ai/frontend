@@ -1,6 +1,7 @@
 import "server-only";
 
 import { parseAccess, DEFAULT_ACCESS } from "@/lib/org/access";
+import { orgTokensSaved } from "@/lib/org/member-usage";
 import { sectionChoices } from "@/lib/org/sections";
 import { supabase } from "@/lib/supabase";
 
@@ -41,10 +42,12 @@ export async function loadOrg(id: string): Promise<OrgDetailPayload | null> {
   const inviteRows = (invites.data ?? []) as Array<{ id: string; user_id: string; role: string; created_at: string; expires_at: string }>;
   const ids = memberRows.map((m) => m.user_id);
   const people = [...new Set([...ids, ...inviteRows.map((i) => i.user_id)])];
-  const [profiles, userTotals] = await Promise.all([
-    people.length ? db.from("profiles").select("id, display_name, username").in("id", people) : Promise.resolve({ data: [], error: null }),
+  const [sharedProfiles, userTotals] = await Promise.all([
+    people.length ? db.from("profiles").select("id, display_name, username, share_usage").in("id", people) : Promise.resolve({ data: [], error: null }),
     ids.length ? db.from("user_totals").select("user_id, tokens_saved, memories, cost_micros").in("user_id", ids) : Promise.resolve({ data: [], error: null }),
   ]);
+  // Before the activity migration there is no usage statistics choice: everyone shares.
+  const profiles = sharedProfiles.error?.code === "42703" ? await db.from("profiles").select("id, display_name, username").in("id", people) : sharedProfiles;
   for (const r of [profiles, userTotals]) if (r.error) throw new Error(`member read failed: ${r.error.code}`);
   const profileOf = new Map((profiles.data ?? []).map((p) => [p.id as string, p as NonNullable<MemberDbRow["profile"]>]));
   const totalsOf = new Map((userTotals.data ?? []).map((t) => [t.user_id as string, t]));
@@ -54,13 +57,16 @@ export async function loadOrg(id: string): Promise<OrgDetailPayload | null> {
   const [row] = joinOrgs([org as OrgDbRow], totals.data ? [{ org_id: id, ...totals.data }] : []);
   if (!row) return null;
 
+  const memberList = toMemberRows(
+    memberRows.map((m) => ({ ...m, profile: profileOf.get(m.user_id) ?? null, totals: totalsOf.get(m.user_id) ?? null })),
+    org.default_access,
+  );
+  const orgTotals = toTotals(totals.data);
   return {
     org: { ...row, sharedSections: shared, defaultAccess },
-    totals: { ...toTotals(totals.data), members: num(totals.data?.members) },
-    members: toMemberRows(
-      memberRows.map((m) => ({ ...m, profile: profileOf.get(m.user_id) ?? null, totals: totalsOf.get(m.user_id) ?? null })),
-      org.default_access,
-    ),
+    // The members' own rule (member-usage.ts): while one does not share, the total is the sum shown.
+    totals: { ...orgTotals, tokensSaved: orgTokensSaved(orgTotals.tokensSaved, memberList), members: num(totals.data?.members) },
+    members: memberList,
     invites: inviteRows.map((i) => ({
       id: i.id,
       name: personName(profileOf.get(i.user_id) ?? {}),

@@ -3476,7 +3476,10 @@ $$;
 -- id: p_after_num for the three numbers, p_after_at for last active (null
 -- once the page is past everyone ever seen). Never the email: accounts hold
 -- a placeholder address, and the username and display name name the person.
--- Feature counts stop while a person has usage statistics off; spend never.
+-- A person with usage statistics off has objected to their feature counts
+-- being used: here they read 0, and the chats and tokens sorts leave the
+-- person out, so neither a row, a rank nor a page cursor carries them.
+-- Spend is billing and is always shown.
 create or replace function public.admin_user_activity(
   p_sort text, p_limit integer, p_after_num bigint, p_after_at timestamptz, p_after_id uuid
 ) returns table (user_id uuid, username text, display_name text, created_at timestamptz, last_seen_at timestamptz,
@@ -3505,7 +3508,10 @@ begin
       select pg.id, pg.last_seen_at from page pg order by pg.last_seen_at desc nulls last, pg.id desc limit v_limit
     )
     select p.id, p.username, p.display_name, p.created_at, p.last_seen_at, p.share_usage,
-           coalesce(ut.chats_saved, 0), coalesce(ut.memory_sent, 0), coalesce(ut.tokens_sent, 0), coalesce(ut.tokens_saved, 0),
+           case when p.share_usage then coalesce(ut.chats_saved, 0) else 0 end::bigint,
+           case when p.share_usage then coalesce(ut.memory_sent, 0) else 0 end::bigint,
+           case when p.share_usage then coalesce(ut.tokens_sent, 0) else 0 end::bigint,
+           case when p.share_usage then coalesce(ut.tokens_saved, 0) else 0 end::bigint,
            coalesce(ut.requests, 0), coalesce(ut.input_tokens + ut.output_tokens, 0), coalesce(ut.cost_micros, 0)
       from top t join public.profiles p on p.id = t.id left join public.user_totals ut on ut.user_id = p.id
      order by p.last_seen_at desc nulls last, p.id desc;
@@ -3514,10 +3520,12 @@ begin
     with top as (
       select ut.user_id from public.user_totals ut
        where p_sort = 'chats' and (p_after_id is null or (ut.chats_saved, ut.user_id) < (p_after_num, p_after_id))
+         and not exists (select 1 from public.profiles np where np.id = ut.user_id and not np.share_usage)
        order by ut.chats_saved desc, ut.user_id desc limit v_limit
     ), top_tokens as (
       select ut.user_id from public.user_totals ut
        where p_sort = 'tokens' and (p_after_id is null or (ut.tokens_sent, ut.user_id) < (p_after_num, p_after_id))
+         and not exists (select 1 from public.profiles np where np.id = ut.user_id and not np.share_usage)
        order by ut.tokens_sent desc, ut.user_id desc limit v_limit
     ), top_spend as (
       select ut.user_id from public.user_totals ut
@@ -3525,8 +3533,11 @@ begin
        order by ut.cost_micros desc, ut.user_id desc limit v_limit
     ), ids as (select * from top union all select * from top_tokens union all select * from top_spend)
     select p.id, p.username, p.display_name, p.created_at, p.last_seen_at, p.share_usage,
-           ut.chats_saved, ut.memory_sent, ut.tokens_sent, ut.tokens_saved, ut.requests,
-           ut.input_tokens + ut.output_tokens, ut.cost_micros
+           case when p.share_usage then ut.chats_saved else 0 end::bigint,
+           case when p.share_usage then ut.memory_sent else 0 end::bigint,
+           case when p.share_usage then ut.tokens_sent else 0 end::bigint,
+           case when p.share_usage then ut.tokens_saved else 0 end::bigint,
+           ut.requests, ut.input_tokens + ut.output_tokens, ut.cost_micros
       from ids i join public.user_totals ut on ut.user_id = i.user_id join public.profiles p on p.id = i.user_id
      order by case p_sort when 'chats' then ut.chats_saved when 'tokens' then ut.tokens_sent else ut.cost_micros end desc, p.id desc;
   else
@@ -3535,8 +3546,9 @@ begin
 end;
 $$;
 
--- One person's days over the range: their feature counts (while they share
--- usage statistics) and their metered AI use (always, as billing).
+-- One person's days over the range: their feature counts while they share
+-- usage statistics (0 while they do not, even the days kept from before),
+-- and their metered AI use always, as billing.
 create or replace function public.admin_user_days(p_user uuid, p_from date, p_to date)
 returns table (day date, chats_saved bigint, memory_sent bigint, tokens_sent bigint, tokens_saved bigint, uses bigint,
                ai_requests bigint, ai_tokens bigint, ai_cost_micros bigint)
@@ -3553,7 +3565,9 @@ as $$
            sum(a.uses) filter (where a.kind in ('context_import', 'transfer')) as sent_count,
            sum(a.tokens_sent) as sent, sum(a.tokens_saved) as saved, sum(a.uses) as uses
       from public.activity_daily_user a, r
-     where a.user_id = p_user and a.day between r.range_from and r.range_to group by a.day
+     where a.user_id = p_user and a.day between r.range_from and r.range_to
+       and exists (select 1 from public.profiles p where p.id = p_user and p.share_usage)
+     group by a.day
   )
   select d.day, coalesce(a.chats, 0)::bigint, coalesce(a.sent_count, 0)::bigint, coalesce(a.sent, 0)::bigint,
          coalesce(a.saved, 0)::bigint, coalesce(a.uses, 0)::bigint, coalesce(u.requests, 0)::bigint,
@@ -3564,7 +3578,8 @@ as $$
    order by d.day;
 $$;
 
--- One person's feature counts by kind and AI over the range.
+-- One person's feature counts by kind and AI over the range; no rows while
+-- they do not share usage statistics.
 create or replace function public.admin_user_breakdown(p_user uuid, p_from date, p_to date)
 returns table (direction text, kind text, ai text, uses bigint, tokens_sent bigint, tokens_saved bigint)
 language sql
@@ -3576,6 +3591,7 @@ as $$
          a.kind, a.ai, sum(a.uses)::bigint, sum(a.tokens_sent)::bigint, sum(a.tokens_saved)::bigint
     from public.activity_daily_user a, public.activity_range(p_from, p_to) r
    where a.user_id = p_user and a.day between r.range_from and r.range_to
+     and exists (select 1 from public.profiles p where p.id = p_user and p.share_usage)
    group by 1, 2, 3
    order by 4 desc, 2, 3;
 $$;
@@ -3583,7 +3599,8 @@ $$;
 -- One person's peak times. Kept as UTC hours per month, so the range is
 -- widened to whole months, and the grid is shifted by p_tz's offset now,
 -- rounded to whole hours: approximate across a change of clocks, and in
--- zones half an hour off UTC.
+-- zones half an hour off UTC. No cells while they do not share usage
+-- statistics.
 create or replace function public.admin_user_peak(p_user uuid, p_from date, p_to date, p_tz text)
 returns table (dow smallint, hour smallint, uses bigint, chats_saved bigint, memory_sent bigint, tokens_sent bigint)
 language plpgsql
@@ -3602,6 +3619,7 @@ begin
            h.uses, h.chats_saved, h.memory_sent, h.tokens_sent
       from public.activity_user_hours h, public.activity_range(p_from, p_to) r
      where h.user_id = p_user and h.month between date_trunc('month', r.range_from)::date and r.range_to
+       and exists (select 1 from public.profiles p where p.id = p_user and p.share_usage)
   )
   select (c.cell / 24)::smallint, (c.cell % 24)::smallint, sum(c.uses)::bigint, sum(c.chats_saved)::bigint,
          sum(c.memory_sent)::bigint, sum(c.tokens_sent)::bigint

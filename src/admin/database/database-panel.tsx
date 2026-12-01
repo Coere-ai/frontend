@@ -1,6 +1,8 @@
 "use client";
 
-import type { DatabasePayload } from "@/lib/admin/types";
+import { useCallback } from "react";
+
+import type { DatabasePayload, FoldersPayload } from "@/lib/admin/types";
 import { bytes, whole } from "@/lib/dashboard/format";
 import { Kpi, Section, Table } from "@/stats/panel/ui";
 
@@ -10,14 +12,22 @@ import { useAdminData } from "../use-admin-data";
 /**
  * The database and Storage at a glance. A table with Row Level Security
  * off is named at the top: every table must have it on, and the secret key
- * is the only thing meant to reach past it.
+ * is the only thing meant to reach past it. The tables and the bucket
+ * totals refresh each minute. The largest folders group every file in the
+ * memory bucket, so they load on open and on refresh only.
  */
 export function DatabasePanel() {
   const { data, error, reload } = useAdminData<DatabasePayload>("/api/admin/database");
+  const folders = useAdminData<FoldersPayload>("/api/admin/database/folders", { poll: false });
+  const reloadFolders = folders.reload;
+  const reloadAll = useCallback(() => {
+    reload();
+    reloadFolders();
+  }, [reload, reloadFolders]);
   const off = data?.tables.filter((t) => !t.rls) ?? [];
 
   return (
-    <AdminPanel title="Database" ready={!!data} error={error} reload={reload}>
+    <AdminPanel title="Database" ready={!!data} error={error} reload={reloadAll}>
       {data ? (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -41,7 +51,11 @@ export function DatabasePanel() {
               <Table head={["Bucket", "Files", "Size"]} empty="No buckets." rows={data.buckets.map((b) => [b.bucket, whole(b.objects), bytes(b.bytes)])} />
             </Section>
             <Section title="Largest folders in memory">
-              <Table head={["Folder", "Files", "Size"]} empty="The memory bucket is empty." rows={data.folders.map((f) => [f.label, whole(f.objects), bytes(f.bytes)])} />
+              {folders.data ? (
+                <Table head={["Folder", "Files", "Size"]} empty="The memory bucket is empty." rows={folders.data.folders.map((f) => [f.label, whole(f.objects), bytes(f.bytes)])} />
+              ) : (
+                <p className="text-[12.5px] text-[color:var(--color-muted)]">{folders.error ?? "Loading…"}</p>
+              )}
             </Section>
           </div>
           <p className="text-[12px] text-[color:var(--color-muted)]">Row counts are Postgres&apos;s own estimates, refreshed when it analyzes a table.</p>

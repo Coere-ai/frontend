@@ -7,7 +7,7 @@ import { parseCostRange, rangeStart, sumFromDay, toAccountUsage, toModelUsage, t
 import { storageMonthMicros } from "./money";
 import { readAll } from "./read-all";
 import { STAT_DAYS } from "./statistics";
-import { readStorageUsage } from "./storage-usage";
+import { readStorageTotals } from "./storage-usage";
 import { dailySeries, type DailyTotalsRow } from "./totals";
 import type { CostPayload } from "./types";
 import { monthKey } from "./user-rows";
@@ -17,7 +17,8 @@ import { monthKey } from "./user-rows";
  * account's spend. The split by model and the top accounts come from two
  * functions that add the range up in the database (admin_usage_by_model,
  * admin_top_accounts), so a busy month never means reading every call.
- * Storage is priced from the buckets' own size.
+ * Storage is priced from the buckets' own size, one row a bucket
+ * (admin_storage_totals), since the page polls each minute.
  */
 
 /** How many accounts the database sends for each of cost, tokens and requests. */
@@ -31,7 +32,7 @@ export async function loadCost(rawRange: string | null): Promise<CostPayload> {
     readAll<DailyTotalsRow>((a, b) => db.from("daily_totals").select("day, cost_micros").gte("day", windowStart(STAT_DAYS).slice(0, 10)).order("day").range(a, b), 1000),
     db.rpc("admin_usage_by_model", { p_from: from }),
     db.rpc("admin_top_accounts", { p_from: from, p_limit: TOP_ACCOUNTS }),
-    readStorageUsage(),
+    readStorageTotals(),
   ]);
   if (models.error) throw new Error(`admin_usage_by_model failed: ${models.error.code}`);
   if (accounts.error) throw new Error(`admin_top_accounts failed: ${accounts.error.code}`);
@@ -42,7 +43,7 @@ export async function loadCost(rawRange: string | null): Promise<CostPayload> {
   const people = ids.length ? await db.from("profiles").select("id, username").in("id", ids) : { data: [], error: null };
   if (people.error) throw new Error(`profiles read failed: ${people.error.code}`);
   const usernames = new Map((people.data ?? []).map((p) => [p.id as string, (p.username as string | null) ?? null]));
-  const storageBytes = storage.filter((r) => r.folder === null).reduce((s, r) => s + r.bytes, 0);
+  const storageBytes = storage.reduce((s, b) => s + b.bytes, 0);
 
   return {
     range,

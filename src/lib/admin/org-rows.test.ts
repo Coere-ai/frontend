@@ -34,6 +34,19 @@ test("members list admins first, with their own access or the default", () => {
   assert.equal(rows[1]?.memories, 4);
 });
 
+test("a member who does not share usage statistics shows no tokens saved", () => {
+  const rows = toMemberRows(
+    [
+      { user_id: "u1", role: "member", access: null, share_memory: true, added_by: "invite", joined_at: "", profile: { username: "nadia_hale", share_usage: false }, totals: { tokens_saved: 900, memories: 4, cost_micros: 30 } },
+      { user_id: "u2", role: "member", access: null, share_memory: true, added_by: "invite", joined_at: "", profile: { username: "omar_vance", share_usage: true }, totals: { tokens_saved: 500 } },
+    ],
+    { read: "all", contribute: true },
+  );
+  const [nadia, omar] = rows;
+  assert.deepEqual([nadia?.tokensSaved, nadia?.shareUsage, nadia?.memories, nadia?.costMicros], [0, false, 4, 30]);
+  assert.deepEqual([omar?.tokensSaved, omar?.shareUsage], [500, true]);
+});
+
 test("database refusals are read by name", () => {
   assert.equal(orgDbRefusal(null), null);
   assert.equal(orgDbRefusal({ code: "P0001", message: "already_in_org" }), "already_in_org");
