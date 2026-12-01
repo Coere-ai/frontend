@@ -1,8 +1,9 @@
 "use client";
 
-import { LinkedInIcon } from "@/site/ui/icons/linkedin-icon";
 import { useEffect, useState } from "react";
+import { LINKEDIN_URL } from "@/site/content/social";
 import { CheckIcon } from "@/site/ui/icons/interface-icons";
+import { LinkedInIcon } from "@/site/ui/icons/linkedin-icon";
 
 /** A bare icon with room round it to tap: no circle, no ring, only the mark darkening on hover (brightening on a dark page). */
 const BUTTON =
@@ -17,20 +18,11 @@ function LinkIcon() {
   );
 }
 
-function XIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77L17.75 3Zm-1.08 16.18h1.7L7.4 4.73H5.58l11.09 14.45Z" />
-    </svg>
-  );
-}
-
 /**
- * Ways to pass a post on: copy its address, or share it on X or LinkedIn.
- * The share links open each site's own share page in a new tab, so
- * nothing loads from those sites until the reader asks.
+ * Beside a post: copy its address, or open Coere's company page on
+ * LinkedIn in a new tab. Nothing loads from LinkedIn until the reader asks.
  */
-export function ShareLinks({ url, title, layout = "row" }: { url: string; title: string; layout?: "row" | "column" }) {
+export function ShareLinks({ url, layout = "row" }: { url: string; layout?: "row" | "column" }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -44,22 +36,16 @@ export function ShareLinks({ url, title, layout = "row" }: { url: string; title:
       await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
-      // Without clipboard access the address is still in the share links and the address bar.
+      // Without clipboard access the address is still in the address bar.
     }
   };
-
-  const x = `https://x.com/intent/post?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`;
-  const linkedIn = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`;
 
   return (
     <div className={`flex items-center gap-1 ${layout === "column" ? "flex-col" : ""}`}>
       <button type="button" onClick={copy} className={BUTTON} aria-label={copied ? "Link copied" : "Copy link"} title={copied ? "Link copied" : "Copy link"}>
         {copied ? <CheckIcon size={17} className="text-brand-600 dark:text-brand-300" /> : <LinkIcon />}
       </button>
-      <a href={x} target="_blank" rel="noopener noreferrer" className={BUTTON} aria-label="Share on X" title="Share on X">
-        <XIcon />
-      </a>
-      <a href={linkedIn} target="_blank" rel="noopener noreferrer" className={BUTTON} aria-label="Share on LinkedIn" title="Share on LinkedIn">
+      <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" className={BUTTON} aria-label="Coere on LinkedIn" title="Coere on LinkedIn">
         <LinkedInIcon />
       </a>
       <span className="sr-only" aria-live="polite">

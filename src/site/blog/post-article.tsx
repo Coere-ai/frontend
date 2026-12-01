@@ -62,13 +62,13 @@ export function PostArticle({ post }: { post: Post }) {
               <PostAuthor post={post} />
               <div className="flex items-center gap-4">
                 <span className="text-[14px] text-neutral-500 dark:text-white/60">Share this post</span>
-                <ShareLinks url={url} title={post.title} />
+                <ShareLinks url={url} />
               </div>
             </div>
           </div>
           <aside aria-label="Share" className="hidden xl:block">
             <div className="sticky top-28 w-10">
-              <ShareLinks url={url} title={post.title} layout="column" />
+              <ShareLinks url={url} layout="column" />
             </div>
           </aside>
         </div>
