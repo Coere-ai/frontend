@@ -21,29 +21,30 @@ export { blockText, CATEGORIES, formatPostDate, postAuthor, readingMinutes, type
 const input: PostInput[] = [
   {
     slug: "backed-by-not-yet-ventures",
-    title: "Coere raises its first check, backed by Not Yet Ventures",
-    excerpt: "Our first funding, at a $2 million valuation, to make Coere better, launch it well and open it up to developers.",
+    title: "Coere raises its first check at a $2 million valuation",
+    excerpt: "We are thrilled to share that Not Yet Ventures is backing Coere. Here is what it means for the tool and the launch.",
     date: "2026-12-01",
     category: "Company",
     cover: "venture",
+    coverArt: "/blog-art/backed-by-not-yet-ventures.png",
     body: [
-      "Coere has raised its first check. It comes from Not Yet Ventures, at a $2 million valuation.",
+      "We have some exciting news to share. Coere has raised its first check, and it comes from Not Yet Ventures.",
       { backer: { label: "Backed by", name: "Not Yet Ventures", logo: "/partners/not-yet-ventures.png", href: "https://notyet.vc" } },
-      "Not Yet Ventures backs founders at the very start, before most investors would look. We are grateful they chose to back us now, and glad to have them with us.",
+      "Not Yet Ventures backs founders at the very start, often before there is much to show. Having them believe in what we are building this early means a lot to us. The round values Coere at $2 million.",
       { h2: "What it is for" },
-      "The money goes into three things.",
+      "It helps us do three things we are excited about.",
       {
         list: [
-          "**A better tool.** Faster builds, sharper memory, and the fixes people ask for once they use Coere every day.",
-          "**A strong launch.** Coere Connect is close to the Chrome Web Store. This helps us launch it well and support everyone who installs it.",
-          "**More for developers.** Forge, our API, MCP server and SDKs, so any app can give its users a memory they own.",
+          "**Make the tool better.** Faster builds, sharper memory, and the fixes people ask for once they use Coere every day.",
+          "**Launch it well.** Coere Connect is close to the Chrome Web Store. This helps us launch it properly and support everyone who installs it.",
+          "**Open it up to developers.** Forge, our API, MCP server and SDKs, so any app can give its users a memory they own.",
         ],
       },
-      { h2: "What does not change" },
+      { h2: "What stays the same" },
       "Your memory still belongs to you. It lives on your computer. Nothing goes to an AI to build memory until you say so, and you can forget anything at any time.",
       { h2: "What comes next" },
-      "Coere Connect launches soon. [Join the launch](/install) to hear the moment it is out, and [read the developer docs](/developers) if you want to build on Coere.",
-      "Thank you to everyone who has tried Coere so far. This is the start.",
+      "Coere Connect launches soon, and we cannot wait to put it in your hands. [Join the launch](/install) to hear the moment it is out, and [read the developer docs](/developers) if you want to build on Coere.",
+      "Thank you to everyone who has tried Coere and sent us notes along the way. We are just getting started.",
     ],
   },
   {
@@ -106,7 +107,7 @@ const input: PostInput[] = [
 ];
 
 /** Newest first. The first is the blog's featured post, and the blog menu shows the first three. */
-export const posts: Post[] = input.map((post) => ({ ...post, image: `/blog/${post.slug}/cover.svg`, readMinutes: readingMinutes(post.body) }));
+export const posts: Post[] = input.map((post) => ({ ...post, image: post.coverArt ?? `/blog/${post.slug}/cover.svg`, readMinutes: readingMinutes(post.body) }));
 
 /** What the menus show of a post: its address, its title and its cover. */
 export type NavPost = Pick<Post, "slug" | "title" | "image">;

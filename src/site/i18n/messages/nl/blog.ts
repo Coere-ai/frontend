@@ -13,8 +13,8 @@ export const blog: Messages["blog"] = {
   minutes: "{minutes} min lezen",
   posts: {
     "backed-by-not-yet-ventures": {
-      title: "Coere haalt zijn eerste investering op, met steun van Not Yet Ventures",
-      excerpt: "Onze eerste financiering, tegen een waardering van 2 miljoen dollar, om Coere beter te maken, goed te lanceren en open te stellen voor ontwikkelaars.",
+      title: "Coere haalt zijn eerste investering op tegen een waardering van 2 miljoen dollar",
+      excerpt: "We zijn blij te delen dat Not Yet Ventures Coere steunt. Dit betekent het voor de tool en de lancering.",
     },
     "introducing-coere-connect": {
       title: "Maak kennis met Coere Connect, één geheugen in elke AI",

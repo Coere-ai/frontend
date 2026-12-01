@@ -2,8 +2,8 @@ import type { Messages } from "../types";
 
 export const home: Messages["home"] = {
   announcement: {
-    text: "Con el respaldo de Not Yet Ventures, valorados en 2 M$",
-    short: "Con el respaldo de Not Yet Ventures",
+    text: "Coere recibe su primera inversión con una valoración de 2 M$, con el respaldo de Not Yet Ventures",
+    short: "Valoración de 2 M$, con Not Yet Ventures",
     link: "Leer la noticia",
   },
   hero: {

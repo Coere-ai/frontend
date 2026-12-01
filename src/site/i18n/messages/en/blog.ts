@@ -16,8 +16,8 @@ export const blog = {
   minutes: "{minutes} min read",
   posts: {
     "backed-by-not-yet-ventures": {
-      title: "Coere raises its first check, backed by Not Yet Ventures",
-      excerpt: "Our first funding, at a $2 million valuation, to make Coere better, launch it well and open it up to developers.",
+      title: "Coere raises its first check at a $2 million valuation",
+      excerpt: "We are thrilled to share that Not Yet Ventures is backing Coere. Here is what it means for the tool and the launch.",
     },
     "introducing-coere-connect": {
       title: "Introducing Coere Connect, one memory across every AI",

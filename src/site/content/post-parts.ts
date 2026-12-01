@@ -31,6 +31,8 @@ export type PostInput = {
   category: Category;
   /** The cover art drawn for this post (src/site/blog/covers); the plain mark if unset. */
   cover?: CoverKind;
+  /** A finished cover picture in /public (a 1600 by 900 PNG), used instead of the drawn cover on the post, the cards and the share picture. */
+  coverArt?: string;
   /** A founder's name, as on the About page. Anyone else, or no one, reads as the Coere team. */
   author?: string;
   body: Block[];

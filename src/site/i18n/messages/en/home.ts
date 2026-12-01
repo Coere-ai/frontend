@@ -2,8 +2,8 @@
 export const home = {
   announcement: {
     /** The banner above the hero heading, linking to the funding post. */
-    text: "Backed by Not Yet Ventures at a $2M valuation",
-    short: "Backed by Not Yet Ventures",
+    text: "Coere raises its first check at a $2M valuation, backed by Not Yet Ventures",
+    short: "$2M valuation, backed by Not Yet Ventures",
     link: "Read the news",
   },
   hero: {

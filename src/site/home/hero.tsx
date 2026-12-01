@@ -65,11 +65,16 @@ export function Hero() {
   return (
     <section id="hero" data-nav-tone="dark" className={`relative isolate overflow-hidden text-white ${UNDER_NAV}`} style={{ background: HERO_INK }}>
       <HeroBackdrop />
-      <Container className="grid min-h-[max(720px,min(100svh,980px))] gap-12 pb-16 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-10 lg:pb-0 xl:gap-14">
-        <div className="max-w-[600px] self-center pt-[120px] md:pt-[136px] lg:py-[128px]">
-          <Rise delay={0} className="mb-7">
+      {/* The news banner, centered just under the floating navbar (72px of the page, then a 12px gap). The tiles are cut below it, so it sits on the backdrop alone. */}
+      <div className="absolute inset-x-0 top-[84px] z-10">
+        <Container className="flex justify-center">
+          <Rise delay={0} className="max-w-full">
             <Announcement />
           </Rise>
+        </Container>
+      </div>
+      <Container className="grid min-h-[max(720px,min(100svh,980px))] gap-12 pb-16 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-10 lg:pb-0 xl:gap-14">
+        <div className="max-w-[600px] self-center pt-[164px] md:pt-[180px] lg:py-[148px]">
           <Rise delay={50}>
             <h1 className="text-[clamp(2.6rem,6.2vw,3.4rem)] leading-[1.02] font-bold tracking-[-0.045em] text-balance lg:text-[clamp(3.1rem,4.4vw,4.35rem)] lg:leading-[0.98]">
               <Heading title={t.title} />

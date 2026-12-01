@@ -18,16 +18,27 @@ export const SHARE_SIZE = { width: 1200, height: 630 };
  */
 export async function shareImage(post: Post): Promise<ImageResponse> {
   const [cover, font] = await Promise.all([loadCover(post), readFile(join(process.cwd(), "src/site/blog/fonts/Geist-SemiBold.ttf"))]);
-  const art = `data:image/svg+xml;base64,${Buffer.from(cover).toString("base64")}`;
+  // A post with a finished cover picture shows that picture; the others show their drawn cover.
+  const art = post.coverArt
+    ? `data:image/png;base64,${(await readFile(join(process.cwd(), "public", post.coverArt))).toString("base64")}`
+    : `data:image/svg+xml;base64,${Buffer.from(cover).toString("base64")}`;
   const logo = `data:image/svg+xml;base64,${Buffer.from(wordmarkSvg("#ffffff")).toString("base64")}`;
   const logoHeight = 34;
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", background: "#04050b", fontFamily: "Geist" }}>
+      <div style={{ width: "100%", height: "100%", display: "flex", position: "relative", background: post.coverArt ? "#070812" : "#04050b", fontFamily: "Geist" }}>
         {/* Satori draws plain img elements only, so next/image has no place here. The art sits to the right, so its motif clears the words; it is 16 by 9, so a little of its top and bottom is cut. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={art} width={1200} height={675} alt="" style={{ position: "absolute", left: 330, top: -22, width: 1200, height: 675 }} />
-        <div style={{ position: "absolute", left: 0, top: 0, width: 1200, height: 630, display: "flex", backgroundImage: "linear-gradient(90deg, #04050b 0%, #04050b 34%, rgba(4,5,11,0.6) 55%, rgba(4,5,11,0) 75%)" }} />
+        {/* A finished cover picture is a whole composition, so it is shown entire, smaller, at the top right, clear of the title. */}
+        {post.coverArt ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={art} width={720} height={405} alt="" style={{ position: "absolute", left: 470, top: -8, width: 720, height: 405 }} />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={art} width={1200} height={675} alt="" style={{ position: "absolute", left: 330, top: -22, width: 1200, height: 675 }} />
+        )}
+        {post.coverArt ? null : (
+          <div style={{ position: "absolute", left: 0, top: 0, width: 1200, height: 630, display: "flex", backgroundImage: "linear-gradient(90deg, #04050b 0%, #04050b 34%, rgba(4,5,11,0.6) 55%, rgba(4,5,11,0) 75%)" }} />
+        )}
         <div style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: "64px 72px", width: 720, height: "100%" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, color: "#fff", fontSize: 30, letterSpacing: "-0.02em" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}

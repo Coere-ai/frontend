@@ -37,8 +37,8 @@ export function HeroStack() {
   return (
     <>
       <div className="relative hidden lg:block">
-        {/* Taller than the hero on purpose: the column is centred below the navbar, the hero clips the ends, and the top fades out under the glass so the bar never sits on a white tile. */}
-        <div className="absolute inset-0 flex flex-col justify-center gap-5 pt-[72px] [mask-image:linear-gradient(to_bottom,transparent_52px,black_112px)]">
+        {/* Taller than the hero on purpose: the column is centred below the navbar, the hero clips the ends, and the top is cut straight 12px under the news banner, so neither glass bar ever sits on a white tile. No fades: the tiles end on a hard edge. */}
+        <div className="absolute inset-0 flex flex-col justify-center gap-5 pt-[72px] [mask-image:linear-gradient(to_bottom,transparent_140px,black_140px)]">
           <Tile delay={150} drift={0} className="aspect-[1300/813] w-[92%] self-end">
             <Image src="/preview/hero/extraction.webp" alt={t.extractionAlt} width={1300} height={813} unoptimized className="h-full w-full object-cover object-bottom" />
           </Tile>
@@ -47,7 +47,7 @@ export function HeroStack() {
               <ConsoleDashboard />
             </ScaleBox>
           </Tile>
-          <Tile delay={610} drift={5} className="aspect-[1300/696] w-[92%] self-end [mask-image:linear-gradient(to_bottom,#000_8%,rgba(0,0,0,0.55)_38%,transparent_72%)]">
+          <Tile delay={610} drift={5} className="aspect-[1300/696] w-[92%] self-end">
             <Image src="/preview/hero/memory-graph.webp" alt={t.graphAlt} width={1300} height={696} unoptimized className="h-full w-full object-cover object-top" />
           </Tile>
 
