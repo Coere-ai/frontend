@@ -7,7 +7,9 @@ import type { Messages } from "@/site/i18n/messages/types";
 import { ConsentBanner } from "@/site/consent/consent-banner";
 import { CookieSettingsButton } from "@/site/consent/cookie-settings";
 import { BrandLockup } from "@/site/nav/brand-lockup";
+import { LINKEDIN_URL } from "@/site/content/social";
 import { Container } from "@/site/ui/container";
+import { LinkedInIcon } from "@/site/ui/icons/linkedin-icon";
 
 /** The footer's columns in a language. */
 function columnsIn({ chrome: { footer: t }, catalog }: Messages) {
@@ -56,6 +58,16 @@ export async function Footer() {
           <p className="mt-4 max-w-xs text-[15px] leading-relaxed text-neutral-500 dark:text-white/55">
             {t.tagline}
           </p>
+          <a
+            href={LINKEDIN_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t.linkedin}
+            title={t.linkedin}
+            className="mt-6 inline-flex rounded-md p-1 -m-1 text-neutral-400 transition-colors hover:text-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 dark:text-white/45 dark:hover:text-white/85"
+          >
+            <LinkedInIcon size={20} />
+          </a>
         </div>
         {columns.map((column) => (
           <div key={column.title}>

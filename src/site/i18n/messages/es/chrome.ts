@@ -34,6 +34,7 @@ export const chrome: Messages["chrome"] = {
   },
   footer: {
     tagline: "La capa de memoria que es tuya, en todas las IA.",
+    linkedin: "Coere en LinkedIn",
     products: "Productos",
     guides: "Guías",
     company: "Empresa",

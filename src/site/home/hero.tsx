@@ -65,10 +65,10 @@ export function Hero() {
   return (
     <section id="hero" data-nav-tone="dark" className={`relative isolate overflow-hidden text-white ${UNDER_NAV}`} style={{ background: HERO_INK }}>
       <HeroBackdrop />
-      {/* The news banner, centered just under the floating navbar (72px of the page, then a 12px gap). The tiles are cut below it, so it sits on the backdrop alone. */}
+      {/* The news banner, just under the floating navbar (72px of the page, then a 12px gap). On wide screens it keeps to the words' column, the same grid as below, so the tiles can run up to the navbar beside it; on phones it is centered. */}
       <div className="absolute inset-x-0 top-[84px] z-10">
-        <Container className="flex justify-center">
-          <Rise delay={0} className="max-w-full">
+        <Container className="flex justify-center lg:grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-10 xl:gap-14">
+          <Rise delay={0} className="min-w-0 max-w-full">
             <Announcement />
           </Rise>
         </Container>
