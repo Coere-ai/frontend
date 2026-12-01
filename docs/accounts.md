@@ -1399,6 +1399,12 @@ the shape holds; accounts hold no email a person gave), and the open
 `totals` are null, `members` and `invites` empty, and `myInvites` holds the
 invites waiting for the person.
 
+A member with usage statistics off reads `tokensSaved` 0, like one who
+saved nothing, and the answer never says which colleagues share. While any
+member does not share, `totals.tokensSaved` is the sum of the members'
+shown values; while everyone shares it is `org_totals.tokens_saved`
+(2026-12-01).
+
 **`POST /api/v1/org/{action}`** runs one action by the same rules the
 site's dashboard ran (14.1), for the person the token belongs to and only
 inside their own organization. Body at most 16 KiB.
@@ -1636,7 +1642,7 @@ session never opens it. It keeps its own look (`stats.css`). Sections:
 | `/admin/organizations` | Every organization: name, members, plan, tokens saved, memories, chats, cost. **Create an organization** (name, plan, first admin picked from existing accounts by username). Opening one shows its members with their roles, access and totals, and the organization's knowledge graph, and lets the operator change its settings, add a member or admin from existing accounts, change roles, remove members and delete it. |
 | `/admin/interested` | **Interested** (section 16): three lists behind one switch, Developers (`developer_waitlist`), Coere Connect and Coere for Teams (`product_interest` by product). Each shows its count, the count by day, the newest entries and a CSV download; **Export all** is every list in one CSV with a product column. `/admin/waitlist` redirects to the Developers list. |
 | `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. |
-| `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. |
+| `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. `GET /api/admin/database` answers `{ tables, buckets }`, with buckets from `admin_storage_totals()`; the largest folders come from `GET /api/admin/database/folders`, read on open and on refresh only. |
 | `/admin/security` | Sign ins and failures by day, rate limit hits, refused tokens, revoked devices, connect refusals, deleted accounts, and any table with Row Level Security off. |
 | `/admin/cost` | AI spend today, this month and by day, storage bytes and their cost at $0.021 per GB month. For a range (today, this month, the last 30 days, all time): each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()` and `admin_top_accounts()`, never from reading every call. |
 | `/admin/limits` | **Limits**: each plan's daily, first build, monthly and lifetime limits in dollars and cents (a blank daily limit means off, a blank lifetime limit none), one daily limit set on every plan at once (blank turns it off on every plan), how many accounts override each limit with their own, and **Clear all** for each after a confirm. An account's own value always wins over its plan's. |
@@ -1717,7 +1723,7 @@ come through signed upload URLs that the server makes.
 | `org_drop_member(p_org uuid, p_user uuid, p_action text)` | Demotes (`demote`) or removes (`remove`) a member with the organization row locked, refusing with `last_admin` when they are its only admin, so two admins acting at once cannot leave it with none. Answers `ok`, `last_admin` or `not_member`. |
 | `accept_org_invite(p_user uuid, p_invite uuid)` | Checks the invite is live and for this account, adds the member with the invite's role, marks the invite accepted. |
 | `admin_table_stats()` | Each table in `public` and `storage`: estimated rows, total bytes, Row Level Security on, policy count. |
-| `admin_storage_usage()` | Bytes and object count per bucket, and per user in `memory`. |
+| `admin_storage_usage()` | Bytes and object count per bucket, and per user in `memory`. It backs only `GET /api/admin/database/folders` (the memory bucket's largest folders, read on open and on refresh) and the fallback before migration `20261126300000_admin_people`. |
 | `admin_usage_by_model(p_from date)` | Requests, the four token counts and cost per model from `usage_model_daily`, from a UTC day on (every day when null). |
 | `admin_top_accounts(p_from date, p_limit integer)` | The top `p_limit` accounts by cost, by tokens and by requests together over the range (all time from `user_totals` when null), each with `spend_state()`. |
 
@@ -1960,7 +1966,13 @@ are security invoker and executable by `service_role` only, like
 UTC hour first, so a year in a named zone moves about nine thousand hours
 into the zone, not every row. A person with usage statistics off reads 0
 for every feature count in `admin_people` and has no place in its chats and
-tokens sorts, and their page reads none of their activity.
+tokens sorts, and their page reads none of their activity. Since migration
+`20261201000000_share_usage_readers`, `admin_user_activity`,
+`admin_user_days`, `admin_user_breakdown` and `admin_user_peak` apply the
+same rule themselves: for such a person the feature counts read 0 or no
+rows, and `admin_user_activity`'s chats and tokens sorts leave them out.
+Spend and requests are always returned, as billing. `/admin/cost` prices
+storage from `admin_storage_totals()`.
 
 Measured on 2026-11-26 on a 4 CPU machine with 100,000 accounts, 6 million
 `activity_daily_user` rows, 2 million `usage_daily` rows, a year of hourly
