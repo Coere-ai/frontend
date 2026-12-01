@@ -86,27 +86,48 @@ username** and a password with **Set a new password**, and tell the person.
    region nearest your users (for example East US).
 3. Wait about two minutes for it to finish.
 
-### 4.2 Run the migration (the whole database in one file)
+### 4.2 Run the migrations, in order
+
+The database is eight files in `supabase/migrations`. Run them in this
+order, oldest first:
+
+| # | File | What it adds |
+| --- | --- | --- |
+| 1 | `20261103000000_coere.sql` | The whole first database: site analytics, accounts, devices, usage and limits, the memory backup, settings sync, organizations, running totals, the waitlist and interest lists, the launch countdown settings, the private `memory` bucket with its policies, and every function the server calls then |
+| 2 | `20261124000000_build_lane_holds.sql` | Spend holds that keep each call's expected cost beside its worst case, so a memory build can run more calls at once |
+| 3 | `20261125000000_proxy_settle.sql` | One settle call per answer, one call to store a new batch, a site wide daily first build budget, the batch pending answer, a lasting sign up limit and a daily bound on feature counts per account |
+| 4 | `20261126000000_call_replay.sql` | The `call_replay` table and its three functions, which keep a keyed call's sealed answer 24 hours so a build cut off is never charged twice |
+| 5 | `20261126100000_activity.sql` | The usage statistics choice on `profiles`, the AI, hour and tokens sent on each feature count, and the hourly and daily rollups behind the admin Statistics page |
+| 6 | `20261126300000_admin_people.sql` | The admin Users list a page at a time with search and sorts, the Statistics page's current counts, the storage totals, and a faster peak times reader |
+| 7 | `20261201000000_share_usage_readers.sql` | Makes the admin per person readers read 0 for anyone who turned usage statistics off |
+| 8 | `20261202000000_admin_peak_last_hour.sql` | Makes the faster peak times count the last part hour of a range again, in a time zone whose offset is not whole hours |
+
+For each file, in order:
 
 1. Open **SQL Editor** in the left menu, then **New query**.
-2. Open `supabase/migrations/20261103000000_coere.sql` from this repository,
-   copy all of it, and paste it in.
-3. Press **Run**. It should end with "Success. No rows returned". It is safe
-   to run again later; a second run changes nothing.
-4. Check it:
-   - **Table Editor** lists tables such as `profiles`, `devices`,
-     `usage_events`, `organizations`, `plans`, `user_totals`,
-     `developer_waitlist` and `site_visits`.
-   - `plans` has three rows: free, plus and team.
-   - **Storage** shows a private bucket named `memory`.
-5. If it fails, copy the error message (not the SQL) and send it to the
-   developer. `npm run db:check` runs the same file locally on PGlite and checks
-   it, so a failure on Supabase would be a Supabase difference.
+2. Open the file from this repository, copy all of it, and paste it in.
+3. Press **Run**. It should end with "Success. No rows returned".
 
-This one file is every migration there is: site analytics, accounts, devices,
-usage and limits, the memory backup, settings sync, organizations, running
-totals, the waitlist and interest lists, the launch countdown settings, the
-`memory` bucket with its policies, and every function the server calls.
+Every file is safe to run again: a second run changes nothing. The site
+keeps working before each one runs, so you can run them before or after a
+deploy. Until file 5 or 6 runs, the admin pages say which migration they
+need and show the older numbers. If you already ran the first ones, start at
+the first file you have not run and go on from there.
+
+Check it after file 1:
+
+- **Table Editor** lists tables such as `profiles`, `devices`,
+  `usage_events`, `organizations`, `plans`, `user_totals`,
+  `developer_waitlist` and `site_visits`.
+- `plans` has three rows: free, plus and team.
+- **Storage** shows a private bucket named `memory`.
+
+After file 4, **Table Editor** also lists `call_replay`.
+
+If a file fails, copy the error message (not the SQL) and send it to the
+developer with the file's name. `npm run db:check` runs every file in order,
+twice, on PGlite and checks what they build, so a failure on Supabase would
+be a Supabase difference.
 
 ### 4.3 Copy the three values
 
@@ -202,7 +223,8 @@ rm -f ../coere-v4-1.1.3.zip && zip -r -X ../coere-v4-1.1.3.zip . -x '.*'
 `apps/extension/.output/chrome-mv3-v4/manifest.json` and check that
 `host_permissions` ends with `https://www.coere.ai/*` and `https://coere.ai/*`
 and names no other coere.ai address. The zip has `manifest.json` at its top,
-holds no API key, and is about 32 MB. The version in its name is the
+holds no API key, and is about 30 MB (30,037,149 bytes for 1.1.3, built on
+2026-12-01). The version in its name is the
 `version` in that manifest; for every new upload raise it in
 `apps/extension/build/version.ts` and `apps/extension/package.json`
 together, since the store refuses a version it already has.
@@ -251,6 +273,11 @@ Optional:
 Do not set `ANALYTICS_TRUST_GENERIC_GEO_HEADERS` on Vercel; it is for other
 hosts.
 
+The code reads a few more names that you never set on Vercel: `NODE_ENV`
+(Next sets it), `COERE_SCREENSHOTS` (the screenshot tool), `COERE_CHUNKS_DIR`
+and `COERE_V2_DIR` (tests only), and `COERE_TOKEN` and `COERE_URL` (shown in
+the developer docs for the Python SDK, set on a developer's own machine).
+
 ### 7.3 Deployment protection
 
 **Settings**, then **Deployment Protection**: if Password Protection or
@@ -276,8 +303,23 @@ cut off.
 3. Open `https://www.coere.ai/account`: your username shows. Sign out, then
    sign in again at `/sign-in` with the username and password.
 4. Open `https://www.coere.ai/admin` and sign in with `USER` and `PASSWORD`:
-   **Users** lists your account, **Database** lists every table with Row
-   Level Security on and no alert.
+   **Statistics** opens with the activity tiles, The last year, Peak times,
+   What moved where and Trends by day, with a range and a time zone switch
+   at the top. **Users** lists your account, **Database** lists every table
+   with Row Level Security on and no alert. If a page says it needs a
+   migration, run that file from section 4.2.
+5. In a private window, open `https://www.coere.ai`. The cookie banner, Your
+   cookie choice, shows in the bottom right with Accept all, Reject all and
+   Choose.
+   Choose opens Cookie settings: Needed for the site is always on, and Site
+   statistics and Booking calendar are off. Reject all closes the banner,
+   and Cookie settings at the foot of every page opens it again. A browser
+   that sends Global Privacy Control gets no banner, and Cookie settings
+   says it keeps the optional switches off.
+6. On `https://www.coere.ai/account`, signed in: Your data lists what
+   coere.ai keeps in counts and dates. Download my data saves one JSON file.
+   Usage statistics has Share or Do not share and Delete my usage
+   statistics, and Cookie settings opens the same panel as the footer.
 
 ## 8. Chrome Web Store
 
@@ -367,12 +409,18 @@ cut off.
 5. A finished build sends the memory backup by itself within a minute. Then
    in Supabase **Storage**, `memory`, check for a folder named by your user
    id.
-6. In `/admin`: **Users** shows your account and its cost, **Cost** shows
-   tokens by model, **Security** shows your sign ins and the connected
-   device.
-7. On `/admin/organizations`, make a test organization with yourself as
+6. In `/admin`: **Statistics** shows the chats saved and the memory build in
+   its tiles, and an hour of activity in Peak times. **Users** shows your
+   account and its cost, and opening it shows Their last year, When they are
+   busy and What they moved where. **Cost** shows tokens by model,
+   **Security** shows your sign ins and the connected device.
+7. On `/account`, press Do not share under Usage statistics, use Coere for a
+   minute, and check that `/admin/users` reads 0 feature counts for you while
+   your spend still shows. Press Share again. Then press Delete my usage
+   statistics: the counts go, and billing stays.
+8. On `/admin/organizations`, make a test organization with yourself as
    admin, check its section in the dashboard, then delete it.
-8. Make a second test account at `/sign-up`. On `/admin/users`, open it and
+9. Make a second test account at `/sign-up`. On `/admin/users`, open it and
    use **Set a new password**, then sign in with the new password, to prove
    the forgotten password path works. On `/account`, change its password
    (it asks for the current one first), sign in again within ten minutes, type its username and delete it, to
@@ -405,6 +453,8 @@ cut off.
 | The dashboard says to install Coere with Coere installed | the same | the same |
 | Memory never builds, the card says coere.ai is unavailable | `ANTHROPIC_API_KEY` missing or out of credit | Section 1 and 7.2 |
 | Every extension call fails | Deployment protection covers `/api/v1` | Section 7.3 |
+| An admin page says it needs migration 20261126100000_activity or 20261126300000_admin_people | that file has not run | Section 4.2 |
+| Usage statistics on `/account` says it cannot be changed yet | migration 20261126100000_activity has not run | Section 4.2 |
 | Backup never appears in Storage | the backup switch is off on `/account`, or the file is over 50 MB | `/account`, section 4.5 |
 
 Vercel's **Logs** for the deployment and `/admin/security` say where a
