@@ -1,3 +1,5 @@
+import { LINKEDIN_URL } from "@/site/content/social";
+
 /**
  * Single source of truth for copy + links used across the marketing site.
  */
@@ -28,7 +30,7 @@ export const siteConfig = {
   email: "coereagent@gmail.com",
   /** Profiles that speak for Coere, for search engines (schema.org sameAs). */
   profiles: [
-    "https://www.linkedin.com/company/coere/",
+    LINKEDIN_URL,
     "https://github.com/Coere-ai",
   ],
   /** Who backs Coere, as the blog post /blog/backed-by-not-yet-ventures says. */
