@@ -2,41 +2,53 @@
 
 > Coere (Coere AI) is a user-owned, portable AI memory layer. Coere Connect, a Chrome extension, saves your chats from ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Grok, Copilot, Meta AI and Kimi on your computer, builds a memory graph from them, and adds the right context to each new chat as you type. Website: https://www.coere.ai/
 
-Coere is in pre-launch. The developer waitlist is open: https://www.coere.ai/developers/waitlist
+Coere is not Cohere and is not affiliated with it. The name comes from the Latin cohaerere, to connect.
+
+## Key facts
+
+- What it is: one AI memory you own, across ChatGPT, Claude, Gemini and six more AIs. It moves your context from one AI to the next, such as from ChatGPT to Claude.
+- Products: Coere Connect for people, Coere Solutions for teams, Coere Forge for developers (a memory API, an MCP server and SDKs), and Coere Agents (Cori).
+- Status: Coere is in pre-launch. Coere Connect is close to the Chrome Web Store, and the waitlist is open.
+- Funding: in December 2026 Coere raised its first check, from Not Yet Ventures, at a $2 million valuation.
+- Pricing: free for one person. The Team plan has no list price. Coere Forge is usage based, per user.
+- Privacy: every chat is saved on your computer. Nothing goes to an AI to build memory until you say yes. An app reads your memory only with a token you allow and can revoke.
+- Languages: the site is in English, Spanish, French, Dutch and Japanese.
+- Founders: Michelle Dong (Co-founder and CEO) and Edison Law (Co-founder and CTO), both at UC Berkeley.
 
 ## Products
 
 - [Coere Connect](https://www.coere.ai/products/connect): a Chrome extension for people. Extract all saves every chat from each AI you use on your computer, and new chats save by themselves after that. Coere asks what to build memory from, and nothing goes to an AI until you say yes. The memory is a graph of sections and folders, and each memory sits beside the chats it came from. In a new chat on any of those AIs, a line above the chat box says what Coere will add and which AIs it learned it from, and you can change it before you send.
-- [Coere Solutions](https://www.coere.ai/products/solutions): one shared memory of a company, its people and its clients, built from the chats the team already has. A draft about one client only ever gets that client's memory. A client can be exported for a teammate, or deleted when the work ends.
+- [Coere Solutions](https://www.coere.ai/products/solutions): team AI memory. One shared memory of a company, its people and its clients, built from the chats the team already has. A draft about one client only ever gets that client's memory. A client can be exported for a teammate, or deleted when the work ends.
 - [Coere Forge](https://www.coere.ai/products/forge): a user-permissioned memory API for developers. A REST API, an MCP server, and TypeScript and Python SDKs let apps and AI agents read the memory a person already built, with a token the person allows. Six scopes, section limits, expiry and revoke. An app's only write is a suggestion the person accepts or dismisses. Today the API is served by coere-server, which the person runs on their own computer or host; a hosted service is planned and the SDKs are not on a package registry yet.
 - [Coere Agents](https://www.coere.ai/products/agents): Cori, the agent in Coere. It works from your memory to draft email in Gmail, add calendar events, fix writing, fill forms and split research across workers, and asks before it sends.
+- [Pricing](https://www.coere.ai/pricing): the three plans and the questions people ask about them.
 
 ## Guides
 
-- [Portable AI memory](https://www.coere.ai/portable-ai-memory): what portable AI memory is, and how Coere keeps one memory across every AI.
-- [ChatGPT to Claude memory](https://www.coere.ai/chatgpt-to-claude-memory): the ways to move ChatGPT memory to Claude or Gemini, what moves with each, and how Coere does it.
-- [AI agent memory](https://www.coere.ai/ai-agent-memory): how an AI agent reads a person's memory with their permission, over MCP or the API.
+- [Portable AI memory](https://www.coere.ai/portable-ai-memory): what portable AI memory is, and how Coere keeps one memory across ChatGPT, Claude, Gemini and every other AI.
+- [How to move ChatGPT memory to Claude](https://www.coere.ai/chatgpt-to-claude-memory): the ways to move ChatGPT memory to Claude or Gemini, what moves with each, and how Coere does it.
+- [Memory for AI agents](https://www.coere.ai/ai-agent-memory): how an AI agent reads a person's memory with their permission, over MCP or the API.
 
 ## Developers
 
 - [Developer docs](https://www.coere.ai/resources): the introduction and quickstart.
 - [Authentication](https://www.coere.ai/resources/authentication): app tokens, the six scopes, and the three ways to get a token.
 - [Endpoints](https://www.coere.ai/resources/endpoints): every route an app may call.
-- [MCP](https://www.coere.ai/resources/mcp): connecting an agent, and every tool and resource.
+- [MCP memory server](https://www.coere.ai/resources/mcp): connecting an agent, and every tool and resource.
 - [SDKs](https://www.coere.ai/resources/sdks): the TypeScript client and the Python SDK.
+- [Developer waitlist](https://www.coere.ai/developers/waitlist): give your app's users memory, with 1,000 free credits at launch.
 
-## Industries
+## Company
 
-- [All industries](https://www.coere.ai/industries): law firms, financial advisors, software teams, trading companies, consumer brands, manufacturers, energy companies, and teachers and schools. The industry stories illustrate what each product does; they are not customers.
-
-## Team
-
-- Michelle Dong, Co-founder and CEO (UC Berkeley, Business and Computer Science)
-- Edison Law, Co-founder and CTO (UC Berkeley, EECS and Bioengineering)
-- [About Coere](https://www.coere.ai/about)
-
-## Contact
-
+- [About Coere](https://www.coere.ai/about): why Coere exists and the people building it.
+- [Coere raises its first check at a $2 million valuation](https://www.coere.ai/blog/backed-by-not-yet-ventures): Not Yet Ventures backs Coere, and what the money is for.
+- [Blog](https://www.coere.ai/blog): news and launches from the team.
+- [Coere, played live](https://www.coere.ai/demo): the whole product, played live on Coere's own code.
+- [LinkedIn](https://www.linkedin.com/company/coere/)
 - Email: coereagent@gmail.com
-- Website: https://www.coere.ai/
-- [Privacy policy](https://www.coere.ai/privacy): what the extension and coere.ai read, keep and send
+
+## Optional
+
+- [Full text for AI tools](https://www.coere.ai/llms-full.txt): this file, every question the site answers, and the whole developer docs in one Markdown file.
+- [All industries](https://www.coere.ai/industries): law firms, financial advisors, software teams, trading companies, consumer brands, manufacturers, energy companies, and teachers and schools. The industry stories illustrate what each product does; they are not customers.
+- [Privacy policy](https://www.coere.ai/privacy): what the extension and coere.ai read, keep and send.

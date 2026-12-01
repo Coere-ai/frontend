@@ -1,5 +1,20 @@
 # Coere SEO and GEO report
 
+## Update, 1 December 2026
+
+A second pass, after the site moved to five languages under `src/app/[lang]`.
+
+- The WebSite and Organization data are now on every page (`src/app/[lang]/(site)/layout.tsx`), so the publisher and site that BlogPosting, SoftwareApplication and the guides point at resolve on the page. Before, 31 references on 27 pages pointed at an Organization that was only on the home page.
+- The Organization names its LinkedIn page and its backer (`funder`: Not Yet Ventures). The facts live in `src/lib/site.ts`.
+- Every page but the home page has a BreadcrumbList in its own language (`trailGraph` in `src/site/seo/json-ld.tsx`). The About page has AboutPage data. Connect's SoftwareApplication carries the free offer the pricing page states.
+- Connect, Solutions, Forge and Pricing each have an answer-first FAQ with matching FAQPage data, in all five languages (`messages/*/faqs.ts`, `src/site/blocks/page-faq.tsx`). The home FAQ adds who backs Coere.
+- Titles that open with "Coere" are no longer followed by "| Coere" (`src/lib/seo.ts`). Long translated titles and descriptions were cut, and the blog's title is no longer "Blog".
+- `/llms-full.txt` is new: llms.txt, every FAQ and the whole developer docs in one Markdown file (`src/app/llms-full.txt/route.ts`). llms.txt names the funding, the pricing and LinkedIn.
+- Google retired FAQ rich results in May 2026. The FAQPage data stays because the questions are on the page and other engines read it; it brings no rich result in Google.
+
+The first pass, from 3 November 2026, follows.
+
+
 Branch `worktree-agent-a814e4038c05acdd0`, from `1970fc6`. Work and searches done on **3 November 2026**. Nothing is pushed and `main` is untouched.
 
 The site is coere.ai, served at https://www.coere.ai on Vercel. Coere is a cross-AI, user-owned memory layer. It is pre-launch, and the call to action is "Waitlist Coming Soon". Coere is not Cohere and is not affiliated with it.

@@ -35,8 +35,8 @@ function withoutNumber(text: string): string {
   return text.replace(/^\d+(\.\d+)*\.?\s+/, "");
 }
 
-/** Markdown with the source comments taken out. */
-function source(slug: string): string {
+/** Markdown with the source comments taken out, as the page and /llms-full.txt show it. */
+export function source(slug: string): string {
   return readFileSync(join(DIR, `${slug}.md`), "utf8").replace(/\s*<!-- src:[^>]*-->/g, "");
 }
 

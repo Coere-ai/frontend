@@ -14,8 +14,8 @@ import { localizePath, locales } from "@/site/i18n/locales";
  * when the words do: change the date with the copy.
  */
 const UPDATED = {
-  site: "2026-11-03",
-  docs: "2026-10-29",
+  site: "2026-12-01",
+  docs: "2026-12-01",
   // The policy's own effective date, so the two cannot drift apart.
   privacy: PRIVACY_EFFECTIVE,
 } as const;
