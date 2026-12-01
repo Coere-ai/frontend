@@ -3,7 +3,7 @@ import type { Messages } from "../types";
 export const home: Messages["home"] = {
   announcement: {
     text: "Coere haalt zijn eerste investering op tegen een waardering van $2M, met steun van Not Yet Ventures",
-    short: "Waardering van $2M, met steun van Not Yet Ventures",
+    short: "Gewaardeerd op $2M, met Not Yet Ventures",
     link: "Lees het nieuws",
   },
   hero: {
