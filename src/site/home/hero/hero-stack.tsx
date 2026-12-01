@@ -38,8 +38,8 @@ export function HeroStack() {
     <>
       {/* data-nosnippet: the pictures hold a made up account's numbers, so search engines and AI answers must not quote them as Coere's. */}
       <div data-nosnippet className="relative hidden lg:block">
-        {/* Taller than the hero on purpose: the column is centred below the navbar, the hero clips the ends, and the top is cut straight 12px under the navbar, so the glass never sits on a white tile; the news banner keeps to the words' column beside it. No fades: the tiles end on a hard edge. */}
-        <div className="absolute inset-0 flex flex-col justify-center gap-5 pt-[72px] [mask-image:linear-gradient(to_bottom,transparent_84px,black_84px)]">
+        {/* Taller than the hero on purpose: the column is centred below the navbar, the hero clips the ends, and the top is cut straight at the navbar's lower edge, so the tile meets the bar with no gap and the glass never sits on it; the news banner keeps to the words' column beside it. No fades: the tiles end on a hard edge. */}
+        <div className="absolute inset-0 flex flex-col justify-center gap-5 pt-[72px] [mask-image:linear-gradient(to_bottom,transparent_72px,black_72px)]">
           <Tile delay={150} drift={0} className="aspect-[1300/813] w-[92%] self-end">
             <Image src="/preview/hero/extraction.webp" alt={t.extractionAlt} width={1300} height={813} unoptimized className="h-full w-full object-cover object-bottom" />
           </Tile>
