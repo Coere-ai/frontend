@@ -38,7 +38,26 @@ type Db = ReturnType<typeof supabase>;
 /** Postgres's "no such column" and "no such table", and PostgREST's "no such function": the migration has not run. */
 const MISSING = new Set(["42703", "42P01", "PGRST202", "PGRST204", "PGRST205", "42883"]);
 
+/**
+ * The security log by kind and UTC day. From migration
+ * 20261204000000_audit_fixes the database adds it up (admin_security_counts),
+ * so a flood of rows costs the page nothing; before it, the rows are read,
+ * up to MAX_EVENTS.
+ */
 async function readCounts(db: Db, days: number): Promise<SecurityEventRow[]> {
+  const grouped = await db.rpc("admin_security_counts", { p_since: windowStart(days) });
+  if (!grouped.error) {
+    return ((grouped.data ?? []) as Array<{ kind: string; day: string; hits: number | string }>).map((r) => ({
+      kind: r.kind,
+      created_at: `${r.day}T12:00:00.000Z`,
+      hits: Number(r.hits),
+    }));
+  }
+  if (!MISSING.has(grouped.error.code ?? "")) throw new Error(`security counts read failed: ${grouped.error.code ?? "unknown"}`);
+  return readRows(db, days);
+}
+
+async function readRows(db: Db, days: number): Promise<SecurityEventRow[]> {
   const page = (columns: string) => (a: number, b: number) =>
     db.from("security_events").select(columns).gte("created_at", windowStart(days)).order("created_at", { ascending: false }).order("id", { ascending: false }).range(a, b) as unknown as PromiseLike<{ data: SecurityEventRow[] | null; error: { code?: string } | null }>;
   try {

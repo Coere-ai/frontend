@@ -25,10 +25,11 @@ import { checkSecurityCore } from "./checks-security.mjs";
 import { checkEmailAuth } from "./checks-email-auth.mjs";
 import { checkSpendCap } from "./checks-spend-cap.mjs";
 import { checkSpendingReaders } from "./checks-admin-readers.mjs";
+import { checkAuditFixes } from "./checks-audit-fixes.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql", "20261203000000_security_core.sql", "20261203100000_email_auth.sql", "20261203200000_spend_cap.sql", "20261203300000_admin_readers.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql", "20261203000000_security_core.sql", "20261203100000_email_auth.sql", "20261203200000_spend_cap.sql", "20261203300000_admin_readers.sql", "20261204000000_audit_fixes.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -123,6 +124,9 @@ async function main() {
 
   // The Spending page's split by kind of call.
   await checkSpendingReaders(bootDatabase, sql);
+
+  // The security audit's fixes: the first build budget's holds and batches, and the security counts.
+  await checkAuditFixes(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);
