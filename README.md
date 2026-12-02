@@ -238,6 +238,8 @@ src/site/home/        the home page: one part per product
 src/site/products/    one page design per product
 src/site/industries/  the industries page and each industry's page
 src/site/docs/        the docs layout and the Markdown renderer
+src/components/dot-art the dot art engine (WebGL, no runtime dependencies) and
+                      its scenes: converge for the home hero, aurora for the blog
 src/site/account/     the frame sign in, sign up, sign out and connect share,
                       and the Sign out form
 src/site/console-host/
@@ -299,6 +301,19 @@ redirects by the browser's language; the language menu is the only switch.
 to, linked from the footer. Its words are in `src/site/content/privacy.ts`,
 each taken from `docs/accounts.md` and the code. When one of those facts
 changes, change the policy and its effective date with it.
+
+The home hero and the blog's opening draw dot art with the engine in
+`src/components/dot-art`: streams of Coere blue pulled into one memory
+behind the home tiles (`scenes/converge.ts`), and a hexagon aurora behind
+the blog (`scenes/aurora.ts`). Each loads after the page is drawn, pauses off
+screen and shows a still frame under reduced motion. One word switches each
+back to the earlier art: `HERO_BACKDROP` in
+`src/site/home/hero/hero-backdrop.tsx` (`slats`) and `BLOG_BACKDROP` in
+`src/site/blog/blog-backdrop.tsx` (`logos`). A post can carry a finished
+cover picture (`coverArt`, a 1600 by 900 PNG in `public/blog-art`) in place of
+its drawn cover; the funding post's dot art cover and how to render it again
+are in `scripts/blog-art`. A glass banner under the navbar on the home page
+links to the funding post (`src/site/home/hero/announcement.tsx`).
 
 The blog is in the Resources menu and the footer, and its index and real
 posts are in the sitemap. Its placeholder posts, and the careers pages,
@@ -663,7 +678,7 @@ USER=owner PASSWORD='a long password' npm run dev
 
 ## The database
 
-The database is the twelve files in `supabase/migrations`, run in order in
+The database is the thirteen files in `supabase/migrations`, run in order in
 the Supabase SQL editor. `docs/launch.md` section 4.2 lists them with what
 each adds. Each is safe to run again, and the site keeps working before each
 one runs. The first, `20261103000000_coere.sql`, is the whole first
