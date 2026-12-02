@@ -1,5 +1,7 @@
 import { anthropicError } from "./anthropic/errors";
 import { limitWord, type GateRefusal, type SpentLimit } from "./gate-types";
+import { CONCURRENCY_RETRY_SECONDS, PENDING_RETRY_SECONDS, type Reservation } from "./hold-rules";
+import { spendRetryAfter } from "./spend";
 import { json, problem } from "./http";
 import { LIMIT_HEADER } from "./limit-marker";
 
@@ -51,4 +53,18 @@ export function jevFor(refusal: GateRefusal, retryAfter?: number): Response {
   }
   if (refusal === "rate_limited") extra[LIMIT_HEADER] = "per-minute";
   return json({ error: JEV_MESSAGE[refusal] }, JEV_STATUS[refusal], extra);
+}
+
+/**
+ * A refused Jev hold in Jev's shape: calls in flight are a short wait marked
+ * as such, a spent limit or the monthly ceiling a 429 that waits for the
+ * month (the extension then sorts on Haiku, which meets the same ceiling),
+ * and no answer from reserve_spend a 503.
+ */
+export function jevHoldRefused(refused: Extract<Reservation, { ok: false }>["refused"]): Response {
+  if (refused === null) return json({ error: "unavailable" }, 503);
+  if (refused === "pending") return json({ error: "rate_limited" }, 429, { "retry-after": String(PENDING_RETRY_SECONDS), [LIMIT_HEADER]: "spend-pending" });
+  if (refused === "concurrency") return json({ error: "rate_limited" }, 429, { "retry-after": String(CONCURRENCY_RETRY_SECONDS), [LIMIT_HEADER]: "concurrency" });
+  const limit: SpentLimit = refused === "ceiling" ? "monthly" : refused === "site_budget" ? "daily" : refused;
+  return jevFor("usage_limit", spendRetryAfter(limit));
 }

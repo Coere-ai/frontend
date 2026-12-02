@@ -29,10 +29,19 @@ export interface Spend {
   firstBuildLimitMicros: number;
   /** What the first build has spent so far; 0 once it is done. */
   firstBuildCostMicros: number;
+  /**
+   * The monthly ceiling every account has (migration 20261203200000_spend_cap)
+   * with this UTC month's whole spend against it, first build included.
+   * Only the operator's pages fill it; the gate leaves it to reserve_spend,
+   * which refuses a call that would pass it as `ceiling`.
+   */
+  ceiling?: { limitMicros: number; spentMicros: number };
 }
 
 export function spentLimit(s: Spend): SpentLimit | null {
   if (s.lifetimeLimitMicros !== null && s.lifetimeCostMicros >= s.lifetimeLimitMicros) return "lifetime";
+  // The ceiling holds through the first build too, and is answered as a spent month.
+  if (s.ceiling && s.ceiling.spentMicros >= s.ceiling.limitMicros) return "monthly";
   if (!s.firstBuildDone) return s.firstBuildCostMicros >= s.firstBuildLimitMicros ? "first_build" : null;
   if (s.monthCostMicros >= s.monthlyLimitMicros) return "monthly";
   if (s.dailyLimitMicros !== null && s.dayCostMicros >= s.dailyLimitMicros) return "daily";

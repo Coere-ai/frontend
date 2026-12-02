@@ -311,6 +311,19 @@ export interface LimitsPayload {
   /** Accounts whose free first build has finished, so the daily limit applies to them. */
   firstBuildsUsed: number;
   overrides: Record<LimitKind, number>;
+  /** The monthly spend ceiling every account has (docs/accounts.md 8.10). */
+  ceiling: CeilingState;
+}
+
+export interface CeilingState {
+  micros: number;
+  /** False when the row is not there yet or broken, so the database reads $10. */
+  stored: boolean;
+  /** False until migration 20261203200000_spend_cap has run: until then no hold reads the ceiling at all. */
+  enforced: boolean;
+  /** Accounts whose spend this UTC month has reached the ceiling, and those past 80% of it. */
+  reached: number;
+  near: number;
 }
 
 export interface MemoryPayload {

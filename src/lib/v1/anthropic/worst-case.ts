@@ -1,5 +1,5 @@
 import { costMicros } from "../prices";
-import { allBlocks, MAX_TOKENS_CAP } from "./params";
+import { ALLOWED_MODELS, allBlocks, MAX_TOKENS_CAP } from "./params";
 
 /**
  * The most a request can cost, before it is forwarded, for the spend
@@ -7,15 +7,31 @@ import { allBlocks, MAX_TOKENS_CAP } from "./params";
  * Anthropic answers, so without this one call, or many at once, could run
  * far past a limit that still read as unspent.
  *
- * Input is counted as one token per two bytes of the request's JSON: real
- * text runs three to four bytes a token, so this sits well above any real
- * count. A picture counts by its size in pixels, not in bytes, so each adds
- * a full size picture's tokens on top of its base64. Every input token is
- * priced as a cache write, the dearest kind. Output is the request's
- * max_tokens, or the proxy's cap when it names none. A batch is half price.
+ * Input is counted as one token per byte of the request's JSON, plus
+ * INPUT_MARGIN_TOKENS. No token is shorter than a byte, so the bytes bound
+ * the count whatever the text. Real text runs three to four bytes a token,
+ * but rare characters and random punctuation can reach one a byte, and the
+ * free count_tokens call lets anyone find such text first: at two bytes a
+ * token a dense Haiku prompt was held under the long prompt tier and
+ * settled above it, at ten times its hold. Since the count is never below
+ * the real one, the tier costMicros picks from it is never below the real
+ * tier either. The margin covers what Anthropic adds that is not in the
+ * request, such as the tool use prompt. A picture counts by its size in
+ * pixels, not in bytes, so each adds a full size picture's tokens on top of
+ * its base64. Every input token is priced as a cache write, the dearest
+ * kind. Output is the request's max_tokens, or the proxy's cap when it
+ * names none. A batch is half price.
+ *
+ * A request with a refusal fallback (`fallbacks: "default"`) can run twice
+ * in one call: the declined run is billed, and so is the run on the
+ * fallback model, which the request does not name. So it holds a second
+ * run on the dearest model the proxy allows, or the hold, and the monthly
+ * ceiling behind it, could be passed by a whole call.
  */
 
-const BYTES_PER_TOKEN = 2;
+const BYTES_PER_TOKEN = 1;
+/** Tokens Anthropic adds that are not in the request's bytes: the tool use prompt runs a few hundred. */
+export const INPUT_MARGIN_TOKENS = 1_024;
 /** Above the 4,784 tokens a picture of the largest size counts, which a plain one reaches in a few hundred bytes. */
 const PICTURE_TOKENS = 5_000;
 
@@ -38,8 +54,10 @@ const modelOf = (params: Record<string, unknown>): string => (typeof params.mode
 
 /** One request's worst case. `params` has already passed checkParams. */
 export function worstCaseMicros(params: Record<string, unknown>, via: "direct" | "batch"): number {
-  const input = inputTokensOf(params, BYTES_PER_TOKEN);
-  return costMicros(modelOf(params), { input: 0, output: maxTokensOf(params), cacheRead: 0, cacheWrite: input }, via);
+  const tokens = { input: 0, output: maxTokensOf(params), cacheRead: 0, cacheWrite: inputTokensOf(params, BYTES_PER_TOKEN) + INPUT_MARGIN_TOKENS };
+  const run = costMicros(modelOf(params), tokens, via);
+  if (params.fallbacks === undefined) return run;
+  return run + Math.max(...[...ALLOWED_MODELS].map((model) => costMicros(model, tokens, via)));
 }
 
 /**

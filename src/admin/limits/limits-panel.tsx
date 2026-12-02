@@ -1,10 +1,10 @@
 "use client";
 
-import { clearOverrides, setDailyForAllPlans } from "@/app/(app)/admin/limits/actions";
+import { clearOverrides, setDailyForAllPlans, setSpendCeiling } from "@/app/(app)/admin/limits/actions";
 import { LIMIT_KINDS, type LimitKind } from "@/lib/admin/limit-input";
 import { dollarField } from "@/lib/admin/money";
 import type { LimitsPayload } from "@/lib/admin/types";
-import { whole } from "@/lib/dashboard/format";
+import { dollars, whole } from "@/lib/dashboard/format";
 import { Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
@@ -41,6 +41,7 @@ export function LimitsPanel() {
             the build, per UTC month. The daily limit is off unless set here (blank is off), counted per UTC day. The lifetime limit always applies. People never see a limit:
             when one is reached, the extension shows its usual limit message and tries again each hour, and the dashboard says only that their AI use is paused.
           </p>
+          <CeilingCard data={data} reload={reload} />
           <div className="grid gap-4 lg:grid-cols-2">
             <EveryPlanCard data={data} reload={reload} />
             <OverridesCard data={data} reload={reload} />
@@ -53,6 +54,49 @@ export function LimitsPanel() {
         </>
       ) : null}
     </AdminPanel>
+  );
+}
+
+/**
+ * The monthly spend ceiling every account has, whatever its plan or its own
+ * limits. The database holds every AI call to it before the call goes out,
+ * so no account can spend past it in a UTC month.
+ */
+function CeilingCard({ data, reload }: { data: LimitsPayload; reload: () => void }) {
+  const { run, pending, message } = useAction(reload);
+  const { ceiling } = data;
+  return (
+    <Card title="Monthly ceiling for every account">
+      <form key={ceiling.micros} action={(fd) => run(() => setSpendCeiling(fd))} className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[160px] flex-1 sm:max-w-[320px]">
+          <Label htmlFor="ceiling">$ a month, for every account</Label>
+          <input id="ceiling" name="ceiling" inputMode="decimal" required defaultValue={dollarField(ceiling.micros)} className={fieldClass} style={fieldStyle} />
+        </div>
+        <Button strong disabled={pending}>
+          Set the ceiling
+        </Button>
+      </form>
+      {ceiling.enforced ? (
+        <>
+          <p className="mt-2 max-w-[720px] text-[12px] text-[color:var(--color-ink)]">
+            No account can spend more than {dollars(ceiling.micros)} on AI in a UTC month, first build included, whatever its plan or its own limits. Every AI call holds its
+            largest possible cost against this before it goes out, so the ceiling cannot be passed. After the first build the plan&apos;s monthly limit is held the same way when
+            it is lower.
+          </p>
+          <p className="mt-1 text-[12px] text-[color:var(--color-muted)]">
+            {ceiling.stored ? null : "The ceiling is not saved yet, so $10 applies. "}
+            This month {whole(ceiling.reached)} {ceiling.reached === 1 ? "account has" : "accounts have"} reached it and {whole(ceiling.near)}{" "}
+            {ceiling.near === 1 ? "is" : "are"} past 80% of it.
+          </p>
+        </>
+      ) : (
+        <p className="mt-2 max-w-[720px] text-[12px] text-[color:var(--color-ink)]">
+          <strong>No ceiling holds AI calls yet.</strong> The ceiling turns on once migration 20261203200000_spend_cap has run. Until then accounts spend up to their plan&apos;s
+          limits. A value saved now applies from then.
+        </p>
+      )}
+      <Status text={message} />
+    </Card>
   );
 }
 

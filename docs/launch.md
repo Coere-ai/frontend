@@ -88,7 +88,7 @@ username** and a password with **Set a new password**, and tell the person.
 
 ### 4.2 Run the migrations, in order
 
-The database is nine files in `supabase/migrations`. Run them in this
+The database is ten files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -102,6 +102,7 @@ order, oldest first:
 | 7 | `20261201000000_share_usage_readers.sql` | Makes the admin per person readers read 0 for anyone who turned usage statistics off |
 | 8 | `20261202000000_admin_peak_last_hour.sql` | Makes the faster peak times count the last part hour of a range again, in a time zone whose offset is not whole hours |
 | 9 | `20261203000000_security_core.sql` | The shared rate limiter every limit uses, the address, route and reason on security records (the address kept 30 days), blocked addresses with automatic blocks, lifts, and the readers behind the Security console (`docs/security.md`) |
+| 10 | `20261203200000_spend_cap.sql` | The $10 a month ceiling every account has, and the hard rule that holds every AI call to it and to the plan's monthly limit before the call goes out (`docs/accounts.md` 8.10). Run it after file 9, and after `20261203100000_email_auth.sql` when that file is there |
 
 For each file, in order:
 
@@ -454,7 +455,10 @@ cut off.
 1. `/admin/limits`: the defaults are a $10 first build allowance (in place of
    the monthly limit until the first memory build finishes), then $5 a month
    on Free, $20 on Plus, $100 on Team, no daily limit and no lifetime limit.
-   People never see a limit; they see one line only while paused. Change any
+   Above all of them sits the monthly ceiling: no account spends more than
+   $10 on AI in a UTC month, first build included, whatever its plan. It is
+   the first card on the page; it may be set from $0 to $1,000. People
+   never see a limit; they see one line only while paused. Change any
    value there; no code change is needed.
 2. `/admin/launch`: set the countdown on `/install` and `/try-teams`, or turn
    the timer off.
@@ -481,6 +485,9 @@ cut off.
 | You get a page that says only Forbidden | your address is blocked, by hand or automatically after 9 wrong admin passwords or many probe paths in a few minutes | Sign in at `/admin` from another network (a phone off Wi-Fi) and unblock it on `/admin/security`, or wait: automatic blocks end after an hour. Add your address to `SECURITY_ALLOW_IPS` (section 5) |
 | `/admin` says too many attempts, try again within the hour | 30 wrong admin passwords in an hour from all addresses together paused the form for everyone | Wait for the hour to end, or sign in from an address on `SECURITY_ALLOW_IPS` (section 5), which the pause skips |
 | `/admin/security` says blocks turn on once a migration has run | migration 20261203000000_security_core has not run | Section 4.2 |
+| `/admin/limits` says no ceiling holds AI calls yet | migration 20261203200000_spend_cap has not run; until it does, no ceiling is enforced, even if a value was saved | Section 4.2 |
+| `/admin/limits` says the ceiling is not saved yet, so $10 applies | the migration ran, but the `spend.monthly_ceiling` row is missing or broken; the database reads $10 | Set the ceiling on `/admin/limits` |
+| Every account's AI stops before the plan's monthly limit | the monthly ceiling, $10 by default, is lower than that plan's limit | Raise it on `/admin/limits` |
 | Backup never appears in Storage | the backup switch is off on `/account`, or the file is over 50 MB | `/account`, section 4.5 |
 
 Vercel's **Logs** for the deployment and `/admin/security` say where a

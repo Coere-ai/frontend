@@ -22,10 +22,11 @@ import { checkAdminPeople } from "./checks-admin-people.mjs";
 import { checkCallReplay } from "./checks-replay.mjs";
 import { checkShareUsage } from "./checks-share-usage.mjs";
 import { checkSecurityCore } from "./checks-security.mjs";
+import { checkSpendCap } from "./checks-spend-cap.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql", "20261203000000_security_core.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql", "20261203000000_security_core.sql", "20261203200000_spend_cap.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -48,6 +49,10 @@ async function main() {
   checkSameFingerprint("a second run changes nothing", first, await schemaFingerprint(db));
   equal("seeds are not doubled", await one(db, "plans", "select count(*)::int from public.plans"), 3);
   equal("the bucket is private", await one(db, "bucket", "select public from storage.buckets where id = 'memory'"), false);
+
+  // The plan rules below are checked with the $10 ceiling raised to its $1,000 top, so it never binds
+  // first; checks-spend-cap.mjs checks the ceiling itself on a database of its own.
+  await db.query(`update public.site_settings set value = '{"micros": 1000000000}' where key = 'spend.monthly_ceiling'`);
 
   await checkSignUp(db);
   await checkDeviceAuth(db);
@@ -107,6 +112,9 @@ async function main() {
 
   // The shared limiter, the security log, blocks and lifts, on a database of their own.
   await checkSecurityCore(bootDatabase, sql);
+
+  // The $10 a month ceiling and the hard hold rule, on a database of their own.
+  await checkSpendCap(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

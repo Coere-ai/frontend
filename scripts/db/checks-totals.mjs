@@ -3,7 +3,7 @@
 // admin readers. Runs after checks-accounts.mjs, on its rows.
 
 import { A, B, C } from "./checks-accounts.mjs";
-import { as, check, equal, one, refused, rows } from "./harness.mjs";
+import { as, check, equal, one, refused, refusedInside, rows } from "./harness.mjs";
 
 const num = (value) => (value === null || value === undefined ? null : Number(value));
 
@@ -79,8 +79,10 @@ async function checkReserveSpend(db) {
   equal("the run out holds are swept", await one(db, "holds", "select count(*)::int from public.spend_holds where user_id = $1", [C]), 1);
   await db.query("delete from public.spend_holds where user_id = $1", [C]);
 
-  check("a batch far past the limit starts while nothing is spent", (await reserve(40_000_000, true))?.hold_id !== null);
-  await db.query("delete from public.spend_holds where user_id = $1", [C]);
+  // Since 20261203200000_spend_cap a hold never passes the month, a batch's neither (checks-spend-cap.mjs).
+  await as(db, "service_role", null, () =>
+    refusedInside(db, "a batch far past the limit is refused, even with nothing spent", "select * from public.reserve_spend($1, 40000000, 900, true)", /spend_cap: monthly/, [C]),
+  );
   await db.query("insert into public.ai_batches (id, user_id, reserved_micros) values ('msgbatch_r', $1, 40000000)", [C]);
   equal("an unmetered batch holds messages back", (await reserve(1))?.refused, "monthly");
   equal("and the next batch", (await reserve(1, true))?.refused, "monthly");

@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 
 import { toSpend } from "@/lib/v1/spend";
 
+import { readCeilingInForce, withCeiling } from "./ceiling-read";
 import { isMissing, rangeDates, toActivityDays, toBreakdown, toPeak, yearDates, type RangeKey } from "./activity";
 import { num, toTotals } from "./totals";
 import type { UserDetailPayload } from "./types";
@@ -59,7 +60,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
   const activityReady = ![days!, peak!, breakdown!].some((x) => isMissing(x.error));
   if (activityReady) for (const x of [days!, peak!, breakdown!]) if (x.error) throw new Error(`activity read failed: ${x.error.code}`);
 
-  const [member, devices, month, totals, file, plans, spend] = await Promise.all([
+  const [member, devices, month, totals, file, plans, spend, ceiling] = await Promise.all([
     db.from("org_members").select("user_id, org_id, role, organizations(name)").eq("user_id", id).maybeSingle(),
     db
       .from("devices")
@@ -72,6 +73,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
     db.from("memory_files").select("user_id, bytes, memories, chats, uploaded_at").eq("user_id", id).maybeSingle(),
     readPlans(),
     db.rpc("spend_state", { p_user: id }),
+    readCeilingInForce(),
   ]);
   for (const r of [member, devices, month, totals, file, spend]) if (r.error) throw new Error(`account read failed: ${r.error.code}`);
 
@@ -116,7 +118,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
       revokedReason: (d.revoked_reason as string | null) ?? null,
     })),
     plans,
-    spend: toSpend(((Array.isArray(spend.data) ? spend.data[0] : spend.data) as Record<string, unknown> | undefined) ?? {}),
+    spend: withCeiling(toSpend(((Array.isArray(spend.data) ? spend.data[0] : spend.data) as Record<string, unknown> | undefined) ?? {}), ceiling, num(month.data?.cost_micros)),
     activity: {
       ready: activityReady,
       shareUsage,

@@ -110,6 +110,8 @@ export function holdRefusedAnswer(refused: Extract<Reservation, { ok: false }>["
   if (refused === "pending") return anthropicError("rate_limited", { retryAfter: PENDING_RETRY_SECONDS, source: "spend-pending" });
   if (refused === "concurrency") return anthropicError("rate_limited", { retryAfter: CONCURRENCY_RETRY_SECONDS, source: "concurrency" });
   if (refused === "site_budget") return anthropicError("usage_limit", { limit: "daily" });
+  // The monthly ceiling reads as a spent month, which the extension holds for until the operator or the month moves.
+  if (refused === "ceiling") return anthropicError("usage_limit", { limit: "monthly" });
   return anthropicError("usage_limit", { limit: refused });
 }
 

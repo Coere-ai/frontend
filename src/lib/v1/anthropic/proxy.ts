@@ -3,7 +3,7 @@ import "server-only";
 import { supabase } from "@/lib/supabase";
 
 import type { DeviceAccount } from "../device-auth";
-import { gate, hitRate, noteConcurrencyLimited, noteUsageLimited } from "../gate";
+import { gate, hitRate, holdReason, noteConcurrencyLimited, noteUsageLimited } from "../gate";
 import { holdOutcome, keptCharge, type HoldEvent } from "../hold-rules";
 import { messageLane } from "../lanes";
 import { releaseHold, reserveSpend, setHoldCharge } from "../spend-holds";
@@ -25,7 +25,8 @@ import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } 
  * for calls that start new spend), the server's key, the
  * request itself (a message's per minute check comes here, once its model
  * names its lane), batch ownership, the hold on the call's cost, then
- * the forward and the answer. Every 429 says which of these refused it in
+ * the forward and the answer. The gate also counts every call in the shared
+ * per address and per account AI limits. Every 429 says which of these refused it in
  * `x-coere-limit` (limit-marker.ts), and so does the 504 for a call cut at
  * 285 s (`duration`). The body's bytes are read while the device check
  * runs, once the header has a token's shape, so that lookup hides behind
@@ -34,7 +35,9 @@ import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } 
  * A message's usage and its hold's release are one settle_call before the
  * answer goes; a hold whose call may have been billed unrecorded is kept to
  * run out (holdOutcome in hold-rules.ts), and is charged as spend when it
- * does (keptCharge), so a call that outruns the route is never free. A
+ * does (keptCharge, its worst case unless its cost is known), so a call
+ * that outruns the route is never free. A call that holds spend is seen
+ * through its caller going, so its real cost is settled. A
  * call that never reached Anthropic, and a batch create whose forward
  * failed, let their holds go. A keyed message (replay.ts) is looked up
  * before any hold: a rerun of an answered call gets its sealed answer back
@@ -57,7 +60,7 @@ export async function proxyAnthropic(req: Request, segments: string[]): Promise<
   // The bytes are read while device_auth runs. Never rejects, so a refusal below may leave it to finish on its own.
   const reading = parseBearer(req.headers.get("authorization")) ? readRequest(req, op) : null;
   // The batch calls count in the message lane, so the plan's own lane is left to the account, settings and memory routes.
-  const g = await gate(req, { metered: STARTS_SPEND.has(op.op), lane: later ? "later" : op.op === "count_tokens" ? "count" : "message" });
+  const g = await gate(req, { metered: STARTS_SPEND.has(op.op), lane: later ? "later" : op.op === "count_tokens" ? "count" : "message", ai: true });
   if (!g.ok) return anthropicFor(g.refusal, g.retryAfter, g.limit);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return anthropicError("unavailable");
@@ -117,7 +120,7 @@ async function forwardAndSettle(
     if (!held.ok) {
       // A concurrency refusal logs a security event once a minute; a spent limit counts as before.
       if (held.refused === "concurrency") noteConcurrencyLimited(account, req.headers);
-      else if (held.refused !== null && held.refused !== "pending") noteUsageLimited(account, req.headers);
+      else if (held.refused !== null && held.refused !== "pending") noteUsageLimited(account, req.headers, holdReason(held.refused));
       if (held.refused === "site_budget") console.error("the site's first build budget for today is spent");
       return holdRefusedAnswer(held.refused);
     }
@@ -137,6 +140,7 @@ async function forwardAndSettle(
       body: prepared.body,
       seenThrough: outlivesCaller(op),
       keyed: claim !== null,
+      held: holdId !== null,
       cutMs: cutLeftMs(forwarded - started),
     });
     if (!up.ok) {

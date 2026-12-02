@@ -46,8 +46,9 @@ describe("prepareRequest", () => {
     const batch = { requests: [{ custom_id: "a", params: message }, { custom_id: "b", params: message }] };
     const p = await prepareRequest(req(JSON.stringify(batch)), { op: "batch_create" });
     assert.equal(p.ok && p.requestCount, 2);
-    // Two entries of 100 output tokens on Haiku at batch price, plus their prompts: a little over 50 micro dollars.
-    assert.ok(p.ok && p.worstMicros > 50 && p.worstMicros < 100);
+    // Two entries of 100 output tokens on Haiku at batch price, plus their prompts at a token a byte and the
+    // 1,024 token margin each: about 190 micro dollars.
+    assert.ok(p.ok && p.worstMicros > 150 && p.worstMicros < 250, String(p.ok && p.worstMicros));
     // A batch keeps its worst case as its hold, as before.
     assert.equal(p.ok && p.expectedMicros, p.ok && p.worstMicros);
     const cancel = await prepareRequest(req(null), { op: "batch_cancel", batchId: "msgbatch_1" });
