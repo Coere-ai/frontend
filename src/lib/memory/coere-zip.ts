@@ -14,6 +14,15 @@ import { strFromU8, Unzip, UnzipInflate, type UnzipFile } from "fflate";
 export const COERE_MIMETYPE = "application/vnd.coere.memory+zip";
 /** The most the wanted entries may hold unzipped, as the extension's own import allows. */
 export const MAX_UNZIPPED_BYTES = 128 * 1024 * 1024;
+/**
+ * The most entries a file may hold, wanted or not. The zip reader's work
+ * grows with the square of the entry count (fflate's Unzip keeps a list it
+ * adds to at the front for every entry), so a file of tiny empty entries
+ * could hold a function for minutes. 50,000 is far above a real memory
+ * (one entry per chat, per document and per folder) and costs about a
+ * second at most.
+ */
+export const MAX_ENTRIES = 50_000;
 
 export interface CoereManifest {
   format: "coere.memory";
@@ -85,7 +94,7 @@ function joined(chunks: Uint8Array[], length: number): Uint8Array {
 
 /**
  * Inflates the wanted entries, counting real output. Throws "too_large"
- * past an entry's declared size or the total cap, and "not_coere" for a
+ * past an entry's declared size, the total cap or MAX_ENTRIES entries, and "not_coere" for a
  * method other than stored or deflate or a broken stream. A limit is noted
  * and the feeding stops, since fflate does not survive a throw from inside
  * its own callbacks.
@@ -94,9 +103,16 @@ function inflateWanted(bytes: Uint8Array): Record<string, Uint8Array> {
   const out: Record<string, Uint8Array> = {};
   let declared = 0;
   let total = 0;
+  let entries = 0;
   let failed: "too_large" | "not_coere" | null = null;
   const unzip = new Unzip((file: UnzipFile) => {
-    if (failed || !wantedEntry(file.name)) return;
+    if (failed) return;
+    // Every entry counts, wanted or not, so the feed stops within one more slice past the cap.
+    if (++entries > MAX_ENTRIES) {
+      failed = "too_large";
+      return;
+    }
+    if (!wantedEntry(file.name)) return;
     if (file.compression !== 0 && file.compression !== 8) {
       failed = "not_coere";
       return;

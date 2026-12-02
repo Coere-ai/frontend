@@ -76,8 +76,8 @@ export async function commitMemory(a: DeviceAccount, staged: string): Promise<Co
 
   // The bytes are already here, so they are written over the stored copy
   // directly: a failed write leaves the old copy, where a move would first
-  // have to delete it. Only this commit's own staged file goes afterwards, so
-  // another device's upload in flight is left alone.
+  // have to delete it. The staged file goes afterwards; an account has one
+  // staged path, so a second device uploading at the same moment uploads again.
   if (!(await putFile(userMemoryPath(a.userId), bytes, COERE_MIMETYPE))) return { ok: false, reason: "unavailable" };
   const indexBytes = await putJson(userIndexPath(a.userId), built.index);
   await removePaths([staged]);

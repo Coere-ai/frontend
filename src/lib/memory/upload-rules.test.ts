@@ -23,7 +23,7 @@ describe("upload rules", () => {
 
   it("stages in the caller's incoming folder and commits only from there", () => {
     const path = stagedPath(UID);
-    assert.match(path, new RegExp(`^${UID}/incoming/[A-Za-z0-9_-]{22}\\.coere$`));
+    assert.equal(path, `${UID}/incoming/staged.coere`);
     assert.equal(parseCommitPath({ path }, UID), path);
     assert.equal(parseCommitPath({ path }, OTHER), null);
     assert.equal(parseCommitPath({ path: `${UID}/memory.coere` }, UID), null);

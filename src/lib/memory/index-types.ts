@@ -17,6 +17,12 @@ export interface IndexEntity {
   section: string;
   parent: string | null;
   importance: number;
+  /**
+   * Set when the folder is sensitive by its catalog kind (a Health, Money
+   * or Beliefs catalog folder, or one below it) while it sits in another
+   * section. An organization's part never holds it.
+   */
+  sensitive?: true;
 }
 
 export interface IndexFact {
@@ -35,6 +41,8 @@ export interface IndexFact {
   sources: number;
   /** Only in an organization's index: the member who brought it. */
   contributor?: string;
+  /** Set when the fact is filed in, or about, a folder that is sensitive by its catalog kind. */
+  sensitive?: true;
 }
 
 export interface IndexRelation {
@@ -68,6 +76,8 @@ export interface IndexSource {
 export interface IndexDocument {
   path: string;
   title: string;
+  /** Set when the document sits in a folder that is sensitive by its catalog kind. */
+  sensitive?: true;
 }
 
 export interface MemoryIndex {

@@ -81,9 +81,9 @@ export async function putFile(path: string, bytes: Uint8Array, contentType: stri
   return !error;
 }
 
-/** A signed upload address for a new file, which lives 2 hours. */
+/** A signed upload address, which lives 2 hours. With upsert, an upload replaces a file already at the path. */
 export async function signedUpload(path: string): Promise<string | null> {
-  const { data, error } = await bucket().createSignedUploadUrl(path);
+  const { data, error } = await bucket().createSignedUploadUrl(path, { upsert: true });
   if (error || !data) {
     console.error("signed upload failed", error?.name);
     return null;

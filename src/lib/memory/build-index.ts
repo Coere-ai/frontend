@@ -25,6 +25,8 @@ export const MAX_INDEX_FACTS = 50_000;
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+/** Importance in the extension's range, 1 to 5 (0 when missing), whatever a crafted file says, so no record outranks every other. */
+const importanceOf = (v: unknown): number => Math.min(5, Math.max(0, num(v)));
 const isRecord = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
@@ -50,6 +52,35 @@ export function chatsOf(r: Raw): string[] {
   return [...out];
 }
 
+/**
+ * The folders sensitive by their catalog kind, as the extension's
+ * cloudLeftOut counts them (coere-v2 packages/memory/src/format/cloud-copy.ts):
+ * a folder whose section is Health, Money or Beliefs, or whose catalogId
+ * stands for one (`health.allergies`), whatever section it was moved to, and
+ * every folder below one of those, whatever section it names. A broken chain
+ * stops at six levels, as there. The person's own folder (kind `self`) never
+ * counts.
+ */
+export function catalogLeftOut(raw: readonly Raw[], keyOf: (sectionId: string) => string): Set<string> {
+  const folders = raw.filter((e) => str(e.id) && str(e.kind) !== "self");
+  const top = (e: Raw): string => (str(e.catalogId) ?? str(e.catalog_id) ?? "").split(".")[0] ?? "";
+  const out = new Set<string>();
+  for (const e of folders) {
+    const section = str(e.section);
+    if ((section !== null && SENSITIVE_SECTIONS.has(keyOf(section))) || SENSITIVE_SECTIONS.has(top(e))) out.add(String(e.id));
+  }
+  for (let grew = true, n = 0; grew && n < 6; n++) {
+    grew = false;
+    for (const e of folders) {
+      const parent = str(e.parent);
+      if (out.has(String(e.id)) || parent === null || !out.has(parent)) continue;
+      out.add(String(e.id));
+      grew = true;
+    }
+  }
+  return out;
+}
+
 /** Most important first, then the most recently seen, then by id, so a cut is stable. */
 export function factOrder(a: IndexFact, b: IndexFact): number {
   return b.importance - a.importance || (b.last ?? "").localeCompare(a.last ?? "") || a.id.localeCompare(b.id);
@@ -71,6 +102,9 @@ export function buildIndex(
     });
   const keyOf = (id: string) => sectionOfId.get(id) ?? sectionKeyOf(id);
 
+  // Folders sensitive by their catalog kind that sit outside a sensitive section: the ones the section rule misses.
+  const rawSection = new Map(rec.entities.flatMap((e) => (str(e.id) && str(e.section) ? [[String(e.id), keyOf(String(e.section))] as const] : [])));
+  const leftOut = new Set([...catalogLeftOut(rec.entities, keyOf)].filter((id) => !SENSITIVE_SECTIONS.has(rawSection.get(id) ?? "")));
   const allEntities: IndexEntity[] = rec.entities
     .filter((e) => str(e.id) && str(e.section))
     .map((e) => ({
@@ -79,9 +113,18 @@ export function buildIndex(
       name: str(e.name) ?? "",
       section: keyOf(String(e.section)),
       parent: str(e.parent),
-      importance: num(e.importance),
+      importance: importanceOf(e.importance),
+      ...(leftOut.has(String(e.id)) ? { sensitive: true as const } : {}),
     }));
   const entitySection = new Map(allEntities.map((e) => [e.id, e.section]));
+  /** A fact filed in, or about, a folder that is sensitive by its catalog kind. */
+  const inLeftOut = (f: Raw): boolean => leftOut.has(str(f.under) ?? "") || leftOut.has(str(f.subject) ?? "");
+  const leftOutDirs = [...leftOut].flatMap((id) => {
+    const dir = rec.entityDirs.get(id);
+    return dir ? [`${dir}/`] : [];
+  });
+  /** A document in a folder that is sensitive by its catalog kind. */
+  const docLeftOut = (path: string): boolean => leftOutDirs.some((dir) => path.startsWith(dir));
   /** A fact's section: where it is filed, else its subject's. */
   const sectionOfFact = (f: Raw): string | null => {
     const home = str(f.under) ?? str(f.subject);
@@ -89,31 +132,32 @@ export function buildIndex(
     return entitySection.get(home) ?? (home.startsWith("sec_") ? keyOf(home) : null);
   };
   const inSensitive = (section: string | null) => section !== null && SENSITIVE_SECTIONS.has(section);
-  const entities = o.includeSensitive ? allEntities : allEntities.filter((e) => !inSensitive(e.section));
+  const entities = o.includeSensitive ? allEntities : allEntities.filter((e) => !inSensitive(e.section) && !e.sensitive);
 
   const includesSensitive =
-    rec.facts.some((f) => str(f.sensitivity) !== null || inSensitive(sectionOfFact(f))) ||
-    allEntities.some((e) => inSensitive(e.section)) ||
-    rec.documents.some((d) => sensitivePath(d.path));
+    rec.facts.some((f) => str(f.sensitivity) !== null || inSensitive(sectionOfFact(f)) || inLeftOut(f)) ||
+    allEntities.some((e) => inSensitive(e.section) || e.sensitive) ||
+    rec.documents.some((d) => sensitivePath(d.path) || docLeftOut(d.path));
   const chatSections = new Map<string, Set<string>>();
   const sensitiveChatSections = new Map<string, Set<string>>();
   const noteIn = (into: Map<string, Set<string>>, r: Raw, section: string | null) => {
     if (!section) return;
     for (const chat of chatsOf(r)) into.set(chat, (into.get(chat) ?? new Set()).add(section));
   };
-  const note = (r: Raw, section: string | null) => noteIn(chatSections, r, section);
-  for (const e of rec.entities) note(e, str(e.section) ? keyOf(String(e.section)) : null);
+  // A folder sensitive by its catalog kind files its chats apart, as a sensitive fact does.
+  for (const e of rec.entities) noteIn(leftOut.has(str(e.id) ?? "") ? sensitiveChatSections : chatSections, e, str(e.section) ? keyOf(String(e.section)) : null);
   // With sensitive memories off, the chats that reach a sensitive section count there only, as a sensitive fact's do.
   const noteFact = (f: Raw, sensitive: boolean) => noteIn(sensitive ? sensitiveChatSections : chatSections, f, sectionOfFact(f));
 
   let facts: IndexFact[] = [];
   for (const f of rec.facts) {
     const sensitivity = str(f.sensitivity);
-    const sensitive = sensitivity !== null || inSensitive(sectionOfFact(f));
+    const byFolder = inLeftOut(f);
+    const sensitive = sensitivity !== null || inSensitive(sectionOfFact(f)) || byFolder;
     if (!str(f.id) || !str(f.subject) || (sensitive && !o.includeSensitive)) continue;
     const recorded = isRecord(f.recorded) ? f.recorded : {};
     // A sensitive fact files its chats apart, so dropping the fact also drops them from a shared part.
-    noteFact(f, sensitivity !== null);
+    noteFact(f, sensitivity !== null || byFolder);
     facts.push({
       id: String(f.id),
       subject: String(f.subject),
@@ -121,19 +165,23 @@ export function buildIndex(
       kind: str(f.kind) ?? "note",
       key: str(f.key),
       text: str(f.text) ?? "",
-      importance: num(f.importance),
+      importance: importanceOf(f.importance),
       status: str(f.status) ?? "active",
       sensitivity,
       first: str(recorded.first),
       last: str(recorded.last),
       sources: chatsOf(f).length,
+      ...(byFolder ? { sensitive: true as const } : {}),
     });
   }
   const max = o.maxFacts ?? MAX_INDEX_FACTS;
   const truncated = facts.length > max;
   if (truncated) facts = [...facts].sort(factOrder).slice(0, max);
 
-  for (const r of rec.relations) note(r, entitySection.get(str(r.from) ?? "") ?? null);
+  for (const r of rec.relations) {
+    const from = str(r.from) ?? "";
+    noteIn(leftOut.has(from) || leftOut.has(str(r.to) ?? "") ? sensitiveChatSections : chatSections, r, entitySection.get(from) ?? null);
+  }
   const kept = new Set(entities.map((e) => e.id));
   const relations: IndexRelation[] = rec.relations
     .filter((r) => str(r.id) && str(r.from) && str(r.to))
@@ -145,10 +193,15 @@ export function buildIndex(
     const only = [...(sensitiveChatSections.get(id) ?? [])].filter((k) => !plain.has(k)).sort();
     return only.length > 0 ? { sensitiveSections: only } : {};
   };
-  /** With sensitive memories off, a chat whose records all sit in sensitive sections names nothing the person kept. */
+  /**
+   * With sensitive memories off, a chat whose records all sit in sensitive
+   * sections, or only in folders sensitive by their catalog kind, names
+   * nothing the person kept.
+   */
   const onlySensitive = (id: string): boolean => {
     const reached = [...(chatSections.get(id) ?? [])];
-    return reached.length > 0 && reached.every((k) => SENSITIVE_SECTIONS.has(k));
+    if (reached.length === 0) return sensitiveChatSections.has(id);
+    return reached.every((k) => SENSITIVE_SECTIONS.has(k));
   };
   const sources: IndexSource[] = rec.sources
     .filter((s) => str(s.id))
@@ -174,7 +227,9 @@ export function buildIndex(
     facts,
     relations,
     sources,
-    documents: o.includeSensitive ? rec.documents : rec.documents.filter((d) => !sensitivePath(d.path)),
+    documents: o.includeSensitive
+      ? rec.documents.map((d) => (docLeftOut(d.path) ? { ...d, sensitive: true as const } : d))
+      : rec.documents.filter((d) => !sensitivePath(d.path) && !docLeftOut(d.path)),
     truncated,
   };
   return { index, includesQuotes: rec.includesQuotes, includesSensitive };

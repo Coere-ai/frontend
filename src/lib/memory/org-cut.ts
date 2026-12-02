@@ -4,8 +4,8 @@ import type { MemoryIndex } from "./index-types";
 /**
  * Cutting an index down to some sections (docs/accounts.md 14.2, 8.11). A
  * member's part of the organization graph is their index cut to the
- * organization's shared sections with every sensitive memory and every
- * sensitive section dropped; a
+ * organization's shared sections with every sensitive memory, every
+ * sensitive section and every folder sensitive by its catalog kind dropped; a
  * member's read of the merged graph is the graph cut to the sections their
  * access lets them read.
  */
@@ -23,10 +23,11 @@ export function cutToSections(index: MemoryIndex, sections: readonly string[], o
   // Health, Money and Beliefs are sensitive as a whole, so a shared part never holds them, whoever picked them.
   const keep = new Set(o.dropSensitive ? sections.filter((k) => !SENSITIVE_SECTIONS.has(k)) : sections);
   const allSections = new Map(index.entities.map((e) => [e.id, e.section]));
-  const entities = index.entities.filter((e) => keep.has(e.section));
+  // A folder sensitive by its catalog kind (build-index.ts catalogLeftOut) never goes either, whatever section it sits in.
+  const entities = index.entities.filter((e) => keep.has(e.section) && !(o.dropSensitive && e.sensitive));
   const kept = new Set(entities.map((e) => e.id));
   const facts = index.facts.filter((f) => {
-    if (o.dropSensitive && f.sensitivity !== null) return false;
+    if (o.dropSensitive && (f.sensitivity !== null || f.sensitive)) return false;
     const section = factSectionOf(f, allSections);
     return section !== null && keep.has(section);
   });
@@ -44,7 +45,7 @@ export function cutToSections(index: MemoryIndex, sections: readonly string[], o
     facts,
     relations: index.relations.filter((r) => kept.has(r.from) && kept.has(r.to)),
     sources,
-    documents: index.documents.filter((d) => [...keep].some((k) => d.path.startsWith(`sections/${k}/`))),
+    documents: index.documents.filter((d) => !(o.dropSensitive && d.sensitive) && [...keep].some((k) => d.path.startsWith(`sections/${k}/`))),
   };
 }
 

@@ -14,6 +14,8 @@ export interface FileRecords {
   relations: Raw[];
   sources: Raw[];
   documents: Array<{ path: string; title: string }>;
+  /** Each folder's own directory in the file (`sections/personal/allergies`), from its `_folder.json`. */
+  entityDirs: Map<string, string>;
   /** Whether any evidence carries a quote, which memory_files records. */
   includesQuotes: boolean;
 }
@@ -37,7 +39,7 @@ const hasQuote = (r: Raw): boolean =>
   Array.isArray(r.evidence) && r.evidence.some((e) => isRecord(e) && isRecord(e.quote));
 
 export function readRecords(files: ReadonlyMap<string, string>): FileRecords {
-  const out: FileRecords = { sections: [], entities: [], facts: [], relations: [], sources: [], documents: [], includesQuotes: false };
+  const out: FileRecords = { sections: [], entities: [], facts: [], relations: [], sources: [], documents: [], entityDirs: new Map(), includesQuotes: false };
   const sorted = [...files.keys()].sort();
   for (const path of sorted) {
     const text = files.get(path) ?? "";
@@ -56,7 +58,10 @@ export function readRecords(files: ReadonlyMap<string, string>): FileRecords {
       }
       if (!isRecord(r) || typeof r.t !== "string") continue;
       if (r.t === "section") out.sections.push(r);
-      else if (r.t === "entity") out.entities.push(r);
+      else if (r.t === "entity") {
+        out.entities.push(r);
+        if (path.endsWith("/_folder.json") && typeof r.id === "string") out.entityDirs.set(r.id, path.slice(0, -"/_folder.json".length));
+      }
       else if (r.t === "fact") out.facts.push(r);
       else if (r.t === "relation") out.relations.push(r);
       else if (r.t === "source") out.sources.push(r);

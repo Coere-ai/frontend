@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import { isRecord } from "@/lib/v1/body";
 
 import { userIncomingPrefix } from "./index-types";
@@ -36,16 +34,20 @@ export function parseUploadRequest(body: unknown): UploadRequest | null {
   return { bytes, digest };
 }
 
-/** A fresh staged path: `<user id>/incoming/<22 random characters>.coere`. */
+/**
+ * The account's one staged path: `<user id>/incoming/staged.coere`. Fixed,
+ * not fresh per upload, because a signed upload address cannot be revoked
+ * and lives 2 hours: with a new path each time, a client could ask for many
+ * addresses before using any and fill Storage with a file at each. Every
+ * address it holds now names the same object, which a later upload
+ * replaces (the address is signed with upsert).
+ */
 export function stagedPath(userId: string): string {
-  return `${userIncomingPrefix(userId)}${randomBytes(16).toString("base64url")}.coere`;
+  return `${userIncomingPrefix(userId)}staged.coere`;
 }
 
-/** The commit's `path` when it is a staged file in the caller's own folder, else null. */
+/** The commit's `path` when it is the caller's own staged path, else null. */
 export function parseCommitPath(body: unknown, userId: string): string | null {
   if (!isRecord(body) || typeof body.path !== "string") return null;
-  const prefix = userIncomingPrefix(userId);
-  const path = body.path;
-  if (!path.startsWith(prefix)) return null;
-  return /^[A-Za-z0-9_-]{22}\.coere$/.test(path.slice(prefix.length)) ? path : null;
+  return body.path === stagedPath(userId) ? body.path : null;
 }

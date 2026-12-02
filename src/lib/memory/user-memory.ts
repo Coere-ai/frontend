@@ -35,11 +35,13 @@ export async function clearIncoming(userId: string): Promise<void> {
 }
 
 /**
- * A fresh staged path and its signed upload address. Anything staged
- * before is removed first, so an account holds at most one staged file: a
- * client that uploads and never commits cannot fill Storage outside its
- * plan's limit. A second device's upload in flight is lost too; its commit
- * answers not_found and it simply uploads again.
+ * The account's staged path and a signed upload address for it. Anything
+ * else in `incoming/` (a file staged under an older random name) is removed
+ * first, and every address names the same object (upload-rules.ts
+ * stagedPath), so an account holds at most one staged file, however many
+ * addresses it asked for: a client that uploads and never commits cannot
+ * fill Storage outside its plan's limit. Two devices uploading at once
+ * write the same file; the commit that reads it checks it like any other.
  */
 export async function stageUpload(userId: string): Promise<{ path: string; url: string } | null> {
   await clearIncoming(userId);

@@ -1,10 +1,10 @@
 import "server-only";
 
-import { contributes, effectiveAccess } from "@/lib/org/access";
 import { supabase } from "@/lib/supabase";
 
 import { orgIndexPath, orgMemberPartPath, userIndexPath, type MemoryIndex } from "./index-types";
 import { memberPart } from "./org-cut";
+import { liveMemberIds } from "./org-live";
 import { mergeParts, partsKey, type MemberPart } from "./org-merge";
 import { getJson, listFolder, listStamps, putJson, removePaths } from "./storage";
 
@@ -48,7 +48,18 @@ async function readMembers(orgId: string): Promise<MemberRow[]> {
   return (data ?? []) as MemberRow[];
 }
 
-const memberContributes = (m: MemberRow, org: OrgRow) => contributes(m.share_memory, effectiveAccess(m.access, org.default_access));
+/** The members whose own memory backup is on (profiles.memory_sync); the others never contribute (org-live.ts). */
+async function backupOn(userIds: readonly string[]): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const { data, error } = await supabase().from("profiles").select("id, memory_sync").in("id", [...userIds]);
+  if (error) throw new Error(`profiles read failed: ${error.code}`);
+  return new Set(((data ?? []) as Array<{ id: string; memory_sync: boolean }>).filter((p) => p.memory_sync).map((p) => p.id));
+}
+
+/** The members who contribute now, read fresh. */
+async function contributing(members: readonly MemberRow[], org: OrgRow): Promise<Set<string>> {
+  return liveMemberIds(members, org, await backupOn(members.map((m) => m.user_id)));
+}
 
 /** Cuts the member's index to the shared sections, drops every sensitive memory, and stores it. */
 export async function writeMemberPart(orgId: string, userId: string, index: MemoryIndex): Promise<void> {
@@ -69,15 +80,16 @@ async function liveMembers(orgId: string): Promise<{ live: Set<string>; key: str
   const org = await readOrg(orgId);
   if (!org) return null;
   const members = await readMembers(orgId);
-  const live = new Set(members.filter((m) => memberContributes(m, org)).map((m) => m.user_id));
+  const live = await contributing(members, org);
   const stamps = await listStamps(`org/${orgId}/members`);
   return { live, key: partsKey(live, stamps) + `|${(org.shared_sections ?? []).join(",")}` };
 }
 
 /**
  * Merges the parts of the members who contribute now. A part left by
- * someone who no longer does (they left, were removed or turned sharing
- * off) is deleted here, so the graph heals even if a removal was missed.
+ * someone who no longer does (they left, were removed, turned sharing off
+ * or turned their memory backup off) is deleted here, so the graph heals
+ * even if a removal was missed or a commit raced it.
  *
  * Rebuilds are not serialised, so one that read the members before someone
  * left, or read a member's part before their next commit wrote it, could
@@ -145,7 +157,10 @@ export async function refreshMemberPart(orgId: string, userId: string, inHand?: 
     .eq("org_id", orgId)
     .eq("user_id", userId)
     .maybeSingle<MemberRow>();
-  const index = member && memberContributes(member, org) ? (inHand ?? (await getJson<MemoryIndex>(userIndexPath(userId)))) : null;
+  // Read after the person's backup switch, which setMemoryBackup writes before it deletes: a commit that
+  // raced "backup off" finds it off here and removes the part instead of writing it back.
+  const live = member ? await contributing([member], org) : new Set<string>();
+  const index = live.has(userId) ? (inHand ?? (await getJson<MemoryIndex>(userIndexPath(userId)))) : null;
   if (index) await writeMemberPart(orgId, userId, index);
   else await removeMemberPart(orgId, userId);
   await rebuildOrgIndex(orgId);
@@ -156,9 +171,10 @@ export async function refreshOrgParts(orgId: string): Promise<void> {
   const org = await readOrg(orgId);
   if (!org) return;
   const members = await readMembers(orgId);
+  const live = await contributing(members, org);
   await Promise.all(
     members.map(async (m) => {
-      const index = memberContributes(m, org) ? await getJson<MemoryIndex>(userIndexPath(m.user_id)) : null;
+      const index = live.has(m.user_id) ? await getJson<MemoryIndex>(userIndexPath(m.user_id)) : null;
       if (index) await writeMemberPart(orgId, m.user_id, index);
       else await removeMemberPart(orgId, m.user_id);
     }),
