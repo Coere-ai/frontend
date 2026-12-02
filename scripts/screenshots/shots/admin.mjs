@@ -90,8 +90,9 @@ export async function shootAdmin(browser, base, shooter, { user, password, mayaI
     await page.goto(`${base}${path}`);
     await settle(page);
     for (const p of await lightOnLight(page)) problems.push(`${name} 1440: light words on a light ground: ${p}`);
-    // Users lists every account; the picture keeps the first screens of the list.
-    await shooter.shot(page, "admin", name, { full: true, ...(name === "launch" ? { still: true } : {}), ...(name === "users" ? { clip: { x: 0, y: 0, width: 1440, height: 2600 } } : {}) });
+    // Users lists every account and Email the newest hundred messages; each picture keeps the first screens of its list.
+    const keep = { users: 2600, email: 2100 }[name];
+    await shooter.shot(page, "admin", name, { full: true, ...(name === "launch" ? { still: true } : {}), ...(keep ? { clip: { x: 0, y: 0, width: 1440, height: keep } } : {}) });
   }
   // Spending's main chart in its other view: the whole spend of each day.
   await page.goto(`${base}/admin/spending`);

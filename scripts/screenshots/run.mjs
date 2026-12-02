@@ -64,14 +64,14 @@ try {
     const memoryFile = join(scratch, "maya.coere");
     execFileSync("npx", ["tsx", join(ROOT, "scripts/screenshots/maya/memory.mjs"), coereV2, memoryFile, String(now)], { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
     console.log("Dashboard");
-    await shootDashboard(playwright, shooter, { coereV2, proxy: stack.proxy, supabaseSpki: stack.fake.tls.spki, memoryFile, fake: stack.fake, mayaId, now, scale });
+    await shootDashboard(playwright, shooter, { coereV2, proxy: stack.proxy, supabaseSpki: stack.fake.tls.spki, memoryFile, fake: stack.fake, siteUrl: stack.next.url, mayaId, orgId, now, scale, sinkDir: stack.sinkDir });
   }
   if (only.has("site") || only.has("admin")) {
     const browser = await playwright.chromium.launch();
     try {
       if (only.has("site")) {
         console.log("Site");
-        await shootSite(browser, stack.next.url, shooter, { scale });
+        await shootSite(browser, stack.next.url, shooter, { scale, sinkDir: stack.sinkDir });
       }
       if (only.has("admin")) {
         console.log("Admin");
@@ -84,7 +84,7 @@ try {
   // Last, since its browser joins Maya's account as one more.
   if (only.has("welcome")) {
     console.log("Welcome");
-    await shootWelcome(playwright, shooter, { coereV2, proxy: stack.proxy, supabaseSpki: stack.fake.tls.spki, now, scale });
+    await shootWelcome(playwright, shooter, { coereV2, proxy: stack.proxy, supabaseSpki: stack.fake.tls.spki, now, scale, sinkDir: stack.sinkDir });
   }
 } catch (error) {
   console.error(error);

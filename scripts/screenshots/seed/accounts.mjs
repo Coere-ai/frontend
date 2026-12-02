@@ -4,7 +4,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { dayOf, insertRows, momentOf } from "./insert.mjs";
-import { accountEmail, accounts, FERNHILL, MAYA, OTHER_ORGS, random } from "./people.mjs";
+import { accountEmail, accounts, FERNHILL, MAYA, OTHER_ORGS, PROVIDERS, random } from "./people.mjs";
 
 const BROWSERS = ["Chrome on macOS", "Chrome on Windows", "Chrome on Linux", "Chrome on ChromeOS"];
 const COUNTRIES = ["US", "US", "US", "GB", "CA", "DE", "IN", "AU", "FR", "NL", "BR", "JP", "SE", "ES"];
@@ -14,11 +14,15 @@ export async function seedAccounts(db, passwords, now) {
   const r = random(0xacc0);
   const people = accounts();
 
+  // Sign up has asked for an email since the email codes came in, so the people at the six organizations (and
+  // Fernhill's open invite) sign in with their work address. The rest are older accounts that have not added one
+  // yet and keep the placeholder; none of their made up addresses at real mail providers reaches the database.
+  for (const p of people) p.signInEmail = PROVIDERS.includes(p.email.split("@")[1]) ? accountEmail(p) : p.email;
   const users = await insertRows(
     db,
     "auth.users",
     people.map((p) => ({
-      email: accountEmail(p),
+      email: p.signInEmail,
       raw_user_meta_data: { username: p.username },
       email_confirmed_at: momentOf(now, p.createdDaysAgo, { next: () => p.at }),
       created_at: momentOf(now, p.createdDaysAgo, { next: () => p.at }),
@@ -26,9 +30,9 @@ export async function seedAccounts(db, passwords, now) {
     { returning: "id, email" },
   );
   const idOf = new Map(users.map((u) => [u.email, u.id]));
-  people.forEach((p) => (p.id = idOf.get(accountEmail(p))));
-  const mayaId = idOf.get(accountEmail(MAYA));
-  passwords.set(accountEmail(MAYA), MAYA.password);
+  people.forEach((p) => (p.id = idOf.get(p.signInEmail)));
+  const mayaId = idOf.get(MAYA.email);
+  passwords.set(MAYA.email, MAYA.password);
 
   // Profiles: names, plans, when they were last seen and whether their first build ran.
   for (const p of people) {

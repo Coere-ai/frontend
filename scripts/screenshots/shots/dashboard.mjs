@@ -4,8 +4,12 @@
 // the Library, and Organization as an admin and as a member. Every picture
 // is the real Console inside the real host page.
 
+import { createHash, randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+
 import { connectMaya } from "../lib/maya-browser.mjs";
 import { launchWithExtension } from "../lib/extension.mjs";
+import { startFakeAi } from "../lib/fake-ai-process.mjs";
 
 const SITE = "https://www.coere.ai";
 
@@ -38,12 +42,58 @@ async function scrollTo(target, room = 48) {
   await target.page().waitForTimeout(900);
 }
 
-export async function shootDashboard(playwright, shooter, { coereV2, proxy, supabaseSpki, memoryFile, fake, mayaId, now, scale }) {
+/**
+ * Maya's backup, pushed as her extension pushes it: her memory file in her
+ * staged place, then the site's commit, which stores it, builds her index
+ * and merges Fernhill Creative's graph from her part and her coworkers'
+ * parts in Storage. Her extension cannot push it at present: the site
+ * stages each upload under one fixed name, and this extension build accepts
+ * only a random one, so it never uploads. The tool stands in for that one
+ * step with a device token of its own, then hands the stored copy to her
+ * browser's device and removes its own. Waits until the graph is there.
+ */
+async function pushMemory(fake, siteUrl, memoryFile, orgId, mayaId) {
+  const token = `coere_dev_${randomBytes(32).toString("base64url")}`;
+  const { rows } = await fake.db.query(
+    "insert into public.devices (user_id, name, token_hash, token_hint) values ($1, 'Screenshot tool', $2, $3) returning id",
+    [mayaId, createHash("sha256").update(token).digest("hex"), token.slice(-4)],
+  );
+  const tool = rows[0].id;
+  try {
+    const staged = `${mayaId}/incoming/staged.coere`;
+    await fake.storage.put(`memory/${staged}`, await readFile(memoryFile), "application/vnd.coere+zip");
+    const res = await fetch(`${siteUrl}/api/v1/memory/commit`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ path: staged }),
+    });
+    if (!res.ok) throw new Error(`the memory commit answered ${res.status}`);
+    await fake.db.query(
+      "update public.memory_files set device_id = (select id from public.devices where user_id = $1 and id <> $2 order by created_at desc limit 1) where user_id = $1",
+      [mayaId, tool],
+    );
+  } finally {
+    await fake.db.query("delete from public.devices where id = $1", [tool]);
+  }
+  const end = Date.now() + 60_000;
+  for (;;) {
+    const { rows } = await fake.db.query("select entities from public.org_memory where org_id = $1", [orgId]);
+    if (rows[0]?.entities > 0) return;
+    if (Date.now() > end) throw new Error("Fernhill Creative's graph was not merged");
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+export async function shootDashboard(playwright, shooter, { coereV2, proxy, supabaseSpki, memoryFile, fake, siteUrl, mayaId, orgId, now, scale, sinkDir }) {
+  // Importing her memory file ends by linking it, which calls the Claude proxy.
+  const ai = await startFakeAi(coereV2);
+  proxy.useAi(ai.port);
   const browser = await launchWithExtension(playwright, { coereV2, proxy, supabaseSpki, viewport: { width: 1440, height: 1000 }, scale });
   try {
-    await connectMaya(browser.context, memoryFile, now);
+    await connectMaya(browser.context, memoryFile, now, sinkDir);
     const page = await browser.context.newPage();
     await shooter.prepare(page);
+    await pushMemory(fake, siteUrl, memoryFile, orgId, mayaId);
     const s = (name, o) => shooter.shot(page, "dashboard", name, o);
 
     await openSection(page, "/dashboard");
@@ -90,5 +140,7 @@ export async function shootDashboard(playwright, shooter, { coereV2, proxy, supa
     await s("phone-home");
   } finally {
     await browser.close();
+    proxy.useAi(null);
+    ai.stop();
   }
 }

@@ -6,6 +6,7 @@
 
 import { libraryConversations, libraryProjects } from "../maya/chats.mjs";
 import { MAYA } from "../seed/people.mjs";
+import { passSignInCode } from "./email-code.mjs";
 import { engineCall, tabMatching } from "./extension.mjs";
 
 const CONNECT = /^https:\/\/www\.coere\.ai\/(sign-in|connect)/;
@@ -13,16 +14,20 @@ const ONBOARDING = /^chrome-extension:\/\/([a-p]{32})\/onboarding\.html/;
 const WELCOME = /^https:\/\/www\.coere\.ai\/welcome/;
 
 /**
- * Install opens the connect page; Maya signs in and presses Connect Coere,
+ * Install opens the connect page; Maya signs in, with the code from her
+ * email since the browser is new, and presses Connect Coere,
  * and the tab goes on to coere.ai/welcome framing the extension's
  * onboarding. Returns that tab and the extension's id, read from the frame.
  */
-export async function signInAndConnect(context) {
+export async function signInAndConnect(context, sinkDir) {
   const tab = await tabMatching(context, CONNECT);
   await tab.waitForLoadState("load");
   await tab.getByLabel("Username").fill(MAYA.username);
   await tab.getByLabel("Password", { exact: true }).fill(MAYA.password);
+  const since = Date.now();
   await tab.getByRole("button", { name: "Sign in", exact: true }).click();
+  // A browser the account has not seen asks for the code sent to her email.
+  await passSignInCode(tab, { sinkDir, email: MAYA.email, since });
   await tab.waitForURL(/\/connect\?/, { timeout: 60_000 });
   // The connect page loads itself once as a whole document after a sign in (src/lib/connect/loaded-path.ts).
   await tab.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.name.includes("/connect?"), null, { timeout: 30_000 });
@@ -38,8 +43,8 @@ export async function signInAndConnect(context) {
   return { extensionId, consoleUrl: `chrome-extension://${extensionId}/console.html`, welcome: onboarding };
 }
 
-export async function connectMaya(context, memoryFile, now) {
-  const { extensionId, consoleUrl, welcome: onboarding } = await signInAndConnect(context);
+export async function connectMaya(context, memoryFile, now, sinkDir) {
+  const { extensionId, consoleUrl, welcome: onboarding } = await signInAndConnect(context, sinkDir);
 
   // Her chats, as Extract all would have saved them.
   await onboarding.goto(`${consoleUrl}?tab=home`);

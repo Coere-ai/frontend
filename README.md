@@ -35,9 +35,9 @@ pictures: [the site](docs/screenshots/site/README.md),
 ### The site
 
 <p align="center">
-  <img src="docs/screenshots/site/home-hero.webp" width="100%" alt="The dark home hero under the dark glass navbar: Accelerating AI with memory you own., the paragraph, Start for free and Learn more on the left over blue MicroSlats, and on the right three tall tiles: Coere saving chats cut off at the top, the dashboard with tokens saved, efficiency, time saved and recent chats, and the memory graph cut off at the foot" />
+  <img src="docs/screenshots/site/home-hero.webp" width="100%" alt="The dark home hero under the dark glass navbar: a glass banner with Not Yet Ventures' mark, $2M valuation, backed by Not Yet Ventures and Read the news, then Accelerating AI with memory you own., the paragraph, Start for free and Learn more over streams of Coere blue light drawn in small squares, and on the right three tiles: Coere saving chats cut hard by the navbar, the dashboard with tokens saved, efficiency, time saved and recent chats, and the memory graph cut off at the foot" />
   <br />
-  <sub>The home page: what Coere does, beside Coere saving chats, the dashboard and the memory graph. The page stays dark to its footer. <a href="docs/screenshots/site/home.webp">The whole page</a>.</sub>
+  <sub>The home page: the funding banner under the navbar, what Coere does over the dot art, and the product's tiles from the navbar down. <a href="docs/screenshots/site/home.webp">The whole page</a>.</sub>
 </p>
 
 <table>
@@ -72,21 +72,33 @@ pictures: [the site](docs/screenshots/site/README.md),
       <sub>The site in five languages. The menu opens the same page in each: /pricing, /es/pricing, /ja/pricing.</sub>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/site/home-hero-es.webp" alt="The home hero in Spanish: Aceleramos la IA empresarial con contexto unificado, the paragraph, Empieza gratis and Más información" />
+      <img src="docs/screenshots/site/home-hero-es.webp" alt="The home hero in Spanish: the banner Valoración de 2 M$, con Not Yet Ventures and Leer la noticia, then Aceleramos la IA con una memoria que es tuya, the paragraph, Empieza gratis and Más información" />
       <br />
       <sub>The home page in Spanish. French, Dutch and Japanese are in <a href="docs/screenshots/site/README.md#languages">the site pictures</a>.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/site/install.webp" alt="Coming soon on the Chrome Web Store on near black, a white countdown and I'm interested in Coere blue" />
+      <img src="docs/screenshots/site/install.webp" alt="Coere Connect is on the Chrome Web Store on near black, with the Chrome mark, One memory across every AI, now in the Chrome Web Store., and Add to Chrome in Coere blue" />
       <br />
-      <sub>Start for free and every Install button lead to the countdown until the extension is in the Chrome Web Store.</sub>
+      <sub>Start for free and every Install button lead to /install, which now sends people to the Chrome Web Store.</sub>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/site/sign-in.webp" alt="Sign in to Coere on near black, with a username and a password in a dark glass card, maya_collins typed, beside Coere's line and Cori on blue" />
+      <img src="docs/screenshots/site/sign-in.webp" alt="Sign in to Coere on near black: Username or email with maya_collins typed and Password in a dark card, beside Cori and One memory for every AI. on blue glass art" />
       <br />
       <sub>Sign in with a username or email and a password. A new device also gets a code by email.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/site/sign-up-code.webp" alt="The sign up code step on near black: We sent a 6 digit code to sa***@fernhillcreative.co. It works for 10 minutes, an empty Code from the email field, Create account, Send a new code and Change the details" />
+      <br />
+      <sub>Sign up with a code: a username, an email and a password, then the 6 digit code sent to that email. <a href="docs/screenshots/site/sign-up.webp">The form</a>.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/site/blog-post.webp" alt="The post Coere raises its first check at a $2 million valuation on near black: its title and byline, a wide cover of the Coere mark and Not Yet Ventures' mark in dot art, and a Backed by Not Yet Ventures card in the reading column" />
+      <br />
+      <sub>The funding post: Not Yet Ventures backs Coere at a $2 million valuation. <a href="docs/screenshots/site/blog.webp">The blog</a>.</sub>
     </td>
   </tr>
   <tr>
@@ -155,7 +167,7 @@ pictures: [the site](docs/screenshots/site/README.md),
       <sub>After Connect Coere, coere.ai/welcome frames the extension's own onboarding. It asks only which AIs.</sub>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/dashboard/welcome-working.webp" alt="coere.ai/welcome after Start: Coere is saving your chats and building your memory. You can close this tab or keep browsing. We'll let you know when it's ready. A small card with her chats saved and memory's step with its count, and Open the dashboard" />
+      <img src="docs/screenshots/dashboard/welcome-working.webp" alt="coere.ai/welcome after Start: Coere is saving your chats and building your memory. You can close this tab or keep browsing. We'll let you know when it's ready. A small card with her chats saved and memory's step with its count, an Activity card with the chats it sorted, and Open the dashboard" />
       <br />
       <sub>Then Coere saves her chats and builds her memory on its own, and says she can leave.</sub>
     </td>
@@ -165,7 +177,7 @@ pictures: [the site](docs/screenshots/site/README.md),
 ### The admin panel
 
 <p align="center">
-  <img src="docs/screenshots/admin/statistics.webp" width="100%" alt="Admin statistics: accounts, organizations, AI cost, tokens, memories and storage, tokens saved by day, and the top accounts and organizations" />
+  <img src="docs/screenshots/admin/statistics.webp" width="100%" alt="Admin statistics on near black, with the sidebar grouped under Overview, People, Money, Trust and Site: accounts, active accounts, confirmed sign ups, chats saved, memory sent, tokens moved, AI tokens and AI spend against the 30 days before, the last year as a grid of days, and the peak times" />
   <br />
   <sub>The operator's panel opens on the product's running totals.</sub>
 </p>
@@ -178,9 +190,21 @@ pictures: [the site](docs/screenshots/site/README.md),
       <sub>One organization, with its graph opened by a click that is logged.</sub>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/admin/cost.webp" alt="Cost: spend by day, each model's requests, tokens and cost, and the top accounts" />
+      <img src="docs/screenshots/admin/spending.webp" alt="Spending for December 2026: spent this month, today, the batch share and storage, cost per day by model, cost per model and per kind of call, and the top spending accounts with their limits" />
       <br />
-      <sub>Cost by day and by model, and the top accounts with their limits.</sub>
+      <sub>Spending by day, by model and by account, with each account's limits.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/admin/security.webp" alt="Security: sign ins, failures, rate limits, scanner probes and blocked addresses over 30 days, the blocked addresses with Block an address, the addresses seen and the recent events" />
+      <br />
+      <sub>Security: the log, blocks and lifts, and who opened whose memory.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/admin/email.webp" alt="Email: emails sent, delivered, on the way, bounced, not sent and the delivered share over 30 days, emails by day, each kind of code with its count, and the messages with their status" />
+      <br />
+      <sub>Email: every code the site sent and what became of it.</sub>
     </td>
   </tr>
 </table>

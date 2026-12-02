@@ -6,14 +6,11 @@
 // browser joins Maya's account. The AI behind the build is coere-v2's
 // fake Claude (lib/fake-ai.mjs), so the build reads her made up chats.
 
-import { spawn } from "node:child_process";
-import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { engineCall, launchWithExtension } from "../lib/extension.mjs";
+import { startFakeAi } from "../lib/fake-ai-process.mjs";
 import { signInAndConnect } from "../lib/maya-browser.mjs";
 import { libraryConversations, libraryProjects } from "../maya/chats.mjs";
 
-const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const VIEWPORT = { width: 1440, height: 1000 };
 
 /**
@@ -44,20 +41,6 @@ function withLines(convs) {
   });
 }
 
-/** Starts the fake Claude under tsx and waits for the port it prints. */
-async function startFakeAi(coereV2) {
-  const child = spawn("npx", ["tsx", "scripts/screenshots/lib/fake-ai.mjs", coereV2], { cwd: ROOT, stdio: ["pipe", "pipe", "inherit"] });
-  const lines = createInterface({ input: child.stdout });
-  const port = await new Promise((resolve, reject) => {
-    child.once("exit", (code) => reject(new Error(`the fake AI exited with ${code}`)));
-    lines.on("line", (line) => {
-      const m = /^port (\d+)$/.exec(line);
-      if (m) resolve(Number(m[1]));
-    });
-  });
-  return { port, stop: () => child.stdin.end() };
-}
-
 /** Polls `read` until `done` holds of what it returns. */
 async function until(read, done, timeoutMs, what) {
   const end = Date.now() + timeoutMs;
@@ -69,12 +52,12 @@ async function until(read, done, timeoutMs, what) {
   }
 }
 
-export async function shootWelcome(playwright, shooter, { coereV2, proxy, supabaseSpki, now, scale }) {
+export async function shootWelcome(playwright, shooter, { coereV2, proxy, supabaseSpki, now, scale, sinkDir }) {
   const ai = await startFakeAi(coereV2);
   proxy.useAi(ai.port);
   const browser = await launchWithExtension(playwright, { coereV2, proxy, supabaseSpki, viewport: VIEWPORT, scale });
   try {
-    const { consoleUrl, welcome } = await signInAndConnect(browser.context);
+    const { consoleUrl, welcome } = await signInAndConnect(browser.context, sinkDir);
     await shooter.prepare(welcome);
     const ob = welcome.frameLocator('iframe[title="Coere"]');
     // The onboarding's first step, as Connect Coere leaves it, with the AIs she uses chosen.

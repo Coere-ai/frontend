@@ -86,6 +86,8 @@ export function createShooter(outDir) {
     if (o.still) await page.emulateMedia({ reducedMotion: "reduce" });
     if (o.full) await wake(page);
     await page.waitForTimeout(o.settle ?? 600);
+    // A part that opened late (a knowledge graph) can scroll the page a little, which would leave a sticky sidebar out of place.
+    if (o.full) await page.evaluate(() => window.scrollTo(0, 0));
     let png;
     if (o.element) png = await o.element.screenshot({ animations: "disabled" });
     else {

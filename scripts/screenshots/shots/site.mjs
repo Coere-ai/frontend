@@ -1,12 +1,18 @@
 // The public site's pictures, signed out, at 1440 wide (the whole page
-// when it is long) and a few at 390, plus the account pages: sign in,
-// sign up, the connect page, /account and /sign-out.
+// when it is long) and a few at 390, plus the account pages: sign in and
+// its code step, sign up and its code step, the connect page, /account and
+// /sign-out.
 
+import { passSignInCode } from "../lib/email-code.mjs";
 import { MAYA } from "../seed/people.mjs";
 
 const PRODUCTS = ["connect", "solutions", "forge", "agents"];
 const INDUSTRIES = ["finance", "technology", "commerce", "consumer", "manufacturing", "energy", "education", "legal"];
 const HOME_SECTIONS = ["ais", "products", "solves", "blog"];
+/** The person on the sign up pictures: a new coworker of Maya's at Fernhill Creative, who has no account yet. */
+const NEWCOMER = { username: "sam_rivera", email: "sam@fernhillcreative.co", password: "harbor-lantern-meadow-41" };
+/** The newest post, which the blog's hero card leads with. */
+const NEWEST_POST = "/blog/backed-by-not-yet-ventures";
 
 /**
  * A choice already made (Reject all, made now), so the cookie banner covers
@@ -17,11 +23,13 @@ async function chooseCookies(context, base) {
 }
 
 async function open(page, base, path) {
-  await page.goto(`${base}${path}`, { waitUntil: "load" });
+  // A cold dev server can hold one of a page's chunks for a long while as it compiles, so the load event gets time of its own.
+  await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.waitForLoadState("load", { timeout: 90_000 }).catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
 }
 
-export async function shootSite(browser, base, shooter, { scale }) {
+export async function shootSite(browser, base, shooter, { scale, sinkDir }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
   await chooseCookies(context, base);
   const page = await context.newPage();
@@ -77,11 +85,11 @@ export async function shootSite(browser, base, shooter, { scale }) {
   const team = await page.locator("section#team").evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
   await s("about", { full: true, clip: { x: 0, y: 0, width: 1440, height: team } });
   // The blog with the newest post in its hero, that post, and careers.
-  for (const [name, path] of [["blog", "/blog"], ["blog-post", "/blog/introducing-coere-connect"], ["careers", "/careers"]]) {
+  for (const [name, path] of [["blog", "/blog"], ["blog-post", NEWEST_POST], ["careers", "/careers"]]) {
     await open(page, base, path);
     await s(name, { full: true });
   }
-  for (const [name, path] of [["resources", "/resources"], ["developer-waitlist", "/developers/waitlist"], ["install", "/install"], ["try-teams", "/try-teams"], ["privacy", "/privacy"], ["portable-ai-memory", "/portable-ai-memory"]]) {
+  for (const [name, path] of [["demo", "/demo"], ["resources", "/resources"], ["developer-waitlist", "/developers/waitlist"], ["install", "/install"], ["try-teams", "/try-teams"], ["privacy", "/privacy"], ["portable-ai-memory", "/portable-ai-memory"]]) {
     await open(page, base, path);
     await s(name, { full: true });
   }
@@ -93,19 +101,31 @@ export async function shootSite(browser, base, shooter, { scale }) {
   await open(page, base, "/resources/endpoints");
   await s("resources-endpoints");
 
-  // Sign in and sign up: a username and a password, the username typed as a person mid way through.
+  // Sign in: the username typed as a person mid way through.
   await open(page, base, "/sign-in");
-  await page.getByLabel("Username").fill(MAYA.username);
+  await page.getByLabel("Username or email").fill(MAYA.username);
   await s("sign-in");
+  // Sign up: a username, an email and a password typed twice, then the step that asks for the code sent to the email.
+  // The code step is taken with its field empty, and the account is never finished.
   await open(page, base, "/sign-up");
-  await page.getByLabel("Username").fill("sam_rivera");
+  // By id, since each field's label carries its hint too.
+  await page.locator("#username").fill(NEWCOMER.username);
+  await page.locator("#email").fill(NEWCOMER.email);
+  await page.locator("#password").fill(NEWCOMER.password);
+  await page.locator("#confirm").fill(NEWCOMER.password);
   await s("sign-up");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("#code").waitFor({ timeout: 60_000 });
+  await s("sign-up-code");
 
-  // The connect page as the extension opens it, signed in as Maya.
+  // The connect page as the extension opens it, signed in as Maya. This browser is new to her account,
+  // so sign in asks for the code sent to her email; that step is taken with its field empty too.
   await open(page, base, "/sign-in");
-  await page.getByLabel("Username").fill(MAYA.username);
+  await page.getByLabel("Username or email").fill(MAYA.username);
   await page.getByLabel("Password", { exact: true }).fill(MAYA.password);
+  const since = Date.now();
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await passSignInCode(page, { sinkDir, email: MAYA.email, since, before: () => s("sign-in-code") });
   await page.waitForURL(/\/dashboard/, { timeout: 60_000 }).catch(() => {});
   const ext = "kfpnhnhmcmhdhlbkdmlnoeiogdgnfoap";
   await open(page, base, `/connect?ext=${ext}&state=${"Q".repeat(21)}w&challenge=${"c".repeat(42)}Q&v=4.0.3`);
