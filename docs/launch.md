@@ -121,7 +121,7 @@ What the email steps refuse, so a support message makes sense:
 
 ### 4.2 Run the migrations, in order
 
-The database is twelve files in `supabase/migrations`. Run them in this
+The database is thirteen files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -138,6 +138,7 @@ order, oldest first:
 | 10 | `20261203100000_email_auth.sql` | Email codes kept as a keyed hash, one account per device, trusted devices, the email log behind the admin Email page, and the security kinds these steps write. Runs after file 9 |
 | 11 | `20261203200000_spend_cap.sql` | The $10 a month ceiling every account has, and the hard rule that holds every AI call to it and to the plan's monthly limit before the call goes out (`docs/accounts.md` 8.10). Runs after file 10 |
 | 12 | `20261203300000_admin_readers.sql` | The admin Spending page's split of AI cost by kind of call (messages, batch results, token counts, Jev), which gives the batch share |
+| 13 | `20261204000000_audit_fixes.sql` | The security audit's database fixes: the site's first build budget counts the calls in flight under one lock, counts a batch only in its first day and each account's batches at most its own allowance, and the Security console's counts are added up in the database (`docs/security.md` 11). Runs after file 12 |
 
 For each file, in order:
 
@@ -253,6 +254,8 @@ limit must be at least 50 MB (the free plan's default is 50 MB).
   `openssl rand -hex 32` and copy the output. Never change it later; it keys
   the hashes that group failed sign ins from one address in the security log
   and the keys of every rate limit. Changing it starts every limit from zero.
+  It also keys the `/admin` session cookie, so changing it signs you out of
+  `/admin`.
 - **`SECURITY_ALLOW_IPS`** (optional): your own network's address, or a few
   addresses or ranges, comma separated, for example `203.0.113.7` or
   `203.0.113.0/24`. These are never blocked, so a mistyped admin password
@@ -263,7 +266,8 @@ limit must be at least 50 MB (the free plan's default is 50 MB).
   `/admin` to lift a block anyway, but a signed out one waits out the hour.
 - **`USER` and `PASSWORD`**: the sign in for `/admin`. Pick a username and a
   password of 20 or more characters from your password manager. Changing the
-  password later signs every admin session out.
+  password later signs every admin session out, and so does **Sign out** in
+  the admin panel: a copy of the cookie stops working too.
 
 ## 6. Build the v4 extension zip
 
@@ -391,6 +395,35 @@ cut off.
    coere.ai keeps in counts and dates. Download my data saves one JSON file.
    Usage statistics has Share or Do not share and Delete my usage
    statistics, and Cookie settings opens the same panel as the footer.
+
+### 7.6 What the security audit leaves to you
+
+The audit of 2026-12-01 found these depend on settings the code cannot
+see. Check each once:
+
+1. **The admin password.** `PASSWORD` is 20 or more characters from a
+   password manager, and `USER` is a name you chose, not a common one.
+   Nothing in the code checks either.
+2. **Forwarded addresses.** Every per address limit relies on
+   `x-forwarded-for` and `x-real-ip` holding the visitor's real address.
+   Vercel's documentation says it sets them itself and does not pass on what
+   a visitor sends. Confirm that still holds for your project, and if you put
+   another proxy in front, check it does the same.
+3. **Supabase password changes.** In **Authentication**, **Providers**,
+   **Email**, **Secure password change** stays off (section 4) and no
+   setting asks for reauthentication. The site checks the current password
+   itself; Supabase's own API would accept a change with a session token
+   alone, so keep `SUPABASE_PUBLISHABLE_KEY` only in the deploy.
+4. **Supabase Auth limits.** In **Authentication**, **Rate Limits**, note
+   the token refresh limit. Every signed in request can refresh a session,
+   and the limit is shared by the whole site; raise it if sign outs appear
+   under load.
+5. **Anthropic.** Your organization's rate limits cover the batch and
+   token count calls the proxy makes for the extension. A call the
+   extension cuts off is charged as its expected cost plus the time it ran;
+   Anthropic may bill the whole call.
+6. **Vercel concurrency.** Fluid compute and the function limits decide how
+   far one busy account can slow others; see section 7.4.
 
 ## 8. Chrome Web Store
 

@@ -120,7 +120,10 @@ stops working; a send that fails leaves the older one working.
 4. **On `/account`.** The person changes their username (checked unique on
    the server with the secret key; it writes `username_set`) and their
    password (through their own session with `auth.updateUser`; it writes
-   `password_set`). Each asks for the current password first: a session
+   `password_set`, then revokes every Coere browser of the account and
+   writes `device_revoked`, so a device token copied before the change
+   stops working; the page says Coere must connect again). Each asks for
+   the current password first: a session
    lives 400 days, so a browser left signed in must not be enough to lock
    the owner out. The server checks it with `auth.signInWithPassword` on a
    throwaway client, so the browser's own session is not touched, and the
@@ -1016,7 +1019,8 @@ section: the shared graph from `/org/index`, drawn by the Memory page's
 own graph, the members, and for admins invites, roles, access and the
 organization's settings (`/org/page`, `/org/{action}`); with no
 organization, the person's pending invites with **Accept** and
-**Decline**.
+**Decline**. Accept, and turning Share my memory on, answer with the line
+that sends the person to `/account` (8.11), where they do it signed in.
 
 **No limit shows.** Nothing shows a spend limit, a plan limit, a meter of
 spend against a limit or an amount left (section 8.10). The person sees
@@ -1087,7 +1091,10 @@ laptop is lost:
   off, and the line says so.
 - **Organization**, for an admin: invite a coworker by username
   with a role, and **Make admin** for each member, by the same rules as
-  `POST /org/{action}`.
+  `POST /org/{action}`. For anyone: their pending invites with **Join**
+  when they are in no organization, and **Turn on** for Share my memory
+  when they are in one and it is off. These start sending memory to an
+  organization, so a device token may not (8.11).
 - **Delete account**, below.
 
 **Deleting the account** happens on `/account` only. It needs a sign in
@@ -1096,9 +1103,11 @@ verified access token (`getClaims`, `src/lib/auth/recent-sign-in.ts`).
 Older than that, the page offers **Sign in again**, which signs this
 browser out and comes back to `/account`. Then the person types their
 username. The server
-then removes every object under their Storage folder, revokes their
-devices, and calls `auth.admin.deleteUser`, which removes their rows
-through the foreign keys. Usage rows keep their numbers with the person
+then turns their memory backup off and revokes their devices first, so a
+commit already under way removes its own file and no device can start
+another, removes every object under their Storage folder, and calls
+`auth.admin.deleteUser`, which removes their rows through the foreign
+keys, then sweeps the folder once more. Usage rows keep their numbers with the person
 cut off (`user_id` set to null), so the cost history stays whole and names
 nobody. It writes `account_deleted` with no user id and signs the browser
 out. Coere's next request then answers `signed_out`, and the extension
@@ -1216,13 +1225,21 @@ Another path answers 404. Before forwarding:
   listed in `src/lib/v1/anthropic/prompt-shas.ts`, each the SHA coere-v2
   pins for that prompt. What changes per call goes in the messages, so the
   first block is always a whole pinned prompt. A token count is not held to
-  it, since it costs nothing. From 2026-11-25 the check reports only: a
-  miss is logged by its SHA and a 12 character hash of the account's id,
-  never the prompt's text or the id, at most once per SHA and five SHAs an
-  account an hour on each server instance, and the call goes on. Once the
-  logs show every v2 to v4 prompt, `PROMPT_CHECK` turns to `enforce` and a
-  miss is a `400 bad_request`. A package that adds a prompt version adds
-  its SHA to the list first, and the site deploys before the extension.
+  it, since it costs nothing. A listed prompt is bound to the shape the
+  extension sends it in: the prompt alone in the system (a string or one
+  text block, so no second block carries other instructions), and
+  `max_tokens` given and at most 16,000, the extension's own ceiling. A
+  miss is logged by its SHA (with `:shape` when the prompt is listed but
+  the shape is not) and a 12 character hash of the account's id, never the
+  prompt's text or the id, at most once per SHA and five SHAs an account an
+  hour on each server instance. For the Free plan, and any plan the site
+  does not know, a miss is a `400 bad_request` (from 2026-12-02, the
+  security audit: every system prompt in coere-v2's prompt registries is
+  listed, and every way the extension sends one matches the shape). For
+  Plus and Team the check still only reports and the call goes on; once
+  the logs show every v2 to v4 prompt, `PROMPT_CHECK` turns to `enforce`
+  for them too. A package that adds a prompt version adds its SHA to the
+  list first, and the site deploys before the extension.
 - **The body forwarded** is the parsed body written out again, so Anthropic
   reads exactly what was checked. Its bytes are read under the cap while
   the device check runs, once the `authorization` header has a token's
@@ -1362,9 +1379,14 @@ hold and were only metered after the answer.
   `409 memory_sync_off`. Over the plan's storage limit or 50 MiB,
   `413 too_large`. With the same digest already stored, `200 { skip: true }`.
   Otherwise `200 { skip: false, path, url }`, where `url` is a signed upload
-  URL for `<user id>/incoming/<random>.coere` that lives 2 hours. Anything
-  staged before is removed first, so an account holds at most one staged
-  file, and an upload never committed cannot fill Storage.
+  URL for `<user id>/incoming/staged.coere` that lives 2 hours. The path is
+  the same for every upload of the account and the address is signed with
+  upsert, since a signed address cannot be revoked: however many addresses
+  a client asks for, they all name one object, which a later upload
+  replaces. Anything else staged before is removed first, so an account
+  holds at most one staged file, and an upload never committed cannot fill
+  Storage (from 2026-12-02; before, each upload had a fresh random path, and
+  addresses asked for before any upload could each fill one).
 - **`PUT <url>`** with the zip as the body and
   `content-type: application/vnd.coere.memory+zip`. This goes straight to
   Supabase Storage, so the file never passes through the site's 4.5 MB
@@ -1383,12 +1405,16 @@ hold and were only metered after the answer.
   - Success is `200` with JSON `{ "Key": "memory/<path>", "Id": "…" }`.
     A refusal is a 4xx with JSON `{ statusCode, error, message }`: a wrong
     type or an expired token (the address lives 2 hours), a file over the
-    bucket's 50 MiB, or a second PUT to the same address, which conflicts
-    because the address does not overwrite.
+    bucket's 50 MiB, or, should Storage not honour the address's upsert, a
+    second PUT over a file still staged, which conflicts; the extension then
+    uploads again, which clears the staged file first.
   - Storage answers the CORS preflight for any origin, so the extension
     needs no host permission for the Supabase host.
-- **`POST /api/v1/memory/commit`** `{ path }`. The server reads the staged
-  file, checks it is a `.coere` zip (the `mimetype` entry) under the limit,
+- **`POST /api/v1/memory/commit`** `{ path }`, the path the upload
+  answered (only the account's own `staged.coere`). The server reads the staged
+  file, checks it is a `.coere` zip (the `mimetype` entry) under the limit
+  and with at most 50,000 entries, since the zip reader's work grows with
+  the square of the entry count,
   reads `manifest.json`, takes the counts from it, builds the index
   (section 8.7), writes the bytes over `<user id>/memory.coere` in one
   upsert (so a failed write keeps the old copy), writes
@@ -1464,7 +1490,9 @@ with the per request caps alone.
 shape of section 8.7, with a `contributor` user id on each fact) or `404`,
 cut to the sections the member may read. One answer holds at most 5,000
 facts, the most important first, and fewer when it would pass 4 MB (a
-Vercel function answers at most 4.5 MB); `truncated` is then true. Only
+Vercel function answers at most 4.5 MB); `truncated` is then true. When
+facts must be left out, each contributing member keeps the same number of
+their own most important (14.2). Only
 members may read it. The Console's Organization section draws it with the
 Memory page's own graph; reading the organization graph into context is
 the next step after this build (section 14.5).
@@ -1504,12 +1532,13 @@ inside their own organization. Body at most 16 KiB.
 |---|---|---|
 | `invite` | `{ login, role? }`, the username of an existing account, `role` `member` by default | refused for a device token; an admin on `/account`, at most 30 an hour |
 | `revoke-invite` | `{ inviteId }` | admin |
-| `accept`, `decline` | `{ inviteId }` | the invited person |
+| `accept` | `{ inviteId }` | the invited person; refused for a device token and done on `/account` |
+| `decline` | `{ inviteId }` | the invited person |
 | `role` | `{ userId, role }` | admin; `role: 'admin'` is refused for a device token and done on `/account` |
 | `access` | `{ userId, access }`, `{ read, contribute }` or `null` for the organization's default | admin |
 | `remove` | `{ userId }` | admin, not on themselves |
 | `leave` | `{}` | any member |
-| `share` | `{ on }` | any member |
+| `share` | `{ on }` | any member; `on: true` is refused for a device token and done on `/account` |
 | `settings` | `{ name, sections, defaultAccess }` | admin |
 
 Done answers `200 { notice }`, the line to show or null; the Console then
@@ -1520,7 +1549,13 @@ these `reason`s and its `detail`: `not_member`, `not_admin`,
 `bad_name`, `no_sections`, `web_session`. An invite, or making someone an
 admin, answers `web_session` with the line "To invite someone or make an
 admin, sign in at coere.ai/account.": a person let in with a copied
-token would stay after the token is revoked. An unknown action is `404`,
+token would stay after the token is revoked. Accepting an invite and
+turning sharing on answer `web_session` with "To join an organization or
+share your memory with it, sign in at coere.ai/account. You can stop
+sharing here.": with a copied token they would start sending the person's
+memory to an organization, which would go on after the token is revoked
+(from 2026-12-02, the security audit). Declining, leaving and turning
+sharing off stay open to a device token. An unknown action is `404`,
 a body that does not match `400 bad_request`. Invites, joins, leaving and removals write
 the same security events as on the dashboard.
 
@@ -1708,7 +1743,8 @@ argument `reserve_spend` also refuses a call of an account still in its
 first build as `site_budget` once today's first build spend across the
 whole site (`first_build_daily`, kept per UTC day by a trigger on
 `usage_events`), plus the reservations of every first build batch not yet
-metered, plus the call's expected cost (a batch's worst case), passes
+metered, plus the expected cost of every first build call in flight, plus
+the call's expected cost (a batch's worst case), passes
 `site_settings` key `budget.first_build_daily`, `{"micros": N}`. The
 migration seeds it at $1,000 a day, about a hundred whole first builds;
 the operator changes it in the SQL editor, or deletes the row for no
@@ -1716,9 +1752,16 @@ ceiling. An account's own spent limit is named first. The proxy answers
 it as the spent limit 400 reading `daily`, so the extension holds its
 queue and tries again hourly, and logs that the budget is spent. A
 batch's cost lands in the day's row only when its results are read, often
-hours later or on another day, so first build batches count in flight
-until they are metered. Message holds in flight are not counted, so the
-budget can be passed by the messages in flight when it fills.
+hours later or on another day, so a first build batch counts in flight
+until it is metered, but only for the 24 hours Anthropic can run it, and
+each account's batches count at most its own first build allowance: a few
+accounts' batches they never read cannot hold the budget full for every
+new account. Every first build call in flight counts at its expected cost,
+an expired hold too until it is charged, and the check takes one
+transaction lock, so calls made at once by many accounts cannot all pass
+it together (from `20261204000000_audit_fixes.sql`, the security audit;
+before it the holds in flight were not counted and the batches counted
+whole and forever).
 
 Under the first build allowance, the daily and the lifetime limit, a
 batch may start while nothing is at the limit, since its worst case is
@@ -1863,7 +1906,7 @@ come through signed upload URLs that the server makes.
 | `reset_first_build(p_user uuid)` | The operator's reset: clears `first_build_at` and marks the spend so far, so the allowance counts from now and the monthly limit waits for the next finished build. False for no account. |
 | `charge_unmetered_batch(p_user uuid, p_batch text)` | Marks a batch deleted before it was metered as metered, and records its reservation as its cost. |
 | `reserve_spend(p_user uuid, p_amount bigint, p_ttl_seconds integer, p_batch boolean)` | Locks the profile, charges batches left unmetered for 30 days, and holds `p_amount` when it fits under every limit in force from `spend_state()` with every pending hold and batch reservation (section 8.10). Answers `hold_id`, or `refused` naming the limit: `lifetime`, `first_build`, `monthly` or `daily`, or `pending` for a message that fits but for other messages' holds. Kept unchanged for the site before 2026-11-24 and as the fallback. |
-| `reserve_spend(p_user uuid, p_amount bigint, p_ttl_seconds integer, p_batch boolean, p_expected bigint, p_overrun bigint, p_max_live integer)` | The same lock and batch charge. A message holds `p_amount` (its worst case) and `p_expected` (never read above it), and is refused as its spent limit, then `pending`, then `concurrency` at `p_max_live` holds or past `p_overrun` (section 8.10). A batch keeps the four argument rules, but for `pending` when only message holds keep it out. Expired holds are charged as spend before they are deleted. While the account is in its first build it is also refused as `site_budget` once the site's first build spend today, with every first build batch not yet metered and the call's own cost, passes `budget.first_build_daily`. From `20261124000000_build_lane_holds.sql`, with the last two rules from `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
+| `reserve_spend(p_user uuid, p_amount bigint, p_ttl_seconds integer, p_batch boolean, p_expected bigint, p_overrun bigint, p_max_live integer)` | The same lock and batch charge. A message holds `p_amount` (its worst case) and `p_expected` (never read above it), and is refused as its spent limit, then `pending`, then `concurrency` at `p_max_live` holds or past `p_overrun` (section 8.10). A batch keeps the four argument rules, but for `pending` when only message holds keep it out. Expired holds are charged as spend before they are deleted. While the account is in its first build it is also refused as `site_budget` once the site's first build spend today, with every first build batch not yet metered and the call's own cost, passes `budget.first_build_daily`; from `20261204000000_audit_fixes.sql` that sum also holds every first build hold in flight at its expected cost, counts a batch only in its first 24 hours and each account's batches at most its first build allowance, and is taken under one transaction lock. From `20261124000000_build_lane_holds.sql`, with the last two rules from `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
 | `settle_call(p_hold uuid, p_user uuid, p_device uuid, p_kind text, p_rows jsonb, p_status integer, p_duration_ms integer, p_request_id text)` | Writes a message's or a count's usage rows, one per model through `record_usage`, then deletes the call's hold (when `p_hold` is set and the account's), in one transaction, so a failed write keeps the hold (section 8.4). From `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
 | `store_batch(p_hold uuid, p_id text, p_user uuid, p_device uuid, p_request_count integer, p_reserved bigint)` | Stores a new batch as the caller's with its worst case as `reserved_micros`, and deletes the create's hold (when set and the account's) in the same transaction, so its cost is never held twice (section 8.4). False, with the hold kept, when the id is another account's. From `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
 | `call_replay_begin(p_user uuid, p_device uuid, p_key text, p_body text)` | Deletes the device's expired rows and up to 64 expired rows of any other device, then claims the key with a running row (`new`), or answers `running`, `done` with the sealed answer, or `mismatch` for another body or account. A running row older than 330 seconds belongs to a killed call and is claimed anew; a device's 257th row pushes out its oldest. From `20261126000000_call_replay.sql`. |
@@ -2033,20 +2076,33 @@ about organizations, in this file and in any builder's brief.
 There is one graph per organization, built on the server from what its
 members share.
 
-1. When a member's memory file is committed (section 8.6) and their access
-   lets them contribute, the server takes the part of their index that sits
-   in the organization's shared sections, drops every sensitive memory
-   (and every chat that reaches a shared section only through one, so its
-   title stays out too), and writes it to
-   `org/<org id>/members/<user id>.json` in the `memory` bucket.
+1. When a member's memory file is committed (section 8.6), their access
+   lets them contribute and their own memory backup is still on, the
+   server takes the part of their index that sits in the organization's
+   shared sections, drops every sensitive memory (and every chat that
+   reaches a shared section only through one, so its title stays out too)
+   and every folder sensitive by its catalog kind, and writes it to
+   `org/<org id>/members/<user id>.json` in the `memory` bucket. A folder
+   is sensitive by its catalog kind when its catalog id stands for Health,
+   Money or Beliefs (`health.allergies`) or it sits below such a folder,
+   whatever section it was moved to, as the extension's cloud copy counts
+   it (coere-v2 `format/cloud-copy.ts` `cloudLeftOut`); its facts, its
+   documents and the chats only they came from stay out with it.
 2. It then merges every member's part into `org/<org id>/index.json`.
    Entities with the same section, kind and name (compared without case or
    extra spaces) become one. Facts keep the member who brought them as
-   `contributor`. Relations follow the merged entities.
+   `contributor`. Relations follow the merged entities. Importance is read
+   in the extension's range, 0 to 5, whatever a file says, and when the
+   graph or an answer must keep only some facts, each member keeps the
+   same number of their own most important, so one member's part cannot
+   push the others out.
 3. It updates `org_memory` and the organization's totals.
 
 A member can turn off `share_memory`; their part is then removed and the
-graph is merged again. Leaving or being removed does the same.
+graph is merged again. Leaving, being removed or turning their memory
+backup off does the same, and every merge leaves out, and deletes, the
+part of a member whose backup is off, so a commit that raced the switch
+cannot put it back (from 2026-12-02, the security audit).
 
 Every member reads the merged graph on `/dashboard/organization`. Members
 read it through the server, which checks membership first. Storage
@@ -2077,7 +2133,8 @@ them, with a Book a demo link for a company that has no organization yet.
 Only the operator deletes an organization. It removes its `org/` folder,
 its rows and its invites. Members keep their own accounts and memory.
 Deleting an account first removes that person's part from their
-organization's graph; the last admin of an organization cannot delete
+organization's graph, then turns their backup off and revokes their
+devices before their memory goes; the last admin of an organization cannot delete
 their account until another admin is named.
 
 ### 14.5 Next steps, not in this build

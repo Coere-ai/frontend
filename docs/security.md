@@ -96,6 +96,15 @@ except an address on `SECURITY_ALLOW_IPS`. The trade: a guesser can keep
 the operator out of the form, never in. Set `SECURITY_ALLOW_IPS` to the
 operator's own network, and a signed in operator keeps their session.
 
+**The admin session cookie** is signed with a key made from `USER`,
+`PASSWORD` and the server secret (`SECURITY_SALT`, or the Supabase secret
+key), so a copied or expired cookie is no way to test password guesses
+offline. With neither secret set, the pair goes through scrypt instead,
+once per process. Signing out records the moment in `site_settings`
+(`admin.signed_out_at`), and every admin page, data route and action then
+refuses a cookie issued before it, within about 10 seconds on every server
+instance. Only a signed in operator's sign out records it.
+
 **Refusals are logged once per address and window** (per instance), not
 once per try, for sign in, sign up and the admin form.
 
@@ -281,7 +290,11 @@ easy to dodge there.
   the operator's own memory views, and any table with Row Level Security
   off.
 
-Before the migration runs the console says so and shows the counts.
+Before the migration runs the console says so and shows the counts. The
+counts by kind and day come from `admin_security_counts` (migration
+`20261204000000_audit_fixes`), which adds the log up in the database, so a
+flood of rows never cuts them short; before that migration the page reads
+the rows, up to 200,000.
 
 ## 6. Headers
 
@@ -507,3 +520,33 @@ Decisions:
   connects from a signed in coere.ai tab, where the device cookie already
   applies. Sending an install id would need an extension change, and the
   extension's rule is no change in this package.
+
+## 11. The security audit's fixes (2026-12-02)
+
+The audit of 2026-12-01 (the Cloudflare security audit method) confirmed
+these on the site. Each has a test that failed before its fix.
+
+| Finding | Fix | Test |
+|---|---|---|
+| Unmetered first build batches could hold the site's first build budget full for every new account | A batch counts toward the budget only for its first 24 hours, each account's batches at most its first build allowance (`20261204000000_audit_fixes.sql`) | `checks-audit-fixes.mjs` |
+| The first build budget counted no calls in flight, so many accounts calling at once all passed it | Every first build hold counts at its expected cost, under one transaction lock | `checks-audit-fixes.mjs` |
+| A copied device token could accept an organization invite and turn sharing on | Both need a web session; `/account` gains Join and Turn on (`src/lib/v1/web-only.ts`) | `web-only.test.ts` |
+| The admin analytics Open page link took a `//host` path | `sameSitePath` in `safePath`, the page scope and the link | `validate.test.ts` |
+| The admin cookie was a fast, unsalted check of `USER` and `PASSWORD`, and sign out never ended it | Key with the server secret (scrypt without one); sign out ends earlier cookies | `session-token.test.ts` |
+| A flood of security rows cut the console's counts short | `admin_security_counts` adds them up in the database; refusals were already logged once per window (security core) | `checks-audit-fixes.mjs` |
+| The Jev route forwarded the caller's raw bytes | It forwards the checked body written out again, and sizes the hold by it (the hold itself came with the spend cap) | `jev-rules.test.ts` |
+| The prompt allowlist only reported | Enforced for the Free plan and any unknown plan, with each listed prompt bound to one system block and `max_tokens` at most 16,000; Plus and Team still report (docs/accounts.md 8.4) | `prepare.test.ts`, `ai-gate.test.ts` |
+| Device tokens survived a password change | `/account`'s password change revokes every device | `password-change.test.ts` |
+| A .coere file of very many tiny entries held a function for minutes | At most 50,000 entries, counted before any is skipped | `hostile-files.test.ts` |
+| Upload addresses asked for before any upload could each fill Storage | One fixed staged path per account, signed with upsert | `hostile-files.test.ts`, `upload-rules.test.ts` |
+| Repeated ids in a member's part made the org merge quadratic | Each id base remembers its next number | `hostile-files.test.ts` |
+| A commit racing "backup off" put the member's part back in the org graph | The org graph counts only members whose backup is on, read fresh on every write and merge | `hostile-files.test.ts` |
+| A Health catalog folder moved to another section went to the org | Folders sensitive by catalog kind, and those below them, never leave, as the extension's `cloudLeftOut` counts them | `hostile-files.test.ts` |
+| One member's inflated importance crowded out the org answer | Importance read as 0 to 5; kept facts shared fairly among members | `hostile-files.test.ts` |
+| Account deletion revoked devices last | Backup off and devices revoked first; the folder swept again after the user | `hostile-files.test.ts` |
+
+What these do not settle, since the deciding fact is outside the code:
+whether Vercel overwrites a client's forwarded address headers, how
+Anthropic bills a call its caller cut, Supabase Auth's shared limits and
+its reauthentication setting for a password change, and the platform's
+concurrency. docs/launch.md lists what the owner checks.
