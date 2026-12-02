@@ -130,7 +130,7 @@ export function SpendingPanel() {
           <p className="-mt-4 font-mono text-[12px] text-[color:var(--color-muted-soft)]">
             {lastMonthName()} in full {dollars(data.lastMonthMicros)}
           </p>
-          <div className="grid gap-8 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
             <Section title={`Cost per model, ${label}`}>
               <RankedBars rows={chart.modelRows} format={dollars} empty="No AI use in this range." />
             </Section>
