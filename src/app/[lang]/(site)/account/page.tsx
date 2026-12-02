@@ -5,6 +5,7 @@ import { readHeld, type ExportDb, type Held } from "@/lib/account/export";
 import { readUsageChoice, type UsageChoice, type UsageDb } from "@/lib/account/usage-choice";
 import { requireUser, signedInJustNow } from "@/lib/auth/user";
 import { readMembership } from "@/lib/org/membership";
+import { readMyInvites, type MyInvite } from "@/lib/org/my-invites";
 import { readOrgPage } from "@/lib/org/page-data";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { monthKey } from "@/lib/v1/account-body";
@@ -13,6 +14,7 @@ import { SignOutButton } from "@/site/account/sign-out-button";
 import { Backup } from "@/site/account/web/backup";
 import { Browsers } from "@/site/account/web/browsers";
 import { DeleteAccount } from "@/site/account/web/delete-account";
+import { JoinOrganization } from "@/site/account/web/join-organization";
 import { Organization } from "@/site/account/web/organization";
 import { Password } from "@/site/account/web/password";
 import { Profile } from "@/site/account/web/profile";
@@ -43,8 +45,9 @@ export const dynamic = "force-dynamic";
  * display name, changes the username and the password, signs this browser out,
  * lists and revokes the browsers Coere is connected in, turns the memory
  * backup on, shows what coere.ai keeps and downloads it, sets usage
- * statistics and the cookie choice, lets an admin invite someone or make an
- * admin, and deletes the account. It needs no Coere, so it
+ * statistics and the cookie choice, accepts an invite and turns Share my
+ * memory on, lets an admin invite someone or make an admin, and deletes the
+ * account. It needs no Coere, so it
  * works from a phone when a laptop is lost. Everything else stays in the
  * dashboard, which is Coere's own Console.
  */
@@ -53,13 +56,14 @@ export default async function AccountPage() {
   await requireEnglish();
   const user = await requireUser("/account");
   const ready = supabaseConfigured();
-  const [devices, profile, membership, fresh, held, usage] = await Promise.all([
+  const [devices, profile, membership, fresh, held, usage, invites] = await Promise.all([
     ready ? listDevices(user.id).catch((): DeviceRow[] => []) : Promise.resolve<DeviceRow[]>([]),
     ready ? supabase().from("profiles").select("username, display_name, memory_sync, include_sensitive").eq("id", user.id).maybeSingle().then((r) => r.data) : Promise.resolve(null),
     ready ? readMembership(user.id).catch(() => null) : Promise.resolve(null),
     signedInJustNow(),
     ready ? readHeld(supabase() as unknown as ExportDb, user.id, monthKey()).catch((): Held | null => null) : Promise.resolve<Held | null>(null),
     ready ? readUsageChoice(supabase() as unknown as UsageDb, user.id) : Promise.resolve<UsageChoice>({ on: true, at: null, ready: false }),
+    ready ? readMyInvites(user.id).catch((): MyInvite[] => []) : Promise.resolve<MyInvite[]>([]),
   ]);
   const username = (profile?.username as string | null | undefined) ?? null;
   const org = membership?.role === "admin" ? await readOrgPage(membership).catch(() => null) : null;
@@ -96,6 +100,12 @@ export default async function AccountPage() {
               </div>
               <div id="usage-statistics" className="scroll-mt-28">
                 <UsageStatistics on={usage.on} since={usage.at} />
+              </div>
+              <div id="organization" className="scroll-mt-28">
+                <JoinOrganization
+                  invites={membership ? [] : invites.map((i) => ({ id: i.id, orgName: i.orgName, invitedBy: i.invitedBy }))}
+                  sharing={membership && !membership.shareMemory ? { orgName: membership.name } : null}
+                />
               </div>
               {org ? <Organization name={org.name} members={org.members.map((m) => ({ userId: m.userId, name: m.name, role: m.role }))} /> : null}
               <div id="delete-account" className="scroll-mt-28">

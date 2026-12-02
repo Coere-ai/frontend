@@ -2,7 +2,7 @@ import { readJson } from "@/lib/v1/body";
 import { gate, holdReason, noteConcurrencyLimited, noteUsageLimited } from "@/lib/v1/gate";
 import { json } from "@/lib/v1/http";
 import { neverSent } from "@/lib/v1/anthropic/upstream-cut";
-import { JEV_BODY_CAP, JEV_URL, jevAnswerHeaders, jevModel, jevUsage, jevWorstMicros } from "@/lib/v1/jev-rules";
+import { JEV_BODY_CAP, JEV_URL, jevAnswerHeaders, jevForwardBody, jevModel, jevUsage, jevWorstMicros } from "@/lib/v1/jev-rules";
 import { costMicros } from "@/lib/v1/prices";
 import { markUpstream } from "@/lib/v1/limit-marker";
 import { jevFor, jevHoldRefused } from "@/lib/v1/refusals";
@@ -37,7 +37,9 @@ export async function POST(req: Request): Promise<Response> {
   const model = jevModel(body.value);
   if (!model) return json({ error: "model" }, 400);
 
-  const worst = jevWorstMicros(model, body.bytes.byteLength);
+  // What goes on is the checked body written out again, and the hold is sized by those bytes.
+  const sent = jevForwardBody(body.value);
+  const worst = jevWorstMicros(model, sent.byteLength);
   const held = await reserveSpend(g.account.userId, { worstMicros: worst, expectedMicros: worst }, { batch: false });
   if (!held.ok) {
     if (held.refused === "concurrency") noteConcurrencyLimited(g.account, req.headers);
@@ -53,7 +55,7 @@ export async function POST(req: Request): Promise<Response> {
       up = await fetch(JEV_URL, {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-        body: body.bytes as BodyInit,
+        body: sent as BodyInit,
         signal: req.signal,
         cache: "no-store",
       });

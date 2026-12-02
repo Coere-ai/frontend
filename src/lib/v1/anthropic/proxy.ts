@@ -16,7 +16,7 @@ import { anthropicError, holdRefusedAnswer } from "./errors";
 import { forwardToAnthropic } from "./forward";
 import { matchAnthropicPath, outlivesCaller, upstreamSearch, upstreamUrl, type AnthropicOp } from "./paths";
 import { cutLeftMs } from "./upstream-cut";
-import { checkRequest, readRequest, type Prepared } from "./prepare";
+import { checkRequest, readRequest, rulesFor, type Prepared } from "./prepare";
 import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } from "./replay";
 
 /**
@@ -66,7 +66,7 @@ export async function proxyAnthropic(req: Request, segments: string[]): Promise<
   if (!apiKey) return anthropicError("unavailable");
 
   // Parsed and checked only now, so a caller the gate refused costs no parse and writes no prompt line.
-  const prepared = checkRequest(await (reading ?? readRequest(req, op)), op, undefined, g.account.userId);
+  const prepared = checkRequest(await (reading ?? readRequest(req, op)), op, rulesFor(g.account.planId), g.account.userId);
   if (later) {
     const rate = hitRate(g.account, messageLane(prepared.ok ? prepared.model : undefined), req.headers);
     if (rate) return anthropicFor(rate.refusal, rate.retryAfter);

@@ -16,6 +16,16 @@ export function jevModel(body: unknown): string | null {
   return JEV_MODELS.has(body.model) ? body.model : null;
 }
 
+/**
+ * The bytes forwarded to Jev: the parsed body written out again, so Jev reads
+ * exactly what was checked. In the caller's own bytes a name given twice, or
+ * bytes that are not UTF-8, could read one way here and another way there,
+ * and pass the model check with a model it never named.
+ */
+export function jevForwardBody(value: unknown): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(value));
+}
+
 /** The answer's model (falling back to the asked one) and its input tokens. */
 export function jevUsage(answer: unknown, asked: string): { model: string; input: number } {
   const model = isRecord(answer) && typeof answer.model === "string" ? answer.model : asked;

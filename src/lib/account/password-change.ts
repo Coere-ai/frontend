@@ -50,3 +50,28 @@ export function passwordRefusal(code: string | undefined): string {
       return UNAVAILABLE;
   }
 }
+
+/** What ending the devices needs: revoke every live device token, and log that it happened. */
+export interface DeviceEnd {
+  revokeAll(userId: string): Promise<number>;
+  logRevoked(): Promise<void>;
+}
+
+export const PASSWORD_CHANGED = "Password changed. Coere is signed out in every browser; connect it again from coere.ai. Use the new password the next time you sign in.";
+export const PASSWORD_CHANGED_REVOKE = "Password changed, but Coere is still connected in your browsers. Use Sign out every browser under Browsers.";
+
+/**
+ * After a password change, every device token of the account is revoked: a
+ * token never expires, so one copied before the change would otherwise keep
+ * working after it. Answers what the form says.
+ */
+export async function signOutDevices(userId: string, d: DeviceEnd): Promise<string> {
+  let count: number;
+  try {
+    count = await d.revokeAll(userId);
+  } catch {
+    return PASSWORD_CHANGED_REVOKE;
+  }
+  if (count > 0) await d.logRevoked();
+  return PASSWORD_CHANGED;
+}

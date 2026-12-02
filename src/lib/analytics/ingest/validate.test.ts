@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseSections, safePath, safeReferrer, text } from "./validate";
+import { parseSections, safePath, safeReferrer, sameSitePath, text } from "./validate";
 
 test("parseSections keeps label and position, drops bad entries", () => {
   const out = parseSections([
@@ -49,4 +49,20 @@ test("a cut that splits an emoji leaves no half of it, which Postgres's JSON ref
   assert.ok(cut !== null && !lone.test(cut.replace(/😀/g, "")), cut ?? "");
   assert.equal(text("half \uD83D of one", 120), "half  of one");
   assert.equal(safePath(`/${"c".repeat(254)}😀`).length, 255);
+});
+
+test("safePath never keeps a path a browser reads as another site", () => {
+  assert.equal(safePath("//evil.example/x"), "/");
+  assert.equal(safePath("/\\evil.example/x"), "/");
+  assert.equal(safePath("/\t/evil.example/x"), "/");
+  assert.equal(safePath("/\n/evil.example"), "/");
+  assert.equal(safePath("/products/connect"), "/products/connect");
+});
+
+test("sameSitePath allows only a path on this site", () => {
+  assert.equal(sameSitePath("/products/connect"), true);
+  assert.equal(sameSitePath("/"), true);
+  for (const bad of ["//evil.example/admin", "/\\evil.example", "/\t/evil.example", "https://evil.example/", "javascript:alert(1)", "evil", ""]) {
+    assert.equal(sameSitePath(bad), false, bad);
+  }
 });

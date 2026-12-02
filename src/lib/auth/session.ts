@@ -2,6 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import { adminSignedOutAt } from "./admin-sign-out";
 import { SESSION_COOKIE, verifySessionToken } from "./session-token";
 
 /**
@@ -10,10 +11,13 @@ import { SESSION_COOKIE, verifySessionToken } from "./session-token";
  * The page and the data route both call isSignedIn() themselves even though
  * the proxy has already checked: the proxy is a second gate, never the only
  * one, and a matcher that changes later must not quietly open the dashboard.
+ * Here a token issued before the last sign out is refused too.
  */
 export async function isSignedIn(): Promise<boolean> {
   const jar = await cookies();
-  return verifySessionToken(jar.get(SESSION_COOKIE)?.value);
+  const value = jar.get(SESSION_COOKIE)?.value;
+  if (!verifySessionToken(value)) return false;
+  return verifySessionToken(value, await adminSignedOutAt());
 }
 
 /** The cookie's flags. httpOnly so no script can read it, lax so a link from

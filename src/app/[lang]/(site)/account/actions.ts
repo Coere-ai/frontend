@@ -110,6 +110,34 @@ export async function makeAdmin(_prev: FormState, form: FormData): Promise<FormS
   return { error: null, notice: done.notice };
 }
 
+/**
+ * Accepts one of the person's own invites. A device token may not, since
+ * the membership and the memory it sends would outlive the token
+ * (src/lib/v1/web-only.ts), so this is where it happens.
+ */
+export async function acceptOrgInvite(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await getUser();
+  if (!user) return failed(SIGNED_OUT);
+  const inviteId = form.get("inviteId");
+  if (!isUuid(inviteId)) return failed(UNAVAILABLE);
+  const done = await runOrgCommand(user.id, await headers(), { action: "accept", inviteId }).catch(() => null);
+  if (!done) return failed(UNAVAILABLE);
+  if (!done.ok) return failed(done.message);
+  revalidatePath("/account");
+  return { error: null, notice: done.notice ?? "You joined the organization." };
+}
+
+/** Turns Share my memory on. Turning it off works from Coere as well. */
+export async function shareMemoryOn(): Promise<FormState> {
+  const user = await getUser();
+  if (!user) return failed(SIGNED_OUT);
+  const done = await runOrgCommand(user.id, await headers(), { action: "share", on: true }).catch(() => null);
+  if (!done) return failed(UNAVAILABLE);
+  if (!done.ok) return failed(done.message);
+  revalidatePath("/account");
+  return { error: null, notice: done.notice };
+}
+
 /** Deletes the account once the person signed in moments ago and typed their own username, then signs this browser out. */
 export async function deleteAccountAction(_prev: FormState, form: FormData): Promise<FormState> {
   const user = await getUser();

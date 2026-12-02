@@ -26,11 +26,16 @@ describe("orgNeedsWeb", () => {
     assert.equal(orgNeedsWeb({ action: "role", userId: ID, role: "admin" }), true);
   });
 
+  it("holds back joining an organization and turning sharing on, which outlive a revoked token", () => {
+    assert.equal(orgNeedsWeb({ action: "accept", inviteId: ID }), true);
+    assert.equal(orgNeedsWeb({ action: "share", on: true }), true);
+  });
+
   it("lets every other action through", () => {
     assert.equal(orgNeedsWeb({ action: "role", userId: ID, role: "member" }), false);
     assert.equal(orgNeedsWeb({ action: "remove", userId: ID }), false);
-    assert.equal(orgNeedsWeb({ action: "accept", inviteId: ID }), false);
-    assert.equal(orgNeedsWeb({ action: "share", on: true }), false);
+    assert.equal(orgNeedsWeb({ action: "share", on: false }), false);
+    assert.equal(orgNeedsWeb({ action: "decline", inviteId: ID }), false);
     assert.equal(orgNeedsWeb({ action: "leave" }), false);
     assert.equal(orgNeedsWeb({ action: "revoke-invite", inviteId: ID }), false);
   });

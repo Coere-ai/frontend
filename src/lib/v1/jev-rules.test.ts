@@ -36,3 +36,24 @@ describe("a Jev call's worst case", () => {
     assert.ok(jevWorstMicros("jev-1.14.0", 0) > 0);
   });
 });
+
+describe("what goes on to Jev", () => {
+  it("is the body Coere checked, written out again, never the caller's bytes", async () => {
+    const { jevForwardBody, jevModel } = await import("./jev-rules");
+    // A name given twice: JSON.parse keeps the last, another parser may keep the first.
+    const raw = '{"model":"jev-9-expensive","model":"jev-1.14.0","items":[{"text":"hi"}]}';
+    const value: unknown = JSON.parse(raw);
+    assert.equal(jevModel(value), "jev-1.14.0");
+    const sent = new TextDecoder().decode(jevForwardBody(value));
+    assert.equal(sent, '{"model":"jev-1.14.0","items":[{"text":"hi"}]}');
+    assert.ok(!sent.includes("jev-9-expensive"));
+  });
+
+  it("is what the Jev route sends and holds for", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const route = readFileSync(join(process.cwd(), "src/app/api/v1/jev/v1/systemone/route.ts"), "utf8");
+    assert.ok(!route.includes("body.bytes"), "the route never forwards or prices the raw bytes");
+    assert.ok(route.includes("jevForwardBody("));
+  });
+});

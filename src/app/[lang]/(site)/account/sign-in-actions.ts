@@ -4,7 +4,8 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 import { parseDisplayName } from "@/lib/account/display-name";
-import { currentPasswordRefusal, newPasswordProblem, passwordRefusal, UNAVAILABLE } from "@/lib/account/password-change";
+import { revokeAllDevices } from "@/lib/account/devices";
+import { currentPasswordRefusal, newPasswordProblem, passwordRefusal, signOutDevices, UNAVAILABLE } from "@/lib/account/password-change";
 import { setUsername } from "@/lib/account/username";
 import { checkCurrentPassword } from "@/lib/auth/current-password";
 import { normalizeUsername, usernameProblem } from "@/lib/auth/identity";
@@ -77,7 +78,8 @@ export async function saveUsername(_prev: FieldState, form: FormData): Promise<F
 
 /**
  * Changes the password with `auth.updateUser` on the person's own session,
- * after the current password. Supabase's Secure password change is off (docs/launch.md 4), so nothing
+ * after the current password, then revokes every Coere browser of the
+ * account, so a device token copied before the change stops working. Supabase's Secure password change is off (docs/launch.md 4), so nothing
  * is emailed; should Supabase still want a recent sign in, the form says to
  * sign in again.
  */
@@ -95,5 +97,13 @@ export async function savePassword(_prev: FieldState, form: FormData): Promise<F
   const { error } = await (await sessionClient()).auth.updateUser({ password });
   if (error) return { error: passwordRefusal(error.code), notice: null };
   await logSecurityEvent("password_set", { userId: user.id, headers: head });
-  return { error: null, notice: "Password changed. Use it the next time you sign in." };
+  // A device token never expires, so one copied before the change must not outlive it.
+  const notice = await signOutDevices(user.id, {
+    revokeAll: revokeAllDevices,
+    logRevoked: async () => {
+      await logSecurityEvent("device_revoked", { userId: user.id, headers: head });
+    },
+  });
+  revalidatePath("/account");
+  return { error: null, notice };
 }

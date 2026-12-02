@@ -1,3 +1,4 @@
+import { sameSitePath } from "@/lib/analytics/ingest/validate";
 import type { PageOption } from "@/lib/analytics/types";
 
 /**
@@ -32,7 +33,8 @@ export function ScopeBar({
         </p>
       </div>
       <div className="flex items-center gap-2">
-        <a
+        {/* Only a path on this site gets a link: a stored or typed `//host` would open another site. */}
+        {sameSitePath(page) ? <a
           href={page}
           target="_blank"
           rel="noopener noreferrer"
@@ -40,7 +42,7 @@ export function ScopeBar({
           style={{ borderColor: "var(--color-border)" }}
         >
           Open page
-        </a>
+        </a> : null}
         <button
           type="button"
           onClick={onClear}

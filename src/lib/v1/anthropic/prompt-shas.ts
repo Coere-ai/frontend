@@ -54,7 +54,23 @@ export const PROMPT_SHAS: Readonly<Record<string, string>> = {
 /**
  * `report`: a message whose first system block is not listed is logged by
  * its SHA and let through. `enforce`: it is refused as a bad request. The
- * check ships in `report` until every v2 to v4 prompt is confirmed in the
- * logs; enforcing is then this one line.
+ * check ships in `report` for paid plans until every v2 to v4 prompt is
+ * confirmed in the logs; enforcing for them is then this one line. The
+ * free plan, where a scripted sign up costs nothing, is held to `enforce`
+ * now (FREE_PROMPT_CHECK, docs/security.md 11): every system prompt in
+ * coere-v2's prompt registries (the memory, Actions and Solution prompts)
+ * hashes to a SHA listed above, and every way the extension sends one puts
+ * it alone in one system block.
  */
 export const PROMPT_CHECK: "report" | "enforce" = "report";
+export const FREE_PROMPT_CHECK: "report" | "enforce" = "enforce";
+
+/**
+ * The shape every listed prompt is sent in, bound with it: the system is
+ * the prompt alone (a string, or one text block), so no second block can
+ * carry other instructions, and max_tokens is given and at most 16,000, the
+ * extension's own ceiling (MAX_TOKENS in coere-v2's ai/client.ts; every
+ * job, Actions and Cori call sends that or less). The same for every id,
+ * since every prompt goes through the same few request builders.
+ */
+export const KNOWN_MAX_TOKENS = 16_000;

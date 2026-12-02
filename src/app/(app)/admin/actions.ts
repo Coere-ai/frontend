@@ -4,7 +4,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { configuredCredentials, credentialsMatch, wrongGuessDelay } from "@/lib/auth/credentials";
-import { cookieOptions } from "@/lib/auth/session";
+import { recordAdminSignOut } from "@/lib/auth/admin-sign-out";
+import { cookieOptions, isSignedIn } from "@/lib/auth/session";
 import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, issueSessionToken } from "@/lib/auth/session-token";
 import { adminSignInFailed, adminSignInGate } from "@/lib/auth/sign-in-limit";
 import { isAllowedIp } from "@/lib/security/allow";
@@ -68,7 +69,13 @@ export async function signIn(_prev: SignInState, formData: FormData): Promise<Si
   redirect("/admin");
 }
 
+/**
+ * Clears the cookie and, for a signed in operator, records the moment, so
+ * a copy of the cookie stops working too. A request without a valid
+ * session only clears its own cookie: it cannot sign the operator out.
+ */
 export async function signOut(): Promise<void> {
+  if (await isSignedIn()) await recordAdminSignOut();
   const jar = await cookies();
   jar.set(SESSION_COOKIE, "", cookieOptions(0));
   redirect("/");

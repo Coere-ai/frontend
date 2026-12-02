@@ -44,12 +44,32 @@ export function safeReferrer(ref: unknown): string | null {
   }
 }
 
+/** A stand in origin: a path that resolves anywhere else names another site. */
+const HERE = "https://coere.invalid";
+
+/**
+ * True only for a path on this site. A browser reads `//host/x` and `/\host`
+ * as another site, and drops tabs and newlines first, so `/\t/host` is one
+ * too; the URL parser applies the same rules, so a path is kept only when it
+ * resolves to the same origin. The admin analytics link and the page scope
+ * both ask this before they use a stored or typed path.
+ */
+export function sameSitePath(path: string): boolean {
+  if (!path.startsWith("/")) return false;
+  try {
+    return new URL(path, HERE).origin === HERE;
+  } catch {
+    return false;
+  }
+}
+
 /** Normalise the path so "top pages" groups. A query string makes every
- *  campaign link its own row and a trailing slash splits one page in two. */
+ *  campaign link its own row and a trailing slash splits one page in two.
+ *  A path a browser would read as another site is stored as "/". */
 export function safePath(path: unknown): string {
   if (typeof path !== "string") return "/";
   const clean = path.split("?")[0]!.split("#")[0]!.trim();
-  if (!clean.startsWith("/")) return "/";
+  if (!sameSitePath(clean)) return "/";
   const trimmed = clean.length > 1 ? clean.replace(/\/+$/, "") : clean;
   return wellFormed((trimmed || "/").slice(0, 256)) || "/";
 }

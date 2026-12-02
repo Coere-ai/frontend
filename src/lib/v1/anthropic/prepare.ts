@@ -4,7 +4,7 @@ import { readBody } from "../body";
 import type { AnthropicCase } from "./errors";
 import { checkBatchBody, checkBeta, checkParams, promptSha } from "./params";
 import type { AnthropicOp } from "./paths";
-import { PROMPT_CHECK, PROMPT_SHAS } from "./prompt-shas";
+import { FREE_PROMPT_CHECK, KNOWN_MAX_TOKENS, PROMPT_CHECK, PROMPT_SHAS } from "./prompt-shas";
 import { batchWorstCaseMicros, expectedCaseMicros, worstCaseMicros } from "./worst-case";
 
 /**
@@ -47,6 +47,15 @@ export interface PromptRules {
 }
 
 const SITE_RULES: PromptRules = { prompts: PROMPT_SHAS, mode: PROMPT_CHECK };
+const FREE_RULES: PromptRules = { prompts: PROMPT_SHAS, mode: FREE_PROMPT_CHECK };
+
+/** Paid plans whose misses are only reported for now; every other plan, Free and any the site does not know, is enforced. */
+const REPORTED_PLANS: ReadonlySet<string> = new Set(["plus", "team"]);
+
+/** The prompt rules for an account's plan. */
+export function rulesFor(planId: string): PromptRules {
+  return REPORTED_PLANS.has(planId) ? SITE_RULES : FREE_RULES;
+}
 
 /** The most prompt misses one account logs from one instance in MISS_WINDOW_MS. */
 export const MISSES_PER_ACCOUNT = 5;
@@ -69,17 +78,26 @@ function shouldLog(account: string, sha: string): boolean {
 const accountTag = (account: string) => createHash("sha256").update(account, "utf8").digest("hex").slice(0, 12);
 
 /**
- * True when every request opens with a listed prompt, or the check only
- * reports. A miss is logged by the prompt's SHA and the account's short
- * hash, never the prompt's text or the account's id.
+ * True when every request opens with a listed prompt in its bound shape, or
+ * the check only reports. A miss is logged by the prompt's SHA (with
+ * `:shape` when the prompt is listed but the shape is not) and the
+ * account's short hash, never the prompt's text or the account's id.
  */
+/** True when the request is sent the way the extension sends a listed prompt (prompt-shas.ts): the prompt alone, and its output ceiling. */
+function inShape(params: Record<string, unknown>): boolean {
+  const { system, max_tokens: maxTokens } = params;
+  const alone = typeof system === "string" || (Array.isArray(system) && system.length === 1);
+  return alone && typeof maxTokens === "number" && maxTokens <= KNOWN_MAX_TOKENS;
+}
+
 function promptsKnown(requests: Record<string, unknown>[], rules: PromptRules, account: string): boolean {
   let known = true;
   for (const params of requests) {
     const sha = promptSha(params);
-    if (sha !== null && Object.hasOwn(rules.prompts, sha)) continue;
+    const listed = sha !== null && Object.hasOwn(rules.prompts, sha);
+    if (listed && inShape(params)) continue;
     known = false;
-    const key = sha ?? "none";
+    const key = listed ? `${sha}:shape` : (sha ?? "none");
     if (shouldLog(account, key)) console.error(`system prompt not one of coere's (${rules.mode})`, key, "account", accountTag(account));
   }
   return known || rules.mode === "report";

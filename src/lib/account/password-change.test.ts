@@ -50,3 +50,44 @@ describe("currentPasswordRefusal", () => {
     assert.equal(currentPasswordRefusal("unavailable"), UNAVAILABLE);
   });
 });
+
+describe("after a password change", () => {
+  it("revokes every device token, so one issued before the change is refused afterwards", async () => {
+    const { signOutDevices } = await import("./password-change");
+    // Two device tokens of the account, as device_auth reads them: refused once revoked_at is set.
+    const devices = [{ token: "t1", revokedAt: null as string | null }, { token: "t2", revokedAt: null as string | null }];
+    const deviceAuth = (token: string) => devices.some((d) => d.token === token && d.revokedAt === null);
+    assert.equal(deviceAuth("t1"), true);
+    let logged = 0;
+    const notice = await signOutDevices("u1", {
+      async revokeAll(userId) {
+        assert.equal(userId, "u1");
+        const live = devices.filter((d) => d.revokedAt === null);
+        for (const d of live) d.revokedAt = "now";
+        return live.length;
+      },
+      async logRevoked() {
+        logged += 1;
+      },
+    });
+    assert.equal(deviceAuth("t1"), false);
+    assert.equal(deviceAuth("t2"), false);
+    assert.equal(logged, 1);
+    assert.match(notice, /signed out/i);
+  });
+
+  it("says so when the devices could not be revoked", async () => {
+    const { signOutDevices } = await import("./password-change");
+    const notice = await signOutDevices("u1", { revokeAll: () => Promise.reject(new Error("down")), logRevoked: async () => {} });
+    assert.match(notice, /Sign out every browser/);
+  });
+
+  it("is what /account's password change does once the new password is set", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const action = readFileSync(join(process.cwd(), "src/app/[lang]/(site)/account/sign-in-actions.ts"), "utf8");
+    const set = action.indexOf("auth.updateUser({ password })");
+    assert.ok(set > 0);
+    assert.ok(action.indexOf("signOutDevices(", set) > set);
+  });
+});

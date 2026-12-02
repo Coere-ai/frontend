@@ -2,6 +2,8 @@
 
 import { useCallback, useState } from "react";
 
+import { sameSitePath } from "@/lib/analytics/ingest/validate";
+
 const PARAM = "page";
 
 /**
@@ -17,7 +19,7 @@ export function usePageScope(): [string | null, (path: string | null) => void] {
   const [page, setPage] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const initial = new URLSearchParams(window.location.search).get(PARAM);
-    return initial && initial.startsWith("/") ? initial : null;
+    return initial && sameSitePath(initial) ? initial : null;
   });
 
   const choose = useCallback((path: string | null) => {

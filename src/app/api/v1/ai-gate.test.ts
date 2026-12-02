@@ -150,6 +150,12 @@ interface Step {
 
 const db = {
   reserve: { grant: true } as Reserve,
+  /**
+   * The account's plan. The test prompt is not one of Coere's pinned ones,
+   * which only a paid plan's report mode lets through (prepare.ts rulesFor),
+   * so the hold checks run on Plus; the free plan's refusal is checked on its own.
+   */
+  plan: "plus",
   /** Buckets rate_limit_hit refuses. */
   refuse: new Set<string>(),
   steps: [] as Step[],
@@ -203,7 +209,7 @@ before(async () => {
       const fn = url.pathname.slice("/rest/v1/rpc/".length);
       const args = JSON.parse(body || "{}") as Record<string, unknown>;
       db.steps.push({ what: "rpc", name: fn, args });
-      if (fn === "device_auth") return send(200, [DEVICE_ROW]);
+      if (fn === "device_auth") return send(200, [{ ...DEVICE_ROW, plan_id: db.plan }]);
       if (fn === "rate_limit_hit") {
         const allowed = !db.refuse.has(String(args.p_bucket));
         return send(200, { allowed, hits: allowed ? 1 : 99, retry_after: allowed ? 0 : 20 });
@@ -255,6 +261,7 @@ after(async () => {
 
 beforeEach(() => {
   db.reserve = { grant: true };
+  db.plan = "plus";
   db.refuse.clear();
   db.steps = [];
   db.providerDelayMs = 0;
@@ -322,6 +329,14 @@ const REFUSALS: Array<{ name: string; reserve: Reserve; status: number }> = [
 ];
 
 describe("the Anthropic route and the spend hold", () => {
+  it("refuses a free account's message with a prompt that is not Coere's, before any hold or provider call", async () => {
+    db.plan = "free";
+    const res = await anthropic("message");
+    assert.equal(res.status, 400);
+    assert.equal(providerCalls().length, 0);
+    assert.equal(index(isReserve), -1);
+  });
+
   it("lists exactly two calls that start spend", () => {
     assert.deepEqual(Object.keys(CALLS).filter((op) => STARTS_SPEND.has(op as AnthropicOp["op"])).sort(), ["batch_create", "message"]);
   });
