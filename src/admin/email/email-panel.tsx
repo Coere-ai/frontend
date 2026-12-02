@@ -90,8 +90,8 @@ export function EmailPanel() {
     return {
       labels: byDay.map((d) => label(d.day)),
       series: [
-        { id: "all", label: "Emails", color: "var(--color-chart)", values: byDay.map((d) => d.all) },
-        { id: "problems", label: "Bounced or not sent", color: "var(--color-chart-deep)", values: byDay.map((d) => d.problems) },
+        { id: "all", label: "Emails", color: "var(--color-series-1)", values: byDay.map((d) => d.all) },
+        { id: "problems", label: "Bounced or not sent", color: "var(--color-series-2)", values: byDay.map((d) => d.problems) },
       ],
     };
   }, [data]);
