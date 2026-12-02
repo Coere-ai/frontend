@@ -47,15 +47,29 @@ export function passwordProblem(raw: string): string | null {
 }
 
 /**
- * Supabase Auth needs an email for every account, and coere.ai collects
- * none. So the server gives each account a placeholder address at a domain
- * nobody receives mail for, and confirms it itself when it makes the
- * account. The address is never shown: the site shows the username, and
- * sign in turns the username back into the address through `profiles`.
+ * Accounts made before email codes (docs/accounts.md 3.4) hold a
+ * placeholder address at a domain nobody receives mail for, which the
+ * server confirmed itself. Such an account adds a real email, confirmed by
+ * a code, at its next sign in. The placeholder is never shown and never
+ * accepted as an email a person types.
  */
 export const PLACEHOLDER_DOMAIN = "users.coere.ai";
 
 /** The placeholder for a username already in stored form. A suffix keeps it unique when an older account still holds the plain one. */
 export function placeholderEmail(username: string, suffix?: string): string {
   return `${username}${suffix ? `.${suffix}` : ""}@${PLACEHOLDER_DOMAIN}`;
+}
+
+/** True for an older account's placeholder address. */
+export function isPlaceholderEmail(email: string): boolean {
+  return email.toLowerCase().endsWith(`@${PLACEHOLDER_DOMAIN}`);
+}
+
+/** Why an email will not do for an account, in the form's words, or null when it is fine. */
+export function ownEmailProblem(raw: string): string | null {
+  const email = normalizeEmail(raw);
+  if (!raw.trim()) return "Enter your email.";
+  if (!email) return "Enter a whole email, such as name@domain.com.";
+  if (isPlaceholderEmail(email)) return "Use your own email.";
+  return null;
 }

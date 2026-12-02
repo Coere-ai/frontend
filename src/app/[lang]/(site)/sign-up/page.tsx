@@ -14,14 +14,15 @@ import { requireEnglish } from "@/site/i18n/server";
 
 export const metadata: Metadata = {
   title: "Create an account",
-  description: "Make a Coere account with a username and a password.",
+  description: "Make a Coere account with a username, your email and a password.",
   robots: { index: false, follow: false },
 };
 
 const NOTICE_LINK = "font-medium text-neutral-950 underline decoration-neutral-300 underline-offset-[3px] hover:decoration-neutral-950 dark:text-white dark:decoration-white/35 dark:hover:decoration-white";
 
 /**
- * Make an account with a username and a password. A signed in visitor goes
+ * Make an account with a username, an email and a password, confirmed by a
+ * code sent to the email. A signed in visitor goes
  * straight on. One line under the form says what starts on: the memory
  * backup, and usage statistics unless the browser sends Global Privacy
  * Control, with where to change both.
@@ -36,7 +37,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
   const sharing = shareUsageAtSignUp(await headers());
 
   return (
-    <AuthShell eyebrow="Account" title="Create your account" lede="Pick a username and a password. No email needed.">
+    <AuthShell eyebrow="Account" title="Create your account" lede="Pick a username and a password, and give your email. We send a code to it to make sure it is yours.">
       <SignUpForm next={next} />
       <p className="mt-6 text-[14px] leading-relaxed text-neutral-500 dark:text-white/60">
         Your new account starts with the{" "}

@@ -1,0 +1,204 @@
+import "server-only";
+
+import { newPasswordProblem } from "@/lib/account/password-change";
+import { shareUsageAtSignUp } from "@/lib/account/usage-choice";
+import { siteConfig } from "@/lib/site";
+import { addressOf, logSecurityEvent } from "@/lib/security/events";
+import { ipSubject } from "@/lib/security/limit";
+import { securityOnce } from "@/lib/security/once";
+import { supabaseConfigured } from "@/lib/supabase";
+import { accountsConfigured } from "@/lib/supabase/server";
+
+import { checkCode, codeRefusal, maskEmail, NOT_SET_UP, sendCode, sendRefusal } from "./challenge";
+import { createAccount, removeAccount } from "./create-account";
+import { claimDeviceSignUp, currentDevice, EmailMigrationMissing, ensureDevice, gateDeps, trustDevice } from "./device";
+import { overLimit, signUpOverLimit } from "./guard";
+import { normalizeEmail, normalizeUsername, ownEmailProblem, passwordProblem, usernameProblem } from "./identity";
+import { accountByEmail, usernameTaken } from "./lookup";
+import { emailStepsReady, signInBrowser } from "./password-check";
+import { clearPending, readPending, writePending, type Pending } from "./pending";
+import { checkSignUpGate, releaseSignUp, reserveSignUp, type Gate } from "./sign-up-gate";
+import type { SignUpField, SignUpState } from "./sign-up-state";
+
+/**
+ * Making an account (docs/accounts.md 3.2): a username, an email and a
+ * password, then a 6 digit code sent to the email. The account is made only
+ * after the code is right. Until then the step waits in a sealed cookie
+ * (pending.ts) and nothing is stored but the code's hash.
+ *
+ * An email that already has an account gets an email saying so instead of
+ * a code, and the form goes on to the code step all the same, so the form
+ * never says which addresses have accounts. A username is different: it
+ * has to be free, so a taken one is said plainly, as before.
+ *
+ * Each answer is the next form state; null means the account is made and
+ * signed in, and the action redirects to `next`.
+ */
+
+const ROUTE = "/sign-up";
+const UNAVAILABLE = "We could not make the account. Try again in a minute.";
+const NO_EMAIL = "Email is not set up on this site yet, so new accounts cannot be made. Try again later.";
+const TIMED_OUT = "That sign up timed out. Fill in the form again.";
+
+function gateRefusal(gate: Exclude<Gate, { ok: true }>, deviceId: string | null): string {
+  if (gate.reason === "device") {
+    return `This browser already made a Coere account, and each device may make one. Sign in to it instead. If you need another account, write to ${siteConfig.email} and give this reference: ${deviceId}.`;
+  }
+  if (gate.reason === "address_day") return "Too many accounts were made from this network today. Try again tomorrow.";
+  return "Your browser did not keep the cookie sign up needs. Allow cookies for coere.ai and try again.";
+}
+
+async function refuseGate(gate: Exclude<Gate, { ok: true }>, deviceId: string | null, headers: Headers): Promise<string> {
+  if (gate.reason !== "no_device" && securityOnce.firstIn(`sign_up_refused:${gate.reason}:${ipSubject(addressOf(headers))}`, 3600_000)) {
+    const reason = gate.reason === "device" ? `One account per device. Device ${deviceId}` : "Accounts per address a day";
+    await logSecurityEvent("sign_up_refused", { headers, route: ROUTE, reason });
+  }
+  return gateRefusal(gate, deviceId);
+}
+
+export async function startSignUp(prev: SignUpState, form: FormData, headers: Headers): Promise<SignUpState> {
+  const rawUsername = String(form.get("username") ?? "").trim().slice(0, 64);
+  const rawEmail = String(form.get("email") ?? "").trim().slice(0, 254);
+  const password = String(form.get("password") ?? "");
+  const confirm = String(form.get("confirm") ?? "");
+  const base: SignUpState = { ...prev, step: "form", username: rawUsername, email: rawEmail, sentTo: null, errors: {}, error: null, notice: null };
+
+  const errors: Partial<Record<SignUpField, string>> = {};
+  const usernameIssue = rawUsername ? usernameProblem(rawUsername) : "Pick a username.";
+  if (usernameIssue) errors.username = usernameIssue;
+  const emailIssue = ownEmailProblem(rawEmail);
+  if (emailIssue) errors.email = emailIssue;
+  const passwordIssue = passwordProblem(password);
+  if (passwordIssue) errors.password = passwordIssue;
+  else {
+    const confirmIssue = newPasswordProblem(password, confirm);
+    if (confirmIssue) errors.confirm = confirmIssue;
+  }
+  const username = normalizeUsername(rawUsername);
+  const email = normalizeEmail(rawEmail);
+  if (Object.keys(errors).length > 0 || !username || !email) return { ...base, errors };
+
+  if (!accountsConfigured() || !supabaseConfigured()) {
+    console.error("[accounts] SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and SUPABASE_SECRET_KEY must be set for sign up");
+    return { ...base, error: "Making an account is not available right now. Try again later." };
+  }
+  if (!emailStepsReady()) return { ...base, error: NO_EMAIL };
+  if ((await overLimit(headers, username)) || (await signUpOverLimit(headers))) return { ...base, error: "Too many tries. Wait a few minutes and try again." };
+
+  try {
+    const deviceId = await ensureDevice();
+    const gate = await checkSignUpGate(gateDeps, deviceId, addressOf(headers));
+    if (!gate.ok) return { ...base, error: await refuseGate(gate, deviceId, headers) };
+    if (await usernameTaken(username)) return { ...base, errors: { username: "That username is taken." } };
+    const decoy = (await accountByEmail(email)) !== null;
+    const sent = await sendCode({ purpose: "sign_up", email, userId: null, headers, route: ROUTE, decoy });
+    if (!sent.ok) {
+      // A code went out a moment ago for this same sign up (the page was reloaded): open its code step again.
+      if (sent.reason === "wait") {
+        const held = await pendingSignUp();
+        if (held && held.email === email && held.username === username) {
+          await writePending({ ...held, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers) });
+          return { ...base, step: "code", sentTo: maskEmail(email), notice: null };
+        }
+      }
+      return { ...base, error: sent.reason === "not_set_up" ? NO_EMAIL : sendRefusal(sent) };
+    }
+    await writePending({ step: "sign_up", codeId: sent.codeId, username, email, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers) });
+    return { ...base, step: "code", sentTo: maskEmail(email), notice: null };
+  } catch (error) {
+    if (error instanceof EmailMigrationMissing) return { ...base, error: NO_EMAIL };
+    console.error("sign up not started", error instanceof Error ? error.message : "");
+    return { ...base, error: UNAVAILABLE };
+  }
+}
+
+async function pendingSignUp(): Promise<Extract<Pending, { step: "sign_up" }> | null> {
+  const p = await readPending();
+  return p?.step === "sign_up" ? p : null;
+}
+
+const timedOut = (prev: SignUpState): SignUpState => ({ ...prev, step: "form", sentTo: null, errors: {}, error: TIMED_OUT, notice: null });
+
+/** The code step. Null when the account is made and signed in. */
+export async function finishSignUp(prev: SignUpState, form: FormData, headers: Headers): Promise<SignUpState | null> {
+  const pending = await pendingSignUp();
+  if (!pending) return timedOut(prev);
+  const base: SignUpState = { ...prev, step: "code", username: pending.username, email: pending.email, sentTo: maskEmail(pending.email), errors: {}, error: null, notice: null };
+  if (!emailStepsReady()) return { ...base, error: NO_EMAIL };
+
+  try {
+    const checked = await checkCode({ codeId: pending.codeId, purpose: "sign_up", typed: form.get("code"), userId: null, headers, route: ROUTE });
+    if (!checked.ok) return { ...base, errors: { code: codeRefusal(checked.reason) } };
+
+    // The device and the address are checked again: another sign up from them may have finished in the meantime.
+    const deviceId = await currentDevice();
+    const gate = await checkSignUpGate(gateDeps, deviceId, addressOf(headers));
+    if (!gate.ok) {
+      await clearPending();
+      return { ...base, step: "form", sentTo: null, error: await refuseGate(gate, deviceId, headers) };
+    }
+    // The address's place for today is taken in one step before the account
+    // is made, so sign ups finishing at the same moment cannot all pass a
+    // count read before any of them was made.
+    if (!(await reserveSignUp(gateDeps, addressOf(headers)))) {
+      await clearPending();
+      return { ...base, step: "form", sentTo: null, error: await refuseGate({ ok: false, reason: "address_day" }, deviceId, headers) };
+    }
+    let made: Awaited<ReturnType<typeof createAccount>>;
+    try {
+      made = await createAccount(pending.username, pending.email, pending.password, { shareUsage: pending.shareUsage });
+    } catch (error) {
+      await releaseSignUp(gateDeps, addressOf(headers));
+      throw error;
+    }
+    if (!made.ok) {
+      await releaseSignUp(gateDeps, addressOf(headers));
+      await clearPending();
+      if (made.reason === "taken") return { ...base, step: "form", sentTo: null, errors: { username: "That username is taken." } };
+      if (made.reason === "email_taken") return { ...base, step: "form", sentTo: null, errors: { email: "That email already has an account. Sign in instead." } };
+      if (made.reason === "weak_password") return { ...base, step: "form", sentTo: null, errors: { password: "Pick a stronger password." } };
+      return { ...base, error: UNAVAILABLE };
+    }
+    const claimed = await claimDeviceSignUp(deviceId as string, made.userId, gate.deviceLifted).catch(() => false);
+    if (!claimed) {
+      await removeAccount(made.userId);
+      await releaseSignUp(gateDeps, addressOf(headers));
+      await clearPending();
+      return { ...base, step: "form", sentTo: null, error: gateRefusal({ ok: false, reason: "device" }, deviceId) };
+    }
+    await logSecurityEvent("sign_up", { userId: made.userId, headers, route: ROUTE });
+    await trustDevice(made.userId, deviceId as string);
+    await clearPending();
+
+    if (!(await signInBrowser(made.email, pending.password))) {
+      return { ...base, step: "form", sentTo: null, error: "Your account is ready, but signing in did not work. Sign in with it now." };
+    }
+    await logSecurityEvent("sign_in", { userId: made.userId, headers, route: ROUTE });
+    return null;
+  } catch (error) {
+    console.error("sign up not finished", error instanceof Error ? error.message : "");
+    return { ...base, error: UNAVAILABLE };
+  }
+}
+
+/** Sends a new code for the sign up waiting in the cookie, at most one a minute. */
+export async function resendSignUpCode(prev: SignUpState, headers: Headers): Promise<SignUpState> {
+  const pending = await pendingSignUp();
+  if (!pending) return timedOut(prev);
+  const base: SignUpState = { ...prev, step: "code", sentTo: maskEmail(pending.email), errors: {}, error: null, notice: null };
+  try {
+    const decoy = (await accountByEmail(pending.email)) !== null;
+    const sent = await sendCode({ purpose: "sign_up", email: pending.email, userId: null, headers, route: ROUTE, decoy });
+    if (!sent.ok) return { ...base, error: sent.reason === "not_set_up" ? NOT_SET_UP : sendRefusal(sent) };
+    await writePending({ ...pending, codeId: sent.codeId });
+    return { ...base, notice: `A new code is on its way to ${maskEmail(pending.email)}.` };
+  } catch {
+    return { ...base, error: UNAVAILABLE };
+  }
+}
+
+/** Back to the form, forgetting the step in the cookie. */
+export async function restartSignUp(prev: SignUpState): Promise<SignUpState> {
+  await clearPending();
+  return { ...prev, step: "form", sentTo: null, errors: {}, error: null, notice: null };
+}

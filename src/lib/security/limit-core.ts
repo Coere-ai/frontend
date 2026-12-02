@@ -82,6 +82,34 @@ export const LIMITS = {
   "ai.ip": { max: 6000, windowSeconds: 60 },
   "ai.user": { max: 3000, windowSeconds: 60 },
   "ai.user_day": { max: 200_000, windowSeconds: 86400 },
+  /** Accounts made from one address a day (docs/accounts.md 3.2). Taken before the account is made, given back when making it fails. */
+  "sign_up.ip_day": { max: 3, windowSeconds: 86400 },
+   * Email codes (docs/security.md 10). Codes anyone can ask for without a
+   * password (sign up, reset) are kept apart from codes that follow a right
+   * password (sign in, adding an email), so nobody can spend an owner's
+   * sign in codes by asking for resets. Per address: 10 an hour without a
+   * password, 40 an hour after one, so a class behind one school address
+   * still gets its sign in codes.
+  "email_code.ip": { max: 10, windowSeconds: 3600 },
+  "email_code.ip_signed": { max: 40, windowSeconds: 3600 },
+  /** Sign in codes to an account's own email: 5 an hour and 15 a day, so codes guessed at 5 tries each stay far below one in a million a day. */
+  "email_code.email": { max: 5, windowSeconds: 3600 },
+  "email_code.email_day": { max: 15, windowSeconds: 86400 },
+   * Every other code to one email address (sign up, reset, adding an email,
+   * and the emails that say an address already has an account): 3 an hour
+   * from one address to one email, and 20 a day to one email from anywhere.
+  "email_code.pair": { max: 3, windowSeconds: 3600 },
+  "email_code.open_day": { max: 20, windowSeconds: 86400 },
+  /** Addresses an older account may try to add, an hour, checked before the address is looked up. */
+  "add_email.user": { max: 10, windowSeconds: 3600 },
+  /** Tries at an email code, per address, on top of each code's own 5. */
+  "code_try.ip": { max: 30, windowSeconds: 15 * 60 },
+  /** Password reset requests, per address. */
+  "reset.ip": { max: 10, windowSeconds: 3600 },
+  /** The admin Email page's check email, per address. */
+  "email_check.ip": { max: 5, windowSeconds: 3600 },
+  /** Resend's delivery webhook, per address. */
+  "email_webhook.ip": { max: 600, windowSeconds: 60 },
 } as const satisfies Record<string, LimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

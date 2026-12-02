@@ -68,6 +68,17 @@ The limits (`LIMITS` in `limit-core.ts`):
 | `ai.ip` | 6,000 a minute | every AI request (Anthropic and Jev routes), per address |
 | `ai.user` | 3,000 a minute | the same, per account |
 | `ai.user_day` | 200,000 a day | the same, per account, answered as a spent daily limit |
+| `sign_up.ip_day` | 3 a day | accounts made per address (read before a sign up, taken in one step right before one is made; section 10) |
+| `email_code.ip` | 10 an hour | email codes that need no password (sign up, reset) per address |
+| `email_code.ip_signed` | 40 an hour | email codes after a right password (sign in, adding an email) per address |
+| `email_code.email`, `email_code.email_day` | 5 an hour, 15 a day | sign in codes to an account's own email |
+| `email_code.pair` | 3 an hour | every other code to one email from one address |
+| `email_code.open_day` | 20 a day | every other code to one email from anywhere |
+| `add_email.user` | 10 an hour | addresses an older account tries to add, counted before the lookup |
+| `code_try.ip` | 30 in 15 minutes | tries at email codes per address, on top of each code's own 5 |
+| `reset.ip` | 10 an hour | password reset requests per address |
+| `email_check.ip` | 5 an hour | the admin Email page's check email |
+| `email_webhook.ip` | 600 a minute | Resend's delivery webhook |
 
 **A username others spent.** `sign_in.user` is checked before the password,
 so a few machines that know a username could spend its 50 and keep its
@@ -75,8 +86,8 @@ owner out. A right password marks the network it came from
 (`sign_in.known`, `src/lib/auth/sign-in-limit.ts`). When the username's
 budget is spent, a try from a marked network is still let through to the
 password check; only its address limit holds. The mark's window is fixed,
-so it lasts up to 7 days from the first sign in that set it. The email
-code step of the next package can replace this with a trusted device.
+so it lasts up to 7 days from the first sign in that set it. A right
+password sets it, also on a new device before its email code.
 
 **The admin password is one shared secret.** A limit per address does not
 stop a guesser with many addresses. Once 30 tries from every address
@@ -396,3 +407,103 @@ only by this site). Private pages keep the nonce policy from the proxy with
 - `checkSignInLimit` and `rememberSignIn` in `src/lib/auth/sign-in-limit.ts`
   take any limiter with `hit` and `peek`; SEC-AUTH can call
   `rememberSignIn` after a right email code too.
+
+## 10. Email codes, devices and the email log
+
+Migration `20261203100000_email_auth`, runs after the security core.
+
+- **Codes.** Six digits from `crypto.randomInt`, 10 minutes, 5 tries, used
+  once, one new code a minute per step and address. A new code ends the
+  older one only once its email went out (`auth_code_supersede`), so a
+  send that fails leaves the code already in the inbox working. `auth_codes` keeps HMAC-SHA256 of the code's id and the code,
+  keyed by a key made from `SECURITY_SALT`; the email address is a keyed
+  hash too. `auth_code_take` counts the try in the database first and hands
+  back the hash; the server compares it in constant time
+  (`src/lib/auth/code.ts`), and `auth_code_use` lets only the first right
+  try through. With 5 tries a code and at most 15 sign in codes and 20
+  other codes a day to one address, a guesser gets at most 175 tries a day
+  at a million values.
+- **Two code budgets.** Codes anyone can ask for without a password (sign
+  up, reset, adding an email, and every "already has an account" email)
+  count per email and address pair (3 an hour) and per email (20 a day).
+  Sign in codes, which follow a right password, have their own per email
+  budget (5 an hour, 15 a day). Asking for resets or signing up with
+  someone's address cannot spend that person's sign in codes. Someone with
+  7 or more addresses can still spend one email's 20 other codes a day,
+  which holds back its resets for the day; sign in is untouched, and the
+  operator can set a password by hand.
+- **Nothing waits on the server.** Between the form and the code, the step
+  (the password included, for sign up and a new device) rides in
+  `coere_pending`, AES-256-GCM sealed with its own key, HttpOnly,
+  SameSite=Strict, 15 minutes. The account is made only after a right code.
+- **No oracle.** Sign up with an email that has an account sends "you
+  already have an account" instead of a code and still shows the code step;
+  adding an email another account holds works the same way, and one account
+  may try 10 addresses an hour. Reset always answers the same words after
+  at least 2.5 seconds and sets the same step cookie, a failed send
+  included; its email goes after the answer (`after`), so Resend's speed
+  never shows, and before the migration it says email is not set up for
+  every name alike. Sign in sends a code only after a right password, and
+  sets the device cookie before the lookup, so a wrong name and a wrong
+  password set the same cookies and wait alike.
+- **One account per device.** `coere_device`: 16 random bytes and an
+  HMAC-SHA256 signature, HttpOnly, 400 days. `device_sign_ups` keeps the
+  limiter's keyed hash of the id, so `security_lifted('device', ...)` and
+  the console's lift name the same key. A deleted account keeps its device
+  marked. Accounts per address a day use `sign_up.ip_day`; the address lift
+  lets an address past it. Both are checked when the code is sent and again
+  when the account is made, where the day's place is taken in one limiter
+  step before the account is made and given back if it is not, so sign ups
+  finishing at once cannot all read a count below 3.
+- **Trusted devices.** A right code trusts the device while the account
+  signs in on it once every 30 days. A reset forgets them all.
+- **Events.** `code_sent`, `code_failed` (suspicious, at most once a minute
+  per address), `sign_up_refused` (suspicious, at most once an hour per
+  address and reason, naming the device id so the operator can lift it),
+  `password_reset`, `email_set`, `device_trusted`, `email_bounced` (from the
+  webhook) and `email_failed`. None gets an automatic block: the limits
+  above already throttle each step. No row holds a code, a password or an
+  email body.
+- **The email log.** `email_log` keeps the address, kind, status and
+  Resend's id for 90 days, for the admin Email page. Never the body or the
+  code. The webhook at `/api/email/resend` reads only events signed with
+  `RESEND_WEBHOOK_SECRET` (Svix: HMAC-SHA256 over id, time and body, 5
+  minutes either way), and moves a message's status forward only.
+- **Upkeep.** `email_auth_upkeep()` deletes codes a day old, devices not
+  used in 30 days and log rows past 90 days. `auth_code_start` runs it now
+  and then; with pg_cron it runs every hour.
+
+What this cannot do: clearing cookies, a new browser profile or a new
+network gets around one account per device and the per address day. An
+email code proves an inbox, not a person. The checks use the local sink and
+the stand in for Supabase; they prove the logic, not Resend's delivery or
+the live project's settings.
+
+Decisions:
+
+- **The password waits in a sealed cookie, not the database.** The brief
+  says the account is made only after a right code. Sealing keeps the
+  password off every table and log; the cookie is HttpOnly, Strict and gone
+  in 15 minutes.
+- **Codes are compared in TypeScript.** The database counts the try
+  atomically and hands back the hash, so the comparison never depends on
+  how Postgres compares text.
+- **A trusted device slides.** Trusted while used once every 30 days, as
+  the brief words it ("a device this account has not used in the last 30
+  days"), rather than a fixed 30 days from the code.
+- **Sign up without a cookie is refused.** A browser that keeps no cookie
+  would be a new device on every try.
+- **Email off means codes off, not sign in off.** Without Resend, sign up
+  is closed and sign in works with the password alone, so a missing key
+  never locks everyone out.
+- **Sending fails closed.** When Resend refuses a code on a new device, the
+  sign in waits; it never skips the code.
+- **A reload reopens the code step.** A second sign in or sign up within a
+  code's minute opens the code step of the code already sent, read from
+  the sealed step cookie, instead of refusing.
+- **Confirm email on in Supabase.** Off, a signed in person could change
+  their own address straight through Supabase with no code.
+- **The extension gets no install id.** It has no sign in of its own: it
+  connects from a signed in coere.ai tab, where the device cookie already
+  applies. Sending an install id would need an extension change, and the
+  extension's rule is no change in this package.

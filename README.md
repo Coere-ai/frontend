@@ -86,7 +86,7 @@ pictures: [the site](docs/screenshots/site/README.md),
     <td width="50%">
       <img src="docs/screenshots/site/sign-in.webp" alt="Sign in to Coere on near black, with a username and a password in a dark glass card, maya_collins typed, beside Coere's line and Cori on blue" />
       <br />
-      <sub>Sign in with a username and a password. No email is asked for.</sub>
+      <sub>Sign in with a username or email and a password. A new device also gets a code by email.</sub>
     </td>
   </tr>
   <tr>
@@ -375,23 +375,26 @@ and a test keeps it that way.
 
 ## Accounts
 
-People make an account at `/sign-up` with a username and a password and
-sign in with them at `/sign-in`, through Supabase Auth. coere.ai collects
-no email and sends none. `docs/accounts.md` is the contract for all of it;
-this section is what the owner sets up by hand.
+People make an account at `/sign-up` with a username, an email and a
+password, confirmed by a 6 digit code sent to the email, and sign in at
+`/sign-in` with a username or email and the password, through Supabase
+Auth. A device the account has not used in 30 days also gets a code.
+coere.ai sends its own codes through Resend; Supabase sends no mail.
+`docs/accounts.md` section 3 is the contract, `docs/security.md` section 10
+the security side, and this section is what the owner sets up by hand.
 
 - The server makes each account with the secret key
-  (`auth.admin.createUser`), at a placeholder address,
-  `<username>@users.coere.ai`, already confirmed, so Supabase never sends a
-  confirmation. The address is never shown; every page shows the username.
-  Sign in turns the username back into that address through `profiles`.
-- A forgotten password has no reset email. The person writes to the
-  contact email, and the operator sets a new one (or a new username) on
-  `/admin/users`, which logs `admin_set_password` (or
-  `admin_set_username`) for that account.
+  (`auth.admin.createUser`) only after the code is right, already
+  confirmed, so Supabase never sends a confirmation. Each browser makes one
+  account, and each network 3 a day, unless the operator lifts it.
+- A forgotten password is reset at `/reset-password` with a code. Accounts
+  made before email codes hold a placeholder address,
+  `<username>@users.coere.ai`, and add their own email at their next sign
+  in; until then the operator sets a new password on `/admin/users`.
 - Changing the username or the password on `/account` asks for the
-  current password, since a session lasts 400 days and there is no email
-  to win an account back with.
+  current password, since a session lasts 400 days.
+- `/admin/email` shows every email sent with its status, bounces, the
+  sending domain and a check email.
 
 - Every Supabase call runs on the server. The browser never talks to
   Supabase, so the content security policy keeps `connect-src 'self'`.
@@ -481,7 +484,10 @@ copied here.
 | `SUPABASE_PUBLISHABLE_KEY` | The project's publishable key, used by the server's session client. Not `NEXT_PUBLIC_`: only the server uses it |
 | `COERE_STORE_URL` | Where Add to Chrome on `/install` leads once Coere Connect is out: its Chrome Web Store listing. Unset, a search of the store for Coere |
 | `COERE_EXTENSION_IDS` | The extension ids allowed to connect and to be framed at `/dashboard`, comma separated. Unset, any id may connect outside production and none in production |
-| `SECURITY_SALT` | A long random string, the key for the address hash in `security_events` |
+| `SECURITY_SALT` | A long random string, the key for the address hash in `security_events`, the limiter's keys, the email code hashes, the device cookie's signature and the sealed pending step |
+| `RESEND_API_KEY` | Resend's API key, for the email codes. Unset, sign up says email is not set up and sign in works with the password alone |
+| `EMAIL_FROM` | The sender, such as `Coere <no-reply@coere.ai>`, on a domain verified in Resend |
+| `RESEND_WEBHOOK_SECRET` | Optional. The signing secret of the Resend webhook to `/api/email/resend`, for deliveries and bounces |
 
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are the same as for the analytics
 below.
@@ -495,12 +501,13 @@ below.
   switch does not stop; off, nobody can make one straight through Supabase
   around the site's username rules and limits.
 - **Authentication, Sign In / Providers, Email**: on, since Supabase keeps
-  the placeholder email for each account and password sign in runs through
-  it. **Confirm email** may then be on or off, since the server confirms
-  each account when it makes it. **Minimum password length** 10.
+  each account's email and password sign in runs through it. **Confirm
+  email** on, so nobody changes their address straight through Supabase
+  without a code (the server confirms each account itself). **Minimum
+  password length** 10.
 - **Authentication, Sign In / Providers, Email, Secure password change**:
-  off. On, Supabase would email a code before a password change, and
-  coere.ai sends no email; `/account` then says to sign in again.
+  off. On, Supabase would email a code through its own sender before a
+  password change; `/account` then says to sign in again.
 - Every other provider off.
 - **Authentication, URL Configuration**: Site URL `https://www.coere.ai`.
   No Redirect URLs are needed.

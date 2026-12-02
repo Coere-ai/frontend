@@ -17,6 +17,7 @@ export const ADMIN_SECTIONS = [
   { href: "/admin/launch", label: "Launch" },
   { href: "/admin/database", label: "Database" },
   { href: "/admin/security", label: "Security" },
+  { href: "/admin/email", label: "Email" },
   { href: "/admin/cost", label: "Cost" },
   { href: "/admin/limits", label: "Limits" },
 ] as const;

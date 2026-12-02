@@ -113,9 +113,17 @@ export function createAuth(db, passwords) {
       const row = await byId(admin[1]);
       return row ? { status: 200, body: userJson(row) } : fail(404, "user_not_found", "User not found");
     }
+    // auth.admin.updateUserById: a new password, and a new email (as adding an email to an older account sets it, confirmed).
     if (admin && method === "PUT") {
-      const row = await byId(admin[1]);
+      let row = await byId(admin[1]);
       if (!row) return fail(404, "user_not_found", "User not found");
+      if (typeof body?.email === "string" && body.email.toLowerCase() !== row.email.toLowerCase()) {
+        if (await byEmail(body.email)) return fail(422, "email_exists", "A user with this email address has already been registered");
+        const known = passwords.get(row.email.toLowerCase());
+        const { rows } = await db.query("update auth.users set email = lower($2) where id = $1 returning *", [row.id, body.email]);
+        if (known !== undefined) passwords.set(rows[0].email, known);
+        row = rows[0];
+      }
       if (body?.password) passwords.set(row.email.toLowerCase(), body.password);
       return { status: 200, body: userJson(row) };
     }

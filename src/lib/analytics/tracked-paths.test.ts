@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { isTrackedPath } from "./tracked-paths";
 
 test("every private page is left out of the site's numbers", () => {
-  for (const path of ["/admin", "/admin/users", "/statistics", "/sign-in", "/sign-up", "/sign-out", "/connect", "/account", "/dashboard", "/dashboard/memory", "/join/abc", "/auth/callback", "/welcome"]) {
+  for (const path of ["/admin", "/admin/users", "/statistics", "/sign-in", "/sign-up", "/reset-password", "/sign-out", "/connect", "/account", "/dashboard", "/dashboard/memory", "/join/abc", "/auth/callback", "/welcome"]) {
     assert.equal(isTrackedPath(path), false, path);
   }
 });
