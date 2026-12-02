@@ -1,7 +1,8 @@
-import { memoryFileLimiter, memoryFileResponse } from "@/lib/account/export";
+import { memoryFileResponse } from "@/lib/account/export";
 import { getUser } from "@/lib/auth/user";
 import { userMemoryPath } from "@/lib/memory/index-types";
 import { signedDownload } from "@/lib/memory/storage";
+import { accountLimiter } from "@/lib/security/limit";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 
 // GET /api/account/memory-file (docs/accounts.md 7)
@@ -9,7 +10,7 @@ import { supabase, supabaseConfigured } from "@/lib/supabase";
 // Download memory file on /account: a redirect to a link for the stored
 // .coere file that lives 60 seconds, as GET /api/v1/memory gives a device
 // token. The web session only, so the copy can be downloaded from any
-// browser when the laptop is lost. Twenty an hour per account. With
+// browser when the laptop is lost. Twenty an hour per account, in the shared limiter. With
 // ?link=1, the account page's button, the link comes back as JSON so the
 // page can say why when there is none.
 
@@ -25,5 +26,5 @@ async function link(userId: string, seconds: number): Promise<string | null> {
 export async function GET(request: Request): Promise<Response> {
   if (!supabaseConfigured()) return Response.json({ error: "unavailable" }, { status: 503, headers: { "cache-control": "no-store" } });
   const json = new URL(request.url).searchParams.get("link") === "1";
-  return memoryFileResponse({ user: getUser, link, limiter: memoryFileLimiter, json });
+  return memoryFileResponse({ user: getUser, link, limiter: accountLimiter("memory_file.user"), json });
 }

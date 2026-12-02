@@ -317,12 +317,16 @@ export function createHourLimiter(limit: number, now: () => number = Date.now) {
     },
   };
 }
-export type HourLimiter = ReturnType<typeof createHourLimiter>;
-
-/** Download my data: five an hour per account. */
-export const exportLimiter = createHourLimiter(5);
-/** Download memory file: twenty an hour per account. Each one only signs a link. */
-export const memoryFileLimiter = createHourLimiter(20);
+/**
+ * What the two routes count presses with. The routes hand them the shared
+ * limiter (LIMITS["export.user"], five an hour, and LIMITS["memory_file.user"],
+ * twenty an hour, each one only signs a link), which holds across server
+ * instances; the tests hand them createHourLimiter.
+ */
+export interface HourLimiter {
+  hit(key: string): { ok: true } | { ok: false; retryAfterSeconds: number } | Promise<{ ok: true } | { ok: false; retryAfterSeconds: number }>;
+  refund(key: string): void | Promise<void>;
+}
 export const MEMORY_LINK_SECONDS = 60;
 
 const NO_STORE = { "cache-control": "no-store" };
@@ -340,11 +344,11 @@ type SessionUser = () => Promise<{ id: string } | null>;
 export async function exportResponse(deps: { user: SessionUser; db: () => ExportDb; limiter: HourLimiter; now?: () => number }): Promise<Response> {
   const user = await deps.user();
   if (!user) return problem(401, "signed_out");
-  const room = deps.limiter.hit(user.id);
+  const room = await deps.limiter.hit(user.id);
   if (!room.ok) return problem(429, "rate_limited", { "retry-after": String(room.retryAfterSeconds) });
   const now = deps.now?.() ?? Date.now();
   const failed = () => {
-    deps.limiter.refund(user.id);
+    void deps.limiter.refund(user.id);
     console.error("account export failed");
   };
   const pieces = exportPieces(deps.db(), user.id, now);
@@ -403,11 +407,11 @@ export async function memoryFileResponse(deps: {
 }): Promise<Response> {
   const user = await deps.user();
   if (!user) return problem(401, "signed_out");
-  const room = deps.limiter.hit(user.id);
+  const room = await deps.limiter.hit(user.id);
   if (!room.ok) return problem(429, "rate_limited", { "retry-after": String(room.retryAfterSeconds) });
   const url = await deps.link(user.id, MEMORY_LINK_SECONDS).catch(() => null);
   if (!url) {
-    deps.limiter.refund(user.id);
+    await deps.limiter.refund(user.id);
     return problem(404, "not_found");
   }
   if (deps.json) return Response.json({ url, seconds: MEMORY_LINK_SECONDS }, { headers: NO_STORE });

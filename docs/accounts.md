@@ -123,19 +123,26 @@ unique.
 
 Every sign in, sign up and current password check counts against the
 network address and the username: 10 tries in 15 minutes for each
-address, and 50 for each username. A try from an address past its own 10
-is refused there and does not count against the username, so one machine
-cannot lock anyone out; many machines aimed at one account get 50 guesses
-in 15 minutes. The trade-off: usernames are public to an organization's
-members, so someone with five or more addresses can still keep one
-username locked while they keep trying. A wrong username or password waits
+address (an IPv6 /64 counts as one address), and 50 for each username. A
+try from an address past its own 10 is refused there and does not count
+against the username, so one machine cannot lock anyone out; many machines
+aimed at one account get 50 guesses in 15 minutes. Usernames are public to
+an organization's members, so someone with five or more addresses can
+spend one username's 50. A right password marks the network it came from
+for up to 7 days, and a marked network still reaches the password check
+when the username's 50 are spent, so the owner is not locked out of their
+usual network. A refusal is logged once per address and window, not once
+per try. Failed sign ins never block an address from the site: only the
+form's own wait applies, so a school or office behind one address meets at
+worst a 15 minute wait on the form. A wrong username or password waits
 at least 800 ms and about 1.5 seconds in all, like the admin guard.
-These limits are held per server instance. Sign up also counts in the
-database (`hit_sign_up_limit`, a `sign_up_attempts` row per address hash):
-10 accounts an hour from one address, across every instance, since each
-new account gets a first build on Coere's key. When the database cannot
-answer, sign up goes on under the instance limits alone. The site wide
-first build budget (section 8.10) bounds what many addresses can spend.
+These limits, and sign up's own (10 accounts an hour from one address,
+since each new account gets a first build on Coere's key), are held in the
+shared limiter in Postgres (`rate_limit_hit`, docs/security.md in the
+frontend repository), so they hold across every server instance. When the
+database cannot answer, the same rules run in each instance's memory. The
+site wide first build budget (section 8.10) bounds what many addresses can
+spend.
 Supabase's own refusals (its shared sign in limit, an outage) read the same
 to the person, so the form never says which usernames exist, and the
 server logs their code. Each outcome writes a `security_events` row
@@ -1080,7 +1087,7 @@ Errors outside the Anthropic routes are problem details
 
 No bearer. Body `{ code, verifier, extensionId, extensionVersion, name }`.
 Answer `200 { token, device: { id, name }, user: { id, email, username } }`.
-20 tries a minute per address.
+20 tries a minute per address, in the shared limiter.
 
 ### 8.2 `POST /api/v1/auth/revoke`
 
@@ -1653,7 +1660,7 @@ session never opens it. It keeps its own look (`stats.css`). Sections:
 | `/admin/interested` | **Interested** (section 16): three lists behind one switch, Developers (`developer_waitlist`), Coere Connect and Coere for Teams (`product_interest` by product). Each shows its count, the count by day, the newest entries and a CSV download; **Export all** is every list in one CSV with a product column. `/admin/waitlist` redirects to the Developers list. |
 | `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. |
 | `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. `GET /api/admin/database` answers `{ tables, buckets }`, with buckets from `admin_storage_totals()`; the largest folders come from `GET /api/admin/database/folders`, read on open and on refresh only. |
-| `/admin/security` | Sign ins and failures by day, rate limit hits, refused tokens, revoked devices, connect refusals, deleted accounts, and any table with Row Level Security off. |
+| `/admin/security` | **Security console** (docs/security.md in the frontend repository): counts by kind over 7, 30 or 90 days (sign ins, failures, rate limit hits, scanner probes, suspicious and blocked requests, addresses blocked, refused tokens and more); the live blocks with Unblock and a form to block an address or range for a while or until lifted; the addresses of the last 30 days, most suspicious first, with Block a day; the newest 200 events with address, account, route and reason; lifts of a device or address from the sign up limits; sign ins and failures by day; the operator's own memory views; and any table with Row Level Security off. Blocks reach every server within about 30 seconds. Before migration `20261203000000_security_core` it shows the counts alone. |
 | `/admin/cost` | AI spend today, this month and by day, storage bytes and their cost at $0.021 per GB month. For a range (today, this month, the last 30 days, all time): each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()` and `admin_top_accounts()`, never from reading every call. |
 | `/admin/limits` | **Limits**: each plan's daily, first build, monthly and lifetime limits in dollars and cents (a blank daily limit means off, a blank lifetime limit none), one daily limit set on every plan at once (blank turns it off on every plan), how many accounts override each limit with their own, and **Clear all** for each after a confirm. An account's own value always wins over its plan's. |
 
@@ -1685,7 +1692,8 @@ and is the only thing that writes.
 | `memory_files` | `user_id pk cascade, object_path, index_path, bytes, index_bytes, digest, format_version, generator_version, memories, entities, links, chats, documents, sections, includes_quotes, includes_sensitive, device_id set null, uploaded_at` | the owner |
 | `user_settings` | `user_id pk cascade, settings jsonb (object, at most 64 KiB), version bigint, updated_at, updated_by ('site'\|'extension')` | the owner |
 | `app_events` | `id bigint identity pk, user_id set null, device_id set null, kind (section 6.7), count, created_at` | server only |
-| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind, ip_hash, country, created_at`. Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username` | server only |
+| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted` | server only |
+| `security_event_kinds`, `rate_limits`, `ip_blocks`, `security_lifts` | The kinds as rows, the shared limiter's windows (keyed hashes only), blocked addresses and ranges, and lifts from the sign up limits. From `20261203000000_security_core.sql`; docs/security.md in the frontend repository. | server only |
 | `organizations` | `id uuid pk, name (1 to 80), slug unique, plan_id references plans default 'team', shared_sections text[] default '{work}', default_access jsonb default '{"read":"all","contribute":true}', created_at, updated_at`. Made only by the Coere operator in the admin panel. | its members |
 | `org_members` | `org_id cascade, user_id references profiles cascade unique, role ('admin'\|'member'), access jsonb (null means the organization's default_access), share_memory bool default true, added_by ('operator'\|'invite'), joined_at, pk (org_id, user_id)`. A person is in at most one organization. | members of the same organization |
 | `org_invites` | `id uuid pk, org_id cascade, user_id references profiles cascade (the invited account; it must exist), role ('admin'\|'member'), invited_by set null, created_at, expires_at (7 days), accepted_at, declined_at, revoked_at` | the organization's admins, and the invited person |
@@ -1699,7 +1707,8 @@ and is the only thing that writes.
 | `call_replay` | `user_id fk cascade, device_id fk cascade, call_key (43 characters), body_sha256, state ('running'\|'done'), sealed bytea, created_at, expires_at; pk (device_id, call_key)`. A keyed message call's answer, sealed with AES-256-GCM under a key only the device holds (section 8.4). Rows run out after 24 hours, and a device keeps at most 256. Each keyed call deletes up to 64 expired rows of any device, so a device that never calls again loses its rows too. From `20261126000000_call_replay.sql`. | server only |
 
 `ip_hash` is the first 16 hex characters of HMAC-SHA256(address,
-`SECURITY_SALT`). The address itself is never stored.
+`SECURITY_SALT`). The address itself is stored only in `security_events.ip`
+and `ip_blocks`, and only for 30 days.
 
 **Storage.** A private bucket `memory`, 50 MiB per object, types
 `application/vnd.coere.memory+zip` and `application/json`. Each person's
@@ -1766,7 +1775,8 @@ When `prices.ts` changes, change the site's copy in the same week.
 | `ANTHROPIC_API_KEY` | Coere's Claude key. Server only |
 | `JEV_API_KEY` | Coere's Jev key. Server only. Optional |
 | `COERE_EXTENSION_IDS` | The extension ids allowed to connect, comma separated |
-| `SECURITY_SALT` | The key for `ip_hash` |
+| `SECURITY_SALT` | The key for `ip_hash` and the shared limiter's keys |
+| `SECURITY_ALLOW_IPS` | Optional. Addresses or ranges, comma separated, that are never blocked |
 | `USER`, `PASSWORD` | The admin guard |
 
 Supabase's own settings (the owner sets these in the Supabase dashboard,
@@ -1804,6 +1814,9 @@ The README's "What each version sends" gains a v4 paragraph:
 - In v4 each of the three Include sensitive memories switches names what
   it controls: the backup ("in the backup"), Add my context ("in Add my
   context") and an export ("in this file").
+- Security records (sign ins, failures, refused and blocked requests) hold
+  the network address for 30 days, then only a keyed hash of it. Not every
+  request is recorded, only these events.
 - Coere does not sell or share any of it, and does not train a model on it.
 - Until the memory holds enough, Add my context to chats in Auto puts short
   excerpts of the closest saved chats in front of the person's message,
@@ -2153,6 +2166,29 @@ admin_top_accounts(p_from date, p_limit integer) returns table (user_id uuid,
   lifetime_limit_micros bigint, lifetime_cost_micros bigint,
   daily_limit_micros bigint, day_cost_micros bigint,
   first_build_done boolean, first_build_limit_micros bigint, first_build_cost_micros bigint)
+
+-- 20261203000000_security_core.sql (docs/security.md in the frontend repository).
+-- rate_limits: bucket text, key text (hex), window_start timestamptz, hits integer; pk (bucket, key)
+-- security_event_kinds: kind text pk, suspicious boolean
+-- ip_blocks: id bigint identity pk, target cidr, source ('manual'|'auto'), reason, created_at, expires_at, lifted_at
+-- security_lifts: id bigint identity pk, kind ('ip'|'device'), key_hash, label, reason, created_at, expires_at, revoked_at
+rate_limit_hit(p_bucket text, p_key text, p_max integer, p_window_seconds integer,
+  p_cost integer default 1) returns jsonb  -- {allowed, hits, retry_after}
+rate_limit_clear(p_key text) returns integer
+security_note(p_kind text, p_ip text, p_ip_hash text, p_user uuid, p_org uuid,
+  p_route text, p_reason text, p_country text, p_weight integer, p_auto boolean) returns jsonb  -- {blocked}
+ip_is_blocked(p_ip inet) returns boolean
+active_ip_blocks() returns table (target text, expires_at timestamptz)
+security_block(p_target text, p_reason text, p_minutes integer) returns bigint
+security_unblock(p_id bigint) returns boolean
+security_lift(p_kind text, p_key_hash text, p_label text, p_reason text, p_hours integer,
+  p_ip text default null) returns bigint
+security_lifted(p_kind text, p_key_hash text) returns boolean
+security_end_lift(p_id bigint) returns boolean
+security_forget_old_ips(p_limit integer) returns integer
+security_auto_rule(p_kind text) returns table (max_hits integer, window_seconds integer)
+admin_security_ips(p_since timestamptz, p_limit integer) returns table (ip text, hits bigint,
+  suspicious bigint, kinds jsonb, accounts integer, last_at timestamptz, country text, blocked boolean)
 ```
 
 `extractions` grows with `extract_chat` and `extract_all` events,

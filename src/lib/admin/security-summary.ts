@@ -9,6 +9,8 @@ import { dayKeys, utcDay } from "./by-day";
 export interface SecurityEventRow {
   kind: string;
   created_at: string;
+  /** How many requests the row stands for (migration 20261203000000_security_core); 1 when absent. */
+  hits?: number | null;
 }
 
 export interface SecurityDay {
@@ -32,9 +34,10 @@ export function summarizeSecurity(rows: readonly SecurityEventRow[], days: numbe
   for (const r of rows) {
     const d = byDate.get(utcDay(r.created_at) ?? "");
     if (!d) continue;
-    counts[r.kind] = (counts[r.kind] ?? 0) + 1;
+    const n = typeof r.hits === "number" && r.hits > 0 ? r.hits : 1;
+    counts[r.kind] = (counts[r.kind] ?? 0) + n;
     const line = LINE[r.kind];
-    if (line) d[line] += 1;
+    if (line) d[line] += n;
   }
   return { daily, counts };
 }

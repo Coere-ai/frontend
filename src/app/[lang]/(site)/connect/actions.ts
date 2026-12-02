@@ -6,6 +6,7 @@ import { getUser } from "@/lib/auth/user";
 import { cleanDeviceName } from "@/lib/connect/device-name";
 import { checkConnectParams } from "@/lib/connect/params";
 import { storeConnectCode } from "@/lib/connect/store-code";
+import { hitLimit, userSubject } from "@/lib/security/limit";
 import { ipHash, logSecurityEvent } from "@/lib/security/events";
 import { securityOnce } from "@/lib/security/once";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
@@ -41,7 +42,7 @@ export async function connectExtension(input: { ext: string; state: string; chal
     challenge: checked.params.challenge,
     extensionId: checked.params.ext,
     deviceName: cleanDeviceName(input.deviceName),
-  });
+  }, { limiter: { hit: async (userId) => !(await hitLimit("connect_code.user", userSubject(userId))).allowed } });
   if (!stored.ok) return { ok: false, reason: "unavailable" };
 
   (await cookies()).set(EXTENSION_COOKIE, checked.params.ext, readableCookieOptions);

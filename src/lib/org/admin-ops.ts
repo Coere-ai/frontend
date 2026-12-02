@@ -1,8 +1,8 @@
 import "server-only";
 
-import { createAttemptLimiter } from "@/lib/auth/attempts";
 import { refreshMemberPart, refreshOrgParts } from "@/lib/memory/org-index";
 import { logSecurityEvent } from "@/lib/security/events";
+import { hitLimit, userSubject } from "@/lib/security/limit";
 import { supabase } from "@/lib/supabase";
 
 import { dropMember } from "./drop-member";
@@ -26,14 +26,16 @@ export interface AdminContext {
   headers: Headers;
 }
 
-/** Finding accounts by username one guess at a time is slow work at this rate. */
-const invites = createAttemptLimiter({ max: 30, windowMs: 60 * 60 * 1000 });
+/**
+ * Finding accounts by username one guess at a time is slow work at 30
+ * invites an hour (LIMITS["org_invite.user"]), held across server instances.
+ */
 
 const graphNote = () => console.error("organization graph not updated");
 
 export async function inviteMember(ctx: AdminContext, login: string, role: Role): Promise<OrgOutcome> {
   if (!mayManage(ctx.membership.role).ok) return refused("not_admin");
-  if (invites.hit(ctx.userId)) return refused("too_many");
+  if (!(await hitLimit("org_invite.user", userSubject(ctx.userId))).allowed) return refused("too_many");
   const { orgId } = ctx.membership;
   const sent = await inviteByLogin({ orgId, invitedBy: ctx.userId, login, role });
   if (!sent.ok) {

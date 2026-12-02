@@ -1,17 +1,28 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 
 import { adminGate } from "@/lib/auth/admin-gate";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session-token";
 import { frameExtensionId, frameSource } from "@/lib/dashboard/host/frame-id";
+import { createNoteFolder } from "@/lib/security/blocklist";
+import { addressOf } from "@/lib/security/address";
+import { frontDoor, type FrontDoorDeps } from "@/lib/security/front-door";
+import { blocklist, noteFromProxy, proxyUpkeep } from "@/lib/security/proxy-db";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
 import { refreshSession } from "@/lib/supabase/refresh";
 
 /**
- * The gate in front of the private pages, and nothing else.
+ * The front door for every request, then the gate in front of the private
+ * pages.
  *
- * The matcher below covers the admin panel, its data routes and the account
- * pages alone, so every public page is served exactly as it was built:
- * static, untouched, never seen by this file. This is a second gate, never
+ * First, for every path but the built assets (see the matcher), the front
+ * door (src/lib/security/front-door.ts): a blocked address gets a plain
+ * 403 and a request that matches a suspicious pattern a plain 404, each
+ * noted in the security log after the answer. The block list is held in
+ * memory and read again about every 30 seconds, so this costs no database
+ * read per request. A public page then passes on untouched: it is served
+ * exactly as it was built, static, with no header added here.
+ *
+ * The rest is for the private pages alone. This is a second gate, never
  * the only one. Every admin page, action and data route checks the admin
  * session again on the server.
  *
@@ -75,7 +86,7 @@ function notFound(): NextResponse {
   });
 }
 
-/** The private account paths. Keep in step with the matcher below. */
+/** The private account paths, which get a session refresh and the nonce policy. */
 const ACCOUNT_PATH = /^\/(sign-in|sign-up|sign-out|connect|account|welcome)$|^\/dashboard(\/|$)/;
 
 /** The dashboard and welcome host pages, the two places an extension frame may load. */
@@ -124,15 +135,64 @@ function withNonce(request: NextRequest, frameSrc: string | null = null): NextRe
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("content-security-policy", csp);
+  // frame-ancestors 'none' says the same to every current browser; this is for the old ones.
+  response.headers.set("x-frame-options", "DENY");
   response.headers.set("x-robots-tag", NOINDEX);
   return response;
 }
 
-export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const { pathname } = request.nextUrl;
-  if (ACCOUNT_PATH.test(pathname)) return accountPage(request);
+/** The admin paths the gate below looks after. Keep in step with adminGate. */
+const ADMIN_PATH = /^\/(api\/)?admin(\/|$)/;
 
-  const gate = adminGate(pathname, verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value));
+const folder = createNoteFolder();
+
+/** The front door's parts on a live request. Tests hand frontDoor their own. */
+function liveDoor(event: NextFetchEvent | undefined): FrontDoorDeps {
+  const later = (p: Promise<unknown>) => {
+    if (event) event.waitUntil(p.catch(() => undefined));
+    else void p.catch(() => undefined);
+  };
+  return {
+    isBlocked: (address, background) => blocklist.isBlocked(address, background),
+    fold: (kind, unit, auto) => folder.take(`${kind}|${auto ? "counted" : "weightless"}|${unit ?? "unknown"}`, kind),
+    note: noteFromProxy,
+    later,
+  };
+}
+
+function refusal(status: 403 | 404, body: string): NextResponse {
+  return new NextResponse(body, {
+    status,
+    headers: { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", "x-robots-tag": NOINDEX },
+  });
+}
+
+export async function proxy(request: NextRequest, event?: NextFetchEvent): Promise<NextResponse> {
+  const { pathname, search } = request.nextUrl;
+  const adminSession = verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
+  const door = await frontDoor(
+    {
+      pathname,
+      search,
+      address: addressOf(request.headers),
+      userAgent: request.headers.get("user-agent"),
+      country: request.headers.get("x-vercel-ip-country"),
+      admin: adminSession,
+      fetchSite: request.headers.get("sec-fetch-site"),
+    },
+    liveDoor(event),
+  );
+  const upkeep = proxyUpkeep();
+  if (upkeep) {
+    if (event) event.waitUntil(upkeep);
+    else void upkeep;
+  }
+  if (door) return refusal(door.status, door.body);
+
+  if (ACCOUNT_PATH.test(pathname)) return accountPage(request);
+  if (!ADMIN_PATH.test(pathname)) return NextResponse.next();
+
+  const gate = adminGate(pathname, adminSession);
   if (gate === "not_found") return notFound();
   if (gate === "home") return NextResponse.redirect(new URL("/", request.url));
   if (gate === "api") {
@@ -144,18 +204,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  // Only the private pages and their data, so public pages stay static.
-  // `:path*` matches zero or more segments, so "/admin/:path*" covers /admin
-  // itself as well.
+  // Every path but the built assets and the files a browser fetches beside a
+  // page, so the front door sees every page, API route and probe. Public
+  // pages pass through untouched and stay static. A blocked address still
+  // gets those asset files; it gets no page or API answer.
   matcher: [
-    "/admin/:path*",
-    "/api/admin/:path*",
-    "/sign-in",
-    "/sign-up",
-    "/sign-out",
-    "/connect",
-    "/account",
-    "/dashboard/:path*",
-    "/welcome",
+    "/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|.*\\.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|txt|json|html|webmanifest)$).*)",
   ],
 };

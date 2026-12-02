@@ -29,3 +29,8 @@ test("events outside the window are not counted", () => {
   const { counts } = summarizeSecurity([{ kind: "rate_limited", created_at: "2026-10-01T00:00:00Z" }, { kind: "rate_limited", created_at: "nonsense" }], 7, NOW);
   assert.equal(counts.rate_limited, undefined);
 });
+
+test("a row that folds a burst counts every request in it", () => {
+  const { counts } = summarizeSecurity([{ kind: "scanner_probe", created_at: "2026-11-03T01:00:00Z", hits: 20 }, { kind: "scanner_probe", created_at: "2026-11-03T01:01:00Z" }], 2, NOW);
+  assert.equal(counts.scanner_probe, 21);
+});

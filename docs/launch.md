@@ -88,7 +88,7 @@ username** and a password with **Set a new password**, and tell the person.
 
 ### 4.2 Run the migrations, in order
 
-The database is eight files in `supabase/migrations`. Run them in this
+The database is nine files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -101,6 +101,7 @@ order, oldest first:
 | 6 | `20261126300000_admin_people.sql` | The admin Users list a page at a time with search and sorts, the Statistics page's current counts, the storage totals, and a faster peak times reader |
 | 7 | `20261201000000_share_usage_readers.sql` | Makes the admin per person readers read 0 for anyone who turned usage statistics off |
 | 8 | `20261202000000_admin_peak_last_hour.sql` | Makes the faster peak times count the last part hour of a range again, in a time zone whose offset is not whole hours |
+| 9 | `20261203000000_security_core.sql` | The shared rate limiter every limit uses, the address, route and reason on security records (the address kept 30 days), blocked addresses with automatic blocks, lifts, and the readers behind the Security console (`docs/security.md`) |
 
 For each file, in order:
 
@@ -122,7 +123,15 @@ Check it after file 1:
 - `plans` has three rows: free, plus and team.
 - **Storage** shows a private bucket named `memory`.
 
-After file 4, **Table Editor** also lists `call_replay`.
+After file 4, **Table Editor** also lists `call_replay`. After file 9 it
+also lists `rate_limits`, `ip_blocks`, `security_lifts` and
+`security_event_kinds`, and `/admin/security` shows the block form.
+
+Optional, after file 9: turn on **pg_cron** (Database, Extensions, search
+for pg_cron, enable it), then run file 9 again. It then drops security
+record addresses older than 30 days every hour on its own. Without it the
+site does the same at most once an hour whenever it gets traffic, so this
+only matters for a site nobody visits for weeks.
 
 If a file fails, copy the error message (not the SQL) and send it to the
 developer with the file's name. `npm run db:check` runs every file in order,
@@ -196,9 +205,17 @@ limit must be at least 50 MB (the free plan's default is 50 MB).
 ## 5. Two values you make yourself
 
 - **`SECURITY_SALT`**: a long random string. On a Mac or Linux terminal run
-  `openssl rand -hex 32` and copy the output. Never change it later; it groups
-  failed sign ins from one address in the security log without storing the
-  address.
+  `openssl rand -hex 32` and copy the output. Never change it later; it keys
+  the hashes that group failed sign ins from one address in the security log
+  and the keys of every rate limit. Changing it starts every limit from zero.
+- **`SECURITY_ALLOW_IPS`** (optional): your own network's address, or a few
+  addresses or ranges, comma separated, for example `203.0.113.7` or
+  `203.0.113.0/24`. These are never blocked, so a mistyped admin password
+  cannot lock you out, and the admin form still answers you after many
+  failed tries from other addresses pause it for everyone else. You can find
+  your address on `/admin/security`, where the block form names it. Leave it
+  unset if your address changes often; a signed in admin can always reach
+  `/admin` to lift a block anyway, but a signed out one waits out the hour.
 - **`USER` and `PASSWORD`**: the sign in for `/admin`. Pick a username and a
   password of 20 or more characters from your password manager. Changing the
   password later signs every admin session out.
@@ -241,6 +258,11 @@ together, since the store refuses a version it already has.
 4. **Settings**, then **Domains**: add `www.coere.ai` as the primary domain,
    and add `coere.ai` set to redirect to `www.coere.ai` (308). Follow
    Vercel's DNS instructions at your registrar.
+5. Optional, later: the site tells browsers to use HTTPS for two years on
+   www.coere.ai and its subdomains (HSTS). Browsers can also ship with
+   coere.ai already on that list, at hstspreload.org. That needs `preload`
+   added to the header in `next.config.ts` and is hard to undo, so do it
+   only once every subdomain you will ever use serves HTTPS.
 
 ### 7.2 Environment variables
 
@@ -268,6 +290,7 @@ Optional:
 | `COERE_STORE_URL` | once the store listing is live | the listing's address; Add to Chrome on `/install` goes there. Unset, it opens a store search for Coere |
 | `JEV_API_KEY` | only with a TypeSafe key | the key |
 | `NEXT_PUBLIC_SITE_URL` | only if the site is not at www.coere.ai | the site's address; defaults to `https://www.coere.ai` |
+| `SECURITY_ALLOW_IPS` | to keep your own address from ever being blocked | section 5 |
 | `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | only for Search Console or Bing Webmaster Tools | their verification codes |
 
 Do not set `ANALYTICS_TRUST_GENERIC_GEO_HEADERS` on Vercel; it is for other
@@ -455,6 +478,9 @@ cut off.
 | Every extension call fails | Deployment protection covers `/api/v1` | Section 7.3 |
 | An admin page says it needs migration 20261126100000_activity or 20261126300000_admin_people | that file has not run | Section 4.2 |
 | Usage statistics on `/account` says it cannot be changed yet | migration 20261126100000_activity has not run | Section 4.2 |
+| You get a page that says only Forbidden | your address is blocked, by hand or automatically after 9 wrong admin passwords or many probe paths in a few minutes | Sign in at `/admin` from another network (a phone off Wi-Fi) and unblock it on `/admin/security`, or wait: automatic blocks end after an hour. Add your address to `SECURITY_ALLOW_IPS` (section 5) |
+| `/admin` says too many attempts, try again within the hour | 30 wrong admin passwords in an hour from all addresses together paused the form for everyone | Wait for the hour to end, or sign in from an address on `SECURITY_ALLOW_IPS` (section 5), which the pause skips |
+| `/admin/security` says blocks turn on once a migration has run | migration 20261203000000_security_core has not run | Section 4.2 |
 | Backup never appears in Storage | the backup switch is off on `/account`, or the file is over 50 MB | `/account`, section 4.5 |
 
 Vercel's **Logs** for the deployment and `/admin/security` say where a

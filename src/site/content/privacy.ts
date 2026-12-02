@@ -10,8 +10,8 @@ import type { AppEvent, AppEventKind } from "@/lib/v1/events";
  */
 
 /** The day this text took effect, as a date and as the page says it. */
-export const PRIVACY_EFFECTIVE = "2026-11-26";
-export const PRIVACY_EFFECTIVE_LABEL = "November 26, 2026";
+export const PRIVACY_EFFECTIVE = "2026-12-01";
+export const PRIVACY_EFFECTIVE_LABEL = "December 1, 2026";
 
 /**
  * What each field of a usage statistics entry holds, as POST
@@ -156,7 +156,7 @@ export const privacySections: PrivacySection[] = [
     paragraphs: [
       "Your account is a username and a password. coere.ai collects no email for it and sends you none. Your account holds your username, a display name if you set one, your plan and limits, your backup and usage statistics choices, when you joined and when you were last seen. Sign in runs through Supabase Auth: coere.ai passes your password to it, and it keeps the password hashed. Supabase Auth needs an address for each account, so coere.ai gives yours a made up one at users.coere.ai that receives no mail and is never shown. The extension never sees your password. If you forget it, write to {email} and the person who runs Coere can set a new one.",
       "For each browser you connect, coere.ai keeps a name such as Chrome on macOS, the extension's id and version, and when it was last used.",
-      "For security, coere.ai records sign ins, failed tries, connected and revoked browsers and similar events, each with a keyed hash of your network address and your country. The address itself is never stored.",
+      "For security, coere.ai records sign ins, failed tries, connected and revoked browsers, requests it refused and similar events, each with your network address, a keyed hash of it, your country and the page asked for. The address itself is kept 30 days so abuse can be seen and blocked, then deleted; the keyed hash stays with the record. If an address is blocked, or let past a limit by the person who runs Coere, that address is kept while the block or exception lasts and 30 days after. It does not record every request, only these events.",
       "coere.ai sets these cookies without asking, because the site needs them. The list under Cookies and storage, at the end of this page, gives each one's purpose and how long it lasts:",
     ],
     list: [
@@ -240,7 +240,7 @@ export const privacySections: PrivacySection[] = [
       "Some records stay after you delete your account, with your account removed from them: the usage records of each model request (model, tokens, cost, status, duration and Anthropic's id for the request), the feature counts and the security records. They no longer carry your account, but they are pseudonymous, not anonymous: a security record keeps the keyed hash of a network address, and a usage record keeps Anthropic's request id, so someone with access to coere.ai's systems could in some cases link them back to you. The product's totals and your organization's past totals keep your numbers too, in sums that name nobody.",
     ],
     list: [
-      "Site statistics, feature counts and security records are deleted 25 months after they were made.",
+      "Site statistics, feature counts and security records are deleted 25 months after they were made. The network address in a security record is deleted after 30 days. A blocked or excepted address is deleted 30 days after the block or exception ends.",
       "The usage statistics kept for you, by day and by hour, are deleted after 25 months, with your account, or when you press Delete my usage statistics.",
       "The usage records of model requests are kept as billing records.",
       "The waitlist and interest lists are kept until you ask to be taken off.",
@@ -275,7 +275,7 @@ export const privacySections: PrivacySection[] = [
     paragraphs: ["coere.ai protects what it holds like this:"],
     list: [
       "Device tokens and connect codes are stored only as SHA-256 hashes, never as the plain value.",
-      "Network addresses are stored only as a keyed hash.",
+      "Network addresses are kept only in security records, for 30 days, and after that only as a keyed hash, except a blocked or excepted address, which is kept while the block or exception lasts and 30 days after.",
       "Every database table has row level security on, so a signed in person can read only their own rows.",
       "Memory copies sit in a private bucket. Only you and coere.ai's server can read your folder, and an organization's shared memory is read through the server after it checks you are a member.",
       "Coere's secret keys for Anthropic, TypeSafe and Supabase live only on coere.ai's server, never in the extension.",

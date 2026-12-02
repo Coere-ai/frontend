@@ -3,6 +3,7 @@
 import { seedAccounts } from "./accounts.mjs";
 import { seedActivity } from "./activity.mjs";
 import { seedOrgGraph } from "./org-graph.mjs";
+import { seedSecurity } from "./security.mjs";
 import { MAYA } from "./people.mjs";
 import { seedSite } from "./site.mjs";
 import { seedUsage } from "./usage.mjs";
@@ -13,6 +14,7 @@ export async function seed(fake, now = Date.now()) {
   await seedUsage(fake.db, world);
   await seedActivity(fake.db, { mayaId: world.people.find((p) => p.email === MAYA.email).id });
   await seedOrgGraph(fake.storage, world.people, world.orgId, now);
+  await seedSecurity(fake.db, world.people, now);
   await seedSite(fake.db, now);
   await fake.db.exec("analyze");
   return world;

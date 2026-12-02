@@ -147,3 +147,46 @@ test("the public frame headers in next.config.ts leave every page the proxy give
   }
   for (const path of ["/", "/about", "/install", "/welcome-pack", "/accounts"]) assert.equal(framed(path), true, path);
 });
+
+test("a public page passes the front door untouched: no policy, no header added", async () => {
+  for (const path of ["/", "/about", "/blog/what-is-memory", "/api/v1/account", "/de/about"]) {
+    const res = await proxy(request(path));
+    assert.equal(res.headers.get("x-middleware-next"), "1", path);
+    assert.equal(res.headers.get("content-security-policy"), null, path);
+    assert.equal(res.headers.get("x-robots-tag"), null, path);
+  }
+});
+
+test("a scanner probe or an attack pattern answers a plain 404 before any page", async () => {
+  for (const path of ["/wp-login.php", "/.env", "/.git/config", "/phpmyadmin/", "/admin/../.env", "/api/v1/account?id=1%20union%20select%20password%20from%20users"]) {
+    const res = await proxy(request(path));
+    assert.equal(res.status, 404, path);
+    assert.equal(res.headers.get("cache-control"), "no-store", path);
+    assert.equal(await res.text(), "Not found", path);
+  }
+});
+
+test("the matcher sends every page and API route through the front door, and no built asset", async () => {
+  const { config } = await import("./proxy");
+  const { getPathMatch } = await import("next/dist/shared/lib/router/utils/path-match.js");
+  const seen = (path: string) => config.matcher.some((m: string) => getPathMatch(m, { strict: true, regexModifier: (r: string) => r })(path) !== false);
+  for (const path of ["/", "/about", "/admin", "/admin/users", "/api/admin/users", "/api/v1/account", "/api/site/track", "/sign-in", "/dashboard/memory", "/wp-login.php", "/.env", "/xmlrpc.php"]) {
+    assert.equal(seen(path), true, path);
+  }
+  for (const path of ["/_next/static/chunks/a.js", "/_next/image", "/favicon.ico", "/robots.txt", "/brand/logo.svg", "/fonts/geist.woff2", "/preview/live/demo.html"]) {
+    assert.equal(seen(path), false, path);
+  }
+});
+
+test("every answer carries the site wide security headers, and private pages refuse every frame", async () => {
+  const nextConfig = (await import("../next.config")).default;
+  const all = ((await nextConfig.headers?.()) ?? []).find((rule) => rule.source === "/:path*");
+  const header = (key: string) => all?.headers.find((h) => h.key.toLowerCase() === key)?.value ?? "";
+  assert.match(header("strict-transport-security"), /max-age=63072000; includeSubDomains/);
+  assert.match(header("permissions-policy"), /camera=\(\).*microphone=\(\).*geolocation=\(\)/);
+  assert.equal(header("x-content-type-options"), "nosniff");
+  assert.equal(header("cross-origin-opener-policy"), "same-origin-allow-popups");
+  const page = await proxy(request("/sign-in"));
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  assert.match(page.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/);
+});

@@ -3,7 +3,7 @@ import "server-only";
 import { logSecurityEvent } from "@/lib/security/events";
 import { sessionClient } from "@/lib/supabase/server";
 
-import { overLimit, wrongAnswerDelay } from "./guard";
+import { overLimit, signedInFrom, wrongAnswerDelay } from "./guard";
 import { markSignedIn } from "./hint-cookie";
 import { normalizeUsername } from "./identity";
 import { emailForUsername } from "./lookup";
@@ -60,6 +60,7 @@ export async function passwordSignIn(prev: SignInState, rawUsername: unknown, ra
     return failed;
   }
   await markSignedIn();
+  if (username) await signedInFrom(headers, username);
   await logSecurityEvent("sign_in", { userId: data.user.id, headers });
   return null;
 }

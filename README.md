@@ -395,7 +395,9 @@ this section is what the owner sets up by hand.
 
 - Every Supabase call runs on the server. The browser never talks to
   Supabase, so the content security policy keeps `connect-src 'self'`.
-- `src/proxy.ts` refreshes the session on the private paths only (`/sign-in`,
+- `src/proxy.ts` first runs the security front door on every page and API
+  route (blocked addresses get a 403, scanner probes and attack patterns a
+  404; `docs/security.md`), then refreshes the session on the private paths only (`/sign-in`,
   `/sign-up`, `/sign-out`, `/connect`, `/account`, `/welcome` and
   `/dashboard/*`), and
   gives them the nonce policy and noindex. Public pages stay static, and
@@ -538,7 +540,7 @@ The extension calls the site under `/api/v1` with `Authorization: Bearer
 | `POST /api/v1/account/delete` | Always refused for a device token; the account is deleted on `/account` after a fresh sign in |
 
 - Every route checks the token itself through `device_auth`.
-  `src/proxy.ts` does not run on `/api/v1`.
+  `src/proxy.ts` runs only its security front door on `/api/v1`.
 - Answers are `no-store` and `noindex`, with no CORS headers: the extension
   holds the site as a host, and pages never call these routes.
 - Requests per minute come from the plan and are counted per device in each
@@ -592,7 +594,7 @@ lists what each page shows.
 | `/admin/interested` | Who is interested: the developer waitlist, Coere Connect and Coere for Teams, each by day with a CSV download, and Export all. `/admin/waitlist` leads here |
 | `/admin/launch` | The launch countdowns on `/install` and `/try-teams`: the moment, whether the timer shows, and the countdown line the page shows |
 | `/admin/database` | Each table's estimated rows, size, Row Level Security and policies, and the Storage totals |
-| `/admin/security` | The security log over 7, 30 or 90 days, and any table with Row Level Security off |
+| `/admin/security` | The Security console: counts over 7, 30 or 90 days, blocked addresses with block and unblock, suspicious addresses, recent events, lifts, and any table with Row Level Security off (`docs/security.md`) |
 | `/admin/cost` | AI spend by day, and for today, this month, the last 30 days or all time each model's requests, tokens and cost with a total, and the top accounts by cost, tokens or requests. Storage's cost at $0.021 per GB month |
 | `/admin/limits` | Each plan's daily (off by default), first build, monthly and lifetime limits, one daily limit for every plan at once (blank for off), and how many accounts override each, with Clear all |
 
@@ -626,15 +628,20 @@ USER=owner PASSWORD='a long password' npm run dev
 
 ### Sign-in and the guard
 
-- `src/proxy.ts` runs on `/admin/*`, `/api/admin/*` and the account pages
-  and nothing else, so public pages stay static. Signed out, `/admin` is the
+- `src/proxy.ts` guards `/admin/*`, `/api/admin/*` and the account pages;
+  on every other path it runs only the security front door, so public pages
+  stay static. Signed out, `/admin` is the
   sign-in form, anything below it goes to the home page, and every data
   route answers 404. Every page, data route and server action checks the
   session again itself. An account session never opens the panel, and the
   admin cookie is never an account session.
 - `USER` and `PASSWORD` are compared as SHA-256 digests with
-  `timingSafeEqual`. A wrong guess waits 800 ms, and one address gets ten
-  tries in fifteen minutes.
+  `timingSafeEqual`. A wrong guess waits 800 ms, and one address (an IPv6
+  /64 counts as one) gets ten tries in fifteen minutes, counted in the
+  shared limiter across every server instance. Thirty failures in an hour
+  from every address together pause the form for everyone but
+  `SECURITY_ALLOW_IPS` until the hour ends. Nine failures in fifteen
+  minutes from one address also block it for an hour (`docs/security.md`).
 - The session is a cookie signed with HMAC-SHA256 under a key made from
   `USER` and `PASSWORD`, so changing the password signs everyone out. It is
   httpOnly, sameSite lax, secure in production, and lasts twelve hours.

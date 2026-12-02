@@ -2,6 +2,7 @@ import type { MemoryView } from "@/lib/memory/view";
 import type { OrgAccess } from "@/lib/org/access";
 import type { Spend } from "@/lib/v1/spend";
 
+import type { SecurityBlockView, SecurityEventView, SecurityIpView, SecurityLiftView } from "./security-view";
 import type { ActivityDay, ActivityTotals, BreakdownRow, PeakCell, PeopleSort, PeopleWindow, RangeDates } from "./activity";
 import type { DayPoint } from "./by-day";
 import type { AccountUsage, CostRange, ModelUsage, TokenCounts } from "./cost";
@@ -272,6 +273,18 @@ export interface SecurityPayload {
   counts: Record<string, number>;
   rlsOff: TableStat[];
   memoryViews: { at: string; label: string }[];
+  /** False before migration 20261203000000_security_core: the lists below are empty. */
+  migrated: boolean;
+  /** The newest security events, with the address while it is kept (30 days). */
+  recent: SecurityEventView[];
+  /** The addresses of the last 30 days, most suspicious first. */
+  ips: SecurityIpView[];
+  /** Live blocks and the ones that ended in the last 30 days, newest first. */
+  blocks: SecurityBlockView[];
+  /** Live lifts of a device or address. */
+  lifts: SecurityLiftView[];
+  /** The operator's own address, so the page can say which row is them. */
+  you: string | null;
 }
 
 export interface CostPayload {

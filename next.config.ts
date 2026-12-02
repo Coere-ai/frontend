@@ -1,6 +1,23 @@
 import type { NextConfig } from "next";
 import { localeRedirects, localeRewrites } from "./src/site/i18n/routing";
 
+/** Browser features no page of the site uses, off for every page and every frame in it. */
+const PERMISSIONS_POLICY = [
+  "camera=()",
+  "microphone=()",
+  "geolocation=()",
+  "usb=()",
+  "serial=()",
+  "hid=()",
+  "bluetooth=()",
+  "midi=()",
+  "magnetometer=()",
+  "gyroscope=()",
+  "accelerometer=()",
+  "display-capture=()",
+  "browsing-topics=()",
+].join(", ");
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
   turbopack: {
@@ -42,8 +59,15 @@ const nextConfig: NextConfig = {
    * on one answer would both apply. /welcome is one of them: it frames the
    * extension's onboarding as /dashboard frames its Console.
    *
-   * Every answer also says not to guess content types and to send only the
-   * origin to other sites.
+   * Every answer also says not to guess content types, sends only the
+   * origin to other sites, keeps HTTPS for two years on this host and its
+   * subdomains (HSTS; not on the preload list, which is the owner's choice,
+   * docs/launch.md), turns off the browser features the site never uses
+   * (camera, microphone, location, USB and the like; clipboard stays, the
+   * copy buttons use it), and keeps a page opened from another site from
+   * reaching back into this one (COOP). The private paths get a frame
+   * policy of their own from src/proxy.ts, which also sends
+   * X-Frame-Options DENY.
    */
   async headers() {
     return [
@@ -52,6 +76,10 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
         ],
       },
       {
