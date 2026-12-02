@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createAttemptLimiter } from "../auth/attempts";
+import { parseIp } from "./ip";
 import { createSharedLimiter, ipSubject, limitKey, LIMITS, readAnswer, type LimitRpc } from "./limit-core";
 
 /** A stand in for rate_limit_hit: one table every "server instance" shares, as Postgres is. */
@@ -99,6 +100,13 @@ test("the address subject is one spelling per limit unit, so a raw header cannot
   assert.equal(ipSubject("2001:db8:1:2::1"), ipSubject("2001:DB8:1:2:0:0:0:9999"), "addresses in one IPv6 /64 share one budget");
   assert.equal(ipSubject("not an address"), ipSubject(null), "a header that is not an address falls in the shared unknown bucket");
   assert.equal(ipSubject("1.2.3.4, 5.6.7.8"), "ip:unknown");
+});
+
+test("a lift typed in the console's spelling clears the key the limiter counts for the mapped form", () => {
+  // The console's lift action keys by parseIp(raw).text; the limiter keys by the raw header.
+  const typed = parseIp("203.0.113.7")!.text;
+  assert.equal(limitKey(ipSubject(typed), "s"), limitKey(ipSubject("::ffff:203.0.113.7"), "s"));
+  assert.equal(limitKey(ipSubject(parseIp("2001:db8:1:2::1")!.text), "s"), limitKey(ipSubject("2001:0db8:0001:0002:0000:0000:0000:0042"), "s"));
 });
 
 test("a peek reads the count and adds nothing", async () => {

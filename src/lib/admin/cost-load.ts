@@ -11,6 +11,7 @@ import { STAT_DAYS } from "./statistics";
 import { readStorageTotals } from "./storage-usage";
 import { dailySeries, type DailyTotalsRow } from "./totals";
 import type { CostPayload } from "./types";
+import { monthKey } from "./user-rows";
 
 /**
  * /admin/cost. Spend by day comes from daily_totals, which keeps a deleted
