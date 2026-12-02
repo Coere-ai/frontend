@@ -2,15 +2,20 @@
 
 import { RefreshButton } from "@/stats/charts/refresh-button";
 
+import { monthParts } from "./period";
 import { ADMIN_POLL_MS } from "./use-admin-data";
 
 /**
- * The top of every admin section: its heading, anything the page puts
- * beside it, and the refresh button, then the body once the data is in.
- * Until then it says it is loading, or shows the route's own error.
+ * The top of every admin section: its name, its title, anything the page
+ * puts beside it, and the refresh button, then the body once the data is
+ * in. Until then it says it is loading, or shows the route's own error.
+ *
+ * `period` titles the page with the current UTC month, "December 2026",
+ * with the section's name above it, for the pages that count a month.
  */
 export function AdminPanel({
   title,
+  period,
   ready,
   error,
   reload,
@@ -18,16 +23,29 @@ export function AdminPanel({
   children,
 }: {
   title: string;
+  period?: boolean;
   ready: boolean;
   error: string | null;
   reload: () => void;
   control?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const month = period ? monthParts() : null;
   return (
-    <div className="space-y-8 p-1">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-[15px] font-semibold text-[color:var(--color-ink)]">{title}</h2>
+    <div className="space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          {month ? <p className="mb-2 text-[14px] text-[color:var(--color-muted)]">{title}</p> : null}
+          <h1 className="text-[28px] leading-[1.15] font-normal text-[color:var(--color-ink)] sm:text-[32px]">
+            {month ? (
+              <>
+                {month.month} <span className="text-[color:var(--color-muted-soft)]">{month.year}</span>
+              </>
+            ) : (
+              title
+            )}
+          </h1>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           {control}
           <RefreshButton onRefresh={reload} intervalSec={ADMIN_POLL_MS / 1000} />

@@ -10,13 +10,13 @@ test("nothing is level 0, and the rest split into four steps by value", () => {
   assert.deepEqual(values.map((v) => heatLevel(v, t)), [0, 1, 1, 2, 2, 3, 3, 4, 4, 0]);
 });
 
-test("one huge day does not wash the others into the lightest step", () => {
+test("one huge day does not wash the others into the bottom step", () => {
   const t = heatThresholds([1, 2, 3, 4, 5, 6, 7, 1000]);
   assert.equal(heatLevel(3, t), 2);
   assert.equal(heatLevel(1000, t), 4);
 });
 
-test("no data draws nothing, and a single value is the darkest step", () => {
+test("no data draws nothing, and a single value is the top step", () => {
   assert.deepEqual(heatThresholds([0, 0]), []);
   assert.equal(heatLevel(0, []), 0);
   assert.equal(heatLevel(5, heatThresholds([5])), 1);

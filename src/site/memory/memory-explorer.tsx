@@ -16,8 +16,10 @@ import { MemoryList } from "./memory-list";
  * graph dims what does not match and the list keeps only what does. The
  * person's own page puts "You" in the middle; the organization page its
  * name, and passes the members' names for who brought each memory.
+ * `tone="dark"` draws the graph for a dark card (the admin panel, whose
+ * stylesheet also maps this file's neutral words and rules onto its own).
  */
-export function MemoryExplorer({ view, center, names }: { view: MemoryView; center: string; names?: Record<string, string> }) {
+export function MemoryExplorer({ view, center, names, tone = "light" }: { view: MemoryView; center: string; names?: Record<string, string>; tone?: "light" | "dark" }) {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const nodes = useMemo(() => buildTree(view, { center }), [view, center]);
@@ -46,7 +48,7 @@ export function MemoryExplorer({ view, center, names }: { view: MemoryView; cent
           className={`${inputClass(false)} h-12 pl-11`}
         />
       </div>
-      <GraphCanvas nodes={nodes} dimmed={dimmed} label={`Memory graph with ${plural(view.facts.length, "memory", "memories")} around ${center}`} />
+      <GraphCanvas tone={tone} nodes={nodes} dimmed={dimmed} label={`Memory graph with ${plural(view.facts.length, "memory", "memories")} around ${center}`} />
       {cut ? (
         <p className="text-[13px] text-neutral-500">
           Showing the {compact(view.facts.length)} most important of {compact(view.totalFacts)} memories.

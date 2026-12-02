@@ -1,51 +1,65 @@
-// The dashboard's building blocks: headline tiles, framed cards, titled
-// sections, the segmented switch and the plain table. Shared by every section
-// of the analytics panel so they all read as one page.
+// The panel's building blocks: stat cards, framed cards, titled sections,
+// the segmented switch and the plain table. Shared by every admin page so
+// they all read as one panel. Colours come only from the panel's tokens.
 
-/** One headline number. */
-export function Kpi({ label, value }: { label: string; value: string }) {
+/** How a stat card's change line reads: up and down tinted, the rest quiet. */
+export type ChangeTone = "up" | "down" | "flat";
+
+/**
+ * One stat card: a label, a big figure and, when there is one, what it
+ * changed by and against what period. `change` is the figure ("+12%") and
+ * `against` names the period ("vs November"). `line` is a plain note in
+ * place of a change.
+ */
+export function Kpi({
+  label,
+  value,
+  change,
+  against,
+  tone = "flat",
+  line,
+  className = "",
+}: {
+  label: string;
+  value: string;
+  change?: string;
+  against?: string;
+  tone?: ChangeTone;
+  line?: string;
+  /** Grid placement, like a wider span for the card that leads a row. */
+  className?: string;
+}) {
+  const color = tone === "up" ? "var(--color-positive)" : tone === "down" ? "var(--color-negative)" : "var(--color-muted)";
   return (
-    <div
-      className="rounded-xl border p-4"
-      style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
-    >
-      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--color-ink)]">
-        {label}
-      </div>
-      <div className="mt-1.5 text-[22px] font-semibold leading-none text-[color:var(--color-ink)]">
-        {value}
-      </div>
+    <div className={`rounded-2xl border p-5 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <div className="text-[13px] text-[color:var(--color-muted)]">{label}</div>
+      <div className="mt-3 text-[28px] leading-none font-medium text-[color:var(--color-ink)] tabular-nums">{value}</div>
+      {change || against ? (
+        <div className="mt-3 font-mono text-[12px] tabular-nums">
+          {change ? <span style={{ color }}>{change}</span> : null}
+          {against ? <span className="text-[color:var(--color-muted-soft)]">{change ? " " : ""}{against}</span> : null}
+        </div>
+      ) : line ? (
+        <div className="mt-3 text-[12px] text-[color:var(--color-muted-soft)]">{line}</div>
+      ) : null}
     </div>
   );
 }
 
-/** The card every chart sits in. The tables carry their own border; without
- *  this the bar charts floated on the page beside them and the section stopped
- *  reading as one row of panels. */
+/** The card every chart sits in. */
 export function Framed({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className="rounded-xl border px-3 py-2"
-      style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
-    >
+    <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       {children}
     </div>
   );
 }
 
-export function Section({
-  title,
-  children,
-  control,
-}: {
-  title: string;
-  children: React.ReactNode;
-  control?: React.ReactNode;
-}) {
+export function Section({ title, children, control }: { title: string; children: React.ReactNode; control?: React.ReactNode }) {
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="text-[13.5px] font-semibold text-[color:var(--color-ink)]">{title}</h3>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{title}</h3>
         {control}
       </div>
       {children}
@@ -53,22 +67,14 @@ export function Section({
   );
 }
 
-/** A two or three way switch. Used where a toggle would have to be labelled to
- *  say what its off state means. */
-export function Segmented({
-  value,
-  onChange,
-  options,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-}) {
+/**
+ * A two or three way switch. The picked option is one surface step up with
+ * a hairline, the panel's "on" state. Used where a toggle would have to be
+ * labelled to say what its off state means.
+ */
+export function Segmented({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return (
-    <div
-      className="flex overflow-hidden rounded-md border"
-      style={{ borderColor: "var(--color-border)" }}
-    >
+    <div className="inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -77,11 +83,12 @@ export function Segmented({
             type="button"
             onClick={() => onChange(o.value)}
             aria-pressed={on}
-            className="px-2.5 py-1 text-[11.5px] transition-colors"
-            style={{
-              background: on ? "var(--color-accent)" : "transparent",
-              color: on ? "#fff" : "var(--color-ink)",
-            }}
+            className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${on ? "" : "hover:text-[color:var(--color-ink)]"}`}
+            style={
+              on
+                ? { background: "var(--color-raised)", color: "var(--color-ink)", boxShadow: "inset 0 1px 0 var(--color-highlight), 0 0 0 1px var(--color-border)" }
+                : { color: "var(--color-muted)" }
+            }
           >
             {o.label}
           </button>
@@ -90,6 +97,9 @@ export function Segmented({
     </div>
   );
 }
+
+/** The head cell look every admin table shares. */
+export const headCellClass = "px-3 py-2.5 text-[12px] font-normal text-[color:var(--color-muted)]";
 
 /** A plain table, first column left, numbers right. `onRowClick` makes each
  *  row a way into something (the page table uses it to pick a page). */
@@ -107,21 +117,12 @@ export function Table({
   if (!rows.length) return <EmptyCard>{empty}</EmptyCard>;
   return (
     // Scrolls sideways rather than cut a wide table's last columns off.
-    <div
-      className="overflow-x-auto rounded-xl border"
-      style={{ borderColor: "var(--color-border)" }}
-    >
-      <table className="w-full text-[12.5px]">
+    <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <table className="w-full text-[13px]">
         <thead>
-          <tr style={{ background: "var(--color-canvas-soft)" }}>
+          <tr>
             {head.map((h, i) => (
-              <th
-                key={h}
-                className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.07em] ${
-                  i === 0 ? "text-left" : "text-right"
-                }`}
-                style={{ color: "var(--color-ink)" }}
-              >
+              <th key={`${h}-${i}`} className={`${headCellClass} ${i === 0 ? "text-left" : "text-right"}`}>
                 {h}
               </th>
             ))}
@@ -136,11 +137,7 @@ export function Table({
               onClick={onRowClick ? () => onRowClick(ri) : undefined}
             >
               {r.map((cell, ci) => (
-                <td
-                  key={ci}
-                  className={`px-3 py-2 ${ci === 0 ? "text-left" : "text-right tabular-nums"}`}
-                  style={{ color: "var(--color-ink)" }}
-                >
+                <td key={ci} className={`px-3 py-2.5 ${ci === 0 ? "text-left" : "text-right tabular-nums"}`} style={{ color: "var(--color-ink)" }}>
                   {cell}
                 </td>
               ))}
@@ -155,10 +152,7 @@ export function Table({
 /** The bordered note shown where a chart or table has nothing to draw yet. */
 export function EmptyCard({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className="rounded-xl border p-5 text-[12.5px]"
-      style={{ borderColor: "var(--color-border)", color: "var(--color-ink)" }}
-    >
+    <div className="rounded-2xl border p-5 text-[13px]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-muted)" }}>
       {children}
     </div>
   );

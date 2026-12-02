@@ -46,11 +46,11 @@ export function OrgSettings({ data, run, pending }: { data: OrgDetailPayload; ru
           </div>
         </div>
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold tracking-[0.07em] uppercase text-[color:var(--color-ink)]">Shared sections</p>
+          <p className="mb-1.5 text-[12px] text-[color:var(--color-muted)]">Shared sections</p>
           <SectionChecks label="Shared sections" sections={data.sections} picked={sections} onChange={setSections} />
         </div>
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold tracking-[0.07em] uppercase text-[color:var(--color-ink)]">Default access</p>
+          <p className="mb-1.5 text-[12px] text-[color:var(--color-muted)]">Default access</p>
           <AccessFields value={access} onChange={setAccess} sections={shared} disabled={pending} />
         </div>
         <Button

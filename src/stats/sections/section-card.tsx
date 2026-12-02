@@ -82,7 +82,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg px-2.5 py-2" style={{ background: "var(--color-canvas-soft)" }}>
       <dt
-        className="text-[10px] font-medium tracking-[0.07em] uppercase"
+        className="text-[11px]"
         style={{ color: "var(--color-muted)" }}
       >
         {label}

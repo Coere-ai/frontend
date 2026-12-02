@@ -126,17 +126,13 @@ export function GeoSection({ geo }: { geo: GeoRollup }) {
               { value: "city", label: "City" },
             ]}
           />
-          {/* Filled when on, to match the Segmented control beside it. */}
+          {/* One surface step up when on, to match the Segmented control beside it. */}
           <button
             type="button"
             onClick={() => setShaded((v) => !v)}
             aria-pressed={shaded}
-            className="rounded-md border px-2.5 py-1 text-[11.5px] transition-colors"
-            style={{
-              background: shaded ? "var(--color-accent)" : "transparent",
-              borderColor: shaded ? "var(--color-accent)" : "var(--color-border)",
-              color: shaded ? "#fff" : "var(--color-ink)",
-            }}
+            className="rounded-lg border px-2.5 py-1 text-[12px] transition-colors"
+            style={shaded ? { background: "var(--color-raised)", borderColor: "var(--color-border)", color: "var(--color-ink)", boxShadow: "inset 0 1px 0 var(--color-highlight)" } : { background: "var(--color-surface)", borderColor: "var(--color-border)", color: "var(--color-muted)" }}
           >
             Shading
           </button>

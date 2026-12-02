@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { changeText, RANGE_LABEL, type ActivityTotals, type RangeKey } from "@/lib/admin/activity";
+import { changeParts, RANGE_LABEL, type ActivityTotals, type RangeKey } from "@/lib/admin/activity";
 import type { FlowKey } from "@/lib/admin/totals";
 import type { ActivityPayload, StatisticsPayload } from "@/lib/admin/types";
 import { bytes, compact, dollars } from "@/lib/dashboard/format";
@@ -44,13 +44,13 @@ const TREND_METRICS: TrendMetric[] = [
 
 /** A headline number with one plain line under it. */
 function Tile({ label, value, line }: { label: string; value: string; line?: string }) {
-  return (
-    <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <div className="text-[11px] font-semibold tracking-[0.08em] uppercase text-[color:var(--color-ink)]">{label}</div>
-      <div className="mt-1.5 text-[22px] leading-none font-semibold text-[color:var(--color-ink)] tabular-nums">{value}</div>
-      {line ? <div className="mt-2 text-[11.5px] text-[color:var(--color-muted)]">{line}</div> : null}
-    </div>
-  );
+  return <Kpi label={label} value={value} line={line} />;
+}
+
+/** A headline number with its change on the range before, the change tinted by direction. */
+function ChangeTile({ label, now, before, range, money }: { label: string; now: number; before: number; range: string; money?: boolean }) {
+  const c = changeParts(now, before, range);
+  return <Kpi label={label} value={money ? dollars(now) : compact(now)} change={c.change} against={c.against} tone={money ? "flat" : c.tone} />;
 }
 
 const RANGED: Array<{ key: keyof ActivityTotals; label: string; money?: boolean }> = [
@@ -67,13 +67,13 @@ function ActivityTiles({ a }: { a: ActivityPayload }) {
   const t = a.totals;
   return (
     <section aria-label="Totals" className="space-y-2">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         <Tile label="Accounts" value={compact(t.accounts)} line={`${compact(t.sharing)} share usage statistics`} />
         <Tile label="Active today" value={compact(t.activeToday)} line="Since midnight UTC" />
         <Tile label="Active in 7 days" value={compact(t.active7d)} line="The last 7 days" />
         <Tile label="Active in 30 days" value={compact(t.active30d)} line="The last 30 days" />
         {RANGED.map((r) => (
-          <Tile key={r.key} label={r.label} value={r.money ? dollars(t[r.key]) : compact(t[r.key])} line={changeText(t[r.key], a.before[r.key], range)} />
+          <ChangeTile key={r.key} label={r.label} now={t[r.key]} before={a.before[r.key]} range={range} money={r.money} />
         ))}
       </div>
       <p className="text-[12px] text-[color:var(--color-muted)]">
@@ -121,8 +121,8 @@ function OldTotals({ s }: { s: StatisticsPayload }) {
 
 function Downloads({ range, tz }: { range: RangeKey; tz: string }) {
   const q = `range=${range}&tz=${encodeURIComponent(tz)}`;
-  const link = "rounded-md border px-2.5 py-1.5 text-[12px] transition-colors hover:bg-[color:var(--color-canvas-soft)]";
-  const style = { borderColor: "var(--color-border)", color: "var(--color-ink)" };
+  const link = "rounded-lg border px-3 py-1.5 text-[13px] transition-colors hover:bg-[color:var(--color-raised)]";
+  const style = { borderColor: "var(--color-border)", background: "var(--color-canvas-soft)", color: "var(--color-ink)" };
   return (
     <Section title="Download CSV">
       <p className="mb-2 text-[12px] text-[color:var(--color-muted)]">The product&apos;s numbers only, never a row per person.</p>
@@ -165,6 +165,7 @@ export function StatisticsPanel() {
   return (
     <AdminPanel
       title="Statistics"
+      period
       ready={!!a && !!s}
       error={act.error ?? stats.error}
       reload={reload}
@@ -180,7 +181,7 @@ export function StatisticsPanel() {
           {a.ready ? (
             <>
               <ActivityTiles a={a} />
-              <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} note="Each square is a UTC day. Darker is more, in four steps that each hold about a quarter of the days with any." />
+              <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} note="Each square is a UTC day. Brighter is more, in four steps that each hold about a quarter of the days with any." />
               <PeakGrid
                 title="Peak times"
                 cells={a.peak}

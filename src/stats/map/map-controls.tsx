@@ -10,7 +10,7 @@ const ZOOM_BUTTON = 28;
  *
  * One stretch row, so the scale bar is exactly as tall as the button stack
  * without anyone doing the arithmetic. The scale is a continuous gradient,
- * darkest at the top because more is up, and it sits inside the frame for the
+ * brightest at the top because more is up, and it sits inside the frame for the
  * same reason the zoom does: it belongs to the map, and a legend parked below
  * it costs the map height on every screen.
  */
@@ -32,7 +32,7 @@ export function MapControls({
           className="w-2.5 rounded-sm border"
           style={{
             borderColor: "var(--color-border)",
-            // SCALE runs light to dark, and the bar reads dark at the top.
+            // SCALE runs dim to bright, and the bar reads bright at the top.
             backgroundImage: `linear-gradient(to top, ${SCALE.join(", ")})`,
           }}
         />

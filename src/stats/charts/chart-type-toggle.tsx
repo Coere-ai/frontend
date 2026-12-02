@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 // The shapes the traffic chart can switch between, and the small segmented
-// control that picks one: white pill, dark active segment.
+// control that picks one: the picked shape one surface step up.
 
 export type ChartType = "line" | "area" | "bar";
 
@@ -46,7 +46,7 @@ export function ChartTypeToggle({
   onChange: (t: ChartType) => void;
 }) {
   return (
-    <div className="inline-flex items-center rounded-lg border border-[color:var(--color-border)] bg-white/90 p-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-sm">
+    <div className="inline-flex items-center rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-0.5">
       {TYPES.map((t) => {
         const active = value === t.value;
         return (
@@ -58,7 +58,7 @@ export function ChartTypeToggle({
             aria-pressed={active}
             title={`${t.label} chart`}
             className={`inline-flex h-[22px] w-[26px] items-center justify-center rounded-[6px] transition-colors ${
-              active ? "bg-zinc-900 text-white" : "text-zinc-900 hover:bg-zinc-100"
+              active ? "bg-[color:var(--color-raised)] text-[color:var(--color-ink)] shadow-[inset_0_1px_0_var(--color-highlight),0_0_0_1px_var(--color-border)]" : "text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"
             }`}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

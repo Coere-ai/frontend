@@ -2,7 +2,7 @@ import { layoutTree, type Layout } from "./layout";
 import { lineZoom } from "./line-room";
 import { createMeasure, paint } from "./paint";
 import { pick, type Projected } from "./project";
-import { LIGHT_THEME } from "./theme";
+import { LIGHT_THEME, type GraphTheme } from "./theme";
 import type { GraphNode } from "./types";
 import * as cam from "./view";
 
@@ -32,7 +32,7 @@ export function wheelZoom(deltaY: number, deltaMode: number, ctrlKey: boolean): 
 /** How far a press may move and still count as a click. */
 const DRAG = 4;
 
-export function createCanvasGraph(canvas: HTMLCanvasElement, fontFamily: () => string): CanvasGraph {
+export function createCanvasGraph(canvas: HTMLCanvasElement, fontFamily: () => string, theme: GraphTheme = LIGHT_THEME): CanvasGraph {
   const ctx = canvas.getContext("2d");
   let nodes: readonly GraphNode[] = [];
   let kinds = new Map<string, GraphNode["kind"]>();
@@ -52,7 +52,7 @@ export function createCanvasGraph(canvas: HTMLCanvasElement, fontFamily: () => s
     if (!ctx || pending !== null) return;
     pending = requestAnimationFrame(() => {
       pending = null;
-      const state = { nodes, layout, view, frame, theme: LIGHT_THEME, fontFamily: fontFamily(), dimmed };
+      const state = { nodes, layout, view, frame, theme, fontFamily: fontFamily(), dimmed };
       const marks = { strength: () => 1, inside: null, open: null, moving: false, selected, hovered };
       at = paint(canvas, ctx, window.devicePixelRatio || 1, { ...state, ...marks }, measure);
     });

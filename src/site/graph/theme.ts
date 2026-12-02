@@ -46,6 +46,24 @@ export const LIGHT_THEME: GraphTheme = {
   colors: LIGHT_COLORS,
 };
 
+/**
+ * On the admin panel's dark card (#19191b). The same order of jobs, blue
+ * first and the grey last at the same index, each hue stepped for the dark
+ * ground. The nine hues pass the dataviz validator against the card: inside
+ * the dark lightness band, every adjacent pair apart for colour blind and
+ * full colour readers, all at 3 to 1 or more.
+ */
+export const DARK_COLORS: readonly string[] = ["#7f8bfa", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263", "#338ced", "#85858b"];
+
+export const DARK_THEME: GraphTheme = {
+  background: "#19191b",
+  text: "#ededed",
+  line: "rgba(237, 237, 237, 0.16)",
+  halo: "rgba(25, 25, 27, 0.9)",
+  ink: "#ededed",
+  colors: DARK_COLORS,
+};
+
 /** The colour for a hue index, wrapping, with the ink for a palette that is empty. */
 export function colorOf(theme: GraphTheme, hue: number): string {
   const n = theme.colors.length;

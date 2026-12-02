@@ -20,7 +20,7 @@ const short = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("
 
 /**
  * One metric over the range by UTC day, with its 7 day average: the day's
- * own line light and thin, the average the darker step of the same hue, so
+ * own line dim and thin, the average the brighter step of the same hue, so
  * a quiet weekend does not read as a fall. One axis for both, since they
  * are the same measure. The metric is a select, since six choices would
  * not fit a phone's width as a switch.

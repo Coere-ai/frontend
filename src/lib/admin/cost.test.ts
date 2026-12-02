@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseCostRange, rangeStart, sortAccounts, sumFromDay, toAccountUsage, toModelUsage, totalUsage } from "./cost";
+import {
+  batchShare,
+  CHART_MODELS,
+  KIND_ALL_DAYS,
+  kindSplit,
+  kindStart,
+  modelDayLines,
+  modelName,
+  monthCompare,
+  parseCostRange,
+  percentChange,
+  rangeStart,
+  shareText,
+  sortAccounts,
+  sumFromDay,
+  toAccountUsage,
+  toKindUsage,
+  toModelUsage,
+  totalUsage,
+} from "./cost";
 
 const NOW = Date.parse("2026-11-04T23:30:00Z");
 
@@ -77,4 +96,137 @@ test("this month adds the days from the first", () => {
     { date: "2026-11-03", count: 3 },
   ];
   assert.equal(sumFromDay(days, "2026-11-01"), 5);
+});
+
+// Spending ------------------------------------------------------------------------------
+
+test("kinds come out named, largest cost first", () => {
+  const out = toKindUsage([
+    { kind: "message", requests: "10", input_tokens: 100, output_tokens: "20", cost_micros: "900" },
+    { kind: "batch_result", requests: 4, input_tokens: 50, output_tokens: 5, cost_micros: 300 },
+    { kind: "count_tokens", requests: 7, cost_micros: 0 },
+    { kind: "jev", requests: 7, cost_micros: 0 },
+  ]);
+  assert.deepEqual(out.map((k) => [k.kind, k.label, k.requests, k.costMicros]), [
+    ["message", "Messages", 10, 900],
+    ["batch_result", "Batch results", 4, 300],
+    ["count_tokens", "Token counts", 7, 0],
+    ["jev", "Jev classifier", 7, 0],
+  ]);
+});
+
+test("the batch share is the batch results' part of cost and of calls", () => {
+  const kinds = toKindUsage([
+    { kind: "message", requests: 30, cost_micros: 900 },
+    { kind: "batch_result", requests: 10, cost_micros: 100 },
+  ]);
+  assert.deepEqual(batchShare(kinds), { costMicros: 100, requests: 10, costShare: 0.1, requestShare: 0.25 });
+  assert.deepEqual(batchShare([]), { costMicros: 0, requests: 0, costShare: null, requestShare: null });
+  assert.equal(shareText(0.1), "10%");
+  assert.equal(shareText(0.004), "under 1%");
+  assert.equal(shareText(0), "0%");
+  assert.equal(shareText(null), "No calls");
+});
+
+test("this month is held against the same days of last month", () => {
+  const days = [
+    { date: "2026-11-01", count: 100 },
+    { date: "2026-11-04", count: 50 },
+    { date: "2026-11-05", count: 999 },
+    { date: "2026-11-30", count: 7 },
+    { date: "2026-12-01", count: 10 },
+    { date: "2026-12-03", count: 20 },
+    { date: "2026-12-04", count: 30 },
+  ];
+  assert.deepEqual(monthCompare(days, Date.parse("2026-12-04T18:00:00Z")), {
+    monthMicros: 60,
+    lastSameDaysMicros: 150,
+    lastMonthMicros: 1156,
+    todayMicros: 30,
+    yesterdayMicros: 20,
+  });
+});
+
+test("on the 31st the same days of a 30 day month are the whole month", () => {
+  const days = [
+    { date: "2026-12-31", count: 5 },
+    { date: "2026-11-30", count: 40 },
+    { date: "2026-11-01", count: 2 },
+  ];
+  const m = monthCompare(days, Date.parse("2026-12-31T01:00:00Z"));
+  assert.equal(m.lastSameDaysMicros, 42);
+  assert.equal(m.lastMonthMicros, 42);
+  // Yesterday across a month: January 1st's yesterday is December 31st.
+  assert.equal(monthCompare(days, Date.parse("2027-01-01T01:00:00Z")).yesterdayMicros, 5);
+});
+
+test("a change reads as a signed whole percent, or nothing when there was none before", () => {
+  assert.deepEqual(percentChange(112, 100), { change: "+12%", tone: "up" });
+  assert.deepEqual(percentChange(92, 100), { change: "−8%", tone: "down" });
+  assert.deepEqual(percentChange(100, 100), { change: "0%", tone: "flat" });
+  assert.deepEqual(percentChange(50, 0), { tone: "flat" });
+});
+
+test("each model gets a line over every day, largest first, the rest folded into Other", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const rows = [
+    { day: "2026-12-04", model: "claude-haiku-5-5", cost_micros: 10 },
+    { day: "2026-12-02", model: "claude-opus-5-5", cost_micros: "500" },
+    { day: "2026-12-03", model: "claude-haiku-5-5", cost_micros: 5 },
+    { day: "2026-11-01", model: "claude-sonnet-5-5", cost_micros: 9999 },
+    { day: "2026-12-03", model: "jev-1.14.0", cost_micros: 0 },
+  ];
+  const lines = modelDayLines(rows, 3, now, modelName);
+  assert.deepEqual(lines.map((l) => [l.model, l.label]), [
+    ["claude-opus-5-5", "Claude Opus 5.5"],
+    ["claude-haiku-5-5", "Claude Haiku 5.5"],
+  ]);
+  assert.deepEqual(lines[1]!.points, [
+    { date: "2026-12-02", count: 0 },
+    { date: "2026-12-03", count: 5 },
+    { date: "2026-12-04", count: 10 },
+  ]);
+});
+
+test("the five largest models each get a line, and the rest add up into one Other line", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  assert.equal(CHART_MODELS, 5);
+  const rows = Array.from({ length: CHART_MODELS + 2 }, (_, i) => ({ day: "2026-12-04", model: `m${i}`, cost_micros: 100 - i }));
+  const lines = modelDayLines(rows, 1, now);
+  assert.deepEqual(lines.map((l) => l.model), ["m0", "m1", "m2", "m3", "m4", "other"]);
+  assert.deepEqual(lines.at(-1), { model: "other", label: "Other", points: [{ date: "2026-12-04", count: 95 + 94 }] });
+  assert.equal(modelName(""), "Charged reservations");
+});
+
+test("six models draw five lines and Other, which holds only the sixth", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const rows = Array.from({ length: 6 }, (_, i) => ({ day: "2026-12-04", model: `m${i}`, cost_micros: 60 - i }));
+  const lines = modelDayLines(rows, 1, now);
+  assert.deepEqual(lines.map((l) => l.model), ["m0", "m1", "m2", "m3", "m4", "other"]);
+  assert.equal(lines.at(-1)!.points[0]!.count, 55);
+});
+
+test("five models or fewer draw no Other line", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const rows = Array.from({ length: CHART_MODELS }, (_, i) => ({ day: "2026-12-04", model: `m${i}`, cost_micros: 50 - i }));
+  assert.deepEqual(modelDayLines(rows, 1, now).map((l) => l.model), ["m0", "m1", "m2", "m3", "m4"]);
+});
+
+test("the split by kind reads its range's first day, and all time only its last days", () => {
+  assert.equal(kindStart("2026-11-01", NOW), "2026-11-01");
+  assert.equal(KIND_ALL_DAYS, 90);
+  // 2026-11-04 and the 89 days before it.
+  assert.equal(kindStart(null, NOW), "2026-08-07");
+  assert.equal(kindStart(rangeStart("all", NOW), NOW), "2026-08-07");
+});
+
+test("the split by kind is optional: any failed read leaves it null and says why", () => {
+  const rows = [{ kind: "message", requests: 2, input_tokens: 1, output_tokens: 1, cost_micros: 10 }];
+  assert.deepEqual(kindSplit({ data: rows, error: null }), { byKind: toKindUsage(rows), kindState: "ok" });
+  assert.deepEqual(kindSplit({ data: null, error: null }), { byKind: [], kindState: "ok" });
+  assert.deepEqual(kindSplit({ data: null, error: { code: "PGRST202" } }), { byKind: null, kindState: "missing" });
+  assert.deepEqual(kindSplit({ data: null, error: { code: "42883" } }), { byKind: null, kindState: "missing" });
+  // A statement timeout, or anything else, must not fail the whole page.
+  assert.deepEqual(kindSplit({ data: null, error: { code: "57014" } }), { byKind: null, kindState: "failed" });
+  assert.deepEqual(kindSplit({ data: null, error: { code: null } }), { byKind: null, kindState: "failed" });
 });

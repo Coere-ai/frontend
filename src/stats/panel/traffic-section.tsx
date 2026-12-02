@@ -8,6 +8,7 @@ import type { SiteAnalytics } from "@/lib/analytics/types";
 import type { ChartType } from "../charts/chart-type-toggle";
 import { buildSeries, seriesAxis, toCumulativeValues, type Range } from "../charts/chart-series";
 import { MultiLineChart, type MultiSeries } from "../charts/multi-line-chart";
+import { Framed } from "./ui";
 import { RangeToggle } from "../charts/range-toggle";
 
 import { Section } from "./ui";
@@ -53,19 +54,19 @@ export function TrafficSection({
       {
         id: "views",
         label: "Views",
-        color: "var(--color-chart)",
+        color: "var(--color-series-1)",
         values: views.map((p) => p.value),
       },
       {
         id: "uniques",
         label: "Visitors",
-        color: "var(--color-chart-soft)",
+        color: "var(--color-series-2)",
         values: line((d) => d.uniques, (h) => h.uniques, hourly?.uniques).map((p) => p.value),
       },
       {
         id: "conversions",
         label: "Conversions",
-        color: "var(--color-chart-deep)",
+        color: "var(--color-series-3)",
         values: line((d) => d.conversions, (h) => h.conversions, hourly?.conversions).map(
           (p) => p.value,
         ),
@@ -96,7 +97,7 @@ export function TrafficSection({
         />
       }
     >
-      <div className="mt-1">
+      <Framed>
         <MultiLineChart
           labels={chart.labels}
           ticks={chart.ticks}
@@ -104,8 +105,9 @@ export function TrafficSection({
           type={chartType}
           switchable={false}
           height={300}
+          legend
         />
-      </div>
+      </Framed>
     </Section>
   );
 }

@@ -31,11 +31,11 @@ function ListSwitch({ value, counts, onChange }: { value: InterestList; counts: 
             aria-selected={on}
             onClick={() => onChange(l)}
             className="flex items-center gap-1.5 px-2.5 py-1 text-[11.5px] whitespace-nowrap transition-colors"
-            style={{ background: on ? "var(--color-accent)" : "transparent", color: on ? "var(--color-on-ink)" : "var(--color-ink)" }}
+            style={on ? { background: "var(--color-raised)", color: "var(--color-ink)", boxShadow: "inset 0 1px 0 var(--color-highlight)" } : { color: "var(--color-muted)" }}
           >
             {INTEREST_LIST_NAMES[l]}
             {counts ? (
-              <span className="rounded px-1 text-[10.5px] tabular-nums" style={{ background: on ? "rgba(255,255,255,0.16)" : "var(--color-canvas-soft)", color: on ? "var(--color-on-ink)" : "var(--color-muted)" }}>
+              <span className="font-mono text-[11px] tabular-nums" style={{ color: "var(--color-muted-soft)" }}>
                 {whole(counts[l])}
               </span>
             ) : null}

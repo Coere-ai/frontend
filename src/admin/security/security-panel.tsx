@@ -126,24 +126,9 @@ export function SecurityPanel() {
     return {
       labels: daily.map((d) => label(d.date)),
       series: [
-        {
-          id: "signIns",
-          label: "Sign ins",
-          color: "var(--color-chart)",
-          values: daily.map((d) => d.signIns),
-        },
-        {
-          id: "failures",
-          label: "Failed sign ins",
-          color: "var(--color-chart-deep)",
-          values: daily.map((d) => d.failures),
-        },
-        {
-          id: "admin",
-          label: "Failed admin sign ins",
-          color: "var(--color-chart-soft)",
-          values: daily.map((d) => d.adminFailures),
-        },
+        { id: "signIns", label: "Sign ins", color: "var(--color-series-1)", values: daily.map((d) => d.signIns) },
+        { id: "failures", label: "Failed sign ins", color: "var(--color-series-2)", values: daily.map((d) => d.failures) },
+        { id: "admin", label: "Failed admin sign ins", color: "var(--color-series-3)", values: daily.map((d) => d.adminFailures) },
       ],
     };
   }, [data]);

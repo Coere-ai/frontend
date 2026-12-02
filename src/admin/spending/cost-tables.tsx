@@ -3,14 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { ACCOUNT_SORTS, sortAccounts, type AccountSort, type AccountUsage, type ModelUsage, type TokenCounts } from "@/lib/admin/cost";
+import { ACCOUNT_SORTS, modelName, sortAccounts, type AccountSort, type AccountUsage, type ModelUsage, type TokenCounts } from "@/lib/admin/cost";
 import { limitsInForce, paused } from "@/lib/admin/limits-in-force";
 import { compact, dollars, whole } from "@/lib/dashboard/format";
-import { MODEL_NAMES } from "@/lib/dashboard/usage";
 import { Section, Segmented, Table } from "@/stats/panel/ui";
-
-/** A model as the operator reads it. "" is a batch charged its reservation, which names no model. */
-const modelName = (m: string) => (m === "" ? "Charged reservations" : (MODEL_NAMES[m] ?? m));
 
 /** The token and money columns both tables share, in the order of their heads. */
 const countCells = (c: TokenCounts) => [whole(c.requests), compact(c.inputTokens), compact(c.outputTokens), compact(c.cacheWriteTokens), compact(c.cacheReadTokens), dollars(c.costMicros)];

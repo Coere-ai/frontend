@@ -590,7 +590,10 @@ pass a gate made for people, and every call would fail.
 A private panel for the operator, backed by Supabase and guarded by its own
 `USER` and `PASSWORD`, never by an account. `/statistics` and anything
 below it redirect to `/admin`, not permanently. `docs/accounts.md` section 9
-lists what each page shows.
+lists what each page shows. The panel is always dark: a sidebar with the
+pages in five groups (Overview, People, Money, Trust, Site), each with a count
+where one helps, and the page beside it. On a phone the sidebar folds into
+one menu button.
 
 | Page | What it is |
 | --- | --- |
@@ -602,7 +605,8 @@ lists what each page shows.
 | `/admin/launch` | The launch countdowns on `/install` and `/try-teams`: the moment, whether the timer shows, and the countdown line the page shows |
 | `/admin/database` | Each table's estimated rows, size, Row Level Security and policies, and the Storage totals |
 | `/admin/security` | The Security console: counts over 7, 30 or 90 days, blocked addresses with block and unblock, suspicious addresses, recent events, lifts, and any table with Row Level Security off (`docs/security.md`) |
-| `/admin/cost` | AI spend by day, and for today, this month, the last 30 days or all time each model's requests, tokens and cost with a total, and the top accounts by cost, tokens or requests. Storage's cost at $0.021 per GB month |
+| `/admin/spending` | Spending: this month's AI cost against the same days of last month, today against yesterday, the batch share and storage's cost at $0.021 per GB month; the cost per day by model, or for all models together, as the main chart; and for today, this month, the last 30 days or all time the cost per model and per kind of call, each model's requests, tokens and cost with a total, and the top spending accounts by cost, tokens or requests. `/admin/cost` leads here. The split by kind needs migration `20261203300000_admin_readers`, and for all time it covers the last 90 days |
+| `/admin/email` | Email: how the site sends, counts and emails by day, each kind, every message with its status, bounces and failures, the sending domains from Resend, and a check email to an address you type |
 | `/admin/limits` | Each plan's daily (off by default), first build, monthly and lifetime limits, one daily limit for every plan at once (blank for off), and how many accounts override each, with Clear all |
 
 The pages are in `src/app/admin`, their client panels in `src/admin` (the
@@ -659,7 +663,7 @@ USER=owner PASSWORD='a long password' npm run dev
 
 ## The database
 
-The database is the eight files in `supabase/migrations`, run in order in
+The database is the twelve files in `supabase/migrations`, run in order in
 the Supabase SQL editor. `docs/launch.md` section 4.2 lists them with what
 each adds. Each is safe to run again, and the site keeps working before each
 one runs. The first, `20261103000000_coere.sql`, is the whole first

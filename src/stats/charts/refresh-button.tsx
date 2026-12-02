@@ -41,7 +41,7 @@ export function RefreshButton({
       <button
         type="button"
         onClick={trigger}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--color-border)] bg-white px-3 py-2 text-[12.5px] font-medium text-zinc-700 transition-colors hover:bg-[color:var(--color-canvas-soft)]"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-canvas-soft)] px-3 text-[13px] text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-raised)]"
       >
         <svg
           width="13"
@@ -49,11 +49,11 @@ export function RefreshButton({
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden
-          style={{ transform: `rotate(${rotation}deg)`, transition: "transform 0.6s ease-in-out" }}
+          style={{ transform: `rotate(${rotation}deg)`, transition: "transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)" }}
         >
           <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
           <path d="M21 3v5h-5" />
@@ -66,7 +66,7 @@ export function RefreshButton({
       {hover && (
         <div
           role="tooltip"
-          className="pointer-events-none absolute top-[calc(100%+6px)] right-0 z-50 w-max max-w-[220px] rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] leading-snug text-white shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)]"
+          className="pointer-events-none absolute top-[calc(100%+6px)] right-0 z-50 w-max max-w-[220px] rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-raised)] px-2.5 py-1.5 text-[12px] leading-snug text-[color:var(--color-ink)]"
         >
           Next refresh in {secondsLeft} second{secondsLeft === 1 ? "" : "s"}
         </div>

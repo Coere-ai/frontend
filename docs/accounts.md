@@ -1774,7 +1774,14 @@ then monthly, then daily.
 
 `/statistics` becomes `/admin`, and `/statistics` redirects there. The guard
 stays the USER and PASSWORD pair with its signed cookie, and an account
-session never opens it. It keeps its own look (`stats.css`). Sections:
+session never opens it. It keeps its own look (`stats.css`), always dark
+whatever the system setting: a near black graphite ground, a sidebar about
+260 wide with the product name at the top and the sections grouped under
+quiet labels (Overview: Statistics, Analytics; People: Users,
+Organizations, Interested; Money: Spending, Limits; Trust: Security, Email;
+Site: Launch, Database), with a count in muted mono beside Users,
+Organizations and Interested, and the page on the right. On a phone the
+sidebar folds into one menu button. Sections:
 
 | Path | Shows |
 |---|---|
@@ -1786,8 +1793,8 @@ session never opens it. It keeps its own look (`stats.css`). Sections:
 | `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. |
 | `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. `GET /api/admin/database` answers `{ tables, buckets }`, with buckets from `admin_storage_totals()`; the largest folders come from `GET /api/admin/database/folders`, read on open and on refresh only. |
 | `/admin/security` | **Security console** (docs/security.md in the frontend repository): counts by kind over 7, 30 or 90 days (sign ins, failures, rate limit hits, scanner probes, suspicious and blocked requests, addresses blocked, refused tokens and more); the live blocks with Unblock and a form to block an address or range for a while or until lifted; the addresses of the last 30 days, most suspicious first, with Block a day; the newest 200 events with address, account, route and reason; lifts of a device or address from the sign up limits; sign ins and failures by day; the operator's own memory views; and any table with Row Level Security off. Blocks reach every server within about 30 seconds. Before migration `20261203000000_security_core` it shows the counts alone. |
+| `/admin/spending` | **Spending**, titled with the month: AI spend this month against the same days of last month, today against yesterday, the batch share (what batch results cost and how many there were, as a share of every call) and storage's cost at $0.021 per GB month with the bytes held. The main chart is the cost by UTC day (week, month or year), either by model, the five largest models each a line and any past them added into one Other line, or all models together, read from `daily_totals` so a deleted account's spend still counts. For a range (today, this month, the last 30 days, all time): the cost per model and per kind of call (messages, batch results, token counts, Jev) as ranked lists (for all time the split by kind and the batch share cover the last 90 days, since that reader adds up the call log itself), each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top spending accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()`, `admin_top_accounts()`, `usage_model_daily` and `admin_usage_by_kind()`, never from reading every call into the server. Before migration `20261203300000_admin_readers` the split by kind and the batch share say they need it, and if that read fails they say so; either way the rest of the page still shows. `/admin/cost` redirects here. |
 | `/admin/email` | **Email** (docs/launch.md in the frontend repository): how the site sends (Resend and its from address, the local sink, or not set up with what is missing); counts over 7, 30 or 90 days of emails, delivered, on the way, bounced, not sent and the delivered share; emails by day; each kind with its counts; every message with its address, kind, status, why and when, or only the bounced and failed ones; the sending domains and their status from Resend; and **Send a check email** to an address the operator types. Never a body or a code. Before migration `20261203100000_email_auth` it says so. |
-| `/admin/cost` | AI spend today, this month and by day, storage bytes and their cost at $0.021 per GB month. For a range (today, this month, the last 30 days, all time): each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()` and `admin_top_accounts()`, never from reading every call. |
 | `/admin/limits` | **Limits**: first, the monthly ceiling every account has ($10 unless changed, $0 to $1,000), with how many accounts reached it this UTC month and how many are past 80% of it; then each plan's daily, first build, monthly and lifetime limits in dollars and cents (a blank daily limit means off, a blank lifetime limit none), one daily limit set on every plan at once (blank turns it off on every plan), how many accounts override each limit with their own, and **Clear all** for each after a confirm. An account's own value always wins over its plan's. |
 
 The admin panel reads memory through the server's secret key. Each time an
@@ -1875,6 +1882,7 @@ come through signed upload URLs that the server makes.
 | `admin_storage_usage()` | Bytes and object count per bucket, and per user in `memory`. It backs only `GET /api/admin/database/folders` (the memory bucket's largest folders, read on open and on refresh) and the fallback before migration `20261126300000_admin_people`. |
 | `admin_usage_by_model(p_from date)` | Requests, the four token counts and cost per model from `usage_model_daily`, from a UTC day on (every day when null). |
 | `admin_top_accounts(p_from date, p_limit integer)` | The top `p_limit` accounts by cost, by tokens and by requests together over the range (all time from `user_totals` when null), each with `spend_state()`. |
+| `admin_usage_by_kind(p_from date)` | Requests, input and output tokens and cost per `usage_events` kind (message, batch_result, count_tokens, jev), from a UTC day on, read by the `created_at` index. The Spending page always passes a day: the range's first, or 90 days back for all time. |
 
 ## 11. Prices
 
@@ -2130,7 +2138,7 @@ tokens sorts, and their page reads none of their activity. Since migration
 `admin_user_days`, `admin_user_breakdown` and `admin_user_peak` apply the
 same rule themselves: for such a person the feature counts read 0 or no
 rows, and `admin_user_activity`'s chats and tokens sorts leave them out.
-Spend and requests are always returned, as billing. `/admin/cost` prices
+Spend and requests are always returned, as billing. `/admin/spending` prices
 storage from `admin_storage_totals()`.
 
 Measured on 2026-11-26 on a 4 CPU machine with 100,000 accounts, 6 million

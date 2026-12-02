@@ -121,7 +121,7 @@ What the email steps refuse, so a support message makes sense:
 
 ### 4.2 Run the migrations, in order
 
-The database is ten files in `supabase/migrations`. Run them in this
+The database is twelve files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -137,6 +137,7 @@ order, oldest first:
 | 9 | `20261203000000_security_core.sql` | The shared rate limiter every limit uses, the address, route and reason on security records (the address kept 30 days), blocked addresses with automatic blocks, lifts, and the readers behind the Security console (`docs/security.md`) |
 | 10 | `20261203100000_email_auth.sql` | Email codes kept as a keyed hash, one account per device, trusted devices, the email log behind the admin Email page, and the security kinds these steps write. Runs after file 9 |
 | 11 | `20261203200000_spend_cap.sql` | The $10 a month ceiling every account has, and the hard rule that holds every AI call to it and to the plan's monthly limit before the call goes out (`docs/accounts.md` 8.10). Runs after file 10 |
+| 12 | `20261203300000_admin_readers.sql` | The admin Spending page's split of AI cost by kind of call (messages, batch results, token counts, Jev), which gives the batch share |
 
 For each file, in order:
 
@@ -146,7 +147,7 @@ For each file, in order:
 
 Every file is safe to run again: a second run changes nothing. The site
 keeps working before each one runs, so you can run them before or after a
-deploy. Until file 5 or 6 runs, the admin pages say which migration they
+deploy. Until file 5, 6 or 9 runs, the admin pages say which migration they
 need and show the older numbers. If you already ran the first ones, start at
 the first file you have not run and go on from there.
 
@@ -482,7 +483,9 @@ cut off.
 6. In `/admin`: **Statistics** shows the chats saved and the memory build in
    its tiles, and an hour of activity in Peak times. **Users** shows your
    account and its cost, and opening it shows Their last year, When they are
-   busy and What they moved where. **Cost** shows tokens by model,
+   busy and What they moved where. **Spending** shows this month's cost,
+   the cost per day by model and for all models, the split by model and by
+   kind of call, and tokens by model,
    **Security** shows your sign ins and the connected device.
 7. On `/account`, press Do not share under Usage statistics, use Coere for a
    minute, and check that `/admin/users` reads 0 feature counts for you while
@@ -528,7 +531,7 @@ cut off.
 | The dashboard says to install Coere with Coere installed | the same | the same |
 | Memory never builds, the card says coere.ai is unavailable | `ANTHROPIC_API_KEY` missing or out of credit | Section 1 and 7.2 |
 | Every extension call fails | Deployment protection covers `/api/v1` | Section 7.3 |
-| An admin page says it needs migration 20261126100000_activity or 20261126300000_admin_people | that file has not run | Section 4.2 |
+| An admin page says it needs migration 20261126100000_activity, 20261126300000_admin_people or 20261203300000_admin_readers | that file has not run | Section 4.2 |
 | Usage statistics on `/account` says it cannot be changed yet | migration 20261126100000_activity has not run | Section 4.2 |
 | You get a page that says only Forbidden | your address is blocked, by hand or automatically after 9 wrong admin passwords or many probe paths in a few minutes | Sign in at `/admin` from another network (a phone off Wi-Fi) and unblock it on `/admin/security`, or wait: automatic blocks end after an hour. Add your address to `SECURITY_ALLOW_IPS` (section 5) |
 | `/admin` says too many attempts, try again within the hour | 30 wrong admin passwords in an hour from all addresses together paused the form for everyone | Wait for the hour to end, or sign in from an address on `SECURITY_ALLOW_IPS` (section 5), which the pause skips |

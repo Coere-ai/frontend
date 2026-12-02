@@ -43,7 +43,7 @@ export function HorizontalBarChart({
 
   if (rows.length === 0) {
     return (
-      <div className="grid place-items-center text-[12.5px] text-zinc-400" style={{ height }}>
+      <div className="grid place-items-center text-[13px] text-[color:var(--color-muted)]" style={{ height }}>
         Add a metric to compare.
       </div>
     );
@@ -66,20 +66,20 @@ export function HorizontalBarChart({
         return (
           <Fragment key={r.id}>
             <span
-              className={`text-[12.5px] font-medium text-zinc-900 ${
+              className={`text-[13px] text-[color:var(--color-ink)] ${
                 auto ? "whitespace-nowrap" : "truncate"
               }`}
               title={r.label}
             >
               {r.label}
             </span>
-            <div className="h-4 overflow-hidden rounded-full bg-[color:var(--color-chart-track)]">
+            <div className="h-1.5 overflow-hidden rounded-full bg-[color:var(--color-chart-track)]">
               <div
-                className="h-full rounded-full transition-[width] duration-500"
+                className="h-full rounded-full"
                 style={{ width: `${width}%`, background: r.color }}
               />
             </div>
-            <span className="min-w-[3.5rem] text-right text-[12.5px] tabular-nums text-zinc-900">
+            <span className="min-w-[3.5rem] text-right font-mono text-[12px] tabular-nums text-[color:var(--color-muted)]">
               {r.format ? r.format(r.value) : Math.round(r.value).toLocaleString("en-US")}
             </span>
           </Fragment>

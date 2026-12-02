@@ -1,14 +1,11 @@
-import { AdminShell } from "@/admin/admin-shell";
-import { CostPanel } from "@/admin/cost/cost-panel";
+import { redirect } from "next/navigation";
+
 import { requireAdmin } from "@/lib/admin/guard";
 
 export const dynamic = "force-dynamic";
 
+/** Cost is now the Spending page. */
 export default async function CostPage() {
   await requireAdmin();
-  return (
-    <AdminShell>
-      <CostPanel />
-    </AdminShell>
-  );
+  redirect("/admin/spending");
 }

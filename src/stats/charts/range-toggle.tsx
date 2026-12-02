@@ -32,14 +32,14 @@ export function RangeToggle({
   onCumulative?: (c: boolean) => void;
 }) {
   const pills = (
-    <div className="inline-flex items-center gap-0.5 rounded-full border border-[color:var(--color-border)] bg-[color:var(--color-canvas-soft)]/40 p-0.5">
+    <div className="inline-flex items-center rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-0.5">
       {ranges.map((r) => (
         <button
           key={r}
           type="button"
           onClick={() => onChange(r)}
-          className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full capitalize transition-colors ${
-            value === r ? "bg-zinc-900 text-white" : "text-zinc-900 hover:bg-zinc-100"
+          className={`h-[22px] rounded-[6px] px-2.5 text-[12px] capitalize transition-colors ${
+            value === r ? "bg-[color:var(--color-raised)] text-[color:var(--color-ink)] shadow-[inset_0_1px_0_var(--color-highlight),0_0_0_1px_var(--color-border)]" : "text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"
           }`}
         >
           {r}
@@ -62,7 +62,7 @@ export function RangeToggle({
   );
 }
 
-// A text pill that switches a chart between per-bucket counts and a running
+// A text switch that switches a chart between per-bucket counts and a running
 // total. Mirrors ChartTypeToggle's container + inner-button so its height lines
 // up exactly with the line/area/bar switcher on the same row.
 export function CumulativeToggle({
@@ -73,14 +73,14 @@ export function CumulativeToggle({
   onChange: (c: boolean) => void;
 }) {
   return (
-    <div className="inline-flex items-center rounded-lg border border-[color:var(--color-border)] bg-white/90 p-0.5 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-sm">
+    <div className="inline-flex items-center rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-surface)] p-0.5">
       <button
         type="button"
         onClick={() => onChange(!value)}
         aria-pressed={value}
         title={value ? "Showing a running total" : "Show a running total"}
-        className={`inline-flex h-[22px] items-center justify-center rounded-[6px] px-2 text-[10.5px] font-semibold transition-colors ${
-          value ? "bg-zinc-900 text-white" : "text-zinc-900 hover:bg-zinc-100"
+        className={`inline-flex h-[22px] items-center justify-center rounded-[6px] px-2 text-[12px] transition-colors ${
+          value ? "bg-[color:var(--color-raised)] text-[color:var(--color-ink)] shadow-[inset_0_1px_0_var(--color-highlight),0_0_0_1px_var(--color-border)]" : "text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"
         }`}
       >
         Total
