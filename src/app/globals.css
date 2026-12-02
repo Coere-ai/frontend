@@ -35,10 +35,11 @@
  * (src/site/ui/page-theme.tsx), which sets data-theme="dark", and every
  * shared part below the hero reads it through the dark: variant. The
  * footer sits outside the page in the layout, so it follows a dark page
- * through :has. An app window or a light card inside a dark page sets
- * data-theme="light" and keeps its own look.
+ * through :has, also when EnglishOnly (src/site/i18n/english-only.tsx)
+ * wraps the page in its lang="en" box. An app window or a light card
+ * inside a dark page sets data-theme="light" and keeps its own look.
  */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, :has(> main > [data-theme="dark"]) > footer, :has(> main > [data-theme="dark"]) > footer *):not(:where([data-theme="light"], [data-theme="light"] *)));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, :has(> main > [data-theme="dark"], > main > [lang] > [data-theme="dark"]) > footer, :has(> main > [data-theme="dark"], > main > [lang] > [data-theme="dark"]) > footer *):not(:where([data-theme="light"], [data-theme="light"] *)));
 
 :root {
   color-scheme: light;
