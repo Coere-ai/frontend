@@ -1,15 +1,15 @@
 import { signOut } from "@/app/(app)/admin/actions";
-import { readNavCounts } from "@/lib/admin/nav-counts";
+
+import { BrandLockup } from "@/site/nav/brand-lockup";
 
 import { AdminMenu, AdminNav } from "./admin-nav";
-import { CoereMark, Icon } from "./nav-icons";
+import { Icon } from "./nav-icons";
 
+/** The site navbar's text logo, white since the panel is always dark. */
 function Brand() {
   return (
-    <div className="flex items-center gap-2.5">
-      <CoereMark />
-      <span className="text-[16px] font-medium text-[color:var(--color-ink)]">Coere</span>
-      <span className="text-[14px] text-[color:var(--color-muted-soft)]">Admin</span>
+    <div role="img" aria-label="Coere">
+      <BrandLockup white />
     </div>
   );
 }
@@ -34,8 +34,7 @@ function SignOut() {
  * the sidebar folds into a top bar with one menu button. Server rendered;
  * each page checks the admin session itself before it renders this.
  */
-export async function AdminShell({ children }: { children: React.ReactNode }) {
-  const counts = await readNavCounts();
+export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="lg:flex">
       {/* The column runs the page's full height; the sidebar inside it stays in view as the page scrolls. */}
@@ -45,7 +44,7 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
             <Brand />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6">
-            <AdminNav counts={counts} />
+            <AdminNav />
           </div>
           <div className="border-t p-3" style={{ borderColor: "var(--color-border)" }}>
             <SignOut />
@@ -61,7 +60,7 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="mt-2">
-          <AdminMenu counts={counts} />
+          <AdminMenu />
         </div>
       </header>
 

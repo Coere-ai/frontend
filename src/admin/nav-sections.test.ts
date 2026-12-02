@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ADMIN_GROUPS, ADMIN_SECTIONS, isActive, navCount, sectionFor } from "./nav-sections";
+import { ADMIN_GROUPS, ADMIN_SECTIONS, isActive, sectionFor } from "./nav-sections";
 
 test("every section is listed once, under one group, in the owner's groups", () => {
   assert.deepEqual(
@@ -37,16 +37,4 @@ test("old addresses light the section that took them over", () => {
   assert.equal(sectionFor("/admin/organizations/o1")?.label, "Organizations");
   assert.equal(sectionFor("/admin")?.label, "Statistics");
   assert.equal(sectionFor("/elsewhere"), null);
-});
-
-test("a sidebar count stays narrow", () => {
-  assert.equal(navCount(0), "0");
-  assert.equal(navCount(1284), "1,284");
-  assert.equal(navCount(9999), "9,999");
-  assert.equal(navCount(12_400), "12.4K");
-  assert.equal(navCount(20_000), "20K");
-  assert.equal(navCount(3_150_000), "3.2M");
-  assert.equal(navCount(null), null);
-  assert.equal(navCount(Number.NaN), null);
-  assert.equal(navCount(-1), null);
 });

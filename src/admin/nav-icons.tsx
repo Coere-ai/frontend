@@ -106,13 +106,3 @@ export function Icon({ name }: { name: keyof typeof PATHS }) {
     </svg>
   );
 }
-
-/** Coere's mark, the two halves of the site icon, flat in the brand blue. */
-export function CoereMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 512 512" aria-hidden="true" className="shrink-0" fill="#7f8bfa">
-      <path d="M 42 460 L 88 190 L 220 58 L 332 170 L 168 334 Z" />
-      <path d="M 42 460 L 88 190 L 220 58 L 332 170 L 168 334 Z" transform="rotate(180 256 256)" />
-    </svg>
-  );
-}

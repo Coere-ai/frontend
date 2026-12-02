@@ -5,20 +5,18 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { Icon } from "./nav-icons";
-import { ADMIN_GROUPS, isActive, navCount, sectionFor, type NavCount } from "./nav-sections";
+import { ADMIN_GROUPS, isActive, sectionFor } from "./nav-sections";
 
 export { ADMIN_SECTIONS, isActive } from "./nav-sections";
 
-export type NavCounts = Partial<Record<NavCount, number | null>>;
-
 /**
- * The sections, grouped under quiet labels, each row with its icon and,
- * where the shell read one, a count in muted mono on the right. The row for
+ * The sections, grouped under quiet labels, each row with its icon and
+ * its name. The row for
  * the page you are on is one surface step up with a hairline. A client
  * component only because a server component cannot read the path; the links
  * themselves are plain anchors.
  */
-export function AdminNav({ counts = {}, onPick }: { counts?: NavCounts; onPick?: () => void }) {
+export function AdminNav({ onPick }: { onPick?: () => void }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Admin sections">
@@ -28,7 +26,6 @@ export function AdminNav({ counts = {}, onPick }: { counts?: NavCounts; onPick?:
           <ul className="space-y-0.5">
             {g.sections.map((s) => {
               const on = isActive(s.href, pathname);
-              const count = s.count ? navCount(counts[s.count]) : null;
               return (
                 <li key={s.href}>
                   <Link
@@ -44,7 +41,6 @@ export function AdminNav({ counts = {}, onPick }: { counts?: NavCounts; onPick?:
                   >
                     <Icon name={s.id} />
                     <span className="min-w-0 flex-1 truncate">{s.label}</span>
-                    {count ? <span className="font-mono text-[12px] tabular-nums text-[color:var(--color-muted-soft)]">{count}</span> : null}
                   </Link>
                 </li>
               );
@@ -60,7 +56,7 @@ export function AdminNav({ counts = {}, onPick }: { counts?: NavCounts; onPick?:
  * The same sections on a phone: one button naming the page you are on,
  * which opens the grouped list. Picking a row closes it.
  */
-export function AdminMenu({ counts }: { counts?: NavCounts }) {
+export function AdminMenu() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const here = sectionFor(pathname);
@@ -79,7 +75,7 @@ export function AdminMenu({ counts }: { counts?: NavCounts }) {
       </button>
       {open ? (
         <div id="admin-menu" className="mt-3 rounded-xl border p-2" style={{ borderColor: "var(--color-border)", background: "var(--color-sidebar)" }}>
-          <AdminNav counts={counts} onPick={() => setOpen(false)} />
+          <AdminNav onPick={() => setOpen(false)} />
         </div>
       ) : null}
     </div>
