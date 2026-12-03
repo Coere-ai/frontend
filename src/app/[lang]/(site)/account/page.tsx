@@ -4,6 +4,8 @@ import { listDevices } from "@/lib/account/devices";
 import { readHeld, type ExportDb, type Held } from "@/lib/account/export";
 import { readUsageChoice, type UsageChoice, type UsageDb } from "@/lib/account/usage-choice";
 import { requireUser, signedInJustNow } from "@/lib/auth/user";
+import { loadAccountGrowth, type AccountGrowth } from "@/lib/growth/account-view";
+import { creditDollars, planLine, referralLink } from "@/lib/growth/account-view-core";
 import { readMembership } from "@/lib/org/membership";
 import { readMyInvites, type MyInvite } from "@/lib/org/my-invites";
 import { readOrgPage } from "@/lib/org/page-data";
@@ -17,7 +19,9 @@ import { DeleteAccount } from "@/site/account/web/delete-account";
 import { JoinOrganization } from "@/site/account/web/join-organization";
 import { Organization } from "@/site/account/web/organization";
 import { Password } from "@/site/account/web/password";
+import { Plan } from "@/site/account/web/plan";
 import { Profile } from "@/site/account/web/profile";
+import { Refer } from "@/site/account/web/refer";
 import { Part } from "@/site/account/web/rows";
 import { UsageStatistics } from "@/site/account/web/usage-statistics";
 import { YourData } from "@/site/account/web/your-data";
@@ -56,7 +60,7 @@ export default async function AccountPage() {
   await requireEnglish();
   const user = await requireUser("/account");
   const ready = supabaseConfigured();
-  const [devices, profile, membership, fresh, held, usage, invites] = await Promise.all([
+  const [devices, profile, membership, fresh, held, usage, invites, growth] = await Promise.all([
     ready ? listDevices(user.id).catch((): DeviceRow[] => []) : Promise.resolve<DeviceRow[]>([]),
     ready ? supabase().from("profiles").select("username, display_name, memory_sync, include_sensitive").eq("id", user.id).maybeSingle().then((r) => r.data) : Promise.resolve(null),
     ready ? readMembership(user.id).catch(() => null) : Promise.resolve(null),
@@ -64,6 +68,7 @@ export default async function AccountPage() {
     ready ? readHeld(supabase() as unknown as ExportDb, user.id, monthKey()).catch((): Held | null => null) : Promise.resolve<Held | null>(null),
     ready ? readUsageChoice(supabase() as unknown as UsageDb, user.id) : Promise.resolve<UsageChoice>({ on: true, at: null, ready: false }),
     ready ? readMyInvites(user.id).catch((): MyInvite[] => []) : Promise.resolve<MyInvite[]>([]),
+    ready ? loadAccountGrowth(user.id) : Promise.resolve<AccountGrowth | null>(null),
   ]);
   const username = (profile?.username as string | null | undefined) ?? null;
   const org = membership?.role === "admin" ? await readOrgPage(membership).catch(() => null) : null;
@@ -85,6 +90,19 @@ export default async function AccountPage() {
             </div>
             <div className="mt-14 space-y-14">
               <Profile displayName={(profile?.display_name as string | null) ?? null} username={username} />
+              {growth ? <Plan line={planLine(growth)} /> : null}
+              {growth?.code ? (
+                <div id="refer" className="scroll-mt-28">
+                  <Refer
+                    link={referralLink(growth.code)}
+                    invited={growth.invited}
+                    joined={growth.joined}
+                    qualified={growth.qualified}
+                    earned={creditDollars(growth.creditMicros)}
+                    balance={creditDollars(growth.creditMicros)}
+                  />
+                </div>
+              ) : null}
               <Password />
               <Part title="Sign out" line="Sign out of coere.ai in this browser. Coere in this browser signs out too.">
                 <SignOutButton variant="secondary" coere />

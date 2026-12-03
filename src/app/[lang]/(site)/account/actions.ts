@@ -14,8 +14,9 @@ import { getUser, signedInJustNow } from "@/lib/auth/user";
 import { readMembership } from "@/lib/org/membership";
 import { parseRole } from "@/lib/org/roles";
 import { runOrgCommand } from "@/lib/org/run-command";
+import { hitLimit, userSubject } from "@/lib/security/limit";
 import { logSecurityEvent } from "@/lib/security/events";
-import { supabaseConfigured } from "@/lib/supabase";
+import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { sessionClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/uuid";
 
@@ -154,4 +155,17 @@ export async function deleteAccountAction(_prev: FormState, form: FormData): Pro
   await clearSignedIn();
   await logSecurityEvent("account_deleted", { headers: hdrs });
   redirect("/");
+}
+
+/**
+ * Counts one Copy link of Refer a friend, for the Growth page's links
+ * shared. The copy itself is the browser's clipboard. 30 an hour per
+ * account; past that nothing is counted.
+ */
+export async function noteReferralCopy(): Promise<void> {
+  const user = await getUser();
+  if (!user || !supabaseConfigured()) return;
+  if (!(await hitLimit("referral_copy.user", userSubject(user.id))).allowed) return;
+  const { error } = await supabase().rpc("growth_note_referral_copy", { p_user: user.id });
+  if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("growth_note_referral_copy failed", error.code);
 }
