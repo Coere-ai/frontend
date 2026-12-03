@@ -60,7 +60,8 @@ export function Section({ title, children, control }: { title: string; children:
     <section>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{title}</h3>
-        {control}
+        {/* Kept to the width of the screen, so a long switch scrolls inside itself on a phone. */}
+        {control ? <div className="max-w-full min-w-0 [&_[role=group]]:max-w-full [&>*]:max-w-full">{control}</div> : null}
       </div>
       {children}
     </section>
@@ -74,7 +75,8 @@ export function Section({ title, children, control }: { title: string; children:
  */
 export function Segmented({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return (
-    <div className="inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    // Scrolls sideways inside itself on a narrow screen rather than widen the page.
+    <div className="inline-flex max-w-full overflow-x-auto rounded-lg border p-0.5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -83,7 +85,7 @@ export function Segmented({ value, onChange, options }: { value: string; onChang
             type="button"
             onClick={() => onChange(o.value)}
             aria-pressed={on}
-            className={`rounded-md px-2.5 py-1 text-[12px] transition-colors ${on ? "" : "hover:text-[color:var(--color-ink)]"}`}
+            className={`shrink-0 rounded-md px-2.5 py-1 text-[12px] whitespace-nowrap transition-colors ${on ? "" : "hover:text-[color:var(--color-ink)]"}`}
             style={
               on
                 ? { background: "var(--color-raised)", color: "var(--color-ink)", boxShadow: "inset 0 1px 0 var(--color-highlight), 0 0 0 1px var(--color-border)" }
@@ -102,17 +104,21 @@ export function Segmented({ value, onChange, options }: { value: string; onChang
 export const headCellClass = "px-3 py-2.5 text-[12px] font-normal text-[color:var(--color-muted)]";
 
 /** A plain table, first column left, numbers right. `onRowClick` makes each
- *  row a way into something (the page table uses it to pick a page). */
+ *  row a way into something (the page table uses it to pick a page).
+ *  `nowrap` keeps each cell on one line, so a wide table scrolls sideways
+ *  on a phone rather than break its figures over lines. */
 export function Table({
   head,
   rows,
   empty,
   onRowClick,
+  nowrap = false,
 }: {
   head: string[];
   rows: React.ReactNode[][];
   empty: string;
   onRowClick?: (index: number) => void;
+  nowrap?: boolean;
 }) {
   if (!rows.length) return <EmptyCard>{empty}</EmptyCard>;
   return (
@@ -122,7 +128,7 @@ export function Table({
         <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={`${h}-${i}`} className={`${headCellClass} ${i === 0 ? "text-left" : "text-right"}`}>
+              <th key={`${h}-${i}`} className={`${headCellClass} ${i === 0 ? "text-left" : "text-right"} ${nowrap ? "whitespace-nowrap" : ""}`}>
                 {h}
               </th>
             ))}
@@ -137,7 +143,7 @@ export function Table({
               onClick={onRowClick ? () => onRowClick(ri) : undefined}
             >
               {r.map((cell, ci) => (
-                <td key={ci} className={`px-3 py-2.5 ${ci === 0 ? "text-left" : "text-right tabular-nums"}`} style={{ color: "var(--color-ink)" }}>
+                <td key={ci} className={`px-3 py-2.5 ${ci === 0 ? "text-left" : "text-right tabular-nums"} ${nowrap ? "whitespace-nowrap" : ""}`} style={{ color: "var(--color-ink)" }}>
                   {cell}
                 </td>
               ))}
