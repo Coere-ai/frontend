@@ -8,8 +8,13 @@ import { useEffect } from "react";
  * a live invite in the growth cookie. It carries the campaign the address
  * named, which the server checks again.
  */
+/** Codes this page load already posted, so a remount (React runs effects twice in development) posts once. */
+const posted = new Set<string>();
+
 export function InviteOpen({ code }: { code: string }) {
   useEffect(() => {
+    if (posted.has(code)) return;
+    posted.add(code);
     const q = new URLSearchParams(location.search);
     const utm = { source: q.get("utm_source") ?? undefined, medium: q.get("utm_medium") ?? undefined, campaign: q.get("utm_campaign") ?? undefined };
     void fetch("/api/growth/open", {

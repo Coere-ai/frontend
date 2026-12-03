@@ -41,7 +41,9 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
         {inv.firstOpenedAt ? <span className={quiet}>first {day(inv.firstOpenedAt)}</span> : null}
         {inv.lastOpenedAt ? <span className={quiet}>last {ago(inv.lastOpenedAt)}</span> : null}
       </span>,
-      `${inv.uses} of ${inv.maxUses}`,
+      <span key="uses" className="whitespace-nowrap">
+        {inv.uses} of {inv.maxUses}
+      </span>,
       inv.redemptions.length ? (
         <span key="by" className="flex flex-col items-end gap-0.5">
           {inv.redemptions.map((r, i) => (
@@ -69,7 +71,7 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
       <span key="created" className="whitespace-nowrap">
         {day(inv.createdAt)}
       </span>,
-      <span key="actions" className="flex flex-wrap justify-end gap-x-3 gap-y-1">
+      <span key="actions" className="flex flex-col items-end gap-1 whitespace-nowrap">
         <button
           type="button"
           className={linkButton}

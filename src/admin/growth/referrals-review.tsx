@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { restoreReferral, voidReferral } from "@/app/(app)/admin/growth/actions";
 import type { ReferralsPage } from "@/lib/admin/growth";
@@ -31,13 +31,17 @@ function who(id: string | null, name: string | null) {
  * back any credit paid; Restore puts a voided referral back, or lets a
  * blocked one through.
  */
-export function ReferralsReview() {
+export function ReferralsReview({ refresh = 0 }: { refresh?: number }) {
   const [status, setStatus] = useState("");
   const [before, setBefore] = useState<number[]>([]);
   const cursor = before.at(-1) ?? null;
   const url = `/api/admin/growth/referrals?status=${status}${cursor ? `&before=${cursor}` : ""}`;
   const { data, error, reload } = useAdminData<ReferralsPage>(url);
   const action = useAction(reload);
+  // The page's refresh button reloads this list too.
+  useEffect(() => {
+    if (refresh > 0) reload();
+  }, [refresh, reload]);
   const [voiding, setVoiding] = useState<ReferralRow | null>(null);
 
   const rows = (data?.rows ?? []).map((r) => [
