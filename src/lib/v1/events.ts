@@ -86,7 +86,7 @@ export const DAY_COUNT_PER_KIND = 20_000;
 export const DAY_SAVED = 200_000_000;
 
 /** The AI an entry names, as stored: "" when it names none, "other" for one not in the list. */
-function aiOf(v: unknown): AppEventAi | "" {
+export function aiOf(v: unknown): AppEventAi | "" {
   if (v === undefined || v === null || v === "") return "";
   return typeof v === "string" && AIS.has(v) ? (v as AppEventAi) : "other";
 }
@@ -96,7 +96,7 @@ function aiOf(v: unknown): AppEventAi | "" {
  * days, as an ISO string. "" when it names none or none that parses: the
  * database then takes the hour it arrives.
  */
-function hourOf(v: unknown, now: number): string {
+export function hourOf(v: unknown, now: number): string {
   if (typeof v !== "string" || v.length > 40) return "";
   const at = Date.parse(v);
   if (!Number.isFinite(at)) return "";
