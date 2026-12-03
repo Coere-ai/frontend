@@ -4,6 +4,59 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-03: the growth round's review fixes
+
+1. **The sign up gate never reloads itself twice.** A refused visit says
+   why, with a way forward: no id, an id too old to check (open Coere and
+   press Create account, or add it again), or a removed install. The
+   review asked to ask `coere.hello` only for a missing or malformed id;
+   the page asks it for every refusal instead, because a stale id is the
+   case it rescues (a ping that never landed, then Create account opens
+   the same old id). What makes it safe is the rule, not the cases: the
+   id the extension names goes to the server first (`passOnInstall`), the
+   page reopens sign up only when the server took it, and that visit is
+   marked `h=1` and never asks again. So it reloads at most once, and a
+   refused id (a removed install) never reloads at all.
+2. **A vouched id is worth exactly an update ping.** Nothing proves the
+   answer came from the extension, so the server takes the id only in the
+   update ping's window (made since 2026, at most a day ahead), not for a
+   removed install, under the same `install.ip` limit. Anyone could make
+   such an id known with `POST /api/v1/install` already, so the gate lets
+   nothing new through. It is stored as `first_seen = 'hello'`, which the
+   extension's own ping later turns into `install` or `update`, so installs
+   reported stay install pings.
+3. **A day of clock drift ahead** in the install ping and in `isFresh`. A
+   computer whose clock runs fast made ids the site refused forever.
+4. **DAU, WAU and MAU are read from the active days**, not kept as running
+   totals (`growth_active_levels`: one pass over the range's days, each
+   account's runs of touching windows). Deleting usage statistics, two
+   batches at once and late days can no longer count anyone twice. The
+   trade: a deleted account, or one that deleted its usage statistics,
+   leaves the past figures too, and days past the 25 month trim read
+   nothing. A brute force count over random data matches it.
+5. **`growth_on_sign_up` keeps its first answer** (`growth_signups.outcome`)
+   under a per account lock; a second call answers it and writes nothing.
+6. **Goodbye only ids are kept, never counted.** The page records any id,
+   so rows first heard of there stay out of every install and removal count
+   and rate.
+7. **Original context uses the measured source tokens** where the
+   extension's measures cover every import of a UTC day and AI (runs at
+   least the uses), else tokens saved plus tokens sent. A partial cover
+   falls back whole rather than mixing, so the figure never drops imports.
+8. **Credit earned is rewards credited less voided, restores added back**;
+   the balance is the whole ledger, admin adjustments included.
+9. **`plan.monthlyLimitMicros` in `GET /api/v1/account` is the limit in
+   force**: the plan's (or the account's own) held to the account's
+   ceiling. The extension reads it as the month's room, which is what the
+   gate holds. docs/accounts.md 8.3 says so; the extension's copy follows.
+10. **The combined file of migrations 1 to 13 must never run again after
+    file 14** (it puts the site wide ceiling back). Already run migrations
+    stay untouched, so docs/launch.md says it, gives a query to check the
+    live database, and db:check warns when `spend_cap_refusal` stops
+    reading `account_ceiling_micros`.
+11. **The welcome page's campaign is cleaned as the server cleans it**
+    (over 40 characters is left out, not cut), and the open takes 1 KiB.
+
 ## 2026-12-03: the Growth and Retention pages
 
 The figures on `/admin/growth` and `/admin/retention`, built on the
