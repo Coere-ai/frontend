@@ -31,12 +31,14 @@ export async function seedActivity(db, { mayaId }) {
       select p.id, p.created_at, pg_temp.h(p.id::text || 'level') as level,
              (array[${AIS.map((a) => `'${a}'`).join(", ")}])[1 + floor(power(pg_temp.h(p.id::text || 'ai'), 2.2) * 9)::int] as main_ai,
              (array[${AIS.map((a) => `'${a}'`).join(", ")}])[1 + floor(pg_temp.h(p.id::text || 'ai2') * 9)::int] as other_ai,
-             8 + floor(pg_temp.h(p.id::text || 'peak') * 12)::int as peak
+             8 + floor(pg_temp.h(p.id::text || 'peak') * 12)::int as peak, p.last_seen_at
         from public.profiles p
        where p.share_usage and (p.last_seen_at is not null)
     ), days as (
-      select p.*, d::date as day, extract(dow from d)::int as dow
-        from people p, generate_series(date_trunc('day', p.created_at), date_trunc('day', now()), interval '1 day') d
+      select p.id, p.created_at, p.level, p.main_ai, p.other_ai, p.peak, d::date as day, extract(dow from d)::int as dow
+        -- Up to today, or for someone not seen in a week, up to the day they were last seen.
+        from people p, generate_series(date_trunc('day', p.created_at),
+                                       date_trunc('day', case when p.last_seen_at < now() - interval '7 days' then p.last_seen_at else now() end), interval '1 day') d
     )
     select id, day, dow, main_ai, other_ai,
            (peak + floor(pg_temp.h(id::text || day::text || 'hour') * 5)::int - 2 + 24) % 24 as hour,

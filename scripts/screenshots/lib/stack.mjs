@@ -13,7 +13,7 @@ import { startNext } from "./next.mjs";
 
 export async function startStack({ port, user, password, now = Date.now() }) {
   const fake = await startFakeSupabase();
-  const world = await seed(fake, now);
+  const world = await seed(fake, now, { growth: true });
   // The site's emails go to its local sink in this folder, where the tool reads the codes (lib/email-code.mjs).
   const sinkDir = mkdtempSync(join(tmpdir(), "coere-shots-mail-"));
   const next = await startNext({

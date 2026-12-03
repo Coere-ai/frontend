@@ -1,5 +1,6 @@
 // The admin panel's pictures: signed in with the USER and PASSWORD the run
-// was started with, every page at 1440 wide and at 390, each checked for a
+// was started with, every page at 1440 wide and at 390 (Retention over 90
+// days), each checked for a
 // page that scrolls sideways and for light words on a light ground (the
 // panel is always dark), one account (Maya's) and one
 // organization (Fernhill Creative) each with its knowledge graph opened,
@@ -22,6 +23,8 @@ const PAGES = [
   ["analytics", "/admin/analytics"],
   ["users", "/admin/users"],
   ["organizations", "/admin/organizations"],
+  ["growth", "/admin/growth"],
+  ["retention", "/admin/retention"],
   ["interested", "/admin/interested"],
   ["launch", "/admin/launch"],
   ["spending", "/admin/spending"],
@@ -74,6 +77,14 @@ async function settle(page) {
   await page.waitForTimeout(1200);
 }
 
+/** Retention is pictured over 90 days, so D30 and the cohort grid have weeks to show; the page opens on 30. */
+async function pageRange(page, name) {
+  if (name !== "retention") return;
+  await page.getByRole("button", { name: "90 days", exact: true }).click();
+  await page.waitForTimeout(400);
+  await settle(page);
+}
+
 export async function shootAdmin(browser, base, shooter, { user, password, mayaId, orgId, scale }) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
   const page = await context.newPage();
@@ -89,6 +100,7 @@ export async function shootAdmin(browser, base, shooter, { user, password, mayaI
   for (const [name, path] of PAGES) {
     await page.goto(`${base}${path}`);
     await settle(page);
+    await pageRange(page, name);
     for (const p of await lightOnLight(page)) problems.push(`${name} 1440: light words on a light ground: ${p}`);
     // Users lists every account and Email the newest hundred messages; each picture keeps the first screens of its list.
     const keep = { users: 2600, email: 2100 }[name];
@@ -133,6 +145,7 @@ async function shootPhone(browser, base, shooter, { session, mayaId, orgId, scal
   for (const [name, path] of all) {
     await page.goto(`${base}${path}`);
     await settle(page);
+    await pageRange(page, name);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (wide > 0) out.push(`${name} 390: the page scrolls ${wide}px sideways`);
     for (const p of await lightOnLight(page)) out.push(`${name} 390: light words on a light ground: ${p}`);
