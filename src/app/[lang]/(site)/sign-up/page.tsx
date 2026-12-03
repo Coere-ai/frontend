@@ -11,6 +11,7 @@ import { getUser } from "@/lib/auth/user";
 import { parseExtensionIds } from "@/lib/connect/params";
 import { readGrowth } from "@/lib/growth/cookie";
 import { checkInstall, noteGrowthEvent } from "@/lib/growth/growth-db";
+import { mayAskHello, refusalCopy } from "@/lib/growth/sign-up-gate";
 import { storeRule } from "@/lib/growth/store";
 import { addressOf } from "@/lib/security/address";
 import { ipSubject } from "@/lib/security/limit-core";
@@ -21,6 +22,7 @@ import { FindInstall } from "@/site/growth/find-install";
 import { InstallFirst } from "@/site/growth/install-first";
 import { Underlined } from "@/site/ui/underlined";
 
+import { passOnInstall } from "./actions";
 import { SignUpForm } from "./sign-up-form";
 import { requireEnglish } from "@/site/i18n/server";
 
@@ -49,8 +51,9 @@ async function helloCandidates(): Promise<string[]> {
  * Control, with where to change both.
  *
  * The form shows only with the id of an installed Coere (docs/accounts.md
- * 3.1): from ?i=, or inside a /connect next, which is how the extension's
- * connect tab arrives. Otherwise the page asks for Coere first. This is a
+ * 3.1.4): from ?i=, or inside a /connect next, which is how the extension's
+ * connect tab arrives. Otherwise the page says why, with a way forward, and
+ * quietly asks the installed Coere for its id once (FindInstall). This is a
  * funnel step, not a security boundary.
  */
 export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/sign-up">) {
@@ -68,12 +71,13 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
   ]);
 
   if (!gate.ok) {
-    // Once an hour per address and reason, so a reload loop writes one row.
+    // Once an hour per address and reason.
     if (securityOnce.firstIn(`signup_gate:${gate.why}:${ipSubject(addressOf(head))}`, 3600_000)) await noteGrowthEvent("signup_gate_shown", gate.why);
+    const copy = refusalCopy(gate.why);
     return (
-      <AuthShell eyebrow="Account" title="Install Coere first" lede="You make your account from Coere in Chrome. Once it is installed, it opens this page for you.">
+      <AuthShell eyebrow="Account" title={copy.title} lede={copy.lede}>
         <InstallFirst storeHref={storeRule()} invite={Boolean(growth?.invite)} signIn={signIn} />
-        <FindInstall candidates={await helloCandidates()} next={next} />
+        {mayAskHello(gate, query) ? <FindInstall candidates={await helloCandidates()} next={next} passOn={passOnInstall} /> : null}
       </AuthShell>
     );
   }

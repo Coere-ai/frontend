@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { normalizeTypedCode } from "@/lib/growth/codes";
+import { codeFromPath } from "@/lib/growth/codes";
 import { GROWTH_COOKIE, growthCookieOptions, nextGrowthCookie } from "@/lib/growth/cookie";
 import { mayCountOpen } from "@/lib/growth/open-guard";
 import { readUtm } from "@/lib/growth/utm";
@@ -12,8 +12,8 @@ import { isMissingFunction } from "@/lib/v1/events";
 // A friend's referral link. A code that names an account is kept in the
 // growth cookie, so it is there when the person makes their account, and
 // the open is counted for the referrer. Then home, or /install with
-// ?to=install. A bad code, a bot, or an address past its limit goes home
-// with nothing written.
+// ?to=install. A bad or malformed code, a bot, or an address past its
+// limit goes home with nothing written.
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +24,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ code
   const res = NextResponse.redirect(new URL(to, req.url), 307);
   res.headers.set("cache-control", "no-store");
   res.headers.set("x-robots-tag", "noindex");
-  const typed = normalizeTypedCode(decodeURIComponent(raw));
+  // A malformed escape (a lone %) reads as an unknown code and goes home like one.
+  const typed = codeFromPath(raw);
   if (typed?.kind !== "referral") {
     res.headers.set("location", new URL("/", req.url).toString());
     return res;

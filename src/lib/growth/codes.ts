@@ -61,3 +61,16 @@ export function normalizeTypedCode(raw: unknown): TypedCode | null {
   if (REFERRAL_CODE.test(ref)) return { kind: "referral", code: ref };
   return null;
 }
+
+/**
+ * The code in a link's path (/r/<code>): decoded, then read as a typed
+ * code. A malformed escape such as a lone `%` reads as no code, so the link
+ * still goes home rather than failing.
+ */
+export function codeFromPath(raw: string): TypedCode | null {
+  try {
+    return normalizeTypedCode(decodeURIComponent(raw));
+  } catch {
+    return null;
+  }
+}

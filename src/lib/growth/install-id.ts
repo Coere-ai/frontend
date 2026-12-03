@@ -17,9 +17,15 @@ export function parseInstallId(raw: unknown): { id: string; at: number } | null 
 }
 
 const DAY = 24 * 3_600_000;
-const AHEAD = 10 * 60_000;
 
-/** Made in the last 24 hours, or at most 10 minutes ahead of this server's clock. */
+/**
+ * How far ahead of this server's clock an id's time may be: a day. A
+ * computer whose clock runs fast makes ids from the future, and refusing
+ * them would lock that person out of sign up for good.
+ */
+export const CLOCK_AHEAD_MS = DAY;
+
+/** Made in the last 24 hours, or at most a day ahead of this server's clock. */
 export function isFresh(at: number, now: number): boolean {
-  return at >= now - DAY && at <= now + AHEAD;
+  return at >= now - DAY && at <= now + CLOCK_AHEAD_MS;
 }

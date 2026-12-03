@@ -30,10 +30,11 @@ test("anything else is refused", () => {
   }
 });
 
-test("fresh means made in the last day, or up to 10 minutes ahead", () => {
+test("fresh means made in the last day, or up to a day ahead for a fast clock", () => {
   assert.equal(isFresh(AT, AT), true);
   assert.equal(isFresh(AT - 24 * 3_600_000, AT), true);
   assert.equal(isFresh(AT - 24 * 3_600_000 - 1, AT), false);
-  assert.equal(isFresh(AT + 10 * 60_000, AT), true);
-  assert.equal(isFresh(AT + 10 * 60_000 + 1, AT), false);
+  assert.equal(isFresh(AT + 15 * 60_000, AT), true, "a computer clock 15 minutes fast");
+  assert.equal(isFresh(AT + 24 * 3_600_000, AT), true);
+  assert.equal(isFresh(AT + 24 * 3_600_000 + 1, AT), false);
 });

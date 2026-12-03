@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { installFromNext, resolveInstall, type InstallState } from "./sign-up-gate";
+import { carriedInstall, helloAddress, installFromNext, mayAskHello, refusalCopy, resolveInstall, type InstallState } from "./sign-up-gate";
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const idAt = (ms: number) => {
@@ -43,4 +43,25 @@ test("a next to another path, or another site, is ignored", async () => {
 
 test("?i= wins over the one inside next", async () => {
   assert.deepEqual(await resolveInstall({ query: OLD, next: connect(FRESH), now: NOW, state: async (id) => (id === OLD ? "known" : "unknown") }), { ok: true, id: OLD });
+});
+
+test("a refused visit asks the extension once, never again on the visit that answer led to", () => {
+  const refused = { ok: false as const, why: "stale" as const };
+  assert.equal(mayAskHello(refused, {}), true);
+  assert.equal(mayAskHello({ ok: false, why: "no_install" }, { h: "0" }), true);
+  assert.equal(mayAskHello(refused, { h: "1" }), false);
+  assert.equal(mayAskHello({ ok: true, id: FRESH }, {}), false);
+  assert.equal(helloAddress(OLD, "/connect?a=1&i=x"), `/sign-up?i=${OLD}&h=1&next=%2Fconnect%3Fa%3D1%26i%3Dx`);
+});
+
+test("a fast clock passes the gate, a stale id gets a clear line and a way forward", async () => {
+  const ahead = idAt(NOW + 15 * 60_000);
+  assert.deepEqual(await resolveInstall({ query: ahead, next: null, now: NOW, state: state("unknown") }), { ok: true, id: ahead, fresh: true });
+  assert.equal(carriedInstall(null, connect(OLD)), OLD);
+  assert.equal(carriedInstall("", null), null);
+  assert.match(refusalCopy("stale").lede, /press Create account/);
+  assert.match(refusalCopy("stale").lede, /add Coere to Chrome again/);
+  assert.match(refusalCopy("uninstalled").title, /again/);
+  assert.equal(refusalCopy("no_install").title, "Install Coere first");
+  for (const why of ["no_install", "malformed", "stale", "uninstalled"] as const) assert.doesNotMatch(JSON.stringify(refusalCopy(why)), /[–—]/);
 });

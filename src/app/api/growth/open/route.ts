@@ -22,8 +22,11 @@ export const dynamic = "force-dynamic";
 
 const answer = () => new NextResponse(null, { status: 204, headers: API_HEADERS });
 
+/** The page sends a 22 character code and at most three 40 character campaign values; 1 KiB leaves room. */
+const OPEN_BODY_BYTES = 1024;
+
 export async function POST(req: NextRequest): Promise<Response> {
-  const body = await readJson(req, 256);
+  const body = await readJson(req, OPEN_BODY_BYTES);
   if (!body.ok || !isRecord(body.value)) return answer();
   const { kind, code, utm } = body.value;
   if (kind !== "invite" || typeof code !== "string" || !INVITE_CODE.test(code)) return answer();

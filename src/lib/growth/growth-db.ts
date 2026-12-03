@@ -52,6 +52,29 @@ export async function noteGrowthEvent(kind: GrowthEventKind, reason: string | nu
   }
 }
 
+/**
+ * Records the install id the extension named in its coere.hello answer
+ * (docs/accounts.md 3.1.4), as growth_install_ping with reason hello, so
+ * the gate finds it known. True when the id is known now, or when the
+ * database cannot answer (then the gate passes any well formed id anyway).
+ * False for a removed install or a write that failed.
+ */
+export async function vouchInstall(id: string, version: string | null): Promise<boolean> {
+  const state = await installState(id);
+  if (state === "known" || state === "error") return true;
+  if (state === "uninstalled") return false;
+  try {
+    const { error } = await supabase().rpc("growth_install_ping", { p_install: id, p_version: version, p_lang: null, p_reason: "hello" });
+    if (!error) return true;
+    if (MISSING.has(error.code ?? "")) return true;
+    console.error("growth_install_ping hello failed", error.code);
+    return false;
+  } catch {
+    console.error("growth_install_ping hello failed");
+    return false;
+  }
+}
+
 /** The sign up gate for this request, against the database (sign-up-gate.ts). */
 export function checkInstall(query: string | null, next: string): Promise<GateAnswer> {
   return resolveInstall({ query, next, now: Date.now(), state: installState });

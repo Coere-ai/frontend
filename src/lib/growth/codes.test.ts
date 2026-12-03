@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { INVITE_CODE, newInviteCode, newReferralCode, normalizeTypedCode, REFERRAL_CODE } from "./codes";
+import { codeFromPath, INVITE_CODE, newInviteCode, newReferralCode, normalizeTypedCode, REFERRAL_CODE } from "./codes";
 
 test("an invite code is 22 characters of base62, 128 bits", () => {
   const seen = new Set<string>();
@@ -61,4 +61,10 @@ test("making codes writes nothing to the log", () => {
     Object.assign(console, keep);
   }
   assert.deepEqual(lines, []);
+});
+
+test("a link's path code survives a malformed escape", () => {
+  assert.deepEqual(codeFromPath("abcd2345"), { kind: "referral", code: "abcd2345" });
+  assert.deepEqual(codeFromPath("abcd%202345"), { kind: "referral", code: "abcd2345" });
+  for (const bad of ["%", "%E0%A4%A", "abcd%zz45", "%%"]) assert.equal(codeFromPath(bad), null, bad);
 });

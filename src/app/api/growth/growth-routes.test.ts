@@ -114,7 +114,7 @@ describe("POST /api/v1/install", () => {
     for (const bad of [
       { ...good, installId: "x" },
       { ...good, installId: idAt(Date.now() - 31 * 86_400_000) },
-      { ...good, installId: idAt(Date.now() + 11 * 60_000) },
+      { ...good, installId: idAt(Date.now() + 25 * 3_600_000) },
       { ...good, version: "1.2.0-beta" },
       { ...good, lang: "english please" },
       { ...good, reason: "reinstall" },
@@ -125,6 +125,11 @@ describe("POST /api/v1/install", () => {
     }
     assert.equal((await ping(null, "{")).status, 400);
     assert.equal((await ping({ ...good, reason: "update", installId: idAt(Date.UTC(2026, 2, 1)) })).status, 204);
+  });
+
+  it("takes a ping from a computer whose clock runs up to a day fast", async () => {
+    assert.equal((await ping({ ...good, installId: idAt(Date.now() + 15 * 60_000) })).status, 204);
+    assert.equal((await ping({ ...good, installId: idAt(Date.now() + 23 * 3_600_000) })).status, 204);
   });
 
   it("answers 413 past 1 KiB", async () => {
@@ -184,6 +189,17 @@ describe("POST /api/growth/open", () => {
     assert.equal(db.calls.length, 0);
   });
 
+  it("a long campaign never costs the open or the cookie", async () => {
+    db.answers.set("growth_invite_open", "live");
+    // An older page, or a hand made address, can still send a campaign past 40 characters: it is dropped, the open is not.
+    const utm = { source: "newsletter", medium: "email", campaign: "spring_launch_".repeat(20) };
+    const body = { kind: "invite", code: INVITE, utm };
+    assert.ok(JSON.stringify(body).length > 256 && JSON.stringify(body).length < 1024);
+    const res = await open(body);
+    assert.equal(db.calls.filter((c) => c.fn === "growth_invite_open").length, 1);
+    assert.match(res.headers.get("set-cookie") ?? "", /^coere_growth=/);
+  });
+
   it("counts nothing past 60 opens a minute", async () => {
     db.allow.set("growth_open.ip", 0);
     assert.equal((await open({ kind: "invite", code: INVITE })).status, 204);
@@ -238,6 +254,15 @@ describe("GET /r/<code>", () => {
     db.calls = [];
     assert.equal((await visit("not-a-code!")).headers.get("location"), "https://www.coere.ai/");
     assert.equal((await visit("abcd2345", "", BOT)).headers.get("set-cookie"), null);
+    assert.equal(db.calls.length, 0);
+  });
+
+  it("a malformed escape goes home like an unknown code, never a 500", async () => {
+    for (const code of ["%", "%E0%A4%A", "abc%zz45"]) {
+      const res = await visit(code);
+      assert.equal(res.status, 307, code);
+      assert.equal(res.headers.get("location"), "https://www.coere.ai/", code);
+    }
     assert.equal(db.calls.length, 0);
   });
 });

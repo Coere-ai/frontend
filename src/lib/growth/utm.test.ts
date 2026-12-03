@@ -16,3 +16,12 @@ test("a utm object from a body is checked again", () => {
   assert.equal(cleanUtm("source=x"), null);
   assert.equal(cleanUtm(null), null);
 });
+
+test("the welcome page's open stays small whatever the address carries", () => {
+  const q = new URLSearchParams(`utm_source=newsletter&utm_medium=${"m".repeat(300)}&utm_campaign=${"Launch_".repeat(60)}`);
+  const utm = readUtm((n) => q.get(n));
+  assert.deepEqual(utm, { source: "newsletter" }, "a value past 40 characters is left out, the rest kept");
+  const most = readUtm((n) => "x".repeat(40) + n.slice(0, 0));
+  const body = JSON.stringify({ kind: "invite", code: "A".repeat(22), utm: most });
+  assert.ok(new TextEncoder().encode(body).length < 1024, `${body.length} bytes`);
+});

@@ -32,14 +32,20 @@ export function installFromNext(next: string | null | undefined): string | null 
   }
 }
 
+/** The install id this visit carries, well formed or not: `?i=`, else `i` inside a /connect `next`. */
+export function carriedInstall(query: string | null | undefined, next: string | null | undefined): string | null {
+  const raw = (typeof query === "string" && query !== "" ? query : null) ?? installFromNext(next);
+  return raw === "" ? null : raw;
+}
+
 export async function resolveInstall(o: {
   query: string | null | undefined;
   next: string | null | undefined;
   now: number;
   state: (id: string) => Promise<InstallState>;
 }): Promise<GateAnswer> {
-  const raw = (typeof o.query === "string" && o.query !== "" ? o.query : null) ?? installFromNext(o.next);
-  if (raw === null || raw === "") return { ok: false, why: "no_install" };
+  const raw = carriedInstall(o.query, o.next);
+  if (raw === null) return { ok: false, why: "no_install" };
   const parsed = parseInstallId(raw);
   if (!parsed) return { ok: false, why: "malformed" };
   const state = await o.state(parsed.id).catch((): InstallState => "error");
@@ -48,4 +54,40 @@ export async function resolveInstall(o: {
   // The database cannot answer (no Supabase, or before migration 14): a well formed id passes, so the gate never locks sign up out.
   if (state === "error") return { ok: true, id: parsed.id };
   return isFresh(parsed.at, o.now) ? { ok: true, id: parsed.id, fresh: true } : { ok: false, why: "stale" };
+}
+
+/**
+ * After the gate refused, the page asks the installed Coere for its install
+ * id once (`coere.hello`), and only when this visit is not already the one
+ * that answer led to: `h=1` marks it, so the page can never reload itself
+ * twice, whatever the database says.
+ */
+export function mayAskHello(gate: GateAnswer, query: { h?: unknown }): boolean {
+  return !gate.ok && query.h !== "1";
+}
+
+/**
+ * Where the page goes once the server took the id the extension named: sign
+ * up again with it, marked as that visit. Only ever called after the server
+ * accepted the id, so the next visit finds it known.
+ */
+export function helloAddress(installId: string, next: string): string {
+  return `/sign-up?i=${encodeURIComponent(installId)}&h=1&next=${encodeURIComponent(next)}`;
+}
+
+/** The line a refused visit shows, by why it was refused. */
+export function refusalCopy(why: Extract<GateAnswer, { ok: false }>["why"]): { title: string; lede: string } {
+  if (why === "stale") {
+    return {
+      title: "Open Coere to make your account",
+      lede: "This sign up link is too old to check. Click Coere in the Chrome toolbar and press Create account. If that does not work, add Coere to Chrome again.",
+    };
+  }
+  if (why === "uninstalled") {
+    return {
+      title: "Add Coere to Chrome again",
+      lede: "This sign up link came from a copy of Coere that was removed. Add Coere to Chrome again, then make your account from it.",
+    };
+  }
+  return { title: "Install Coere first", lede: "You make your account from Coere in Chrome. Once it is installed, it opens this page for you." };
 }
