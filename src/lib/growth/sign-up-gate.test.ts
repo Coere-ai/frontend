@@ -59,7 +59,7 @@ test("a fast clock passes the gate, a stale id gets a clear line and a way forwa
   assert.deepEqual(await resolveInstall({ query: ahead, next: null, now: NOW, state: state("unknown") }), { ok: true, id: ahead, fresh: true });
   assert.equal(carriedInstall(null, connect(OLD)), OLD);
   assert.equal(carriedInstall("", null), null);
-  assert.match(refusalCopy("stale").lede, /press Create account/);
+  assert.match(refusalCopy("stale").lede, /press Sign in/);
   assert.match(refusalCopy("stale").lede, /add Coere to Chrome again/);
   assert.match(refusalCopy("uninstalled").title, /again/);
   assert.equal(refusalCopy("no_install").title, "Install Coere first");

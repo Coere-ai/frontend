@@ -193,8 +193,8 @@ whose clock runs fast). When the database cannot answer, any well formed
 id passes, so the gate never locks sign up out. Otherwise the page says
 why, with Add to Chrome (`COERE_STORE_URL`, else `/install`): Install
 Coere first (no id, or a malformed one); Open Coere to make your account
-(an id too old to check: click Coere and press Create account, or add it
-to Chrome again); Add Coere to Chrome again (the id's install was
+(an id too old to check: open Coere and press Sign in, or add it to
+Chrome again); Add Coere to Chrome again (the id's install was
 removed). It also asks `coere.hello`, once, of this browser's connected
 Coere and of `COERE_EXTENSION_IDS` for an install id. The id that answer
 names goes to the server (`passOnInstall`), which takes it as an update's

@@ -80,7 +80,7 @@ export function refusalCopy(why: Extract<GateAnswer, { ok: false }>["why"]): { t
   if (why === "stale") {
     return {
       title: "Open Coere to make your account",
-      lede: "This sign up link is too old to check. Click Coere in the Chrome toolbar and press Create account. If that does not work, add Coere to Chrome again.",
+      lede: "This sign up link is too old to check. Open Coere from the Chrome toolbar and press Sign in to get a new one. If that does not work, add Coere to Chrome again.",
     };
   }
   if (why === "uninstalled") {

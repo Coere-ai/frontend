@@ -8,10 +8,10 @@ here. Newest first.
 
 1. **The sign up gate never reloads itself twice.** A refused visit says
    why, with a way forward: no id, an id too old to check (open Coere and
-   press Create account, or add it again), or a removed install. The
+   press Sign in, or add it again), or a removed install. The
    review asked to ask `coere.hello` only for a missing or malformed id;
    the page asks it for every refusal instead, because a stale id is the
-   case it rescues (a ping that never landed, then Create account opens
+   case it rescues (a ping that never landed, then Sign in in Coere opens
    the same old id). What makes it safe is the rule, not the cases: the
    id the extension names goes to the server first (`passOnInstall`), the
    page reopens sign up only when the server took it, and that visit is
