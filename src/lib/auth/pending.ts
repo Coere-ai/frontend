@@ -2,6 +2,8 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
+import type { Utm } from "@/lib/growth/utm";
+
 import { seal, unseal } from "./seal";
 import { authSecret } from "./secret";
 
@@ -19,7 +21,25 @@ const LABEL = "pending-v1";
 export const PENDING_MINUTES = 15;
 
 export type Pending =
-  | { step: "sign_up"; codeId: string; username: string; email: string; password: string; next: string; shareUsage: boolean }
+  | {
+      step: "sign_up";
+      codeId: string;
+      username: string;
+      email: string;
+      password: string;
+      next: string;
+      shareUsage: boolean;
+      /**
+       * Growth, snapshotted when the code was sent (docs/accounts.md 17):
+       * the install id the gate passed, the invite and referral codes (the
+       * growth cookie's, or one typed by hand), and the link's campaign. A
+       * step sealed before these existed reads them as null.
+       */
+      installId?: string | null;
+      invite?: string | null;
+      ref?: string | null;
+      utm?: Utm | null;
+    }
   | { step: "sign_in"; codeId: string; userId: string; username: string | null; email: string; password: string; next: string }
   | { step: "add_email"; userId: string; username: string | null; oldEmail: string; password: string; next: string; codeId: string | null; email: string | null }
   | { step: "reset"; codeId: string; userId: string | null; next: string };

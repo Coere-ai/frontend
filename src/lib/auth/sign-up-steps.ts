@@ -4,10 +4,16 @@ import { newPasswordProblem } from "@/lib/account/password-change";
 import { shareUsageAtSignUp } from "@/lib/account/usage-choice";
 import { siteConfig } from "@/lib/site";
 import { addressOf, logSecurityEvent } from "@/lib/security/events";
-import { ipSubject } from "@/lib/security/limit";
+import { hitLimit, ipSubject } from "@/lib/security/limit";
 import { securityOnce } from "@/lib/security/once";
 import { supabaseConfigured } from "@/lib/supabase";
 import { accountsConfigured } from "@/lib/supabase/server";
+import { normalizeTypedCode } from "@/lib/growth/codes";
+import { clearGrowth, readGrowth } from "@/lib/growth/cookie";
+import { codeKind, installState, noteGrowthEvent } from "@/lib/growth/growth-db";
+import { applyGrowth } from "@/lib/growth/redeem";
+import { resolveInstall } from "@/lib/growth/sign-up-gate";
+import type { Utm } from "@/lib/growth/utm";
 
 import { checkCode, codeRefusal, maskEmail, NOT_SET_UP, sendCode, sendRefusal } from "./challenge";
 import { createAccount, removeAccount } from "./create-account";
@@ -39,6 +45,32 @@ const ROUTE = "/sign-up";
 const UNAVAILABLE = "We could not make the account. Try again in a minute.";
 const NO_EMAIL = "Email is not set up on this site yet, so new accounts cannot be made. Try again later.";
 const TIMED_OUT = "That sign up timed out. Fill in the form again.";
+/** The sign up gate's refusal (docs/accounts.md 3.1): a funnel, not a security boundary. */
+export const INSTALL_FIRST = "Install Coere first. You make your account from Coere in Chrome, and it opens this page for you.";
+export const CODE_REFUSED = "That code does not work. Check it and try again.";
+
+/**
+ * The invite and referral a sign up brings: the growth cookie's, with a code
+ * typed by hand in place of the cookie's of the same kind. A typed code must
+ * name a live invite or an account's referral code, checked at most 20
+ * times an hour from one address.
+ */
+async function growthSnapshot(form: FormData, headers: Headers): Promise<{ ok: true; invite: string | null; ref: string | null; utm: Utm | null } | { ok: false }> {
+  const cookie = await readGrowth().catch(() => null);
+  let invite = cookie?.invite?.code ?? null;
+  let ref = cookie?.ref?.code ?? null;
+  const raw = String(form.get("growthCode") ?? "").trim();
+  if (raw) {
+    const typed = normalizeTypedCode(raw);
+    if (!typed) return { ok: false };
+    if (!(await hitLimit("growth_code.ip", ipSubject(addressOf(headers)))).allowed) return { ok: false };
+    const kind = await codeKind(typed.code);
+    if (typed.kind === "invite" && kind === "invite_live") invite = typed.code;
+    else if (typed.kind === "referral" && kind === "referral") ref = typed.code;
+    else return { ok: false };
+  }
+  return { ok: true, invite, ref, utm: cookie?.utm ?? null };
+}
 
 function gateRefusal(gate: Exclude<Gate, { ok: true }>, deviceId: string | null): string {
   if (gate.reason === "device") {
@@ -59,9 +91,10 @@ async function refuseGate(gate: Exclude<Gate, { ok: true }>, deviceId: string | 
 export async function startSignUp(prev: SignUpState, form: FormData, headers: Headers): Promise<SignUpState> {
   const rawUsername = String(form.get("username") ?? "").trim().slice(0, 64);
   const rawEmail = String(form.get("email") ?? "").trim().slice(0, 254);
+  const rawGrowthCode = String(form.get("growthCode") ?? "").trim().slice(0, 80);
   const password = String(form.get("password") ?? "");
   const confirm = String(form.get("confirm") ?? "");
-  const base: SignUpState = { ...prev, step: "form", username: rawUsername, email: rawEmail, sentTo: null, errors: {}, error: null, notice: null };
+  const base: SignUpState = { ...prev, step: "form", username: rawUsername, email: rawEmail, growthCode: rawGrowthCode, sentTo: null, errors: {}, error: null, notice: null };
 
   const errors: Partial<Record<SignUpField, string>> = {};
   const usernameIssue = rawUsername ? usernameProblem(rawUsername) : "Pick a username.";
@@ -83,9 +116,17 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
     return { ...base, error: "Making an account is not available right now. Try again later." };
   }
   if (!emailStepsReady()) return { ...base, error: NO_EMAIL };
+
+  // The gate again: the page's answer is never trusted.
+  const install = await resolveInstall({ query: String(form.get("installId") ?? ""), next: prev.next, now: Date.now(), state: installState });
+  if (!install.ok) return { ...base, error: INSTALL_FIRST };
+
   if ((await overLimit(headers, username)) || (await signUpOverLimit(headers))) return { ...base, error: "Too many tries. Wait a few minutes and try again." };
 
   try {
+    const growth = await growthSnapshot(form, headers);
+    if (!growth.ok) return { ...base, errors: { growthCode: CODE_REFUSED } };
+    const snap = { installId: install.id, invite: growth.invite, ref: growth.ref, utm: growth.utm };
     const deviceId = await ensureDevice();
     const gate = await checkSignUpGate(gateDeps, deviceId, addressOf(headers));
     if (!gate.ok) return { ...base, error: await refuseGate(gate, deviceId, headers) };
@@ -97,13 +138,14 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
       if (sent.reason === "wait") {
         const held = await pendingSignUp();
         if (held && held.email === email && held.username === username) {
-          await writePending({ ...held, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers) });
+          await writePending({ ...held, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers), ...snap });
           return { ...base, step: "code", sentTo: maskEmail(email), notice: null };
         }
       }
       return { ...base, error: sent.reason === "not_set_up" ? NO_EMAIL : sendRefusal(sent) };
     }
-    await writePending({ step: "sign_up", codeId: sent.codeId, username, email, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers) });
+    await writePending({ step: "sign_up", codeId: sent.codeId, username, email, password, next: prev.next, shareUsage: shareUsageAtSignUp(headers), ...snap });
+    await noteGrowthEvent("signup_started");
     return { ...base, step: "code", sentTo: maskEmail(email), notice: null };
   } catch (error) {
     if (error instanceof EmailMigrationMissing) return { ...base, error: NO_EMAIL };
@@ -167,6 +209,9 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
       return { ...base, step: "form", sentTo: null, error: gateRefusal({ ok: false, reason: "device" }, deviceId) };
     }
     await logSecurityEvent("sign_up", { userId: made.userId, headers, route: ROUTE });
+    // The install, invite and referral, before the browser is signed in. It never stops the sign up.
+    await applyGrowth(made.userId, { installId: pending.installId ?? null, invite: pending.invite ?? null, ref: pending.ref ?? null, utm: pending.utm ?? null }, deviceId, headers);
+    if (pending.invite || pending.ref) await clearGrowth().catch(() => undefined);
     await trustDevice(made.userId, deviceId as string);
     await clearPending();
 

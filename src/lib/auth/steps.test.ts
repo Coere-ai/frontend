@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
 // The stand in world goes into the module cache before any step module loads.
-import { advance, cookieNames, fastTimers, form, from, inBrowser, lastCode, newBrowser, nextResponse, reset, runDeferred, world, type Account } from "./step-world";
+import { advance, cookieNames, fastTimers, form, freshInstallId, from, inBrowser, lastCode, newBrowser, nextResponse, reset, runDeferred, world, type Account } from "./step-world";
 
 import { signInState, type SignInState } from "./sign-in-state";
 import { signUpState, type SignUpState } from "./sign-up-state";
@@ -200,11 +200,71 @@ describe("sign in: an older account adds an email", () => {
 });
 
 describe("sign up", () => {
-  async function start(fields: { username: string; email: string; password?: string }, ip = HOME): Promise<SignUpState> {
+  async function start(fields: { username: string; email: string; password?: string; installId?: string; growthCode?: string }, ip = HOME): Promise<SignUpState> {
     const { startSignUp } = await signUpSteps;
     const password = fields.password ?? "green paper kite";
-    return startSignUp(signUpState("/"), form({ username: fields.username, email: fields.email, password, confirm: password }), from(ip));
+    const extra: Record<string, string> = { installId: fields.installId ?? freshInstallId() };
+    if (fields.growthCode !== undefined) extra.growthCode = fields.growthCode;
+    return startSignUp(signUpState("/"), form({ username: fields.username, email: fields.email, password, confirm: password, ...extra }), from(ip));
   }
+
+  it("without an installed Coere it shows Install first, and sends nothing", async () => {
+    const s = await start({ username: "cara", email: "cara@fernhill.co", installId: "" });
+    assert.match(s.error ?? "", /Install Coere first/);
+    const stale = await start({ username: "cara", email: "cara@fernhill.co", installId: "0193a9a2-7c41-7d3e-9b1a-4f0c2d8e6a15" });
+    assert.match(stale.error ?? "", /Install Coere first/, "an old id the site never heard of");
+    const id = freshInstallId();
+    world.installs.set(id, "uninstalled");
+    assert.match((await start({ username: "cara", email: "cara@fernhill.co", installId: id })).error ?? "", /Install Coere first/);
+    assert.deepEqual(world.sent, []);
+  });
+
+  it("an old id the site heard of passes, as does any well formed id when the database cannot answer", async () => {
+    const old = "0193a9a2-7c41-7d3e-9b1a-4f0c2d8e6a15";
+    world.installs.set(old, "known");
+    assert.equal((await start({ username: "cara", email: "cara@fernhill.co", installId: old })).step, "code");
+  });
+
+  it("a typed code must name a live invite or a referral", async () => {
+    const bad = await start({ username: "cara", email: "cara@fernhill.co", growthCode: "abcd2345" });
+    assert.equal(bad.errors.growthCode, "That code does not work. Check it and try again.");
+    assert.equal(bad.growthCode, "abcd2345");
+    assert.deepEqual(world.sent, []);
+    assert.equal((await start({ username: "cara", email: "cara@fernhill.co", growthCode: "not a code" })).errors.growthCode !== undefined, true);
+    world.codeKinds.set("Abcdefghijklmnopqrstu9", "invite_ended");
+    assert.ok((await start({ username: "cara", email: "cara@fernhill.co", growthCode: "Abcdefghijklmnopqrstu9" })).errors.growthCode);
+  });
+
+  it("the install, the typed invite and the referral reach growth_on_sign_up once the account is made", async () => {
+    const id = freshInstallId();
+    world.codeKinds.set("Abcdefghijklmnopqrstu9", "invite_live");
+    const s = await start({ username: "cara", email: "cara@fernhill.co", installId: id, growthCode: "Abcdefghijklmnopqrstu9" });
+    assert.equal(s.step, "code", s.error ?? "");
+    assert.deepEqual(world.growthEvents, [{ kind: "signup_started", reason: null }]);
+    const { finishSignUp } = await signUpSteps;
+    assert.equal(await finishSignUp(s, form({ code: lastCode("cara@fernhill.co") ?? "" }), from(HOME)), null);
+    assert.equal(world.growthSignUps.length, 1);
+    const call = world.growthSignUps[0];
+    assert.deepEqual([call.p_user, call.p_install, call.p_invite, call.p_referral, call.p_ip], [world.made[0], id, "Abcdefghijklmnopqrstu9", null, HOME]);
+    assert.match(String(call.p_device_key), /^[0-9a-f]{32}$/);
+  });
+
+  it("a growth failure is tried again, then left behind, and the account stands", async () => {
+    world.growthFails = 2;
+    const s = await start({ username: "cara", email: "cara@fernhill.co" });
+    const { finishSignUp } = await signUpSteps;
+    const quiet = console.error;
+    const lines: unknown[][] = [];
+    console.error = (...a: unknown[]) => void lines.push(a);
+    try {
+      assert.equal(await finishSignUp(s, form({ code: lastCode("cara@fernhill.co") ?? "" }), from(HOME)), null);
+    } finally {
+      console.error = quiet;
+    }
+    assert.equal(world.made.length, 1);
+    assert.deepEqual(world.signedIn, [world.made[0]]);
+    assert.deepEqual(lines, [["growth redeem failed", "57014"]]);
+  });
 
   it("says email is not set up before the migration runs, and with no email sender", async () => {
     world.missingMigration = true;

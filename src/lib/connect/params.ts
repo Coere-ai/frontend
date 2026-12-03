@@ -10,6 +10,8 @@ const EXTENSION_ID = /^[a-p]{32}$/;
 const STATE = /^[A-Za-z0-9_-]{22}$/;
 /** base64url(SHA-256(verifier)) with no padding. */
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+/** The extension's install id, a UUIDv7 (src/lib/growth/install-id.ts). */
+const INSTALL = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export interface ConnectParams {
   ext: string;
@@ -17,6 +19,12 @@ export interface ConnectParams {
   challenge: string;
   /** The extension's version, kept only to rebuild the address. */
   v: string | null;
+  /**
+   * The install id a v4 extension adds, kept only when it is well formed (a
+   * bad one is dropped, never a refusal). A signed out visitor with one goes
+   * to sign up, and Connect Coere links the install to the account.
+   */
+  i: string | null;
 }
 
 export type ConnectRefusal = "extension" | "state" | "challenge";
@@ -57,12 +65,14 @@ export function checkConnectParams(
   if (!STATE.test(state)) return { ok: false, reason: "state" };
   if (!CHALLENGE.test(challenge)) return { ok: false, reason: "challenge" };
   const v = one(query.v);
-  return { ok: true, params: { ext, state, challenge, v: /^[0-9A-Za-z._ -]{1,40}$/.test(v) ? v : null } };
+  const i = one(query.i);
+  return { ok: true, params: { ext, state, challenge, v: /^[0-9A-Za-z._ -]{1,40}$/.test(v) ? v : null, i: INSTALL.test(i) ? i : null } };
 }
 
 /** The `/connect` address for these params, to come back to after signing in. */
 export function connectPath(params: ConnectParams): string {
   const query = new URLSearchParams({ ext: params.ext, state: params.state, challenge: params.challenge });
   if (params.v) query.set("v", params.v);
+  if (params.i) query.set("i", params.i);
   return `/connect?${query.toString()}`;
 }

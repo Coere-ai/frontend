@@ -46,7 +46,7 @@ describe("extensionAllowed", () => {
 describe("checkConnectParams", () => {
   it("accepts a well formed address", () => {
     const result = checkConnectParams({ ext: EXT, state: STATE, challenge: CHALLENGE, v: "1.1.3" }, DEV);
-    assert.deepEqual(result, { ok: true, params: { ext: EXT, state: STATE, challenge: CHALLENGE, v: "1.1.3" } });
+    assert.deepEqual(result, { ok: true, params: { ext: EXT, state: STATE, challenge: CHALLENGE, v: "1.1.3", i: null } });
   });
 
   it("names what is wrong", () => {
@@ -68,9 +68,18 @@ describe("checkConnectParams", () => {
 
   it("rebuilds the address", () => {
     assert.equal(
-      connectPath({ ext: EXT, state: STATE, challenge: CHALLENGE, v: "1.1.3" }),
+      connectPath({ ext: EXT, state: STATE, challenge: CHALLENGE, v: "1.1.3", i: null }),
       `/connect?ext=${EXT}&state=${STATE}&challenge=${CHALLENGE}&v=1.1.3`,
     );
+  });
+
+  it("keeps a well formed install id, and drops a bad one without refusing", () => {
+    const id = "0193a9a2-7c41-7d3e-9b1a-4f0c2d8e6a15";
+    const kept = checkConnectParams({ ext: EXT, state: STATE, challenge: CHALLENGE, v: "4.0.0", i: id }, DEV);
+    assert.equal(kept.ok && kept.params.i, id);
+    assert.equal(kept.ok && connectPath(kept.params), `/connect?ext=${EXT}&state=${STATE}&challenge=${CHALLENGE}&v=4.0.0&i=${id}`);
+    const dropped = checkConnectParams({ ext: EXT, state: STATE, challenge: CHALLENGE, i: "0193a9a2-7c41-4d3e-9b1a-4f0c2d8e6a15" }, DEV);
+    assert.equal(dropped.ok && dropped.params.i, null);
   });
 });
 

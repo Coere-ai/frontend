@@ -80,6 +80,16 @@ export interface World {
   deferred: (() => unknown)[];
   limiter: SharedLimiter;
   rpcCalls: string[];
+  /** Install ids the site has heard of, and whether each was removed. */
+  installs: Map<string, "known" | "uninstalled">;
+  /** What growth_code_kind answers for a code. */
+  codeKinds: Map<string, string>;
+  /** Growth events that name no account (signup_gate_shown, signup_started). */
+  growthEvents: { kind: string; reason: string | null }[];
+  /** The arguments of each growth_on_sign_up call. */
+  growthSignUps: Record<string, unknown>[];
+  /** Makes growth_on_sign_up fail this many times. */
+  growthFails: number;
 }
 
 /** Everything a test may set or read. `reset()` puts it back before each test. */
@@ -104,6 +114,11 @@ export const world: World = {
   deferred: [] as (() => unknown)[],
   limiter: createSharedLimiter({ rpc: null, secret: () => "step-world", now: () => world.now }),
   rpcCalls: [] as string[],
+  installs: new Map(),
+  codeKinds: new Map(),
+  growthEvents: [],
+  growthSignUps: [],
+  growthFails: 0,
 };
 
 export function reset(): void {
@@ -125,6 +140,11 @@ export function reset(): void {
   world.deferred = [];
   world.limiter = createSharedLimiter({ rpc: null, secret: () => "step-world", now: () => world.now });
   world.rpcCalls = [];
+  world.installs = new Map();
+  world.codeKinds = new Map();
+  world.growthEvents = [];
+  world.growthSignUps = [];
+  world.growthFails = 0;
 }
 
 /** A fresh browser: an empty cookie jar, and no record of what was set. */
@@ -215,6 +235,20 @@ const rpcs: Record<string, (a: Record<string, unknown>) => unknown> = {
     for (const k of [...world.trusted]) if (k.startsWith(`${a.p_user}|`)) world.trusted.delete(k);
     return ok(null);
   },
+  growth_install_state: (a) => ok(world.installs.get(String(a.p_install)) ?? "unknown"),
+  growth_code_kind: (a) => ok(world.codeKinds.get(String(a.p_code)) ?? "unknown"),
+  growth_event(a) {
+    world.growthEvents.push({ kind: String(a.p_kind), reason: (a.p_reason as string | null) ?? null });
+    return ok(null);
+  },
+  growth_on_sign_up(a) {
+    if (world.growthFails > 0) {
+      world.growthFails -= 1;
+      return { data: null, error: { code: "57014" } };
+    }
+    world.growthSignUps.push(a);
+    return ok({ source: a.p_invite ? "invite" : a.p_referral ? "referral" : "organic", invite: a.p_invite ? "redeemed" : null, referral: a.p_referral ? "pending" : null });
+  },
   device_sign_up_taken: (a) => ok(world.deviceSignUps.has(String(a.p_device_key))),
   device_sign_up_claim(a) {
     const key = String(a.p_device_key);
@@ -263,6 +297,7 @@ stub(local.resolve("next/headers"), {
     const jar = browsers.getStore() ?? world.jar;
     return {
       get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) as string } : undefined),
+      has: (name: string) => jar.has(name),
       set(name: string, value: string, options: { maxAge?: number } = {}) {
         world.setCookies.push({ name, value, maxAge: options.maxAge });
         if (options.maxAge === 0) jar.delete(name);
@@ -362,4 +397,10 @@ export function form(fields: Record<string, string>): FormData {
 export function fastTimers(): void {
   const real = globalThis.setTimeout;
   globalThis.setTimeout = ((fn: () => void, _ms?: number, ...rest: unknown[]) => real(fn, 0, ...rest)) as typeof setTimeout;
+}
+
+/** A fresh install id, made a minute ago, as a new v4 install sends it. */
+export function freshInstallId(now: number = Date.now()): string {
+  const hex = (now - 60_000).toString(16).padStart(12, "0");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7d3e-9b1a-4f0c2d8e6a15`;
 }

@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { currentDevice, deviceKey } from "@/lib/auth/device";
 import { usernameOf } from "@/lib/auth/lookup";
 import { getUser } from "@/lib/auth/user";
 import { checkConnectParams, connectPath, type ConnectRefusal } from "@/lib/connect/params";
 import { ipHash, logSecurityEvent } from "@/lib/security/events";
 import { securityOnce } from "@/lib/security/once";
+import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { AuthShell } from "@/site/account/auth-shell";
 import { SignOutButton } from "@/site/account/sign-out-button";
 import { ButtonLink } from "@/site/ui/button";
@@ -26,6 +28,18 @@ const REFUSED: Record<ConnectRefusal, string> = {
   state: "This link is incomplete. Open Coere and click Sign in to get a new one.",
   challenge: "This link is incomplete. Open Coere and click Sign in to get a new one.",
 };
+
+/** Whether this browser's device cookie already made an account. False when it cannot tell. */
+async function deviceMadeAccount(): Promise<boolean> {
+  const id = await currentDevice();
+  if (!id || !supabaseConfigured()) return false;
+  try {
+    const { data, error } = await supabase().rpc("device_sign_up_taken", { p_device_key: deviceKey(id) });
+    return !error && data === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The page the extension opens to get a device token (docs/accounts.md
@@ -57,7 +71,9 @@ export default async function ConnectPage({ searchParams }: PageProps<"/[lang]/c
   }
 
   const back = connectPath(checked.params);
-  if (!user) redirect(`/sign-in?next=${encodeURIComponent(back)}`);
+  // A new install brings its install id: a signed out visitor goes on to make
+  // an account, unless this browser already made one, then to sign in as before.
+  if (!user) redirect(`${checked.params.i && !(await deviceMadeAccount()) ? "/sign-up" : "/sign-in"}?next=${encodeURIComponent(back)}`);
 
   const username = await usernameOf(user.id).catch(() => null);
   return (

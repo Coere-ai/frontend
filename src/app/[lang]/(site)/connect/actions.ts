@@ -22,12 +22,12 @@ export type ConnectResult = { ok: true; code: string } | { ok: false; reason: "s
  * the extension. A refusal is logged once a minute per address, as the
  * page logs a bad link, since anyone signed in can call this in a loop.
  */
-export async function connectExtension(input: { ext: string; state: string; challenge: string; deviceName: string }): Promise<ConnectResult> {
+export async function connectExtension(input: { ext: string; state: string; challenge: string; deviceName: string; i?: string | null }): Promise<ConnectResult> {
   const user = await getUser();
   if (!user) return { ok: false, reason: "signed_out" };
 
   const checked = checkConnectParams(
-    { ext: input.ext, state: input.state, challenge: input.challenge },
+    { ext: input.ext, state: input.state, challenge: input.challenge, i: input.i ?? undefined },
     { extensionIds: process.env.COERE_EXTENSION_IDS, production: process.env.NODE_ENV === "production" },
   );
   if (!checked.ok) {
@@ -46,5 +46,16 @@ export async function connectExtension(input: { ext: string; state: string; chal
   if (!stored.ok) return { ok: false, reason: "unavailable" };
 
   (await cookies()).set(EXTENSION_COOKIE, checked.params.ext, readableCookieOptions);
+  if (checked.params.i) await linkInstall(checked.params.i, user.id);
   return { ok: true, code: stored.code };
+}
+
+/** Links the install this connect came from to the account. Never fails the connect; logs an error's code only. */
+async function linkInstall(installId: string, userId: string): Promise<void> {
+  try {
+    const { error } = await supabase().rpc("growth_install_link", { p_install: installId, p_user: userId });
+    if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("growth_install_link failed", error.code);
+  } catch {
+    console.error("growth_install_link failed");
+  }
 }
