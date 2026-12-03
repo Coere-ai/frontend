@@ -2090,7 +2090,8 @@ $$;
 -- accounts over 30 days old expire (or pay, when they qualified in time and
 -- a trigger missed it); growth events go after 25 months; removal notes
 -- after 12; the measure day counters after 3 days; active days after 25
--- months. Answers the counts.
+-- months; an install's record 25 months after it was removed. Answers the
+-- counts.
 create or replace function public.growth_upkeep_run()
 returns jsonb
 language plpgsql
@@ -2104,6 +2105,7 @@ declare
   v_notes   integer;
   v_counts  integer;
   v_days    integer;
+  v_installs integer;
   v_answer  text;
   r         record;
 begin
@@ -2139,9 +2141,12 @@ begin
   delete from public.growth_active_days a where a.ctid = any(array(
     select x.ctid from public.growth_active_days x where x.day < ((now() - interval '25 months') at time zone 'utc')::date limit 5000));
   get diagnostics v_days = row_count;
+  delete from public.growth_installs i where i.ctid = any(array(
+    select x.ctid from public.growth_installs x where x.uninstalled_at < now() - interval '25 months' limit 5000));
+  get diagnostics v_installs = row_count;
 
   return jsonb_build_object('due', true, 'lapsed', v_lapsed, 'expired', v_expired, 'events', v_events,
-                            'notes', v_notes, 'measureCounters', v_counts, 'activeDays', v_days);
+                            'notes', v_notes, 'measureCounters', v_counts, 'activeDays', v_days, 'installs', v_installs);
 end;
 $$;
 

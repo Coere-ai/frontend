@@ -19,7 +19,6 @@ const srvOne = (db, name, sql, params = []) => asServer(db, () => one(db, name, 
 
 const ID = (n) => `00000000-0000-4000-8000-0000000b${String(n).padStart(4, "0")}`;
 const INSTALL = (n) => `0193a9a2-7c41-7d3e-9b1a-${String(n).padStart(12, "0")}`;
-const KEY = (n) => String(n).repeat(32).slice(0, 32).replace(/[^0-9a-f]/g, "a");
 
 async function boot(bootDatabase, sql) {
   const db = await bootDatabase();
@@ -463,8 +462,9 @@ async function checkUpkeep(bootDatabase, sql) {
   await db.query("insert into public.growth_events (kind, created_at) values ('install', now() - interval '26 months')");
   await db.query("update public.growth_installs set uninstall_note = 'old', reason_at = now() - interval '13 months' where install_id = $1", [INSTALL(3)]);
   await db.query("insert into public.activity_measure_user_day (user_id, day, kind, runs) values ($1, current_date - 5, 'chat_save', 3)", [who]);
+  await db.query("insert into public.growth_installs (install_id, first_seen, uninstalled_at) values ($1, 'install', now() - interval '26 months')", [INSTALL(8)]);
   const ran = await srvOne(db, "upkeep", "select public.growth_upkeep()");
-  equal("the upkeep runs", [ran?.due, ran?.lapsed, ran?.expired, ran?.events, ran?.notes, ran?.measureCounters], [true, 1, 1, 1, 1, 1]);
+  equal("the upkeep runs", [ran?.due, ran?.lapsed, ran?.expired, ran?.events, ran?.notes, ran?.measureCounters, ran?.installs], [true, 1, 1, 1, 1, 1, 1]);
   equal("once an hour", await srvOne(db, "upkeep 2", "select public.growth_upkeep()"), { due: false });
   equal("the lapsed grant puts the plan back", await one(db, "plan back", "select plan_id from public.profiles where id = $1", [who]), "free");
   equal("the old pending referral expired", await one(db, "expired", "select status from public.growth_referrals where referred_user_id = $1", [other]), "expired");

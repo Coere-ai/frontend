@@ -95,7 +95,7 @@ let upkeepAt = -Infinity;
 /**
  * At most once an hour per server instance: security_upkeep, which drops
  * the raw addresses and rows the 30 day promise covers (docs/security.md
- * 3). The database runs it at most once an hour across every instance, so
+ * 3), and growth_upkeep (docs/accounts.md 17). The database runs it at most once an hour across every instance, so
  * the promise holds even when no security event is written for a while.
  * Null when it is not this instance's turn.
  */
@@ -104,9 +104,17 @@ export function proxyUpkeep(now: number = Date.now()): Promise<void> | null {
   upkeepAt = now;
   const c = db();
   if (!c) return null;
-  return Promise.resolve(c.rpc("security_upkeep"))
+  const security = Promise.resolve(c.rpc("security_upkeep"))
     .then(({ error }) => {
       if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("security upkeep failed", error.code);
     })
     .catch(() => console.error("security upkeep failed"));
+  // The growth upkeep (migration 14) in the same turn: grants that ended lapse, old pending referrals
+  // expire, old rows go. The database runs it at most once an hour across every instance.
+  const growth = Promise.resolve(c.rpc("growth_upkeep"))
+    .then(({ error }) => {
+      if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("growth upkeep failed", error.code);
+    })
+    .catch(() => console.error("growth upkeep failed"));
+  return Promise.all([security, growth]).then(() => undefined);
 }

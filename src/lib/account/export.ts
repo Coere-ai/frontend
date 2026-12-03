@@ -33,6 +33,8 @@ export interface ExportDb {
 
 export type TableSpec = {
   table: string;
+  /** The name in the file, when one table is read twice by two keys (a referral as referrer and as friend). */
+  name?: string;
   /** The column that holds the person's id. */
   key: string;
   columns: string[];
@@ -73,6 +75,18 @@ export const EXPORT_TABLES: TableSpec[] = [
   },
   { table: "activity_daily_user", key: "user_id", columns: ["day", "kind", "ai", "uses", "tokens_saved", "tokens_sent"], order: ["day", "kind", "ai"] },
   { table: "activity_user_hours", key: "user_id", columns: ["month", "dow", "hour", "uses", "chats_saved", "memory_sent", "tokens_sent"], order: ["month", "dow", "hour"] },
+  // Migration 20261210000000_growth. Never another person's id: a referral shows only its own side.
+  { table: "growth_signups", key: "user_id", columns: ["source", "utm_source", "utm_medium", "utm_campaign", "created_at"], order: ["created_at"] },
+  { table: "growth_referral_codes", key: "user_id", columns: ["code", "created_at"], order: ["created_at"] },
+  { table: "growth_referrals", key: "referrer_user_id", columns: ["id", "status", "created_at", "qualified_at", "rewarded_at", "expired_at", "voided_at"], order: ["id"] },
+  { table: "growth_referrals", name: "growth_referrals_as_friend", key: "referred_user_id", columns: ["status", "created_at", "qualified_at"], order: ["created_at"] },
+  { table: "growth_credit_ledger", key: "user_id", columns: ["amount_micros", "reason", "created_at"], order: ["created_at", "id"] },
+  { table: "growth_plan_grants", key: "user_id", columns: ["plan_id", "source", "starts_at", "ends_at", "ended_at", "end_reason"], order: ["created_at", "id"] },
+  { table: "growth_invite_redemptions", key: "user_id", columns: ["via", "created_at"], order: ["created_at", "id"] },
+  { table: "growth_installs", key: "user_id", columns: ["install_id", "version", "lang", "created_at", "linked_at", "uninstalled_at", "uninstall_reason", "uninstall_note"], order: ["created_at", "install_id"] },
+  { table: "growth_events", key: "user_id", columns: ["kind", "reason", "created_at"], order: ["created_at", "id"] },
+  { table: "growth_active_days", key: "user_id", columns: ["day"], order: ["day"] },
+  { table: "activity_measure_user_day", key: "user_id", columns: ["day", "kind", "runs"], order: ["day", "kind"] },
 ];
 
 /** PostgREST's and Postgres's answers for a table or a column a migration has not made yet. */
@@ -117,7 +131,7 @@ async function* tablePages(db: ExportDb, spec: TableSpec, userId: string, cut: s
     yield got;
     if (got.length < PAGE) return;
   }
-  cut.push(spec.table);
+  cut.push(spec.name ?? spec.table);
 }
 
 /** A small table read whole, for the head of the file. */
@@ -203,12 +217,12 @@ export async function* exportPieces(db: ExportDb, userId: string, now = Date.now
     let any = false;
     for await (const page of pages) {
       if (page === "missing") {
-        leftOut.push(spec.table);
+        leftOut.push(spec.name ?? spec.table);
         break;
       }
       let text = "";
       if (!started) {
-        text += `${firstTable ? "" : ","}\n    ${JSON.stringify(spec.table)}: [`;
+        text += `${firstTable ? "" : ","}\n    ${JSON.stringify(spec.name ?? spec.table)}: [`;
         started = true;
         firstTable = false;
       }

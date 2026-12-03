@@ -7,7 +7,7 @@
  * for everyone.
  *
  * Delete my usage statistics removes the person's own rollups
- * (activity_daily_user, activity_user_hours), cuts the person off the raw
+ * (activity_daily_user, activity_user_hours, growth_active_days), cuts the person off the raw
  * feature counts (app_events keeps the numbers with no user or device, as
  * account deletion does), and zeroes the feature columns of user_totals. The
  * product wide rollups and the organization's totals name nobody and stay.
@@ -87,7 +87,8 @@ const FEATURE_TOTALS_LATER = { chats_saved: 0, memory_sent: 0, tokens_sent: 0 };
  */
 export async function deleteUsageStatistics(db: UsageDb, userId: string): Promise<{ ok: boolean }> {
   try {
-    for (const table of ["activity_daily_user", "activity_user_hours"]) {
+    // growth_active_days (migration 14) holds the days the person used a feature, for retention.
+    for (const table of ["activity_daily_user", "activity_user_hours", "growth_active_days"]) {
       const { error } = await db.from(table).delete().eq("user_id", userId);
       if (error && !notYet(error)) return { ok: false };
     }

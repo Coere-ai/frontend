@@ -10,8 +10,8 @@ import type { AppEvent, AppEventKind } from "@/lib/v1/events";
  */
 
 /** The day this text took effect, as a date and as the page says it. */
-export const PRIVACY_EFFECTIVE = "2026-12-01";
-export const PRIVACY_EFFECTIVE_LABEL = "December 1, 2026";
+export const PRIVACY_EFFECTIVE = "2026-12-03";
+export const PRIVACY_EFFECTIVE_LABEL = "December 3, 2026";
 
 /**
  * What each field of a usage statistics entry holds, as POST
@@ -147,6 +147,7 @@ export const privacySections: PrivacySection[] = [
     after: [
       "coere.ai adds them into totals for you, for your organization and for the whole product, by hour and by day, so the person who runs Coere can see how much it is used, which AIs people use it with and at what times. The admin panel shows each account's totals with its username.",
       "Usage statistics are on when you make an account, and the sign up page says so. If your browser sends Global Privacy Control when you sign up, they start off. You can turn them off at any time with Share usage statistics on your account page. While they are off, the extension stops sending them and coere.ai stores and adds nothing it receives. Delete my usage statistics, beside it, removes the totals kept for you and cuts your account off the counts already stored, which then name nobody.",
+      "While you share usage statistics, Coere also sends how long saving a chat, an Extract all run and a memory build took, how many chats, characters, memories and failures they had, and for a context import the tokens of the chats behind the memories and of the block that went. These are numbers only, added into totals for the whole product by day and AI, with no row for any person. While usage statistics are off, Coere sends none and coere.ai stores none.",
       "A few counts stay with usage statistics off, because Coere needs them to run or to bill: the end of your first memory build, which ends the free first build; each model request, as the next sections say; and how many accounts were active in each hour, day, week and month, which is a number with no row for any person, taken from when Coere last reached coere.ai. With usage statistics off, your tokens saved stop counting toward your organization's totals.",
     ],
   },
@@ -166,11 +167,23 @@ export const privacySections: PrivacySection[] = [
       "coere_signed_in holds only the value 1, so the menu shows Dashboard instead of Sign in.",
       "coere_device holds a random id for this browser, signed by coere.ai, for one account per device and trusted devices. It lasts 400 days.",
       "coere_pending holds a sign up, sign in or password reset for up to 15 minutes while you type the code from your email, sealed so only coere.ai can read it.",
+      "coere_growth holds an invite or a friend's referral code for up to 30 days, until you make your account, sealed so only coere.ai can read it.",
       "coere_ext holds the id of your Coere extension, so the dashboard can talk to it. Signing out clears it.",
       "coere_stats keeps the person who runs Coere signed in to the admin pages. Visitors never get it.",
     ],
     after: [
       "The site also keeps a few things in your browser's storage that hold no id: coere.dashboard.reloaded, so the dashboard reloads at most once; and for the product previews on our pages, coere-console, coere.memory.view and coere.solution.scope.",
+    ],
+  },
+  {
+    id: "growth",
+    title: "Installs, invites and referrals",
+    paragraphs: [
+      "When you install Coere, it makes a random install id and sends coere.ai one message with that id, the extension's version and your browser's language. It carries no account, chat or address of a page. coere.ai stores the id, the version, the language and when it arrived, and no network address. Coere puts the same id in the address it opens to make your account, and coere.ai links the install to the account you make or connect there. Making an account needs an installed Coere; this only guides people to install first, and the limits on making accounts are the ones described above.",
+      "When you remove Coere, Chrome opens a coere.ai page with the install id, which marks that install as removed. The page asks why, if you want to say: one choice and a short note. The note is shown only to the person who runs Coere and is deleted after 12 months. An install's record is kept while Coere is installed and deleted 25 months after it was removed.",
+      "Every account has a referral link. When a friend opens it, coere.ai counts the open for you, keeps the code in the coere_growth cookie in your friend's browser, and records the referral when they make an account. It never shows you their name. When your friend has connected Coere and built their first memory within 30 days, your account gets $5 of credit, kept in a ledger with your account. To keep this fair, coere.ai compares the new account's browser, install and network with yours, using the trusted browsers, installs and 30 day security records it already keeps, and stores no new data for it. The person who runs Coere can see, void and restore referrals.",
+      "The team may send a personal invite link. An invite holds what the team typed: a name, an optional note and company line, the plan it gives and for how long, and when it was opened and used. It is kept until the team deletes it. The free plan it gives is kept with your account.",
+      "coere.ai keeps a record of each open, sign up, redeemed invite and referral step for 25 months, with the account it concerns where there is one.",
     ],
   },
   {
@@ -245,7 +258,8 @@ export const privacySections: PrivacySection[] = [
     ],
     list: [
       "Site statistics, feature counts and security records are deleted 25 months after they were made. The network address in a security record is deleted after 30 days. A blocked or excepted address is deleted 30 days after the block or exception ends.",
-      "The usage statistics kept for you, by day and by hour, are deleted after 25 months, with your account, or when you press Delete my usage statistics.",
+      "The usage statistics kept for you, by day and by hour, and the days you used Coere, are deleted after 25 months, with your account, or when you press Delete my usage statistics.",
+      "Install records are deleted 25 months after Coere was removed, and a removal note after 12 months. Growth records (opens, sign ups and referral steps) are deleted after 25 months. Referrals, credit and free plans stay with your account.",
       "The usage records of model requests are kept as billing records.",
       "The waitlist and interest lists are kept until you ask to be taken off.",
       "Anthropic keeps a batch of model requests for 29 days.",

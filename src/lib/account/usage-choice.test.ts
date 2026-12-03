@@ -88,12 +88,14 @@ test("deleting removes the person's rollups, cuts them from the raw counts and z
   const { db, tables } = fakeDb({
     activity_daily_user: [{ user_id: MAYA, day: "2026-11-25", uses: 4 }, { user_id: OTHER, day: "2026-11-25", uses: 9 }],
     activity_user_hours: [{ user_id: MAYA, month: "2026-11-01", uses: 4 }, { user_id: OTHER, month: "2026-11-01", uses: 9 }],
+    growth_active_days: [{ user_id: MAYA, day: "2026-11-25" }, { user_id: OTHER, day: "2026-11-25" }],
     app_events: [{ id: 1, user_id: MAYA, device_id: "d1", kind: "transfer" }, { id: 2, user_id: OTHER, device_id: "d2", kind: "transfer" }],
     user_totals: [{ user_id: MAYA, transfers: 3, chats_saved: 7, cost_micros: 900 }, { user_id: OTHER, transfers: 5, chats_saved: 2, cost_micros: 100 }],
   });
   assert.deepEqual(await deleteUsageStatistics(db, MAYA), { ok: true });
   assert.deepEqual(tables.activity_daily_user.map((r) => r.user_id), [OTHER]);
   assert.deepEqual(tables.activity_user_hours.map((r) => r.user_id), [OTHER]);
+  assert.deepEqual(tables.growth_active_days.map((r) => r.user_id), [OTHER], "their active days go too");
   assert.deepEqual(tables.app_events[0], { id: 1, user_id: null, device_id: null, kind: "transfer" });
   assert.equal(tables.app_events[1].user_id, OTHER);
   assert.equal(tables.user_totals[0].transfers, 0);
@@ -106,7 +108,7 @@ test("deleting removes the person's rollups, cuts them from the raw counts and z
 test("before the migration deleting still cuts the raw counts and zeroes the older totals", async () => {
   const { db, tables } = fakeDb(
     { app_events: [{ id: 1, user_id: MAYA, device_id: "d1" }], user_totals: [{ user_id: MAYA, transfers: 3 }] },
-    { tables: ["activity_daily_user", "activity_user_hours"], columns: ["chats_saved", "memory_sent", "tokens_sent"] },
+    { tables: ["activity_daily_user", "activity_user_hours", "growth_active_days"], columns: ["chats_saved", "memory_sent", "tokens_sent"] },
   );
   assert.deepEqual(await deleteUsageStatistics(db, MAYA), { ok: true });
   assert.equal(tables.app_events[0].user_id, null);

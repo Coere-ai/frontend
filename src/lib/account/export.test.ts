@@ -72,7 +72,7 @@ const OTHER = "22222222-2222-4222-8222-222222222222";
 /** Every table keyed to a person, read from the migrations, so a new one fails here until the export takes it. */
 function personTables(): string[] {
   const dir = path.join(process.cwd(), "supabase/migrations");
-  const sql = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql"]
+  const sql = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql", "20261210000000_growth.sql"]
     .map((f) => readFileSync(path.join(dir, f), "utf8"))
     .join("\n");
   const out: string[] = [];
@@ -85,8 +85,10 @@ function personTables(): string[] {
 function world(): Record<string, Row[]> {
   const rows: Record<string, Row[]> = {};
   for (const spec of EXPORT_TABLES) {
-    const mine: Row = { [spec.key]: MAYA };
-    const theirs: Row = { [spec.key]: OTHER };
+    // A table read by two keys (a referral as referrer and as friend) keeps one row each, with both keys.
+    const [mine, theirs] = rows[spec.table] ?? [{}, {}];
+    mine[spec.key] = MAYA;
+    theirs[spec.key] = OTHER;
     for (const c of [...spec.columns, ...(spec.later ?? [])]) {
       if (c === spec.key) continue;
       mine[c] = `maya ${c}`;
@@ -115,7 +117,7 @@ test("the export holds the person's own rows, with no token hash, no placeholder
   assert.equal(file.account.username, "maya");
   assert.equal(file.made_at, "2026-11-26T09:00:00.000Z");
   assert.equal(file.organization?.name, "Fernhill Creative");
-  for (const spec of EXPORT_TABLES) assert.equal(file.tables[spec.table]?.length, 1, spec.table);
+  for (const spec of EXPORT_TABLES) assert.equal(file.tables[spec.name ?? spec.table]?.length, 1, spec.name ?? spec.table);
   const text = JSON.stringify(file);
   assert.ok(!text.includes("token_hash") && !text.includes("a".repeat(64)), "device token hash");
   assert.ok(!text.includes("code_hash") && !text.includes("b".repeat(64)), "connect code hash");
@@ -123,8 +125,17 @@ test("the export holds the person's own rows, with no token hash, no placeholder
   assert.ok(!text.includes("users.coere.ai"), "placeholder address");
   assert.ok(!text.includes("other "), "another person's row");
   for (const r of reads.filter((r) => r.table !== "organizations")) {
-    const spec = EXPORT_TABLES.find((s) => s.table === r.table)!;
-    assert.deepEqual(r.filters, [[spec.key, MAYA]], r.table);
+    const keys = EXPORT_TABLES.filter((s) => s.table === r.table).map((s) => JSON.stringify([[s.key, MAYA]]));
+    assert.ok(keys.includes(JSON.stringify(r.filters)), r.table);
+  }
+});
+
+test("the growth tables carry no other person's id", () => {
+  const growth = EXPORT_TABLES.filter((s) => s.table.startsWith("growth_") || s.table === "activity_measure_user_day");
+  assert.ok(growth.length >= 11);
+  for (const spec of growth) {
+    const cols = [...spec.columns, ...(spec.later ?? [])];
+    for (const other of ["referrer_user_id", "referred_user_id", "user_id", "invite_id", "referral_id", "grant_id"]) assert.ok(!cols.includes(other), `${spec.name ?? spec.table} ${other}`);
   }
 });
 
