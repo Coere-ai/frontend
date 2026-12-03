@@ -1,0 +1,464 @@
+// The growth round end to end on the real site, served by `next dev`,
+// against the screenshot tool's stand in for Supabase and its made up world
+// (scripts/screenshots). It makes invites on /admin/custom, opens one in its
+// own language, presses Get started, sends an install ping as the extension
+// does, follows /connect with the install id to sign up, makes the account
+// with the email code from the local sink, and checks the invite gave Coere
+// Premium with its raised ceiling. The new account also came through Maya
+// Collins's referral link: a device and a finished first build qualify it,
+// and Maya's Refer a friend shows the $5. Last, the goodbye page records a
+// removal and its reason. With --shots it takes the pictures of the welcome
+// page, the goodbye page, the sign up gate, Refer a friend and Custom, at
+// 1440 and 390 wide. No code or link is readable in any picture.
+//
+//   NODE_PATH=$(npm root -g) node scripts/e2e/growth.mjs [--port 3240] [--shots <dir>]
+//
+// The stand in proves the site's flow; it proves nothing about the live
+// database, which db:check covers.
+
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { request as httpsRequest } from "node:https";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { PUBLISHABLE_KEY, SECRET_KEY, startFakeSupabase } from "../screenshots/fake-supabase/server.mjs";
+import { codeFor, passSignInCode } from "../screenshots/lib/email-code.mjs";
+import { startNext } from "../screenshots/lib/next.mjs";
+import { loadPlaywright } from "../screenshots/lib/playwright.mjs";
+import { MAYA } from "../screenshots/seed/people.mjs";
+import { seed } from "../screenshots/seed/index.mjs";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+function args(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    const m = /^--([a-z0-9-]+)(?:=(.*))?$/.exec(argv[i]);
+    if (!m) throw new Error(`unknown argument ${argv[i]}`);
+    out[m[1]] = m[2] ?? argv[++i];
+  }
+  return out;
+}
+
+const a = args(process.argv.slice(2));
+const port = Number(a.port ?? 3240);
+const shots = a.shots ? resolve(a.shots) : null;
+const playwright = loadPlaywright(resolve(a["coere-v2"] ?? process.env.COERE_V2 ?? join(ROOT, "../coere-v2")));
+if (shots) mkdirSync(shots, { recursive: true });
+
+const ADMIN_USER = "operator";
+const ADMIN_PASSWORD = randomBytes(18).toString("base64url");
+const SAM = { username: "sam_rivera", email: "sam@fernhillcreative.co", password: "harbor-lantern-quiet-41" };
+const EXT = "kfpnhnhmcmhdhlbkdmlnoeiogdgnfoap";
+const CHROME_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+
+const results = [];
+const step = async (name, fn) => {
+  const started = Date.now();
+  await fn();
+  results.push(name);
+  console.log(`ok ${results.length} ${name} (${Date.now() - started} ms)`);
+};
+
+/** A fresh install id: a UUIDv7 made now, as the v4 extension makes one. */
+function installId() {
+  const hex = Date.now().toString(16).padStart(12, "0");
+  const r = randomBytes(10).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${r.slice(0, 3)}-${"89ab"[parseInt(r[3], 16) % 4]}${r.slice(4, 7)}-${r.slice(7, 19)}`;
+}
+
+async function shot(page, name, o = {}) {
+  if (!shots) return;
+  await page.evaluate(() => document.fonts?.ready);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(shots, `${name}.png`), fullPage: o.full ?? true });
+  console.log(`   picture ${name}.png`);
+}
+
+/**
+ * Opens a page and waits for what it should show. next dev reloads open
+ * pages when it compiles a new one, so a page that loses its state that way
+ * is opened once more.
+ */
+async function openTo(page, url, what) {
+  for (let tries = 0; ; tries++) {
+    // The same address with only a #part changed would not load the page again.
+    if (page.url().split("#")[0] === url.split("#")[0]) await page.goto("about:blank");
+    await page.goto(url);
+    await page.waitForLoadState("networkidle").catch(() => {});
+    try {
+      await what(page).waitFor({ timeout: 15_000 });
+      return;
+    } catch (error) {
+      if (tries >= 2) {
+        console.error("   at", page.url(), JSON.stringify((await page.locator("main").innerText().catch(() => "")).slice(0, 2500)));
+        throw error;
+      }
+    }
+  }
+}
+
+/**
+ * Presses something and waits for the database to show it took. A press
+ * lost to a next dev reload is made again, on the page opened once more.
+ */
+async function pressUntil(press, done, reopen) {
+  for (let tries = 0; tries < 3; tries++) {
+    await press().catch(() => {});
+    for (let i = 0; i < 20; i++) {
+      if (await done()) return;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await reopen();
+  }
+  assert.fail("the press never took");
+}
+
+/** Answers the cookie banner (Reject all), so it covers nothing in a picture. */
+async function noBanner(page) {
+  const reject = page.getByRole("button", { name: "Reject all" });
+  // The banner shows once the page's script runs.
+  if (await reject.waitFor({ timeout: 8_000 }).then(() => true, () => false)) {
+    await reject.click();
+    await reject.waitFor({ state: "hidden" }).catch(() => {});
+  }
+}
+
+/** Hides every code and link on a page before a picture. */
+const hideCodes = (page) =>
+  page.addStyleTag({ content: "[data-invite-code] code, [data-invite-link] input, #referral-link { color: transparent !important; text-shadow: 0 0 9px rgba(255,255,255,.55) !important; }" });
+
+const now = Date.now();
+const fake = await startFakeSupabase();
+// Reads go straight to the database. Writes and role changes go through the stand in's REST with the
+// server's key, in its queue, so none lands inside a transaction another request has open.
+const sql = (text, params = []) => fake.db.query(text, params).then((r) => r.rows);
+const rest = (method, path, body) =>
+  new Promise((done, fail) => {
+    const req = httpsRequest(`${fake.url}${path}`, {
+      method,
+      ca: fake.tls.cert,
+      headers: { apikey: SECRET_KEY, authorization: `Bearer ${SECRET_KEY}`, "content-type": "application/json", prefer: "return=representation" },
+    }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        if (res.statusCode >= 300) return fail(new Error(`${method} ${path} ${res.statusCode} ${text}`));
+        done(text ? JSON.parse(text) : null);
+      });
+    });
+    req.on("error", fail);
+    req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+const sinkDir = mkdtempSync(join(tmpdir(), "coere-growth-mail-"));
+let next;
+let browser;
+try {
+  await seed(fake, now);
+  next = await startNext({
+    port,
+    env: {
+      SUPABASE_URL: fake.url,
+      NODE_EXTRA_CA_CERTS: fake.tls.certPath,
+      SUPABASE_SECRET_KEY: SECRET_KEY,
+      SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY,
+      SECURITY_SALT: randomBytes(24).toString("hex"),
+      USER: ADMIN_USER,
+      PASSWORD: ADMIN_PASSWORD,
+      EMAIL_SINK_DIR: sinkDir,
+      COERE_SCREENSHOTS: "1",
+    },
+  });
+  const base = next.url;
+  browser = await playwright.chromium.launch();
+  const context = (o = {}) =>
+    // A desktop Chrome's user agent: headless Chromium names itself, and the growth routes skip it as a bot, as they should.
+    browser.newContext({ userAgent: CHROME_UA, viewport: { width: o.width ?? 1440, height: o.width && o.width < 600 ? 844 : 900 }, colorScheme: "dark", ...(o.width && o.width < 600 ? { isMobile: true, hasTouch: true } : {}), ...(o.ip ? { extraHTTPHeaders: { "x-forwarded-for": o.ip } } : {}) });
+
+  // The operator ------------------------------------------------------------------------
+  const admin = await context();
+  const ap = await admin.newPage();
+  if (process.env.GROWTH_DEBUG) {
+    ap.on("framenavigated", (f) => f === ap.mainFrame() && console.log("   [admin] navigated", f.url()));
+    ap.on("console", (m) => console.log("   [admin console]", m.type(), m.text().slice(0, 300)));
+  }
+  const links = {};
+  await step("the operator signs in and opens Custom", async () => {
+    await ap.goto(`${base}/admin`);
+    await ap.fill("#username", ADMIN_USER);
+    await ap.fill("#password", ADMIN_PASSWORD);
+    await ap.click("button[type=submit]");
+    await ap.getByRole("button", { name: "Sign out" }).waitFor({ timeout: 60_000 });
+    await ap.goto(`${base}/admin/custom`);
+    await ap.waitForLoadState("networkidle");
+    await ap.getByRole("heading", { name: "New invite" }).waitFor({ timeout: 60_000 });
+  });
+
+  const makeInvite = async (o) => {
+    await ap.fill("#inv-name", o.name);
+    if (o.company) await ap.fill("#inv-company", o.company);
+    if (o.note) await ap.fill("#inv-note", o.note);
+    await ap.selectOption("#inv-lang", o.lang);
+    await ap.selectOption("#inv-duration", "months");
+    await ap.fill("#inv-months", String(o.months));
+    if (o.ceiling) await ap.fill("#inv-ceiling", o.ceiling);
+    const field = ap.locator("#inv-link");
+    const before = (await field.count()) ? await field.inputValue() : "";
+    await ap.getByRole("button", { name: "Make the link" }).click();
+    await ap.waitForFunction((was) => {
+      const el = document.querySelector("#inv-link");
+      return el instanceof HTMLInputElement && el.value !== "" && el.value !== was;
+    }, before, { timeout: 30_000 });
+    const link = await field.inputValue();
+    assert.match(link, /^https:\/\/www\.coere\.ai\/welcome\/[0-9A-Za-z]{22}$/);
+    return new URL(link).pathname;
+  };
+
+  await step("an invite for Maya in English, and one in Spanish with 3 months and a $25 ceiling", async () => {
+    links.maya = await makeInvite({ name: "Maya", company: "Fernhill Creative", lang: "en", months: 12, note: "Thank you for all the early feedback on Coere.\nThis one is on us. Tell me what you build with it." });
+    links.sam = await makeInvite({ name: "Sam", company: "Fernhill Creative", lang: "es", months: 3, ceiling: "25", note: "Bienvenido a Coere." });
+    await ap.reload();
+    await ap.getByRole("cell", { name: /^Sam/ }).first().waitFor({ timeout: 30_000 });
+    const rows = await sql("select name, lang, opens, uses, plan_id, ceiling_micros from public.growth_invites order by id");
+    assert.deepEqual(rows.map((r) => [r.name, r.lang, r.opens, r.uses, r.plan_id]), [["Maya", "en", 0, 0, "premium"], ["Sam", "es", 0, 0, "premium"]]);
+    assert.equal(Number(rows[1].ceiling_micros), 25_000_000);
+    assert.equal(await ap.getByRole("cell", { name: "Created", exact: true }).count(), 2);
+  });
+
+  // Maya's referral link ------------------------------------------------------------------
+  let referral = "";
+  const maya = await context({ ip: "203.0.113.41" });
+  const mp = await maya.newPage();
+  await step("Maya signs in and finds her referral link on her account page", async () => {
+    await mp.goto(`${base}/sign-in`);
+    await mp.getByLabel("Username or email").fill(MAYA.username);
+    await mp.getByLabel("Password", { exact: true }).fill(MAYA.password);
+    const since = Date.now();
+    await mp.getByRole("button", { name: "Sign in", exact: true }).click();
+    await passSignInCode(mp, { sinkDir, email: MAYA.email, since });
+    await openTo(mp, `${base}/account#refer`, (p) => p.locator("#referral-link"));
+    referral = await mp.locator("#referral-link").inputValue();
+    assert.match(referral, /^https:\/\/www\.coere\.ai\/r\/[0-9a-hjkmnp-tv-z]{8}$/);
+    await mp.getByText("No one has used your link yet.").waitFor();
+  });
+
+  // Sam: the referral, the invite, the store and the extension --------------------------------
+  const sam = await context({ ip: "198.51.100.23" });
+  const sp = await sam.newPage();
+  const install = installId();
+  await step("Sam opens Maya's link, then his invite, which opens in Spanish", async () => {
+    await sp.goto(`${base}${new URL(referral).pathname}`);
+    assert.equal(new URL(sp.url()).pathname, "/");
+    await sp.goto(`${base}${links.sam}`);
+    await sp.waitForURL(new RegExp(`/es${links.sam}$`), { timeout: 20_000 }).catch(async (e) => {
+      console.error("at", sp.url(), JSON.stringify((await sp.content()).slice(0, 3000)));
+      throw e;
+    });
+    await sp.getByText("Gratis durante 3 meses.").waitFor();
+    await sp.getByRole("heading", { name: /Sam/ }).waitFor();
+    // The page's script posts the open once it runs; next dev may still be compiling it.
+    let opens = 0;
+    for (let i = 0; i < 60 && opens === 0; i++) {
+      await sp.waitForTimeout(500);
+      opens = (await sql("select opens from public.growth_invites where name = 'Sam'"))[0].opens;
+    }
+    assert.equal(opens, 1, "the open is counted once, by script");
+    const cookies = await sam.cookies();
+    assert.ok(cookies.some((c) => c.name === "coere_growth" && c.httpOnly), "the growth cookie is set, HttpOnly");
+  });
+
+  await step("a link preview with a bot's user agent counts nothing", async () => {
+    const res = await fetch(`${base}/api/growth/open`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)" },
+      body: JSON.stringify({ kind: "invite", code: links.sam.split("/").pop() }),
+    });
+    assert.equal(res.status, 204);
+    assert.equal((await sql("select opens from public.growth_invites where name = 'Sam'"))[0].opens, 1);
+  });
+
+  await step("Get started keeps the invite and lands on /install", async () => {
+    await sp.getByRole("link", { name: "Empezar" }).click();
+    await sp.waitForURL(/\/install$/, { timeout: 60_000 });
+    assert.equal((await sql("select count(*)::int as n from public.growth_events where kind = 'invite_started'"))[0].n, 1);
+  });
+
+  await step("sign up without Coere says Install Coere first, with the saved invite", async () => {
+    await sp.goto(`${base}/sign-up`);
+    await sp.getByRole("heading", { name: "Install Coere first" }).waitFor();
+    await sp.getByText("Your invite is saved in this browser.").waitFor();
+  });
+
+  await step("Coere's install ping is stored, and /connect with the id leads to sign up", async () => {
+    const ping = await sp.request.post(`${base}/api/v1/install`, { data: { installId: install, version: "4.0.3", lang: "es-ES", reason: "install" } });
+    assert.equal(ping.status(), 204);
+    assert.deepEqual((await sql("select first_seen, version, lang from public.growth_installs where install_id = $1", [install]))[0], { first_seen: "install", version: "4.0.3", lang: "es-es" });
+    // A redirect can be cut short when next dev reloads a page it just compiled; the address still ends on sign up.
+    await sp.goto(`${base}/connect?ext=${EXT}&state=${"Q".repeat(21)}w&challenge=${"c".repeat(42)}Q&v=4.0.3&i=${install}`).catch(() => {});
+    await sp.waitForURL(/\/sign-up\?next=/, { timeout: 60_000 });
+    await sp.getByRole("heading", { name: "Create your account" }).waitFor();
+    await sp.getByText("Your invite to Coere Premium is ready.").waitFor();
+  });
+
+  await step("Sam makes his account with the email code", async () => {
+    await sp.locator("#username").fill(SAM.username);
+    await sp.locator("#email").fill(SAM.email);
+    await sp.locator("#password").fill(SAM.password);
+    await sp.locator("#confirm").fill(SAM.password);
+    const since = Date.now();
+    await sp.getByRole("button", { name: "Continue" }).click();
+    await sp.locator("#code").waitFor({ timeout: 60_000 });
+    await sp.locator("#code").fill(await codeFor(sinkDir, SAM.email, since));
+    await sp.getByRole("button", { name: "Create account" }).click();
+    await sp.waitForURL(/\/connect\?/, { timeout: 60_000 });
+    await sp.getByRole("heading", { name: "Connect Coere to your account" }).waitFor();
+  });
+
+  let samId = "";
+  await step("the invite gave Coere Premium for 3 months with a $25 ceiling, and the referral is recorded", async () => {
+    const [p] = await sql("select id, plan_id from public.profiles where username = $1", [SAM.username]);
+    samId = p.id;
+    assert.equal(p.plan_id, "premium");
+    const [g] = await sql("select source, abs(extract(epoch from ends_at - (now() + interval '3 months'))) < 120 as three_months, ceiling_micros from public.growth_plan_grants where user_id = $1 and ended_at is null", [samId]);
+    assert.deepEqual([g.source, g.three_months, Number(g.ceiling_micros)], ["invite", true, 25_000_000]);
+    assert.equal(Number(await rest("POST", "/rest/v1/rpc/account_ceiling_micros", { p_user: samId })), 25_000_000);
+    const [s] = await sql("select source, install_id from public.growth_signups where user_id = $1", [samId]);
+    assert.deepEqual(s, { source: "invite", install_id: install });
+    assert.equal((await sql("select user_id from public.growth_installs where install_id = $1", [install]))[0].user_id, samId);
+    // Maya and Sam both reach this dev server from one machine, so the referral is held as the same network.
+    const [r] = await sql("select status, block_reason from public.growth_referrals where referred_user_id = $1", [samId]);
+    assert.deepEqual(r, { status: "blocked", block_reason: "same_network" });
+    assert.equal((await sam.cookies()).some((c) => c.name === "coere_growth" && c.value), false, "the growth cookie is cleared");
+    await openTo(sp, `${base}/account`, (p) => p.getByText("Coere Premium, free until"));
+  });
+
+  await step("the invite reads Redeemed by Sam on Custom", async () => {
+    await ap.reload();
+    await ap.getByRole("link", { name: SAM.username }).waitFor({ timeout: 30_000 });
+    await ap.getByRole("cell", { name: "Redeemed", exact: true }).waitFor();
+  });
+
+  await step("the operator restores the blocked referral, which then waits to qualify", async () => {
+    await openTo(ap, `${base}/admin/growth`, (p) => p.getByRole("cell", { name: SAM.username }));
+    await ap.getByText("Same network").waitFor();
+    const status = async () => (await sql("select status from public.growth_referrals where referred_user_id = $1", [samId]))[0].status;
+    await pressUntil(
+      () => ap.getByRole("button", { name: "Restore", exact: true }).click({ timeout: 10_000 }),
+      async () => (await status()) === "pending",
+      () => openTo(ap, `${base}/admin/growth`, (p) => p.getByRole("cell", { name: SAM.username })),
+    );
+  });
+
+  await step("a device and a finished first build qualify the referral, and Maya gets $5", async () => {
+    const token = `coere_dev_${randomBytes(32).toString("base64url")}`;
+    // The device a token trade makes (POST /api/v1/auth/token), written as the server writes it.
+    await rest("POST", "/rest/v1/devices", { user_id: samId, name: "Chrome on macOS", token_hash: createHash("sha256").update(token).digest("hex"), token_hint: token.slice(-4), extension_id: EXT, extension_version: "4.0.3" });
+    assert.equal((await sql("select status from public.growth_referrals where referred_user_id = $1", [samId]))[0].status, "pending", "a device alone waits");
+    const res = await fetch(`${base}/api/v1/events`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ events: [{ kind: "memory_built", count: 1 }], measures: [{ kind: "memory_build", runs: 1, ms: 182000, chats: 64, memories: 210, firstBuilds: 1, hist: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0] }] }),
+    });
+    assert.equal(res.status, 204);
+    const [r] = await sql("select status from public.growth_referrals where referred_user_id = $1", [samId]);
+    assert.equal(r.status, "rewarded");
+    const mayaId = (await sql("select id from public.profiles where username = $1", [MAYA.username]))[0].id;
+    assert.deepEqual((await sql("select amount_micros::int as a, reason from public.growth_credit_ledger where user_id = $1", [mayaId])), [{ a: 5_000_000, reason: "referral_reward" }]);
+    assert.equal((await sql("select runs::int from public.activity_measure_daily where kind = 'memory_build'"))[0]?.runs, 1, "the build's timing is stored");
+  });
+
+  await step("Maya's Refer a friend shows Joined 1, Qualified 1 and $5", async () => {
+    if (process.env.GROWTH_DEBUG) {
+      const mayaId = (await sql("select id from public.profiles where username = $1", [MAYA.username]))[0].id;
+      console.log("   view", JSON.stringify(await rest("POST", "/rest/v1/rpc/growth_account_view", { p_user: mayaId })), JSON.stringify(await sql("select id, referrer_user_id, status from public.growth_referrals")), mayaId);
+    }
+    await openTo(mp, `${base}/account#refer`, (p) => p.getByText("Credit balance: $5."));
+    const figures = await mp.locator("#refer dl dd").allTextContents();
+    assert.deepEqual(figures.slice(1), ["1", "1", "$5"]);
+  });
+
+  await step("the referral review lists it, and void and restore move the credit", async () => {
+    await ap.reload();
+    await ap.getByRole("cell", { name: SAM.username }).waitFor({ timeout: 30_000 });
+    await ap.getByText(/^Paid /).waitFor({ timeout: 30_000 });
+    const mayaId = (await sql("select id from public.profiles where username = $1", [MAYA.username]))[0].id;
+    const balance = async () => Number((await sql("select coalesce(sum(amount_micros), 0) as b from public.growth_credit_ledger where user_id = $1", [mayaId]))[0].b);
+    const reopen = () => openTo(ap, `${base}/admin/growth`, (p) => p.getByRole("cell", { name: SAM.username }));
+    await pressUntil(
+      async () => {
+        await ap.getByRole("button", { name: "Void", exact: true }).click({ timeout: 10_000 });
+        await ap.fill("#void-note", "Checking the flow");
+        await ap.getByRole("button", { name: "Void", exact: true }).last().click({ timeout: 10_000 });
+      },
+      async () => (await balance()) === 0,
+      reopen,
+    );
+    assert.equal((await sql("select void_note from public.growth_referrals where referred_user_id = $1", [samId]))[0].void_note, "Checking the flow");
+    await reopen();
+    await pressUntil(() => ap.getByRole("button", { name: "Restore", exact: true }).click({ timeout: 10_000 }), async () => (await balance()) === 5_000_000, reopen);
+  });
+
+  await step("the goodbye page records the removal and its reason", async () => {
+    await sp.goto(`${base}/goodbye?i=${install}`);
+    await sp.getByRole("heading", { name: "Thanks for trying Coere" }).waitFor();
+    assert.ok((await sql("select uninstalled_at from public.growth_installs where install_id = $1", [install]))[0].uninstalled_at);
+    await sp.getByLabel("It slowed my browser").check();
+    await sp.fill("#note", "It felt heavy during a big build.");
+    await sp.getByRole("button", { name: "Send" }).click();
+    await sp.getByText("Thank you. We read every answer.").waitFor({ timeout: 30_000 });
+    assert.deepEqual((await sql("select uninstall_reason, uninstall_note from public.growth_installs where install_id = $1", [install]))[0], { uninstall_reason: "slow", uninstall_note: "It felt heavy during a big build." });
+  });
+
+  // The pictures ------------------------------------------------------------------------------
+  if (shots) {
+    await step("the pictures, at 1440 and 390 wide", async () => {
+      for (const width of [1440, 390]) {
+        const tag = width === 1440 ? "1440" : "390";
+        const c = await context({ width });
+        const p = await c.newPage();
+        await p.goto(`${base}${links.maya}`);
+        await p.getByRole("heading", { name: "Welcome Maya!" }).waitFor();
+        await noBanner(p);
+        await hideCodes(p);
+        await shot(p, `welcome-${tag}`);
+        await p.goto(`${base}/goodbye?i=${installId()}`);
+        await p.getByRole("heading", { name: "Thanks for trying Coere" }).waitFor();
+        await p.getByLabel("I use something else").check();
+        await shot(p, `goodbye-${tag}`);
+        await p.goto(`${base}/sign-up`);
+        await p.getByRole("heading", { name: "Install Coere first" }).waitFor();
+        await shot(p, `sign-up-gate-${tag}`);
+        await c.close();
+
+        await mp.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+        await openTo(mp, `${base}/account#refer`, (p) => p.getByText("Credit balance: $5."));
+        await noBanner(mp);
+        await hideCodes(mp);
+        const refer = mp.locator("#refer");
+        await refer.scrollIntoViewIfNeeded();
+        await mp.waitForTimeout(300);
+        if (shots) await refer.screenshot({ path: join(shots, `account-refer-${tag}.png`) });
+        console.log(`   picture account-refer-${tag}.png`);
+
+        await ap.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+        await openTo(ap, `${base}/admin/custom`, (p) => p.getByRole("cell", { name: "Redeemed", exact: true }));
+        await shot(ap, `custom-${tag}`);
+      }
+    });
+  }
+
+  console.log(`${results.length} steps passed`);
+} catch (error) {
+  console.error(`FAIL ${error.stack ?? error.message}`);
+  if ((process.env.SHOTS_VERBOSE || process.env.GROWTH_DEBUG) && next) console.error(next.log().slice(-6000));
+  process.exitCode = 1;
+} finally {
+  await browser?.close().catch(() => {});
+  await next?.stop();
+  await fake.close();
+  rmSync(sinkDir, { recursive: true, force: true });
+}
