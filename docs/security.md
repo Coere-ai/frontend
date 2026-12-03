@@ -79,6 +79,11 @@ The limits (`LIMITS` in `limit-core.ts`):
 | `reset.ip` | 10 an hour | password reset requests per address |
 | `email_check.ip` | 5 an hour | the admin Email page's check email |
 | `email_webhook.ip` | 600 a minute | Resend's delivery webhook |
+| `install.ip` | 30 an hour | `POST /api/v1/install`, the extension's anonymous install ping |
+| `growth_open.ip` | 60 a minute | `POST /api/growth/open`, `GET /api/growth/start` and `GET /r/<code>`; past it the link still works and nothing is counted or set |
+| `goodbye.ip` | 20 an hour | `/goodbye` with an install id, and its reason form |
+| `growth_code.ip` | 20 an hour | invite or referral codes typed on the sign up page |
+| `referral_copy.user` | 30 an hour | Copy link of Refer a friend, per account |
 
 **A username others spent.** `sign_in.user` is checked before the password,
 so a few machines that know a username could spend its 50 and keep its
@@ -550,3 +555,43 @@ whether Vercel overwrites a client's forwarded address headers, how
 Anthropic bills a call its caller cut, Supabase Auth's shared limits and
 its reauthentication setting for a password change, and the platform's
 concurrency. docs/launch.md lists what the owner checks.
+
+## 12. Growth round (2026-12-03)
+
+The growth round (`docs/accounts.md` 17) adds five public paths, each held
+by the shared limiter above, none of which reads a session or opens
+anything on its own:
+
+- `POST /api/v1/install` takes a made up install id as readily as a real
+  one. That inflates the installs reported and opens nothing: the sign up
+  gate it feeds is a funnel, not a security boundary, and the admin pages
+  say "installs reported". It stores no address or user agent and logs no
+  id.
+- `POST /api/growth/open`, `GET /api/growth/start` and `GET /r/<code>`
+  answer the same whether a code exists, skip known bots, and write the
+  growth cookie only for a live invite or a code that names an account.
+- `/goodbye` marks an install removed only for the id in its address: a
+  random 122 bit value only that browser and coere.ai know. Its note is
+  free text, shown to admins only, trimmed after 12 months, never logged.
+
+**The growth cookie**, `coere_growth`, is sealed with AES-256-GCM under
+its own label (`growth-v1`) and the server secret, HttpOnly, Secure in
+production, SameSite=Lax (it must ride along when the store sends the
+person back) and 30 days. It holds codes only, never an account. Without a
+server secret nothing is set, and codes work only typed.
+
+**Invite codes** are 128 bits, so guessing one is hopeless; they are kept
+plainly in a server only table so an admin can copy a link again, and are
+never logged. A leaked database would leak live links, and a link only
+gives a free plan to a new account. **Referral codes** are 40 bits so they
+can be typed; they are not secret, name no one, and typed checks are held
+to 20 an hour from one address.
+
+**Self referral** is checked against data already kept (trusted devices,
+device sign ups, linked installs, and the 30 days of security event
+addresses), so no new network data is stored per account. A household on
+one /24 is a likely false block; admins restore it.
+
+Admin writes on `/admin/custom` and the referral review go through
+`adminAction` (`admin_action.ip`).
+

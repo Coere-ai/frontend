@@ -121,7 +121,7 @@ What the email steps refuse, so a support message makes sense:
 
 ### 4.2 Run the migrations, in order
 
-The database is thirteen files in `supabase/migrations`. Run them in this
+The database is fourteen files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -139,6 +139,7 @@ order, oldest first:
 | 11 | `20261203200000_spend_cap.sql` | The $10 a month ceiling every account has, and the hard rule that holds every AI call to it and to the plan's monthly limit before the call goes out (`docs/accounts.md` 8.10). Runs after file 10 |
 | 12 | `20261203300000_admin_readers.sql` | The admin Spending page's split of AI cost by kind of call (messages, batch results, token counts, Jev), which gives the batch share |
 | 13 | `20261204000000_audit_fixes.sql` | The security audit's database fixes: the site's first build budget counts the calls in flight under one lock, counts a batch only in its first day and each account's batches at most its own allowance, and the Security console's counts are added up in the database (`docs/security.md` 11). Runs after file 12 |
+| 14 | `20261210000000_growth.sql` | Coere Premium, personal invites and the free plans they give, referrals with their checks and the credit ledger, installs and removals, sign up sources, growth events, active days with DAU, WAU and MAU, timings from the extension, a per account ceiling an invite may raise, the readers behind Growth, Retention and Custom, and an hourly upkeep (`docs/accounts.md` 17). Runs after file 13 |
 
 For each file, in order:
 
@@ -159,6 +160,12 @@ Check it after file 1:
   `developer_waitlist` and `site_visits`.
 - `plans` has three rows: free, plus and team.
 - **Storage** shows a private bucket named `memory`.
+
+After file 14, `plans` has four rows (free, plus, premium and team),
+**Table Editor** lists the `growth_` tables, `activity_measure_daily` and
+`activity_measure_user_day`, and `/admin/custom` shows **New invite**
+instead of saying migration 14 is needed. With pg_cron on, file 14
+schedules its own upkeep; without it the site runs it at most once an hour.
 
 After file 4, **Table Editor** also lists `call_replay`. After file 9 it
 also lists `rate_limits`, `ip_blocks`, `security_lifts` and
@@ -338,7 +345,7 @@ Optional:
 
 | Name | When | Value |
 | --- | --- | --- |
-| `COERE_STORE_URL` | once the store listing is live | the listing's address; Add to Chrome on `/install` goes there. Unset, it opens a store search for Coere |
+| `COERE_STORE_URL` | once the store listing is live | the listing's address. Add to Chrome on `/install` goes there (unset, it opens a store search for Coere), and so do an invite's Get started, sign up's Add to Chrome and the goodbye page's Install Coere again (unset, they go to `/install`) |
 | `JEV_API_KEY` | only with a TypeSafe key | the key |
 | `NEXT_PUBLIC_SITE_URL` | only if the site is not at www.coere.ai | the site's address; defaults to `https://www.coere.ai` |
 | `SECURITY_ALLOW_IPS` | to keep your own address from ever being blocked | section 5 |
@@ -576,3 +583,40 @@ see. Check each once:
 
 Vercel's **Logs** for the deployment and `/admin/security` say where a
 request failed. Send the error text, never a key.
+
+## 12. The growth round: invites, referrals and Resend
+
+Do these once, in order, after the code with the growth round is merged:
+
+1. **Supabase, SQL Editor**: run `20261210000000_growth.sql` once (file 14
+   of section 4.2). It should end with "Success. No rows returned". Check
+   that `plans` has four rows. With pg_cron on, the upkeep schedules itself.
+2. **Resend** (the domain is already verified): **API Keys**, **Create API
+   Key**, name it "coere.ai production", permission **Sending access**,
+   domain the verified one. Copy it once.
+3. **Vercel**, the project, **Settings**, **Environment Variables**: add
+   `RESEND_API_KEY` with that value for Production and Preview, marked
+   Sensitive. Check that `EMAIL_FROM` is set to an address on the verified
+   domain, such as `Coere <no-reply@coere.ai>`. Redeploy. `/admin/email`
+   should say it is sending through Resend.
+4. When the store listing is live, set `COERE_STORE_URL` to it and
+   redeploy, so Get started, Add to Chrome and the goodbye page go there.
+5. Update the store listing's privacy practices for the install id
+   (section 8): Coere sends a random install id, its version and the
+   browser's language once on install.
+6. Deploy the site before publishing an extension build with this round:
+   an older site ignores the timings and `i`, and answers the install ping
+   with 404, which the extension retries later.
+
+Then check it by hand:
+
+- On `/admin/custom`, make an invite for yourself in a private window's
+  language, open it on a phone and on the computer, and read the page.
+- Install the store build: the tab opens sign up; make the account; check
+  that `/account` says Coere Premium.
+- On `/admin/users`, your account: the plan, the free plan line and the
+  ceiling.
+- Copy your referral link from `/account#refer`, open it in another Chrome
+  profile on another network, sign up, connect and build; the credit shows
+  within a minute of the build ending.
+- Remove the extension: the goodbye page opens; send a reason.

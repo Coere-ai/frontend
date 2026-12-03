@@ -55,6 +55,10 @@ redirect crosses origins, so the extension must never call the apex.
 | Extension id | `chrome.runtime.id`, 32 letters a to p. |
 | Money | Integer micro dollars (`*_micros`), 1 USD = 1,000,000. |
 | Months | The first day of the month in UTC, as a `date`. |
+| Install id | A lowercase UUIDv7 the v4 extension makes on install (`xxxxxxxx-xxxx-7xxx-[89ab]xxx-xxxxxxxxxxxx`): its first 48 bits are the millisecond it was made, the rest random. Kept in `chrome.storage.local['coere.install']`. Sent only in the install ping (8.13), the connect address (`i`, section 4), the goodbye address and the `coere.hello` answer. |
+| Invite code | 22 characters of base62 (16 random bytes, 128 bits). The only key to an invite. Link: `https://www.coere.ai/welcome/<code>`. Stored plainly in a server only table, so an admin can copy the link again; never logged. |
+| Referral code | 8 characters of lowercase Crockford base32 (no `i`, `l`, `o`, `u`; 40 bits). Not a secret: it names no one. Link: `https://www.coere.ai/r/<code>`. Typed codes are read with `o` as `0` and `i`, `l` as `1`. |
+| Growth cookie | `coere_growth`: the invite or referral a browser opened and the link's campaign, sealed with AES-256-GCM (label `growth-v1`), HttpOnly, SameSite=Lax, 30 days or until an account is made with it. |
 
 ## 3. Sign in on the site
 
@@ -177,6 +181,34 @@ address, and sign in works with the password alone. Nothing else breaks.
 Local and check runs use an email sink that writes each message to a local
 folder; it never runs in production or on Vercel.
 
+#### 3.1.4 Install Coere first
+
+Creating an account needs the extension installed. `/sign-up` shows its
+form only with the id of an installed Coere: from `?i=`, or from `i`
+inside `next` when `next` is a `/connect` address, which is how a new
+install's connect tab arrives (section 4). The id passes when the site
+knows it from the install ping (and it was not removed), or when it is well
+formed and made in the last 24 hours (at most 10 minutes ahead). When the
+database cannot answer, any well formed id passes, so the gate never locks
+sign up out. Otherwise the page says Install Coere first, with Add to
+Chrome (`COERE_STORE_URL`, else `/install`), and quietly asks `coere.hello`
+of this browser's connected Coere and of `COERE_EXTENSION_IDS` for an
+install id, then opens sign up again with it. The sign up action checks
+the id again; the page's answer is never trusted. Each refusal writes a
+`signup_gate_shown` growth event, at most once an hour per address.
+
+This is a funnel step, not a security boundary: anyone can type a fresh
+UUIDv7. Email codes, one account per device and the 3 a day per network
+limit remain the real limits.
+
+The form also takes an invite or referral code typed by hand ("Have an
+invite or referral code?"). It must name a live invite or an account's
+referral code, checked at most 20 times an hour from one address
+(`growth_code.ip`), and replaces the cookie's code of the same kind. The
+install id, the codes and the campaign are kept in the pending step when
+the code email goes out (`signup_started`), and used once the account is
+made (section 17).
+
 Usernames are 3 to 24 characters of `a-z`, `0-9` and `_`, stored lowercase,
 unique.
 
@@ -255,13 +287,16 @@ drawn on `/privacy#cookies`.
 | Path | What it is |
 |---|---|
 | `/sign-in` | A username or email and a password, then a code on a new device, or an email to add for an older account. A signed in person goes to `next` or `/dashboard`. |
-| `/sign-up` | Create an account with a username, an email and a password, then the code sent to the email. |
+| `/sign-up` | Create an account with a username, an email and a password, then the code sent to the email. Only with an installed Coere's id (3.1.4); otherwise Install Coere first. |
 | `/reset-password` | A username or email, then the code and a new password. A signed in person goes to `/account`. |
 | `/sign-out` | Where the Console in its own tab goes after Sign out (section 6.9). It signs this browser's session out as it loads when `Sec-Fetch-Site` is `none` or `same-origin`, and waits for its Sign out button on a visit from another site. A signed out visitor goes to `/sign-in`. |
 | `/connect` | Hands a connect code to the extension (section 4). |
 | `/account` | The steps a device token may not take, signed in on the site (section 7): the display name, username and password, Sign out, the browsers with Revoke, the backup switches, an admin's invites, deleting the account. |
 | `/dashboard/...` | The person's dashboard (section 7). |
 | `/admin/...` | The operator's panel (section 9). It keeps its own USER and PASSWORD guard, separate from accounts. |
+| `/welcome/<code>` | A personal invite (section 17), in five languages. `noindex`. |
+| `/r/<code>` | A friend's referral link: keeps the code in the growth cookie and goes home, or to `/install` with `?to=install` (section 17). |
+| `/goodbye` | The page Chrome opens when the v4 extension is removed, `?i=<install id>`: marks the install removed and asks why (section 17). Five languages; the extension opens the English one. |
 
 No email carries a link: every email carries a code, typed on the page that asked for it.
 
@@ -277,15 +312,22 @@ a device token through a coere.ai tab.
    out, or on "Sign in" anywhere in the extension, the background makes
    `state`, `verifier` and `challenge`, keeps `{state, verifier, at}` under
    `coere.connect.pending` in `chrome.storage.session`, and opens
-   `<site>/connect?ext=<chrome.runtime.id>&state=<state>&challenge=<challenge>&v=<extension version>`.
-   A pending record younger than 30 minutes is reused.
+   `<site>/connect?ext=<chrome.runtime.id>&state=<state>&challenge=<challenge>&v=<extension version>&i=<install id>`.
+   A pending record younger than 30 minutes is reused. `i` is the install
+   id (section 2), added when the extension has one; the site keeps it only
+   when it is well formed and drops a bad one without refusing.
 2. **The site checks the address.** `/connect` refuses an `ext` that is not
    in `COERE_EXTENSION_IDS` (comma separated, set on the server). With the
    list unset, any id passes outside production and none passes in
    production. A malformed `state` or `challenge` is refused too. A
    refusal writes `connect_refused`.
 3. **Sign in if needed.** Signed out, `/connect` redirects to
-   `/sign-in?next=<the whole /connect address>`.
+   `/sign-in?next=<the whole /connect address>`. With `i` it goes to
+   `/sign-up?next=<the whole /connect address>` instead, so a new install
+   reaches account creation in one step, unless this browser's device
+   cookie already made an account (`device_sign_up_taken`), then to
+   `/sign-in` as before. The Connect Coere action links the install to the
+   account (`growth_install_link`), never moving it from another account.
 4. **The person confirms.** The page shows the account's username and a
    **Connect Coere** button. Nothing happens without the press. This stops a
    link made by someone else from connecting their extension to this
@@ -326,7 +368,7 @@ and never with chat text, memory text or the token.
 
 | Message | Allowed from | Answer | What it does |
 |---|---|---|---|
-| `{type:'coere.hello'}` | any site page | `{ok:true, version, build:4, signedIn, userId}` | Lets the site know Coere is installed and which account it uses. |
+| `{type:'coere.hello'}` | any site page | `{ok:true, version, build:4, signedIn, userId, installId}` | Lets the site know Coere is installed and which account it uses. `installId` is the install record's id, or null; the sign up gate reads it (3.1.4). |
 | `{type:'coere.connect', code, state}` | `/connect` | `{ok:true}` or `{ok:false, reason:'state'\|'exchange'}` | Section 4. |
 | `{type:'coere.open', target}` | `/dashboard` and below | `{ok:true}` | Opens a local page. `target` is one of `library`, `memory`, `home`, `cori`, `settings-folder`, `settings-import`, `settings-logs`, `settings-transfer`. |
 | `{type:'coere.backup'}` | `/dashboard` and below | `{ok:true}` | Pushes the memory file now (section 6.5). |
@@ -598,6 +640,16 @@ A `context_import` or a `transfer` also carries `tokensSaved`: the tokens
 the person would have pasted by hand (the raw chats, as the local
 Statistics counts them) minus the tokens Coere sent. The site adds it to
 the person's running total (section 15).
+
+While the person shares usage statistics, v4 also sends timings and sizes
+in an optional `measures` array beside `events` (8.9): a chat save (ms and
+characters), an Extract all run (ms, chats and failures), a memory build
+(ms, chats, memories and whether it was a first build), a context import
+(source tokens, injected tokens and memories) and a chat transfer (tokens
+moved), each kept per kind, AI and UTC hour with a 12 bucket timing
+histogram (edges in ms 0, 100, 250, 500, 1000, 2000, 4000, 8000, 15000,
+30000, 60000, 120000). Numbers only. No measure is billing, so none is kept
+while usage statistics are off.
 
 Add memory on any website (6.10) has no kind yet. The site's events
 parser refuses a whole batch when one kind is unknown, so a new kind sent
@@ -1483,6 +1535,26 @@ keeps a refused batch and sends it again. Before migration
 20261125000000_proxy_settle has run, `record_app_events` takes the batch
 with the per request caps alone.
 
+**Measures.** The body may also carry `measures`, an optional array kept
+apart from `events` so an older site ignores it and a malformed measure is
+dropped alone, never the counts (`src/lib/growth/measures.ts`). An empty
+`events` is allowed when `measures` is not empty; with neither it is `400`.
+The body cap is 32 KiB. Each entry: `kind` (`chat_save`, `extract_all`,
+`memory_build`, `context_import`, `transfer`), `hour` and `ai` as for
+events (`memory_build` stores no AI), `runs` 1 to 10,000, and only the
+fields its kind takes, each held to a bound per run: `ms` (a chat save at
+most 600,000 a run, Extract all and a build 604,800,000), `hist` (12 whole
+numbers summing to at most `runs`), `chars` (10,000,000), `chats`
+(100,000), `failures` (100,000), `memories` (a build 1,000,000, an import
+10,000), `firstBuilds` (1), `sourceTokens` and `injectedTokens`
+(100,000,000), `tokensMoved` (100,000,000). At most 50 entries; entries of
+one kind, AI and hour are summed. After the counts are stored,
+`record_app_measures(p_user, p_measures, p_day_runs = 20000)` adds them to
+`activity_measure_daily`, nothing while the person has usage statistics
+off, and drops an entry that would take the account past 20,000 runs of
+its kind that UTC day. A measures error is logged with its code and the
+answer is still `204`, so the extension never sends the counts twice.
+
 ### 8.11 Organization
 
 **`GET /api/v1/org`** answers `200 { org: { id, name, role, sharedSections, access } | null }`.
@@ -1813,6 +1885,23 @@ day at the next UTC midnight. When several limits are spent, the refusal
 names the one that lasts longest: lifetime, then the first build allowance,
 then monthly, then daily.
 
+### 8.13 Install: `POST /api/v1/install`
+
+The v4 extension's one anonymous install ping. No token, no cookie, no
+CORS headers. Body at most 1 KiB, exactly
+`{ installId, version, lang, reason }`: `installId` an install id (section
+2), made in the last 30 days and at most 10 minutes ahead for
+`reason: "install"` (a retried ping can be days late), or any time since
+2026 for `"update"` (an install from before this version); `version`
+`^[0-9]{1,5}(\.[0-9]{1,5}){0,3}$`; `lang` a language tag of at most 16
+characters, stored lowercase; any other field is `400`. `growth_install_ping`
+stores the id, version, language and when it arrived, and nothing else: no
+address, no user agent. Answers `204` stored or already known, `400`,
+`413`, `429` past 30 an hour from one address (`install.ip`, with
+`Retry-After`), `503` with no database or before migration 14. No install
+id is logged. Anyone can post made up ids; that inflates the installs
+reported and opens nothing, and the admin pages say "installs reported".
+
 ## 9. The admin panel
 
 `/statistics` becomes `/admin`, and `/statistics` redirects there. The guard
@@ -1821,8 +1910,8 @@ session never opens it. It keeps its own look (`stats.css`), always dark
 whatever the system setting: a near black graphite ground, a sidebar about
 260 wide with the product name at the top and the sections grouped under
 quiet labels (Overview: Statistics, Analytics; People: Users,
-Organizations, Interested; Money: Spending, Limits; Trust: Security, Email;
-Site: Launch, Database), with a count in muted mono beside Users,
+Organizations, Interested; Growth: Growth, Retention, Custom; Money:
+Spending, Limits; Trust: Security, Email; Site: Launch, Database), with a count in muted mono beside Users,
 Organizations and Interested, and the page on the right. On a phone the
 sidebar folds into one menu button. Sections:
 
@@ -1830,6 +1919,9 @@ sidebar folds into one menu button. Sections:
 |---|---|
 | `/admin` | **Statistics**: one range (7, 30 and 90 days, 12 months) and one time zone switch (UTC or the viewer's own zone, by name) for the whole page. Tiles: accounts and how many share usage statistics; active today, in 7 days and in 30 days (the account's Coere reached coere.ai then, `profiles.last_seen_at`, said under the tiles); confirmed sign ups, chats saved, memory sent, tokens moved (tokens sent into chats), AI tokens and AI spend over the range, each with its change on the range before in plain words. A year graph as GitHub draws it (53 weeks of UTC days, four steps of one hue, month and weekday labels, one cell takes Tab and the arrow keys move, a readout line and a table by month) with a switch for chats saved, tokens moved and active accounts. Peak times: day of week by hour in the chosen zone, an average hour of the range, for saves and sends, active accounts and AI calls, with the five busiest hours listed. What moved where: chats saved into Coere by the AI they came from, memory sent into a chat by the AI it went to, the two directions side by side, and the other features by use. Trends by day with a 7 day average. **Download CSV** of the days, the breakdown or the peak grid, never a row per person. Below: organizations, memories, chats in memory and storage as they stand, the lifetime flows (tokens saved, context imports, transfers, extractions, Cori chats, actions), and the top accounts (people who share usage statistics only) and organizations by tokens saved. The range's chats saved, memory sent and tokens moved are counted only while a person shares usage statistics; the product rollups name nobody, so counts from before someone turned it off stay in them. Before migration `20261126100000_activity` the page says so and shows the totals from before it. |
 | `/admin/analytics` | Site analytics, as `/statistics` showed them. |
+| `/admin/growth` | **Growth** (section 17): sign ups, growth rates, sources, the funnel, invites and referrals, active people (Active: a feature used that day; Seen: Coere reached coere.ai), usage, AI tokens, tokens saved and time saved with the formula, cost per seen account, timings and a split by AI site, over 7, 30 or 90 days, 12 months or all time. The **Referrals** table lists every referral with a status filter, 50 a page, with **Void** (asks for a note, takes back any credit) and **Restore**. Data from `GET /api/admin/growth`, `GET /api/admin/growth/referrals` and `GET /api/admin/growth/csv`. |
+| `/admin/retention` | **Retention** (section 17): weekly cohorts, D1, D7 and D30, installs kept, uninstalls and their reasons, joins against leaves, churned and resurrected, usage per retained user, time to first memory, backup on and account lifetime. Data from `GET /api/admin/retention`. |
+| `/admin/custom` | **Custom** (section 17): make a personal invite link (name, note, company or role, plan, how long it is free, a raised monthly ceiling, link expiry, uses, admin note, language); the full link shows once with Copy. Every invite with its status (Created, Opened, Redeemed, Used up, Expired, Revoked), opens, uses and who redeemed it, with **Copy link**, **Edit notes**, **Give to an account** and **Revoke**. Data from `GET /api/admin/custom`. |
 | `/admin/users` | Accounts, 50 a page, paged on the server: username and display name, organization, chats saved, tokens moved, AI spend, last active, joined, whether they share usage statistics, plan, status, devices, this month's cost, whether the free first build is used, memory file size. Searchable by the start of a username; sortable, highest first, by chats saved, tokens moved, AI spend, last active and joined; the numbers over all time or the last 30 days (a 30 day sort by a number lists only the people with some of it). A person who turned usage statistics off shows no feature count, not even one kept from before they turned it off, and has no place in the sorts by chats saved or tokens moved, so no row, rank or page cursor carries one; their AI spend is billing and shows. Counts of accounts, suspended accounts, live devices and this month's cost above, and confirmed sign ups by day. Before migration `20261126300000_admin_people` the list is the newest accounts first, with no activity columns. Opening an account shows its totals, each limit in force with its spend as the gate reads it (the first build against the allowance while it runs, then this month after the build, today when a daily limit is set, and the lifetime limit when there is one), and its knowledge graph, and their own activity over a range and zone: a year graph of chats saved, tokens moved and AI calls, peak times (kept in UTC hours by month and moved by whole hours, so close but not exact across a change of clocks or in a zone half an hour off UTC) and what they moved where; or one line saying they do not share usage statistics, in which case the server reads none of their activity and their feature totals (tokens saved, context imports, transfers, extractions, Cori chats, actions) read Not shared. Actions: change plan, set the person's daily, first build, monthly and lifetime dollar limits (blank means the plan's, shown as the placeholder; a daily limit the plan does not set shows "Off (plan)"), reset the free first build, suspend or restore, revoke every device, and set a new password or username for a person who forgot theirs (each writes its own `admin_set_` event naming the account). Every page shows the username, never the email. |
 | `/admin/organizations` | Every organization: name, members, plan, tokens saved, memories, chats, cost. **Create an organization** (name, plan, first admin picked from existing accounts by username). Opening one shows its members with their roles, access and totals, and the organization's knowledge graph, and lets the operator change its settings, add a member or admin from existing accounts, change roles, remove members and delete it. |
 | `/admin/interested` | **Interested** (section 16): three lists behind one switch, Developers (`developer_waitlist`), Coere Connect and Coere for Teams (`product_interest` by product). Each shows its count, the count by day, the newest entries and a CSV download; **Export all** is every list in one CSV with a product column. `/admin/waitlist` redirects to the Developers list. |
@@ -1927,6 +2019,19 @@ come through signed upload URLs that the server makes.
 | `admin_top_accounts(p_from date, p_limit integer)` | The top `p_limit` accounts by cost, by tokens and by requests together over the range (all time from `user_totals` when null), each with `spend_state()`. |
 | `admin_usage_by_kind(p_from date)` | Requests, input and output tokens and cost per `usage_events` kind (message, batch_result, count_tokens, jev), from a UTC day on, read by the `created_at` index. The Spending page always passes a day: the range's first, or 90 days back for all time. |
 
+Migration `20261210000000_growth` (file 14) adds the plan `premium`
+("Premium", shown as Coere Premium: Plus's limits with a $100 month) and
+these tables, each with Row Level Security on, no policy and the server's
+secret key alone reading and writing: `growth_invites`,
+`growth_plan_grants` (one live grant per account), `growth_invite_redemptions`,
+`growth_referral_codes`, `growth_referrals`, `growth_credit_ledger` (micro
+dollars; the balance is the sum), `growth_installs`, `growth_signups` (one
+row per account, made by a trigger on `profiles`, kept naming nobody when
+the account goes), `growth_events`, `growth_active_days`,
+`growth_active_daily`, `activity_measure_daily`,
+`activity_measure_user_day` and `growth_upkeep_state`. Section 17 says what
+each holds and Appendix A lists the functions.
+
 ## 11. Prices
 
 The site meters with the table dated 2026-11-25, USD per million tokens.
@@ -2005,6 +2110,19 @@ The README's "What each version sends" gains a v4 paragraph:
   the network address for 30 days, then only a keyed hash of it. Not every
   request is recorded, only these events.
 - Coere does not sell or share any of it, and does not train a model on it.
+- When you install v4, Coere makes a random install id and sends coere.ai
+  one message with that id, the extension's version and your browser's
+  language. It carries no account, chat or address of a page. Coere puts
+  the same id in the address it opens to make your account, and coere.ai
+  links the install to the account you make or connect there. When you
+  remove Coere, Chrome opens a coere.ai page with the id, which marks that
+  install as removed and asks why, if you want to say. coere.ai keeps these
+  to count installs, accounts made from them and removals. While you share
+  usage statistics, Coere also sends how long saving a chat, an Extract all
+  run and a memory build took, how many chats, characters, memories and
+  failures they had, and for a context import the tokens of the chats
+  behind the memories and of the block that went. It sends numbers only,
+  never chat text, titles, memory text or what you search.
 - Until the memory holds enough, Add my context to chats in Auto puts short
   excerpts of the closest saved chats in front of the person's message,
   with each chat's title, AI and date, after removing API keys, card
@@ -2211,6 +2329,29 @@ months in a named zone 125 to 139 ms, Users 58 to 248 ms (a search that
 matches everyone, over 30 days, is the slowest), one person 23 to 26 ms.
 PostgREST itself was not run, so its own overhead is not in these numbers.
 
+### 15.1 Tokens saved and time saved
+
+One formula, used on every admin page and in the extension:
+
+- **Tokens saved**, per context import: the tokens of the saved chats the
+  injected memories came from (the extension's Statistics "raw"), less the
+  tokens of the block Coere sent, floored at 0. The extension works it out
+  per import; the site adds it up. A transfer saves 0.
+- **Original context tokens**, per import: `tokens_saved + tokens_sent`,
+  which is the larger of the source and the block. It comes from data every
+  extension version already sends, so all history counts.
+- **Time saved**: the original context read again by hand, at 0.75 words a
+  token and 238 words a minute, in seconds: `tokens * 45 / 238` (about
+  0.19 s a token; 1,000,000 tokens is about 52.5 hours). 238 words a minute
+  is the mean silent reading rate for English non fiction (Brysbaert,
+  2019). Typing at 40 words a minute would claim six times as much, and
+  nobody retypes whole chats. `growth_time_saved_seconds()` in the
+  database and `timeSavedSeconds()` in `src/lib/growth/savings.ts`.
+
+The Growth page prints it under the figures: "Tokens saved: the chats
+behind each import, less what Coere sent. Time saved: the tokens of those
+chats at 0.75 words a token, read at 238 words a minute."
+
 ## 16. The developer waitlist and the coming soon pages
 
 The developer marketing pages stay as they are. The site's waitlist button,
@@ -2250,6 +2391,217 @@ once. Without Supabase or a saved row, both count to `LAUNCH_AT` in
 `src/site/content/launch.ts`. With `show` off, the page says coming soon
 without the timer.
 
+
+## 17. Invites, referrals and Coere Premium
+
+Migration `20261210000000_growth`. The site works before it runs: every
+caller treats a missing function as "not yet" and carries on as before.
+
+### 17.1 Coere Premium
+
+The plan `premium`, named "Premium" and shown to people as Coere Premium:
+Plus's limits with a $100 month and a $10 first build. There is no billing:
+Premium comes only as a free grant (`growth_plan_grants`), from an invite
+or an admin, for good or until a date. The site wide monthly ceiling
+(`spend.monthly_ceiling`, $10) still applies. A grant may raise one
+account's ceiling (an invite allows $10.01 to $100):
+`account_ceiling_micros(user)` is the site's ceiling, raised (never
+lowered) by the live grant's, and never above $1,000, and
+`spend_cap_refusal` reads it, so both the seven argument `reserve_spend`
+and the `spend_holds` trigger hold the account to it. The grant's end is
+read directly, so a raised ceiling ends on time before the upkeep lapses
+the grant. Premium meets the prompt check as Free does (`REPORTED_PLANS`
+leaves it out). An admin's plan change ends a live grant first
+(`growth_end_grant(user, 'replaced')`); an ended grant never moves the plan
+back.
+
+### 17.2 Invites
+
+An admin makes one on `/admin/custom`: a name (1 to 60 characters), an
+optional note shown on the page (600) and company or role line (80), the
+plan (Premium, or Plus), how long it is free (for good, 1 to 36 months, or
+until a date), an optional raised ceiling, how long the link works (1 to
+365 days, 30 by default), how many may use it (1 to 100, 1 by default), an
+admin note (600, admins only) and the page's language (en, es, fr, nl, ja).
+
+1. **The page.** `/welcome/<code>` reads `growth_invite_status`. The
+   English address goes to the invite's own language unless `?stay=1`; a
+   prefixed address renders in its own language. A live invite shows
+   "Welcome {name}!", the note, Coere Premium at $0 a month and how long it
+   is free, what Premium includes, three setup steps, **Get started**, and
+   the code to type on another computer. An unknown, expired, used or
+   revoked invite says so. A script posts the open once
+   (`POST /api/growth/open`), counted only by script and never for a known
+   bot, so link previews do not count; a live invite goes into the growth
+   cookie. Get started goes through `GET /api/growth/start?invite=<code>`,
+   which counts the press, sets the cookie again and sends the person to
+   `COERE_STORE_URL`, else `/install`. Both answer the same whatever the
+   code, and hold 60 a minute from one address (`growth_open.ip`).
+2. **Redeeming.** Right after the account is made, before the browser is
+   signed in, `growth_on_sign_up` runs in one transaction (tried twice; a
+   second failure is logged with its code and the account stands, and the
+   admin can **Give to an account**). Supabase Auth makes the user outside
+   any transaction the site holds, so this is the closest to "with the
+   account" there is. `growth_redeem_invite` counts the use with
+   `update ... where uses < max_uses`, so two sign ups at once on a one use
+   invite let one through, gives the plan at $0 (`previous_plan_id` kept,
+   `ends_at` from the months or the day after the date at UTC midnight, the
+   ceiling from the invite), and writes the redemption. An account that
+   already has a live grant answers `has_grant` and the use is given back.
+   Invites are for new accounts; an existing one gets one from an admin.
+3. **The list.** Each invite's status: Created, Opened, Redeemed, Used up,
+   Expired or Revoked, with its opens (count, first, last), uses, and who
+   redeemed it and when. Revoking ends the link; a plan it gave stays.
+
+### 17.3 Referrals
+
+Every account has a referral code, made the first time `/account` is
+opened. **Refer a friend** (`#refer`) shows the link with **Copy link**
+(counted, at most 30 an hour), Invited (opens of the link), Joined,
+Qualified, the credit earned and the balance, "Up to 20 rewards a month",
+and that credit applies to paid plans when billing starts.
+
+1. **The link.** `/r/<code>` counts the open for the referrer, keeps the
+   code in the growth cookie and goes home (or `/install` with
+   `?to=install`). A bad code, a bot or an address past `growth_open.ip`
+   goes home with nothing written.
+2. **Sign up.** `growth_on_sign_up` writes one `growth_referrals` row for
+   the new account, `pending`, or `blocked` with the first reason that
+   holds: `self_account` (the referrer is the account), `same_device` (a
+   device the referrer trusts or made an account on), `same_install` (the
+   install is linked to the referrer), `same_network` (the sign up's
+   address is in the same IPv4 /24 or IPv6 /48 as one of the referrer's
+   security events of the last 30 days; a malformed address is skipped),
+   `referrer_inactive` (the referrer is suspended). No new network data is
+   stored per account; a referrer who has not signed in on the web in 30
+   days is not covered by the network rule. An invite and a referral can
+   both apply; the invite's plan wins and the sign up's source is
+   `invite`. The referred person gets nothing extra.
+3. **Qualifying.** `growth_try_qualify` runs when the first build finishes
+   and when a device is connected (triggers on `profiles.first_build_at`
+   and `devices`, which never fail the write that fired them), and from the
+   upkeep. All three must hold: the email is set and not on
+   `users.coere.ai`, the account has a `devices` row, and its first build
+   finished, the later of the two within 30 days of sign up (else
+   `expired`). Then the referrer gets `+5,000,000` micro dollars
+   (`referral_reward`) and the referral is `rewarded`, unless the referrer
+   already has 20 rewards this UTC month: then it is `qualified` with no
+   credit (`referral_capped`). A deleted referrer: `qualified`, no credit.
+4. **Review.** Admins see every referral on `/admin/growth`, **Void** one
+   (a paid one gets `-5,000,000`, `referral_void`) and **Restore** it
+   (`+5,000,000`, `referral_restore`, not counted against the 20), or let a
+   blocked one through as pending, paid at once when it qualifies.
+
+The ledger (`growth_credit_ledger`) is written only by these functions.
+Nothing spends it yet; `admin_adjust` is kept for later and has no page.
+
+### 17.4 Installs and removals
+
+The v4 extension's install ping (8.13) makes a `growth_installs` row:
+`first_seen` `install` or `update` (or `sign_up` and `goodbye` when the
+site first heard of the id there), the version, the language and when.
+Signing up or connecting links it to the account, once. When the extension
+is removed, Chrome opens `/goodbye?i=<install id>`, which marks the install
+removed (`growth_install_uninstalled`, idempotent; 20 an hour from one
+address, `goodbye.ip`) and offers one of six reasons (did not use it
+enough, did not work on my AI, privacy, slowed my browser, use something
+else, something else) and a note of at most 300 characters, taken within 7
+days of the removal and changeable within an hour of the first answer. The
+form answers the same whether or not the id was known. Uninstalls
+undercount: Chrome does not always open the page.
+
+### 17.5 Growth events, active days and timings
+
+`growth_events` records every open, redeem, failure and growth step:
+`invite_opened`, `invite_started`, `invite_redeemed`, `invite_failed`,
+`referral_opened`, `referral_copied`, `referral_signup`, `referral_blocked`,
+`referral_unknown`, `referral_qualified`, `referral_rewarded`,
+`referral_capped`, `referral_expired`, `referral_voided`,
+`referral_restored`, `install`, `install_update`, `uninstall`,
+`uninstall_reason`, `signup_gate_shown`, `signup_started`, `signup_made`,
+`grant_lapsed` and `grant_ended`, with the account, invite, referral,
+install and a short reason code where one applies.
+
+**Active** means at least one counted app event that UTC day: a row in
+`activity_daily_user` with uses, which exists only for people who share
+usage statistics. A trigger keeps `growth_active_days` (one row per account
+per day) and `growth_active_daily` (DAU; WAU, active in the 7 days to the
+day; MAU, in the 30 days to the day), adding each new day's coverage once,
+so late days are right. The admin pages name this apart from **Seen**
+(`active_counts`, Coere reached coere.ai, everyone). Delete my usage
+statistics deletes the person's active days.
+
+Timings and sizes (6.7, 8.9) go to `activity_measure_daily` by UTC day,
+kind and AI, with no row per person. The p50 and p90 are interpolated
+inside a histogram bucket (`growth_hist_quantile`, and `quantileMs` in
+`src/lib/growth/savings.ts`), so they are close, not exact. Times are wall
+clock: a paused build counts its pause.
+
+### 17.6 The Growth and Retention figures
+
+Every reader aggregates in the database over UTC days `[from, to]` (all
+time starts at the first account's day; at most 1,100 days). Days are UTC,
+weeks start on Monday, months are calendar months. Shares are fractions,
+or none when there is nothing to divide by.
+
+- **Users total** at a day: confirmed sign ups up to it (`daily_totals`)
+  less `account_deleted` events up to it. **New users** per day, week or
+  month. **Growth week over week**: new users in the last 7 days against
+  the 7 before; the user base against a week before. **Month over month**:
+  the last full month against the one before, and this month against the
+  same days of last month. **Compound monthly growth**: (users at the end
+  of the last full month / users at the end of the first full month) ^
+  (1 / months between) less 1, with two full months at least.
+- **Sign ups by source** (invite, referral, organic) and by utm source.
+- **Funnel**: site visitors (consent given, no bots), installs reported,
+  sign ups started, accounts made, then of those: a device within 30 days,
+  a first build within 30 days, an active day in account days 7 to 13. The
+  first two count other things than people with accounts.
+- **Activation**: of accounts at least 7 days old, a first build within 7
+  days. **Invites**: created, opened, redeemed, with open and redeem
+  rates. **Referrals**: links shared (referrers who copied), link opens,
+  sign ups, blocked, qualified, rewards, credit paid net of voids, and the
+  viral coefficient (referral sign ups / users at the range's start).
+- **DAU, WAU, MAU** and DAU/MAU at the range's end and over time; **Seen**
+  day, week and month beside them.
+- **Usage** (chats saved, memories built, context imports, transfers), **AI
+  tokens** (input, output and cache), **tokens saved** and **time saved**
+  (15.1), **cost per seen account** for the last full month, the average
+  first build cost (approximate: a reset moves it).
+- **Timings**: a chat save's average, p50 and p90; Extract all and a build
+  per chat; failures, characters per save, memories per build and per
+  import, and an import's compression (injected / source). First builds
+  are counted; their times cannot be told apart inside a mixed hour.
+- **By AI site**: chats saved, memory sent, tokens saved, chat save p50 and
+  Extract all per chat p50.
+- **Retention** counts live accounts that share usage statistics. Weekly
+  cohorts by the Monday of sign up, active in week N. **D1, D7, D30**: an
+  active day on account day N exactly, of accounts whose day N has passed;
+  **D1+, D7+, D30+**: on day N or after. **Install retention**: of installs
+  at least N days old, not removed by day N; installs that made an account.
+  **Uninstall rate**: removals against installs alive at the start, by week
+  and for the range, with the reasons and newest notes.
+- **Joins against leaves** per week: joins; deleted; uninstalled (the
+  account's last live install was removed); went inactive (an active day
+  and none in the next 30 days); resurrected (an active day more than 30
+  days after the one before); net accounts (joins less deleted) and net
+  active (joins and resurrected less went inactive). **Quick ratio**:
+  (joins + resurrected) / (went inactive + deleted).
+- **Usage per retained user** per week: feature uses of accounts made at
+  least 28 days before the week and active in it, each. **Median time to
+  first memory** and the share with one. **Memory backup on** and with a
+  file. **Average lifetime**: sign up to the last active day of accounts
+  gone inactive, and the mean age of live accounts.
+
+### 17.7 Upkeep
+
+`growth_upkeep()` runs at most once an hour (the proxy's hourly turn, and
+pg_cron at minute 23 when it is installed): grants whose end passed lapse
+and put the plan back when it is still the grant's; pending referrals of
+accounts over 30 days old expire; growth events go after 25 months,
+removal notes after 12, active days after 25 months, the measure day
+counters after 3 days, and an install's record 25 months after it was
+removed.
 
 ## Appendix A. Exact database signatures
 
@@ -2398,6 +2750,68 @@ security_forget_old_ips(p_limit integer) returns integer
 security_auto_rule(p_kind text) returns table (max_hits integer, window_seconds integer)
 admin_security_ips(p_since timestamptz, p_limit integer) returns table (ip text, hits bigint,
   suspicious bigint, kinds jsonb, accounts integer, last_at timestamptz, country text, blocked boolean)
+-- Migration 20261210000000_growth (section 17). Every one is set
+-- search_path = '', revoked from public, anon and authenticated, and granted
+-- to service_role only; the trigger functions to nobody.
+account_ceiling_micros(p_user uuid) returns bigint
+account_ceilings(p_users uuid[]) returns table (user_id uuid, ceiling_micros bigint)
+spend_cap_refusal(p_user uuid, p_amount bigint) returns text  -- reads account_ceiling_micros
+growth_install_ping(p_install uuid, p_version text, p_lang text, p_reason text) returns boolean
+growth_install_state(p_install uuid) returns text  -- known | uninstalled | unknown
+growth_install_link(p_install uuid, p_user uuid) returns boolean
+growth_install_uninstalled(p_install uuid) returns text  -- recorded | already | added
+growth_install_reason(p_install uuid, p_reason text, p_note text) returns boolean
+growth_invite_open(p_code text, p_started boolean) returns text  -- live | expired | revoked | used_up | unknown
+growth_invite_status(p_code text) returns table (id bigint, name text, note text, company text, plan_id text,
+  grant_months integer, grant_until date, lang text, expires_at timestamptz, status text)
+growth_redeem_invite(p_invite bigint, p_user uuid, p_via text) returns text
+growth_end_grant(p_user uuid, p_reason text) returns boolean
+growth_lapse_grants(p_limit integer) returns integer
+growth_referral_code(p_user uuid, p_candidate text) returns text
+growth_code_kind(p_code text) returns text  -- invite_live | invite_ended | referral | unknown
+growth_referral_open(p_code text) returns boolean
+growth_note_referral_copy(p_user uuid) returns void
+growth_on_sign_up(p_user uuid, p_install uuid, p_invite text, p_referral text, p_device_key text,
+  p_ip text, p_utm jsonb) returns jsonb  -- {source, invite, referral}
+growth_try_qualify(p_user uuid) returns text
+growth_admin_void_referral(p_id bigint, p_note text) returns text
+growth_admin_restore_referral(p_id bigint) returns text
+growth_admin_give_invite(p_invite bigint, p_user uuid) returns text
+record_app_measures(p_user uuid, p_measures jsonb, p_day_runs integer) returns integer
+growth_time_saved_seconds(p_tokens numeric) returns numeric
+growth_hist_quantile(p_hist bigint[], p_q numeric) returns numeric
+admin_growth_summary(p_from date, p_to date) returns jsonb
+admin_growth_series(p_from date, p_to date, p_grain text) returns table (bucket date, new_users bigint,
+  deleted bigint, users_total bigint, signups_invite bigint, signups_referral bigint, signups_organic bigint,
+  installs bigint, uninstalls bigint, dau bigint, wau bigint, mau bigint, seen bigint, chats_saved bigint,
+  memories_built bigint, context_imports bigint, transfers bigint, ai_tokens bigint, ai_cost_micros bigint,
+  tokens_saved bigint, original_tokens bigint, time_saved_seconds bigint, credit_micros bigint)
+admin_growth_sources(p_from date, p_to date) returns table (source text, utm_source text, signups bigint)
+admin_growth_funnel(p_from date, p_to date) returns table (step integer, name text, value bigint)
+admin_growth_timings(p_from date, p_to date) returns table (kind text, ai text, runs bigint, units bigint,
+  ms bigint, avg_ms numeric, p50_ms numeric, p90_ms numeric, hist bigint[], chats bigint, chars bigint,
+  failures bigint, memories bigint, first_builds bigint, source_tokens bigint, injected_tokens bigint,
+  tokens_moved bigint)
+admin_growth_referrals(p_status text, p_before bigint, p_limit integer) returns table (id bigint,
+  created_at timestamptz, status text, block_reason text, referrer_id uuid, referrer_username text,
+  referred_id uuid, referred_username text, qualified_at timestamptz, rewarded_at timestamptz,
+  voided_at timestamptz, void_note text)
+admin_growth_invites() returns table (id bigint, code text, name text, company text, lang text, plan_id text,
+  grant_months integer, grant_until date, ceiling_micros bigint, expires_at timestamptz, max_uses integer,
+  uses integer, opens integer, first_opened_at timestamptz, last_opened_at timestamptz, admin_note text,
+  note text, created_at timestamptz, revoked_at timestamptz, status text, redemptions jsonb)
+admin_retention_summary(p_from date, p_to date) returns jsonb
+admin_retention_cohorts(p_from date, p_to date, p_weeks integer) returns table (cohort date, size bigint,
+  week_n integer, active bigint)
+admin_retention_weekly(p_from date, p_to date) returns table (week date, joins bigint, deleted bigint,
+  uninstalled bigint, went_inactive bigint, resurrected bigint, net_accounts bigint, net_active bigint,
+  retained_users bigint, uses_per_retained numeric, installs bigint, uninstalls bigint, installs_alive bigint)
+admin_retention_reasons(p_from date, p_to date) returns table (reason text, uninstalls bigint, with_note bigint)
+admin_retention_notes(p_limit integer) returns table (at timestamptz, reason text, note text)
+growth_account_view(p_user uuid) returns jsonb  -- {code, invited, joined, qualified, creditMicros,
+  -- rewardsThisMonth, planId, planName, grant: {planId, endsAt, forever, source} | null}
+growth_upkeep() returns jsonb
+growth_upkeep_run() returns jsonb
 ```
 
 `extractions` grows with `extract_chat` and `extract_all` events,

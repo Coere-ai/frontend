@@ -630,7 +630,7 @@ A private panel for the operator, backed by Supabase and guarded by its own
 `USER` and `PASSWORD`, never by an account. `/statistics` and anything
 below it redirect to `/admin`, not permanently. `docs/accounts.md` section 9
 lists what each page shows. The panel is always dark: a sidebar with the
-pages in five groups (Overview, People, Money, Trust, Site), each with a count
+pages in six groups (Overview, People, Growth, Money, Trust, Site), each with a count
 where one helps, and the page beside it. On a phone the sidebar folds into
 one menu button.
 
@@ -640,6 +640,9 @@ one menu button.
 | `/admin/analytics` | The site analytics: the Optagon landing page's dashboard, ported whole |
 | `/admin/users` | Every account a page at a time, searchable by username and sorted by chats saved, tokens moved, AI spend, last active or joined, and whether its free first build is used. A person with usage statistics off reads 0 for every feature count, and spend always shows. One opens to its totals, Their last year, When they are busy, What they moved where, devices and graph, with its plan, its own daily, first build, monthly and lifetime dollar limits, each limit in force with its spend, a reset of the free first build, suspend and restore, and revoke every device |
 | `/admin/organizations` | Every organization, and the only place one is made. One opens to its members, roles, access, settings, invites and graph, and can be deleted |
+| `/admin/growth` | Growth: the referral review (every referral with a status filter, Void with a note and Restore) today; the growth figures follow from the readers in `src/lib/admin/growth.ts` (`docs/accounts.md` 17) |
+| `/admin/retention` | Retention: the figures follow from the readers in `src/lib/admin/retention.ts` |
+| `/admin/custom` | Custom: personal invite links for the early users program, with the full link once, and every invite's status, opens, uses and who redeemed it, with Copy link, Edit notes, Give to an account and Revoke |
 | `/admin/interested` | Who is interested: the developer waitlist, Coere Connect and Coere for Teams, each by day with a CSV download, and Export all. `/admin/waitlist` leads here |
 | `/admin/launch` | The launch countdowns on `/install` and `/try-teams`: the moment, whether the timer shows, and the countdown line the page shows |
 | `/admin/database` | Each table's estimated rows, size, Row Level Security and policies, and the Storage totals |
