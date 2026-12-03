@@ -5847,7 +5847,7 @@ create table if not exists public.growth_installs (
   uninstall_note   text,
   reason_at        timestamptz,
 
-  constraint growth_installs_first_known check (first_seen in ('install', 'update', 'sign_up', 'goodbye')),
+  constraint growth_installs_first_known check (first_seen in ('install', 'update', 'hello', 'sign_up', 'goodbye')),
   constraint growth_installs_version_shape check (version is null or version ~ '^[0-9]{1,5}(\.[0-9]{1,5}){0,3}$'),
   constraint growth_installs_lang_shape check (lang is null or lang ~ '^[a-z]{2,3}(-[a-z0-9]{1,8}){0,2}$'),
   constraint growth_installs_reason_known check (uninstall_reason is null or uninstall_reason in ('did_not_use', 'not_working', 'privacy', 'slow', 'switched', 'other')),
@@ -5870,12 +5870,16 @@ create table if not exists public.growth_signups (
   utm_source   text,
   utm_medium   text,
   utm_campaign text,
+  outcome      jsonb,
 
   constraint growth_signups_source_known check (source in ('invite', 'referral', 'organic')),
   constraint growth_signups_utm_source_shape check (utm_source is null or utm_source ~ '^[a-z0-9._-]{1,40}$'),
   constraint growth_signups_utm_medium_shape check (utm_medium is null or utm_medium ~ '^[a-z0-9._-]{1,40}$'),
   constraint growth_signups_utm_campaign_shape check (utm_campaign is null or utm_campaign ~ '^[a-z0-9._-]{1,40}$')
 );
+
+-- growth_on_sign_up's first answer, so a retry changes nothing.
+alter table public.growth_signups add column if not exists outcome jsonb;
 
 create index if not exists growth_signups_created_idx on public.growth_signups (created_at);
 
@@ -5895,7 +5899,7 @@ create table if not exists public.growth_events (
     'referral_opened', 'referral_copied', 'referral_signup', 'referral_blocked', 'referral_unknown',
     'referral_qualified', 'referral_rewarded', 'referral_capped', 'referral_expired',
     'referral_voided', 'referral_restored',
-    'install', 'install_update', 'uninstall', 'uninstall_reason',
+    'install', 'install_update', 'install_hello', 'uninstall', 'uninstall_reason',
     'signup_gate_shown', 'signup_started', 'signup_made', 'grant_lapsed', 'grant_ended')),
   constraint growth_events_reason_shape check (reason is null or reason ~ '^[a-z_]{1,40}$')
 );
@@ -5912,14 +5916,6 @@ create table if not exists public.growth_active_days (
 );
 
 create index if not exists growth_active_days_day_idx on public.growth_active_days (day);
-
--- DAU, WAU and MAU per UTC day. No foreign key, so a deleted account's past counts stay.
-create table if not exists public.growth_active_daily (
-  day date   primary key,
-  dau bigint not null default 0,
-  wau bigint not null default 0,
-  mau bigint not null default 0
-);
 
 -- Timings and sizes from the extension, per UTC day, kind and AI. No user column.
 create table if not exists public.activity_measure_daily (
@@ -5970,20 +5966,19 @@ alter table public.growth_installs           enable row level security;
 alter table public.growth_signups            enable row level security;
 alter table public.growth_events             enable row level security;
 alter table public.growth_active_days        enable row level security;
-alter table public.growth_active_daily       enable row level security;
 alter table public.activity_measure_daily    enable row level security;
 alter table public.activity_measure_user_day enable row level security;
 alter table public.growth_upkeep_state       enable row level security;
 
 revoke all on public.growth_invites, public.growth_plan_grants, public.growth_invite_redemptions,
   public.growth_referral_codes, public.growth_referrals, public.growth_credit_ledger, public.growth_installs,
-  public.growth_signups, public.growth_events, public.growth_active_days, public.growth_active_daily,
+  public.growth_signups, public.growth_events, public.growth_active_days,
   public.activity_measure_daily, public.activity_measure_user_day, public.growth_upkeep_state
 from anon, authenticated;
 
 grant select, insert, update, delete on public.growth_invites, public.growth_plan_grants, public.growth_invite_redemptions,
   public.growth_referral_codes, public.growth_referrals, public.growth_credit_ledger, public.growth_installs,
-  public.growth_signups, public.growth_events, public.growth_active_days, public.growth_active_daily,
+  public.growth_signups, public.growth_events, public.growth_active_days,
   public.activity_measure_daily, public.activity_measure_user_day, public.growth_upkeep_state
 to service_role;
 
@@ -6093,8 +6088,10 @@ $$;
 
 -- 5. Installs -------------------------------------------------------------------------
 
--- The extension's one anonymous install ping. True when the install is new.
--- The route has checked the version and the language already.
+-- The extension's one anonymous install ping (reason install or update), or
+-- the sign up page passing on the install id the extension named in its
+-- coere.hello answer (reason hello). True when the install is new. The
+-- caller has checked the id's time, the version and the language already.
 create or replace function public.growth_install_ping(p_install uuid, p_version text, p_lang text, p_reason text)
 returns boolean
 language plpgsql
@@ -6103,14 +6100,22 @@ set search_path = ''
 as $$
 begin
   insert into public.growth_installs (install_id, first_seen, version, lang, pinged_at)
-  values (p_install, p_reason, p_version, lower(p_lang), now())
+  values (p_install, p_reason, p_version, lower(p_lang), case when p_reason = 'hello' then null else now() end)
   on conflict (install_id) do nothing;
   if found then
-    perform public.growth_event(case when p_reason = 'update' then 'install_update' else 'install' end, null, null, null, p_install, null);
+    perform public.growth_event(case p_reason when 'update' then 'install_update' when 'hello' then 'install_hello' else 'install' end,
+      null, null, null, p_install, null);
     return true;
   end if;
+  -- The extension's own ping, landing after the sign up page passed the id
+  -- on, makes it the install (or update) it is.
+  update public.growth_installs t set first_seen = p_reason
+   where t.install_id = p_install and t.first_seen = 'hello' and p_reason <> 'hello';
+  if found then
+    perform public.growth_event(case p_reason when 'update' then 'install_update' else 'install' end, null, null, null, p_install, null);
+  end if;
   update public.growth_installs t
-     set pinged_at = coalesce(t.pinged_at, now()),
+     set pinged_at = case when p_reason = 'hello' then t.pinged_at else coalesce(t.pinged_at, now()) end,
          version = coalesce(t.version, p_version),
          lang = coalesce(t.lang, lower(p_lang))
    where t.install_id = p_install;
@@ -6469,7 +6474,11 @@ $$;
 
 -- Everything growth does once an account is made, in one transaction:
 -- where it came from, its install, its invite and its referral. Called
--- once, right after the account is made (src/lib/growth/redeem.ts).
+-- right after the account is made (src/lib/growth/redeem.ts), which tries
+-- twice. Safe to run twice for one account: the first answer is kept in
+-- growth_signups.outcome, and a later call gets it back and writes nothing,
+-- so a retry after a first call that committed cannot turn an invite or a
+-- referral sign up back into organic or write a second signup_made.
 create or replace function public.growth_on_sign_up(
   p_user uuid, p_install uuid, p_invite text, p_referral text, p_device_key text, p_ip text, p_utm jsonb
 ) returns jsonb
@@ -6491,10 +6500,19 @@ declare
   v_mask     integer;
   v_net      inet;
   v_created  timestamptz;
+  v_done     jsonb;
+  v_out      jsonb;
 begin
   select p.created_at into v_created from public.profiles p where p.id = p_user;
   if not found then
     raise exception 'no such account' using errcode = 'P0002';
+  end if;
+
+  -- 0. Once per account. Two calls at once wait for each other.
+  perform pg_advisory_xact_lock(hashtextextended('growth_signup:' || p_user::text, 0));
+  select s.outcome into v_done from public.growth_signups s where s.user_id = p_user;
+  if v_done is not null then
+    return v_done;
   end if;
 
   -- 1. The sign up row, with its install and campaign.
@@ -6585,14 +6603,16 @@ begin
   elsif v_referral = 'pending' then
     v_source := 'referral';
   end if;
+  v_out := jsonb_build_object('source', v_source, 'invite', v_invite, 'referral', v_referral);
   update public.growth_signups s
      set source = v_source,
          invite_id = case when v_invite = 'redeemed' then v_inv_id else s.invite_id end,
-         referral_id = coalesce(v_ref_id, s.referral_id)
+         referral_id = coalesce(v_ref_id, s.referral_id),
+         outcome = v_out
    where s.user_id = p_user;
   perform public.growth_event('signup_made', p_user, case when v_invite = 'redeemed' then v_inv_id end, v_ref_id, p_install, v_source);
 
-  return jsonb_build_object('source', v_source, 'invite', v_invite, 'referral', v_referral);
+  return v_out;
 end;
 $$;
 
@@ -6804,39 +6824,21 @@ $$;
 
 -- 8. Active days and measures ---------------------------------------------------------
 
--- Each new active day of an account into growth_active_days, and its
--- coverage into the DAU, WAU and MAU rollup: day d counts the account in
--- WAU when it has an active day in [d - 6, d], and in MAU in [d - 29, d].
--- Only the days no other active day of the account already covers are
--- added, so a late day (an hour up to 7 days back) is right too.
+-- Each new active day of an account into growth_active_days. Nothing else
+-- is kept: DAU, WAU and MAU are read from these rows (growth_active_levels),
+-- so two batches at once, a late day, or a person who deleted their usage
+-- statistics and came back can never count anyone twice.
 create or replace function public.growth_note_active_day()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_new integer;
 begin
-  if coalesce(new.uses, 0) <= 0 then
-    return null;
+  if coalesce(new.uses, 0) > 0 then
+    insert into public.growth_active_days (user_id, day) values (new.user_id, new.day)
+    on conflict do nothing;
   end if;
-  insert into public.growth_active_days (user_id, day) values (new.user_id, new.day)
-  on conflict do nothing;
-  get diagnostics v_new = row_count;
-  if v_new = 0 then
-    return null;
-  end if;
-  with w(n) as (values (1), (7), (30)),
-  cand as (select w.n, (new.day + g)::date as d from w, generate_series(0, w.n - 1) g),
-  fresh as (select c.n, c.d from cand c
-             where not exists (select 1 from public.growth_active_days a
-                                where a.user_id = new.user_id and a.day <> new.day
-                                  and a.day between c.d - (c.n - 1) and c.d))
-  insert into public.growth_active_daily as t (day, dau, wau, mau)
-  select f.d, count(*) filter (where f.n = 1), count(*) filter (where f.n = 7), count(*) filter (where f.n = 30)
-    from fresh f group by f.d
-  on conflict (day) do update set dau = t.dau + excluded.dau, wau = t.wau + excluded.wau, mau = t.mau + excluded.mau;
   return null;
 end;
 $$;
@@ -6930,6 +6932,22 @@ as $$
   select round(coalesce(p_tokens, 0) * 45 / 238);
 $$;
 
+-- The original context tokens of one UTC day and AI of context imports
+-- (docs/accounts.md 15.1): the source tokens the extension measured, when
+-- its measures cover every import counted that day for that AI (runs at
+-- least the uses); else tokens saved plus tokens sent, the larger of the
+-- source and the block per import, which every version sends. The
+-- TypeScript twin is originalTokens in src/lib/growth/savings.ts.
+create or replace function public.growth_original_tokens(p_uses bigint, p_saved bigint, p_sent bigint, p_runs bigint, p_source bigint)
+returns bigint
+language sql
+immutable
+set search_path = ''
+as $$
+  select (case when coalesce(p_runs, 0) > 0 and coalesce(p_runs, 0) >= coalesce(p_uses, 0) then greatest(coalesce(p_source, 0), 0)
+               else greatest(coalesce(p_saved, 0), 0) + greatest(coalesce(p_sent, 0), 0) end)::bigint;
+$$;
+
 -- A quantile of a 12 bucket timing histogram, in ms. Bucket i holds
 -- [edge i, edge i + 1), the last [120000, infinity). The value is
 -- interpolated inside the bucket where the running count reaches p_q of the
@@ -6979,7 +6997,10 @@ $$;
 -- For /admin/growth, /admin/retention and /account, through the server's
 -- key only. A range is UTC days [p_from, p_to]: p_to defaults to today,
 -- p_from to the first account's day, and a range longer than 1,100 days
--- keeps its last 1,100. docs/accounts.md 17 defines every figure.
+-- keeps its last 1,100. docs/accounts.md 17 defines every figure. Every
+-- install and removal count and rate leaves out the ids the site first
+-- heard of on the goodbye page (first_seen 'goodbye'): the page records any
+-- id it is given, so those rows are kept but never counted.
 
 -- The range every growth reader uses.
 create or replace function public.growth_range(p_from date, p_to date)
@@ -7018,6 +7039,61 @@ immutable
 set search_path = ''
 as $$
   select case when coalesce(p_whole, 0) = 0 then null else round(coalesce(p_part, 0) / p_whole, 6) end;
+$$;
+
+-- DAU, WAU and MAU for each UTC day in [p_from, p_to], read from the active
+-- days held now: day d counts an account in DAU when it was active on d, in
+-- WAU when it was active in [d - 6, d], and in MAU in [d - 29, d]. One pass
+-- over the active days of [p_from - 29, p_to]: an account's days whose
+-- windows touch make one run, which counts from its first day to n - 1 days
+-- after its last. A deleted account, or one that deleted its usage
+-- statistics, has no active days left, so it drops out of the past too.
+create or replace function public.growth_active_levels(p_from date, p_to date)
+returns table (day date, dau bigint, wau bigint, mau bigint)
+language sql
+stable
+set search_path = ''
+as $$
+  with a as (
+    select x.user_id, x.day,
+           lag(x.day) over (partition by x.user_id order by x.day) as prev,
+           lead(x.day) over (partition by x.user_id order by x.day) as next
+      from public.growth_active_days x
+     where x.day between p_from - 29 and p_to
+  ), w(n) as (values (1), (7), (30)),
+  pts as (
+    select w.n, g::date as d, 0 as delta from w, generate_series(p_from::timestamp, p_to::timestamp, interval '1 day') g
+    union all
+    select w.n, a.day, 1 from a, w where a.prev is null or a.day - a.prev > w.n
+    union all
+    select w.n, a.day + w.n, -1 from a, w where (a.next is null or a.next - a.day > w.n) and a.day + w.n <= p_to
+  ), lv as (
+    select pts.n, pts.d, sum(pts.delta) over (partition by pts.n order by pts.d) as level from pts
+  )
+  select lv.d, coalesce(max(lv.level) filter (where lv.n = 1), 0)::bigint,
+         coalesce(max(lv.level) filter (where lv.n = 7), 0)::bigint,
+         coalesce(max(lv.level) filter (where lv.n = 30), 0)::bigint
+    from lv
+   where lv.d between p_from and p_to
+   group by lv.d
+   order by lv.d;
+$$;
+
+-- The original context tokens of the context imports per UTC day in
+-- [p_from, p_to], each day and AI by growth_original_tokens.
+create or replace function public.growth_original_by_day(p_from date, p_to date)
+returns table (day date, tokens bigint)
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(a.day, m.day), sum(public.growth_original_tokens(a.uses, a.tokens_saved, a.tokens_sent, m.runs, m.source_tokens))::bigint
+    from (select x.day, x.ai, x.uses, x.tokens_saved, x.tokens_sent from public.activity_daily x
+           where x.kind = 'context_import' and x.day between p_from and p_to) a
+    full join (select y.day, y.ai, y.runs, y.source_tokens from public.activity_measure_daily y
+                where y.kind = 'context_import' and y.day between p_from and p_to) m
+      on m.day = a.day and m.ai = a.ai
+   group by 1;
 $$;
 
 -- The Growth page's tiles over the range.
@@ -7102,9 +7178,8 @@ begin
       from public.growth_credit_ledger l
      where l.created_at >= f::timestamp at time zone 'utc' and l.created_at < (t + 1)::timestamp at time zone 'utc'
   ), dwm as (
-    select coalesce((select a.dau from public.growth_active_daily a where a.day = v_active), 0)::bigint as dau,
-           coalesce((select a.wau from public.growth_active_daily a where a.day = v_active), 0)::bigint as wau,
-           coalesce((select a.mau from public.growth_active_daily a where a.day = v_active), 0)::bigint as mau
+    select coalesce(max(l.dau), 0)::bigint as dau, coalesce(max(l.wau), 0)::bigint as wau, coalesce(max(l.mau), 0)::bigint as mau
+      from public.growth_active_levels(v_active, v_active) l
   ), seen as (
     select coalesce((select c.accounts from public.active_counts c where c.grain = 'day' and c.at = t::timestamp at time zone 'utc'), 0)::bigint as day,
            coalesce((select c.accounts from public.active_counts c where c.grain = 'week' and c.at = date_trunc('week', t::timestamp) at time zone 'utc'), 0)::bigint as week,
@@ -7116,7 +7191,7 @@ begin
            coalesce(sum(a.uses) filter (where a.kind = 'context_import'), 0)::bigint as imports,
            coalesce(sum(a.uses) filter (where a.kind = 'transfer'), 0)::bigint as transfers,
            coalesce(sum(a.tokens_saved), 0)::bigint as saved,
-           coalesce(sum(a.tokens_saved + a.tokens_sent) filter (where a.kind = 'context_import'), 0)::bigint as original
+           (select coalesce(sum(o.tokens), 0) from public.growth_original_by_day(f, t) o)::bigint as original
       from public.activity_daily a where a.day between f and t
   ), ai as (
     select coalesce(sum(m.input_tokens + m.output_tokens + m.cache_write_tokens + m.cache_read_tokens), 0)::bigint as tokens
@@ -7220,16 +7295,18 @@ begin
   ), uni as (
     select (i.uninstalled_at at time zone 'utc')::date as day, count(*)::bigint as n
       from public.growth_installs i
-     where i.uninstalled_at >= f::timestamp at time zone 'utc' and i.uninstalled_at < (t + 1)::timestamp at time zone 'utc'
+     where i.first_seen <> 'goodbye'
+       and i.uninstalled_at >= f::timestamp at time zone 'utc' and i.uninstalled_at < (t + 1)::timestamp at time zone 'utc'
      group by 1
   ), ad as (
     select a.day, sum(a.uses) filter (where a.kind = 'extract_chat') as chats,
            sum(a.uses) filter (where a.kind = 'memory_built') as builds,
            sum(a.uses) filter (where a.kind = 'context_import') as imports,
            sum(a.uses) filter (where a.kind = 'transfer') as transfers,
-           sum(a.tokens_saved) as saved,
-           sum(a.tokens_saved + a.tokens_sent) filter (where a.kind = 'context_import') as original
+           sum(a.tokens_saved) as saved
       from public.activity_daily a where a.day between f and t group by a.day
+  ), og as (
+    select o.day, o.tokens as original from public.growth_original_by_day(f, t) o
   ), md as (
     select m.day, sum(m.input_tokens + m.output_tokens + m.cache_write_tokens + m.cache_read_tokens) as tokens
       from public.usage_model_daily m where m.day between f and t group by m.day
@@ -7254,7 +7331,7 @@ begin
            coalesce(sum(md.tokens), 0)::bigint as ai_tokens,
            coalesce(sum(dt.cost_micros), 0)::bigint as cost,
            coalesce(sum(ad.saved), 0)::bigint as saved,
-           coalesce(sum(ad.original), 0)::bigint as original,
+           coalesce(sum(og.original), 0)::bigint as original,
            coalesce(sum(led.amount), 0)::bigint as credit
       from b
       join days x on x.day between greatest(b.b_start, f) and b.b_end
@@ -7266,6 +7343,7 @@ begin
       left join ins on ins.day = x.day
       left join uni on uni.day = x.day
       left join ad on ad.day = x.day
+      left join og on og.day = x.day
       left join md on md.day = x.day
       left join led on led.day = x.day
      group by b.b_start
@@ -7279,7 +7357,7 @@ begin
     from b
     join flows fl on fl.b_start = b.b_start
     left join running rn on rn.day = b.b_end
-    left join public.growth_active_daily gad on gad.day = least(b.b_end, v_today)
+    left join public.growth_active_levels(f, least(t, v_today)) gad on gad.day = least(b.b_end, v_today)
     left join public.active_counts ac on ac.grain = v_grain
          and ac.at = (case when v_grain = 'day' then b.b_end else b.b_start end)::timestamp at time zone 'utc'
    order by b.b_start;
@@ -7512,7 +7590,7 @@ begin
     select count(*) filter (where i.uninstalled_at >= f_at and i.uninstalled_at < t_at)::bigint as uninstalls,
            count(*) filter (where i.uninstalled_at >= f_at and i.uninstalled_at < t_at and i.uninstall_reason is not null)::bigint as with_reason,
            count(*) filter (where i.created_at < f_at and (i.uninstalled_at is null or i.uninstalled_at >= f_at))::bigint as alive
-      from public.growth_installs i
+      from public.growth_installs i where i.first_seen <> 'goodbye'
   ), runs as (
     select * from public.growth_active_runs()
   ), mv as (
@@ -7609,7 +7687,9 @@ $$;
 -- less went inactive). retained_users are accounts made at least 28 days
 -- before the week and active in it, and uses_per_retained their feature
 -- uses in the week each. installs, uninstalls and installs_alive (made
--- before the week and not removed before it) give the uninstall rate.
+-- before the week and not removed before it) give the uninstall rate; ids
+-- first heard of on the goodbye page are left out of all three. One pass:
+-- each source is read once over the range and grouped by its week.
 create or replace function public.admin_retention_weekly(p_from date, p_to date)
 returns table (week date, joins bigint, deleted bigint, uninstalled bigint, went_inactive bigint, resurrected bigint,
                net_accounts bigint, net_active bigint, retained_users bigint, uses_per_retained numeric,
@@ -7619,57 +7699,107 @@ stable
 security invoker
 set search_path = ''
 as $$
-  with r as (select * from public.growth_range(p_from, p_to)),
-  today as (select (now() at time zone 'utc')::date as d),
-  weeks as (
-    select g::date as w, greatest(g::date, r.range_from) as s, least(g::date + 6, r.range_to) as e
-      from r, generate_series(date_trunc('week', r.range_from::timestamp)::date, r.range_to, interval '7 days') g
-  ), runs as (
-    select * from public.growth_active_runs()
-  ), left_installs as (
-    select i.user_id, (i.uninstalled_at at time zone 'utc')::date as day
-      from public.growth_installs i
-     where i.user_id is not null and i.uninstalled_at is not null
+  with r as (
+    select g.range_from as f, g.range_to as t,
+           g.range_from::timestamp at time zone 'utc' as f_at, (g.range_to + 1)::timestamp at time zone 'utc' as t_at,
+           (now() at time zone 'utc')::date as today
+      from public.growth_range(p_from, p_to) g
+  ), weeks as (
+    select g::date as w from r, generate_series(date_trunc('week', r.f::timestamp)::date, r.t, interval '7 days') g
+  ), jn as (
+    select date_trunc('week', s.created_at at time zone 'utc')::date as w, count(*)::bigint as n
+      from public.growth_signups s, r where s.created_at >= r.f_at and s.created_at < r.t_at group by 1
+  ), del as (
+    select date_trunc('week', s.created_at at time zone 'utc')::date as w, count(*)::bigint as n
+      from public.security_events s, r
+     where s.kind = 'account_deleted' and s.created_at >= r.f_at and s.created_at < r.t_at group by 1
+  ), lft as (
+    select date_trunc('week', (i.uninstalled_at at time zone 'utc')::date::timestamp)::date as w, count(distinct i.user_id)::bigint as n
+      from public.growth_installs i, r
+     where i.user_id is not null and i.first_seen <> 'goodbye' and i.uninstalled_at >= r.f_at and i.uninstalled_at < r.t_at
        and not exists (select 1 from public.growth_installs j
                         where j.user_id = i.user_id and j.install_id <> i.install_id and j.created_at <= i.uninstalled_at
                           and (j.uninstalled_at is null or j.uninstalled_at > i.uninstalled_at))
-  ), retained as (
-    select wk.w, a.user_id from weeks wk
-      join public.growth_active_days a on a.day between wk.s and wk.e
-      join public.profiles p on p.id = a.user_id and (p.created_at at time zone 'utc')::date <= wk.w - 28
-     group by wk.w, a.user_id
+     group by 1
+  ), runs as (
+    select x.* from public.growth_active_runs() x
+  ), gone as (
+    select date_trunc('week', (x.day + 30)::timestamp)::date as w, count(distinct x.user_id)::bigint as n
+      from runs x, r
+     where (x.next is null or x.next > x.day + 30) and x.day + 30 between r.f and least(r.t, r.today - 1)
+     group by 1
+  ), back as (
+    select date_trunc('week', x.day::timestamp)::date as w, count(distinct x.user_id)::bigint as n
+      from runs x, r
+     where x.prev is not null and x.day - x.prev > 30 and x.day between r.f and r.t
+     group by 1
+  ), kept as (
+    select date_trunc('week', a.day::timestamp)::date as w, a.user_id
+      from public.growth_active_days a join public.profiles p on p.id = a.user_id, r
+     where a.day between r.f and r.t
+       and (p.created_at at time zone 'utc')::date <= date_trunc('week', a.day::timestamp)::date - 28
+     group by 1, 2
+  ), kept_n as (
+    select k.w, count(*)::bigint as n from kept k group by k.w
+  ), kept_uses as (
+    select k.w, sum(u.uses)::bigint as n
+      from public.activity_daily_user u, r, kept k
+     where u.day between r.f and r.t and k.user_id = u.user_id and k.w = date_trunc('week', u.day::timestamp)::date
+     group by k.w
+  ), ins as (
+    select date_trunc('week', i.created_at at time zone 'utc')::date as w, count(*)::bigint as n
+      from public.growth_installs i, r
+     where i.first_seen = 'install' and i.created_at >= r.f_at and i.created_at < r.t_at group by 1
+  ), uni as (
+    select date_trunc('week', i.uninstalled_at at time zone 'utc')::date as w, count(*)::bigint as n
+      from public.growth_installs i, r
+     where i.first_seen <> 'goodbye' and i.uninstalled_at >= r.f_at and i.uninstalled_at < r.t_at group by 1
+  ), alive_start as (
+    select count(*)::bigint as n from public.growth_installs i, r
+     where i.first_seen <> 'goodbye' and i.created_at < r.f_at and (i.uninstalled_at is null or i.uninstalled_at >= r.f_at)
+  ), flow as (
+    -- An install counts from when it was made until it was removed (never before it was made).
+    select e.w, sum(e.d)::bigint as n from (
+      select date_trunc('week', i.created_at at time zone 'utc')::date as w, 1 as d
+        from public.growth_installs i, r
+       where i.first_seen <> 'goodbye' and i.created_at >= r.f_at and i.created_at < r.t_at
+      union all
+      select date_trunc('week', greatest(i.uninstalled_at, i.created_at) at time zone 'utc')::date, -1
+        from public.growth_installs i, r
+       where i.first_seen <> 'goodbye' and i.uninstalled_at is not null and greatest(i.uninstalled_at, i.created_at) >= r.f_at
+         and greatest(i.uninstalled_at, i.created_at) < r.t_at and i.created_at < r.t_at
+    ) e group by e.w
   ), per_week as (
-    select wk.w,
-      (select count(*) from public.growth_signups s
-        where s.created_at >= wk.s::timestamp at time zone 'utc' and s.created_at < (wk.e + 1)::timestamp at time zone 'utc')::bigint as joins,
-      (select count(*) from public.security_events s
-        where s.kind = 'account_deleted' and s.created_at >= wk.s::timestamp at time zone 'utc' and s.created_at < (wk.e + 1)::timestamp at time zone 'utc')::bigint as deleted,
-      (select count(distinct l.user_id) from left_installs l where l.day between wk.s and wk.e)::bigint as uninstalled,
-      (select count(distinct x.user_id) from runs x, today
-        where (x.next is null or x.next > x.day + 30) and x.day + 30 between wk.s and least(wk.e, today.d - 1))::bigint as went_inactive,
-      (select count(distinct x.user_id) from runs x
-        where x.prev is not null and x.day - x.prev > 30 and x.day between wk.s and wk.e)::bigint as resurrected,
-      (select count(*) from retained rt where rt.w = wk.w)::bigint as retained,
-      (select coalesce(sum(u.uses), 0) from public.activity_daily_user u join retained rt on rt.user_id = u.user_id and rt.w = wk.w
-        where u.day between wk.s and wk.e)::bigint as retained_uses,
-      (select count(*) from public.growth_installs i
-        where i.first_seen = 'install' and i.created_at >= wk.s::timestamp at time zone 'utc' and i.created_at < (wk.e + 1)::timestamp at time zone 'utc')::bigint as installs,
-      (select count(*) from public.growth_installs i
-        where i.uninstalled_at >= wk.s::timestamp at time zone 'utc' and i.uninstalled_at < (wk.e + 1)::timestamp at time zone 'utc')::bigint as uninstalls,
-      (select count(*) from public.growth_installs i
-        where i.created_at < wk.s::timestamp at time zone 'utc'
-          and (i.uninstalled_at is null or i.uninstalled_at >= wk.s::timestamp at time zone 'utc'))::bigint as alive
+    select wk.w, coalesce(jn.n, 0) as joins, coalesce(del.n, 0) as deleted, coalesce(lft.n, 0) as uninstalled,
+           coalesce(gone.n, 0) as went_inactive, coalesce(back.n, 0) as resurrected,
+           coalesce(kept_n.n, 0) as retained, coalesce(kept_uses.n, 0) as retained_uses,
+           coalesce(ins.n, 0) as installs, coalesce(uni.n, 0) as uninstalls,
+           (select a.n from alive_start a)
+             + coalesce(sum(coalesce(flow.n, 0)) over (order by wk.w rows between unbounded preceding and 1 preceding), 0)::bigint as alive
       from weeks wk
+      left join jn on jn.w = wk.w
+      left join del on del.w = wk.w
+      left join lft on lft.w = wk.w
+      left join gone on gone.w = wk.w
+      left join back on back.w = wk.w
+      left join kept_n on kept_n.w = wk.w
+      left join kept_uses on kept_uses.w = wk.w
+      left join ins on ins.w = wk.w
+      left join uni on uni.w = wk.w
+      left join flow on flow.w = wk.w
   )
   select p.w, p.joins, p.deleted, p.uninstalled, p.went_inactive, p.resurrected,
          p.joins - p.deleted, p.joins + p.resurrected - p.went_inactive,
          p.retained, case when p.retained > 0 then round(p.retained_uses::numeric / p.retained, 2) end,
-         p.installs, p.uninstalls, p.alive
+         p.installs, p.uninstalls, p.alive::bigint
     from per_week p
    order by p.w;
 $$;
 
 -- Removals in the range by the reason given, and how many left a note.
+-- Like every install and removal count, it leaves out ids the site first
+-- heard of on the goodbye page (first_seen 'goodbye'): anyone can open that
+-- page with any id, so those rows are kept but never counted.
 create or replace function public.admin_retention_reasons(p_from date, p_to date)
 returns table (reason text, uninstalls bigint, with_note bigint)
 language sql
@@ -7679,7 +7809,8 @@ set search_path = ''
 as $$
   select coalesce(i.uninstall_reason, 'none'), count(*)::bigint, count(i.uninstall_note)::bigint
     from public.growth_installs i, public.growth_range(p_from, p_to) r
-   where i.uninstalled_at >= r.range_from::timestamp at time zone 'utc' and i.uninstalled_at < (r.range_to + 1)::timestamp at time zone 'utc'
+   where i.first_seen <> 'goodbye'
+     and i.uninstalled_at >= r.range_from::timestamp at time zone 'utc' and i.uninstalled_at < (r.range_to + 1)::timestamp at time zone 'utc'
    group by 1
    order by 2 desc, 1;
 $$;
@@ -7700,7 +7831,9 @@ as $$
 $$;
 
 -- What /account shows: the referral code and its figures, the credit, and the
--- live grant. A grant whose end passed reads as ended before the upkeep
+-- live grant. earnedMicros is what referrals earned: rewards credited, less
+-- the ones voided, with restores added back. creditMicros is the balance,
+-- the whole ledger, admin adjustments included. A grant whose end passed reads as ended before the upkeep
 -- lapses it.
 create or replace function public.growth_account_view(p_user uuid)
 returns jsonb
@@ -7716,6 +7849,8 @@ as $$
                 and r.status in ('pending', 'qualified', 'rewarded', 'expired')),
     'qualified', (select count(*) from public.growth_referrals r where r.referrer_user_id = p_user and r.status in ('qualified', 'rewarded')),
     'creditMicros', (select coalesce(sum(l.amount_micros), 0) from public.growth_credit_ledger l where l.user_id = p_user),
+    'earnedMicros', (select coalesce(sum(l.amount_micros), 0) from public.growth_credit_ledger l
+                      where l.user_id = p_user and l.reason in ('referral_reward', 'referral_void', 'referral_restore')),
     'rewardsThisMonth', (select count(*) from public.growth_credit_ledger l
                           where l.user_id = p_user and l.reason = 'referral_reward'
                             and l.created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'),
@@ -7839,14 +7974,11 @@ drop trigger if exists growth_qualify_device on public.devices;
 create trigger growth_qualify_device after insert on public.devices
   for each row execute function public.growth_qualify_on_device();
 
--- The first run: the active day trigger, and the history from before it,
--- under locks so an events batch that lands meanwhile is counted by the
--- trigger or here, never both. Every account made before this gets an
+-- The first run: the active day trigger, and the active days from before
+-- it, under locks so an events batch that lands meanwhile is written by the
+-- trigger or here. Every account made before this gets an
 -- organic sign up row. A second run finds the upkeep row and skips it all.
 do $$
-declare
-  v_min date;
-  v_max date;
 begin
   if exists (select 1 from public.growth_upkeep_state) then
     return;
@@ -7860,19 +7992,6 @@ begin
   insert into public.growth_active_days (user_id, day)
   select distinct u.user_id, u.day from public.activity_daily_user u where u.uses > 0
   on conflict do nothing;
-
-  delete from public.growth_active_daily;
-  select min(a.day), max(a.day) into v_min, v_max from public.growth_active_days a;
-  if v_min is not null then
-    insert into public.growth_active_daily (day, dau, wau, mau)
-    select x.d, x.dau, x.wau, x.mau from (
-      select g::date as d,
-             (select count(*) from public.growth_active_days a where a.day = g::date) as dau,
-             (select count(distinct a.user_id) from public.growth_active_days a where a.day between g::date - 6 and g::date) as wau,
-             (select count(distinct a.user_id) from public.growth_active_days a where a.day between g::date - 29 and g::date) as mau
-        from generate_series(v_min::timestamp, (v_max + 29)::timestamp, interval '1 day') g
-    ) x where x.mau > 0;
-  end if;
 
   insert into public.growth_signups (user_id, created_at, source)
   select p.id, p.created_at, 'organic' from public.profiles p
@@ -7912,10 +8031,13 @@ revoke all on function public.growth_admin_restore_referral(bigint) from public,
 revoke all on function public.growth_admin_give_invite(bigint, uuid) from public, anon, authenticated;
 revoke all on function public.record_app_measures(uuid, jsonb, integer) from public, anon, authenticated;
 revoke all on function public.growth_time_saved_seconds(numeric) from public, anon, authenticated;
+revoke all on function public.growth_original_tokens(bigint, bigint, bigint, bigint, bigint) from public, anon, authenticated;
 revoke all on function public.growth_hist_quantile(bigint[], numeric) from public, anon, authenticated;
 revoke all on function public.growth_range(date, date) from public, anon, authenticated;
 revoke all on function public.growth_users_total(date) from public, anon, authenticated;
 revoke all on function public.growth_share(numeric, numeric) from public, anon, authenticated;
+revoke all on function public.growth_active_levels(date, date) from public, anon, authenticated;
+revoke all on function public.growth_original_by_day(date, date) from public, anon, authenticated;
 revoke all on function public.growth_active_runs() from public, anon, authenticated;
 revoke all on function public.admin_growth_summary(date, date) from public, anon, authenticated;
 revoke all on function public.admin_growth_series(date, date, text) from public, anon, authenticated;
@@ -7966,10 +8088,13 @@ grant execute on function public.growth_admin_restore_referral(bigint) to servic
 grant execute on function public.growth_admin_give_invite(bigint, uuid) to service_role;
 grant execute on function public.record_app_measures(uuid, jsonb, integer) to service_role;
 grant execute on function public.growth_time_saved_seconds(numeric) to service_role;
+grant execute on function public.growth_original_tokens(bigint, bigint, bigint, bigint, bigint) to service_role;
 grant execute on function public.growth_hist_quantile(bigint[], numeric) to service_role;
 grant execute on function public.growth_range(date, date) to service_role;
 grant execute on function public.growth_users_total(date) to service_role;
 grant execute on function public.growth_share(numeric, numeric) to service_role;
+grant execute on function public.growth_active_levels(date, date) to service_role;
+grant execute on function public.growth_original_by_day(date, date) to service_role;
 grant execute on function public.growth_active_runs() to service_role;
 grant execute on function public.admin_growth_summary(date, date) to service_role;
 grant execute on function public.admin_growth_series(date, date, text) to service_role;

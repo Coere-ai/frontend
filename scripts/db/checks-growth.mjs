@@ -68,8 +68,9 @@ const FUNCTIONS = [
   "growth_referral_code(uuid, text)", "growth_code_kind(text)", "growth_referral_open(text)", "growth_note_referral_copy(uuid)",
   "growth_on_sign_up(uuid, uuid, text, text, text, text, jsonb)", "growth_try_qualify(uuid)", "growth_admin_void_referral(bigint, text)",
   "growth_admin_restore_referral(bigint)", "growth_admin_give_invite(bigint, uuid)", "record_app_measures(uuid, jsonb, integer)",
-  "growth_time_saved_seconds(numeric)", "growth_hist_quantile(bigint[], numeric)", "growth_range(date, date)", "growth_users_total(date)",
-  "growth_share(numeric, numeric)", "growth_active_runs()", "admin_growth_summary(date, date)", "admin_growth_series(date, date, text)",
+  "growth_time_saved_seconds(numeric)", "growth_original_tokens(bigint, bigint, bigint, bigint, bigint)", "growth_hist_quantile(bigint[], numeric)",
+  "growth_range(date, date)", "growth_users_total(date)", "growth_share(numeric, numeric)", "growth_active_levels(date, date)",
+  "growth_original_by_day(date, date)", "growth_active_runs()", "admin_growth_summary(date, date)", "admin_growth_series(date, date, text)",
   "admin_growth_sources(date, date)", "admin_growth_funnel(date, date)", "admin_growth_timings(date, date)",
   "admin_growth_referrals(text, bigint, integer)", "admin_growth_invites()", "admin_retention_summary(date, date)",
   "admin_retention_cohorts(date, date, integer)", "admin_retention_weekly(date, date)", "admin_retention_reasons(date, date)",
@@ -78,7 +79,7 @@ const FUNCTIONS = [
 const TRIGGER_FUNCTIONS = ["growth_signup_row()", "growth_qualify_on_build()", "growth_qualify_on_device()", "growth_note_active_day()"];
 export const GROWTH_TABLES = [
   "growth_invites", "growth_plan_grants", "growth_invite_redemptions", "growth_referral_codes", "growth_referrals", "growth_credit_ledger",
-  "growth_installs", "growth_signups", "growth_events", "growth_active_days", "growth_active_daily", "activity_measure_daily",
+  "growth_installs", "growth_signups", "growth_events", "growth_active_days", "activity_measure_daily",
   "activity_measure_user_day", "growth_upkeep_state",
 ];
 
@@ -134,12 +135,13 @@ async function checkShape(bootDatabase, sql) {
   await db.query("insert into public.activity_daily_user (user_id, day, kind, uses) values ($1, '2026-11-02', 'extract_chat', 2)", [who]);
   const counts = async () => (await db.query(`select ${GROWTH_TABLES.map((t) => `(select count(*)::int from public.${t}) as ${t}`).join(", ")}`)).rows[0];
   const before = await counts();
-  const daily = (await db.query("select day::text, dau::int, wau::int, mau::int from public.growth_active_daily order by day")).rows;
+  const levels = () => db.query("select day::text, dau::int, wau::int, mau::int from public.growth_active_levels('2026-10-25', '2026-12-05') order by day").then((r) => r.rows);
+  const daily = await levels();
   const fingerprint = await schemaFingerprint(db);
   for (const file of sql) await db.exec(file);
   checkSameFingerprint("a rerun over growth rows keeps the schema", fingerprint, await schemaFingerprint(db));
   equal("a rerun keeps every growth row", await counts(), before);
-  equal("a rerun does not double the active rollup", (await db.query("select day::text, dau::int, wau::int, mau::int from public.growth_active_daily order by day")).rows, daily);
+  equal("a rerun does not double the active days", await levels(), daily);
   equal("Premium is still one row", await one(db, "premium count", "select count(*)::int from public.plans where id = 'premium'"), 1);
   equal("an edited Premium limit survives a rerun", Number(await one(db, "premium edit", "select monthly_limit_micros from public.plans where id = 'premium'")), 90000000);
 
@@ -306,11 +308,20 @@ async function checkReferrals(bootDatabase, sql) {
     const who = await user(db, 49);
     return (await signUp(db, who, { referral: "zzzz9999" }))?.referral;
   })(), "unknown");
-  equal("an invite and a referral both apply, the invite wins the source", await (async () => {
-    const inv = await invite(db, {});
-    const who = await user(db, 50);
-    return signUp(db, who, { invite: inv.code, referral: code });
-  })(), { source: "invite", invite: "redeemed", referral: "pending" });
+  const both = await invite(db, { maxUses: 3 });
+  const bothWho = await user(db, 50);
+  const first = await signUp(db, bothWho, { invite: both.code, referral: code, utm: { source: "newsletter" } });
+  equal("an invite and a referral both apply, the invite wins the source", first, { source: "invite", invite: "redeemed", referral: "pending" });
+  // A retry after a first call that committed: the first answer, and nothing written.
+  const trail = () => one(db, "trail", `select (select source || ':' || coalesce(invite_id::text, '-') || ':' || coalesce(utm_source, '-') from public.growth_signups where user_id = $1)
+      || '|' || (select count(*) from public.growth_events where user_id = $1 and kind = 'signup_made')
+      || '|' || (select uses from public.growth_invites where id = $2)
+      || '|' || (select count(*) from public.growth_referrals where referred_user_id = $1)
+      || '|' || (select count(*) from public.growth_events where user_id = $1)`, [bothWho, both.id]);
+  const trailBefore = await trail();
+  equal("a second growth_on_sign_up for one account answers the first result", await signUp(db, bothWho, { invite: both.code, referral: code }), first);
+  equal("and changes nothing: the source, one signup_made, one use, one referral", await trail(), trailBefore);
+  equal("even with other codes", await signUp(db, bothWho, {}), first);
 
   // 8. Qualify.
   const fresh = async (n, o = {}) => {
@@ -362,11 +373,21 @@ async function checkReferrals(bootDatabase, sql) {
   // 9. Void and restore.
   const xId = Number(await one(db, "x id", "select id from public.growth_referrals where referred_user_id = $1", [x]));
   const before = await balance();
+  const credit = async () => {
+    const v = await srvOne(db, "credit view", "select public.growth_account_view($1)", [referrer]);
+    return { earned: Number(v?.earnedMicros), balance: Number(v?.creditMicros) };
+  };
+  await db.query("insert into public.growth_credit_ledger (user_id, amount_micros, reason, note) values ($1, 2000000, 'admin_adjust', 'Goodwill')", [referrer]);
+  const earnedBefore = (await credit()).earned;
+  equal("credit earned counts referral rewards only; the balance is the whole ledger", await credit(), { earned: before, balance: before + 2_000_000 });
   equal("void of a rewarded referral", await srvOne(db, "void", "select public.growth_admin_void_referral($1, 'Same household')", [xId]), "voided");
-  equal("takes $5 back", await balance(), before - 5_000_000);
+  equal("takes $5 back", await balance(), before + 2_000_000 - 5_000_000);
+  equal("from what was earned and from the balance", await credit(), { earned: earnedBefore - 5_000_000, balance: before + 2_000_000 - 5_000_000 });
   equal("a second void says already", await srvOne(db, "void again", "select public.growth_admin_void_referral($1, null)", [xId]), "already");
   equal("restore puts it back as rewarded", await srvOne(db, "restore", "select public.growth_admin_restore_referral($1)", [xId]), "rewarded");
-  equal("and the balance is back", await balance(), before);
+  equal("and the balance is back", await balance(), before + 2_000_000);
+  equal("and what was earned", await credit(), { earned: earnedBefore, balance: before + 2_000_000 });
+  await db.query("delete from public.growth_credit_ledger where reason = 'admin_adjust'");
   equal("restore of a rewarded one is refused", await srvOne(db, "not restorable", "select public.growth_admin_restore_referral($1)", [xId]), "not_restorable");
   const blockedWho = await user(db, 70);
   await device(db, blockedWho);
@@ -418,11 +439,23 @@ async function checkActivity(bootDatabase, sql) {
       (select count(distinct a.user_id) from public.growth_active_days a where a.day between d.day - 6 and d.day)::int as wau,
       (select count(distinct a.user_id) from public.growth_active_days a where a.day between d.day - 29 and d.day)::int as mau
     from d order by 1`);
-  const rolled = await rows(db, "rolled", `
-    with d as (select g::date as day from generate_series('2026-09-25'::date, '2026-12-05'::date, interval '1 day') g)
-    select d.day::text, coalesce(r.dau, 0)::int as dau, coalesce(r.wau, 0)::int as wau, coalesce(r.mau, 0)::int as mau
-      from d left join public.growth_active_daily r on r.day = d.day order by 1`);
-  equal("DAU, WAU and MAU match a brute force count", rolled, brute);
+  const levels = (from, to) => srv(db, "levels", "select day::text, dau::int, wau::int, mau::int from public.growth_active_levels($1, $2) order by day", [from, to]);
+  equal("DAU, WAU and MAU match a brute force count", await levels("2026-09-25", "2026-12-05"), brute);
+  equal("and a range that starts mid run reads the same days", await levels("2026-10-04", "2026-10-21"), brute?.filter((r) => r.day >= "2026-10-04" && r.day <= "2026-10-21"));
+
+  // Delete my usage statistics, then active again on a day the deleted days covered: counted once, not twice.
+  const back = await user(db, 85);
+  await db.query("insert into public.activity_daily_user (user_id, day, kind, uses) values ($1, '2026-11-20', 'transfer', 1)", [back]);
+  const day = async () => (await levels("2026-11-21", "2026-11-21"))?.[0];
+  const before = await day();
+  await db.query("delete from public.growth_active_days where user_id = $1", [back]);
+  await db.query("delete from public.activity_daily_user where user_id = $1", [back]);
+  equal("deleting usage statistics takes the person out of the figures at once", await day(), { ...before, wau: before.wau - 1, mau: before.mau - 1 });
+  await db.query("insert into public.activity_daily_user (user_id, day, kind, uses) values ($1, '2026-11-20', 'transfer', 1)", [back]);
+  equal("and active again on the same day counts them once", await day(), before);
+  equal("on that day too: one account, never two", (await levels("2026-11-20", "2026-11-20"))?.[0], { day: "2026-11-20", dau: 1, wau: 1, mau: 2 });
+  await db.query("insert into public.activity_daily_user (user_id, day, kind, uses) values ($1, '2026-11-21', 'transfer', 1)", [back]);
+  equal("a second day in the same week and month adds them to DAU only", await day(), { ...before, dau: before.dau + 1 });
   await srv(db, "quiet events", "select public.record_app_events($1, null, $2::jsonb)", [quiet, JSON.stringify([{ kind: "extract_chat", count: 3 }])]);
   equal("an account that does not share gets no active day", await one(db, "quiet day", "select count(*)::int from public.growth_active_days where user_id = $1", [quiet]), 0);
   await db.close();
@@ -435,6 +468,11 @@ async function checkUpkeep(bootDatabase, sql) {
   equal("a second is not", await srvOne(db, "ping 2", "select public.growth_install_ping($1, '1.3.0', 'fr', 'install')", [INSTALL(1)]), false);
   equal("and keeps what came first", (await rows(db, "install row", "select version, lang, first_seen from public.growth_installs"))?.[0], { version: "1.2.0", lang: "en-us", first_seen: "install" });
   equal("a known install reads known", await srvOne(db, "state", "select public.growth_install_state($1)", [INSTALL(1)]), "known");
+  // The sign up page passing on the id coere.hello named, then the extension's own ping landing.
+  equal("an id the extension vouched for is new", await srvOne(db, "hello", "select public.growth_install_ping($1, '4.1.0', null, 'hello')", [INSTALL(5)]), true);
+  equal("and reads known, with no ping time", (await rows(db, "hello row", "select first_seen, (pinged_at is null) as unpinged, public.growth_install_state(install_id) as state from public.growth_installs where install_id = $1", [INSTALL(5)]))?.[0], { first_seen: "hello", unpinged: true, state: "known" });
+  equal("its own ping then makes it an install", await srvOne(db, "hello ping", "select public.growth_install_ping($1, '4.1.0', 'en', 'install')", [INSTALL(5)]), false);
+  equal("counted once as an install", await one(db, "hello upgraded", "select first_seen || ':' || (pinged_at is not null) || ':' || (select count(*) from public.growth_events where install_id = $1 and kind = 'install') from public.growth_installs where install_id = $1", [INSTALL(5)]), "install:true:1");
   equal("an unknown one unknown", await srvOne(db, "state 2", "select public.growth_install_state($1)", [INSTALL(2)]), "unknown");
   equal("the goodbye page marks it removed", await srvOne(db, "bye", "select public.growth_install_uninstalled($1)", [INSTALL(1)]), "recorded");
   equal("once", await srvOne(db, "bye 2", "select public.growth_install_uninstalled($1)", [INSTALL(1)]), "already");
@@ -531,6 +569,11 @@ async function checkReaders(bootDatabase, sql) {
     ($4, '2026-10-01 10:00Z', 'install', $7, '2026-11-05 10:00Z', 'privacy', null, '2026-11-05 10:00Z'),
     ($5, '2026-08-20 10:00Z', 'update', null, '2026-10-20 10:00Z', 'slow', 'It felt heavy', '2026-10-20 10:00Z')`,
     [INSTALL(11), INSTALL(12), INSTALL(13), INSTALL(14), INSTALL(15), u1, u2]);
+  // Ids first heard of on the goodbye page (anyone can open it with any id): kept, never counted below.
+  await db.query(`insert into public.growth_installs (install_id, created_at, first_seen, uninstalled_at, uninstall_reason, reason_at) values
+    ($1, '2026-08-25 10:00Z', 'goodbye', '2026-08-25 10:00Z', null, null),
+    ($2, '2026-10-12 10:00Z', 'goodbye', '2026-10-12 10:00Z', 'other', '2026-10-12 10:05Z'),
+    ($3, '2026-11-03 10:00Z', 'goodbye', '2026-11-03 10:00Z', 'privacy', '2026-11-03 10:05Z')`, [INSTALL(16), INSTALL(17), INSTALL(18)]);
 
   // Site visits, activity and AI use.
   await db.query(`insert into public.site_visits (session_id, visitor_id, created_at, is_bot) values
@@ -604,6 +647,11 @@ async function checkReaders(bootDatabase, sql) {
   equal("came back by week", [wk("2026-11-09")?.rs, wk("2026-11-30")?.rs], [1, 1]);
   equal("an account's last install removed", wk("2026-11-02")?.un, 1);
   equal("usage per retained user", [wk("2026-11-09")?.rt, wk("2026-11-09")?.up, wk("2026-11-30")?.up], [1, 3, 2]);
+  const inst = await srv(db, "weekly installs", "select week::text as w, installs::int as i, uninstalls::int as u, installs_alive::int as a from public.admin_retention_weekly($1, $2)", [F, T]);
+  const iw = (w) => inst?.find((x) => x.w === w);
+  equal("installs, removals and installs alive by week, goodbye only ids left out", [iw("2026-08-31"), iw("2026-09-07"), iw("2026-10-12"), iw("2026-11-02"), iw("2026-11-09")], [
+    { w: "2026-08-31", i: 3, u: 1, a: 1 }, { w: "2026-09-07", i: 0, u: 1, a: 3 }, { w: "2026-10-12", i: 0, u: 0, a: 3 }, { w: "2026-11-02", i: 0, u: 1, a: 2 }, { w: "2026-11-09", i: 0, u: 0, a: 1 },
+  ]);
   equal("reasons", await srv(db, "reasons", "select reason, uninstalls::int as n, with_note::int as w from public.admin_retention_reasons($1, $2)", [F, T]), [
     { reason: "did_not_use", n: 2, w: 1 }, { reason: "privacy", n: 1, w: 0 }, { reason: "slow", n: 1, w: 1 },
   ]);
@@ -616,10 +664,39 @@ async function checkReaders(bootDatabase, sql) {
   equal("its retention is empty, not an error", (await srvOne(db, "empty retention", "select public.admin_retention_summary('2026-01-01', '2026-01-31')"))?.accounts.d1.eligible, 0);
   equal("no start reads from the first account's day", (await srvOne(db, "from null", "select public.admin_growth_summary(null, $1)", [T]))?.from, "2026-08-20");
   equal("time saved: 317.33 tokens is a minute", Number(await srvOne(db, "time", "select public.growth_time_saved_seconds(238 * 4 / 3.0)")), 60);
+
+  // Original context: the measured source tokens where the measures cover every import of the day and AI, else saved plus sent.
+  await db.query(`insert into public.activity_daily (day, kind, ai, uses, tokens_saved, tokens_sent) values
+    ('2026-10-15', 'context_import', 'chatgpt', 2, 0, 900), ('2026-10-15', 'context_import', 'claude', 1, 300, 100),
+    ('2026-10-16', 'context_import', 'claude', 3, 10, 20)`);
+  await db.query(`insert into public.activity_measure_daily (day, kind, ai, runs, source_tokens, injected_tokens) values
+    ('2026-10-15', 'context_import', 'chatgpt', 2, 600, 900), ('2026-10-16', 'context_import', 'claude', 1, 999, 5)`);
+  const orig = await srv(db, "original", "select bucket::text as b, original_tokens::int as o, time_saved_seconds::int as ts from public.admin_growth_series('2026-10-15', '2026-10-16', 'day')");
+  equal("original tokens per day: measured where covered, else saved plus sent", orig, [
+    { b: "2026-10-15", o: 600 + 400, ts: Math.round((1000 * 45) / 238) }, { b: "2026-10-16", o: 30, ts: Math.round((30 * 45) / 238) },
+  ]);
+  equal("the summary adds up the same", (await srvOne(db, "summary original", "select public.admin_growth_summary('2026-10-15', '2026-10-16')"))?.tokens.original, 1030);
+  await db.close();
+}
+
+// The per account ceiling lives in spend_cap_refusal, which this migration
+// replaces. The combined file of migrations 1 to 13 puts the old one back
+// (docs/launch.md says never to run it again); this one run again fixes it.
+async function checkCeilingKept(bootDatabase, sql) {
+  const db = await boot(bootDatabase, sql);
+  const reads = async () => /account_ceiling_micros/.test(await one(db, "spend_cap_refusal body", "select pg_get_functiondef('public.spend_cap_refusal(uuid, bigint)'::regprocedure)"));
+  const ok = await reads();
+  if (!ok) console.warn("WARN spend_cap_refusal does not call account_ceiling_micros: an invite's raised ceiling is not honoured. Run 20261210000000_growth.sql again.");
+  check("spend_cap_refusal reads the account's own ceiling (account_ceiling_micros)", ok);
+  for (const file of sql.slice(0, 13)) await db.exec(file);
+  check("running migrations 1 to 13 again puts the site wide ceiling back, as docs/launch.md warns", !(await reads()));
+  await db.exec(sql[13]);
+  check("and running the growth migration again restores the account's ceiling", await reads());
   await db.close();
 }
 
 export async function checkGrowth(bootDatabase, sql) {
+  await checkCeilingKept(bootDatabase, sql);
   await checkShape(bootDatabase, sql);
   await checkCeiling(bootDatabase, sql);
   await checkRedeem(bootDatabase, sql);
