@@ -103,6 +103,14 @@ export function UserPanel({ id }: { id: string }) {
             {data.memory?.uploadedAt ? ` Memory last backed up ${ago(data.memory.uploadedAt)}.` : ""} Backup {u.memorySync ? "on" : "off"}, sensitive memories{" "}
             {u.includeSensitive ? "included" : "left out"}, usage statistics {data.activity.shareUsage ? "shared" : "off"}.
           </p>
+          {data.growth ? (
+            <p className="text-[12px] text-[color:var(--color-muted)]">
+              {data.growth.grant
+                ? `Free ${data.growth.grant.planId} plan from ${data.growth.grant.source === "invite" ? "an invite" : "an admin"}, ${data.growth.grant.forever || !data.growth.grant.endsAt ? "for good" : `until ${day(new Date(Date.parse(data.growth.grant.endsAt) - 1).toISOString())}`}. `
+                : "No free plan. "}
+              Credit {dollars(data.growth.creditMicros)}. Referred {whole(data.growth.joined)}, {whole(data.growth.qualified)} qualified.
+            </p>
+          ) : null}
           <section aria-label="Their activity" className="space-y-8">
             <div className="flex flex-wrap items-center gap-2">
               <RangeControl value={range} onChange={setRange} />

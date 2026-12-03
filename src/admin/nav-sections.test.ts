@@ -9,6 +9,7 @@ test("every section is listed once, under one group, in the owner's groups", () 
     [
       ["Overview", ["Statistics", "Analytics"]],
       ["People", ["Users", "Organizations", "Interested"]],
+      ["Growth", ["Growth", "Retention", "Custom"]],
       ["Money", ["Spending", "Limits"]],
       ["Trust", ["Security", "Email"]],
       ["Site", ["Launch", "Database"]],
@@ -29,6 +30,12 @@ test("/admin lights only itself; a section lights its own pages", () => {
   assert.equal(isActive("/admin", "/admin/users"), false);
   assert.equal(isActive("/admin/users", "/admin/users/abc"), true);
   assert.equal(isActive("/admin/users", "/admin/usersx"), false);
+});
+
+test("the growth pages light their own rows", () => {
+  assert.equal(sectionFor("/admin/custom")?.label, "Custom");
+  assert.equal(sectionFor("/admin/growth")?.label, "Growth");
+  assert.equal(sectionFor("/admin/retention")?.id, "retention");
 });
 
 test("old addresses light the section that took them over", () => {

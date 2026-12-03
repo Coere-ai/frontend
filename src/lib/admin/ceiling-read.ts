@@ -25,3 +25,18 @@ export async function readCeilingInForce(): Promise<ReturnType<typeof ceilingInF
 export function withCeiling(spend: Spend, ceiling: { micros: number; enforced: boolean }, monthMicros: number): Spend {
   return ceiling.enforced ? { ...spend, ceiling: { limitMicros: ceiling.micros, spentMicros: Math.max(0, monthMicros) } } : spend;
 }
+
+/**
+ * One account's ceiling (account_ceiling_micros, migration 14): the site's,
+ * raised by a live free plan that sets a higher one. Null before the
+ * migration, when the site's ceiling is the account's.
+ */
+export async function readAccountCeiling(userId: string): Promise<number | null> {
+  const { data, error } = await supabase().rpc("account_ceiling_micros", { p_user: userId });
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") return null;
+    throw new Error(`account ceiling read failed: ${error.code}`);
+  }
+  const n = Number(data);
+  return Number.isFinite(n) ? n : null;
+}

@@ -169,6 +169,8 @@ export interface UserDetailPayload {
   plans: PlanRow[];
   /** spend_state(): every limit resolved, with the spend the gate checks it against. */
   spend: Spend;
+  /** The live free plan, the credit balance and the referrals made (migration 14). Null before it runs. */
+  growth: { grant: { planId: string; endsAt: string | null; forever: boolean; source: string } | null; creditMicros: number; joined: number; qualified: number } | null;
   /** Their own activity: a year by day, the peak grid and the AI breakdown over the range. */
   activity: {
     ready: boolean;

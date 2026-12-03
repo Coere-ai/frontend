@@ -10,6 +10,9 @@ export type NavIcon =
   | "users"
   | "organizations"
   | "interested"
+  | "growth"
+  | "retention"
+  | "custom"
   | "spending"
   | "limits"
   | "security"
@@ -43,6 +46,14 @@ export const ADMIN_GROUPS: readonly AdminGroup[] = [
       { id: "users", href: "/admin/users", label: "Users" },
       { id: "organizations", href: "/admin/organizations", label: "Organizations" },
       { id: "interested", href: "/admin/interested", label: "Interested" },
+    ],
+  },
+  {
+    label: "Growth",
+    sections: [
+      { id: "growth", href: "/admin/growth", label: "Growth" },
+      { id: "retention", href: "/admin/retention", label: "Retention" },
+      { id: "custom", href: "/admin/custom", label: "Custom" },
     ],
   },
   {

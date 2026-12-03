@@ -57,11 +57,16 @@ export async function loadCost(rawRange: string | null): Promise<CostPayload> {
   const accountRows = (accounts.data ?? []) as Record<string, unknown>[];
   const ids = [...new Set(accountRows.map((r) => r.user_id).filter((id): id is string => typeof id === "string"))];
   const none = { data: [], error: null };
-  const [people, months] = await Promise.all([
+  const [people, months, ceilings] = await Promise.all([
     ids.length ? db.from("profiles").select("id, username").in("id", ids) : none,
     // Each account's whole month, first build included, for the ceiling beside its limits.
     ids.length && ceiling.enforced ? db.from("usage_monthly").select("user_id, cost_micros").eq("month", monthKey()).in("user_id", ids) : none,
+    // Each account's own ceiling, raised by a live free plan (migration 14); before it, the site's.
+    ids.length && ceiling.enforced ? db.rpc("account_ceilings", { p_users: ids }) : none,
   ]);
+  const ownCeiling = new Map(
+    (ceilings.error ? [] : ((ceilings.data ?? []) as { user_id: string; ceiling_micros: unknown }[])).map((c) => [c.user_id, Number(c.ceiling_micros) || ceiling.micros]),
+  );
   if (people.error) throw new Error(`profiles read failed: ${people.error.code}`);
   if (months.error) throw new Error(`usage_monthly read failed: ${months.error.code}`);
   const usernames = new Map((people.data ?? []).map((p) => [p.id as string, (p.username as string | null) ?? null]));
@@ -84,7 +89,7 @@ export async function loadCost(rawRange: string | null): Promise<CostPayload> {
     modelDays: modelDayLines(modelRows, STAT_DAYS, Date.now(), modelName),
     byModel,
     total: totalUsage(byModel),
-    accounts: toAccountUsage(accountRows, usernames).map((a) => ({ ...a, spend: withCeiling(a.spend, ceiling, monthCost.get(a.id) ?? 0) })),
+    accounts: toAccountUsage(accountRows, usernames).map((a) => ({ ...a, spend: withCeiling(a.spend, { ...ceiling, micros: ownCeiling.get(a.id) ?? ceiling.micros }, monthCost.get(a.id) ?? 0) })),
     storageBytes,
     storageMonthMicros: storageMonthMicros(storageBytes),
   };

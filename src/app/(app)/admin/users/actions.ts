@@ -27,6 +27,9 @@ export async function setPlan(userId: string, form: FormData): Promise<AdminResu
     const db = supabase();
     const { data: known } = await db.from("plans").select("id").eq("id", plan).maybeSingle();
     if (!known) return refused("That plan does not exist.");
+    // A free plan an invite or an admin gave ends here, so it never puts the account back later.
+    const ended = await db.rpc("growth_end_grant", { p_user: userId, p_reason: "replaced" });
+    if (ended.error && ended.error.code !== "PGRST202" && ended.error.code !== "42883") check(ended.error, "growth_end_grant");
     const { data, error } = await db.from("profiles").update({ plan_id: plan, updated_at: new Date().toISOString() }).eq("id", userId).select("id");
     check(error, "profiles update");
     return data?.length ? done("Plan changed.") : refused(NO_ACCOUNT);
