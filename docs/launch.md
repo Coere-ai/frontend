@@ -139,7 +139,7 @@ order, oldest first:
 | 11 | `20261203200000_spend_cap.sql` | The $10 a month ceiling every account has, and the hard rule that holds every AI call to it and to the plan's monthly limit before the call goes out (`docs/accounts.md` 8.10). Runs after file 10 |
 | 12 | `20261203300000_admin_readers.sql` | The admin Spending page's split of AI cost by kind of call (messages, batch results, token counts, Jev), which gives the batch share |
 | 13 | `20261204000000_audit_fixes.sql` | The security audit's database fixes: the site's first build budget counts the calls in flight under one lock, counts a batch only in its first day and each account's batches at most its own allowance, and the Security console's counts are added up in the database (`docs/security.md` 11). Runs after file 12 |
-| 14 | `20261210000000_growth.sql` | Coere Premium, personal invites and the free plans they give, referrals with their checks and the credit ledger, installs and removals, sign up sources, growth events, active days with DAU, WAU and MAU, timings from the extension, a per account ceiling an invite may raise, the readers behind Growth, Retention and Custom, and an hourly upkeep (`docs/accounts.md` 17). Runs after file 13 |
+| 14 | `20261210000000_growth.sql` | Coere Premium, personal invites and the free plans they give, referrals with their checks and the credit ledger, installs and removals, sign up sources, growth events, active days with DAU, WAU and MAU read from them, timings from the extension, a per account ceiling an invite may raise, the readers behind Growth, Retention and Custom, and an hourly upkeep (`docs/accounts.md` 17). Runs after file 13 |
 
 For each file, in order:
 
@@ -152,6 +152,21 @@ keeps working before each one runs, so you can run them before or after a
 deploy. Until file 5, 6 or 9 runs, the admin pages say which migration they
 need and show the older numbers. If you already ran the first ones, start at
 the first file you have not run and go on from there.
+
+Once file 14 has run, never run files 1 to 13 again, alone or as the
+combined file of the thirteen (`coere-all-migrations.sql`). File 11 makes
+`spend_cap_refusal` and file 14 changes it to read each account's own
+ceiling, so running file 11 again puts the site wide $10 back for everyone
+and an invite's raised ceiling stops working, with no error. If it
+happened, run file 14 again: that puts the account's ceiling back. To
+check the live database, run this in the SQL Editor; it must answer true:
+
+```sql
+select pg_get_functiondef('public.spend_cap_refusal(uuid, bigint)'::regprocedure) like '%account_ceiling_micros%';
+```
+
+`npm run db:check` checks the same on its own database, warns when it does
+not hold, and shows that running files 1 to 13 again undoes it.
 
 Check it after file 1:
 
@@ -591,6 +606,9 @@ Do these once, in order, after the code with the growth round is merged:
 1. **Supabase, SQL Editor**: run `20261210000000_growth.sql` once (file 14
    of section 4.2). It should end with "Success. No rows returned". Check
    that `plans` has four rows. With pg_cron on, the upkeep schedules itself.
+   From now on, never run the combined file of migrations 1 to 13 again: it
+   puts the site wide ceiling back over every invite's raised one (section
+   4.2). If it was run, run file 14 again.
 2. **Resend** (the domain is already verified): **API Keys**, **Create API
    Key**, name it "coere.ai production", permission **Sending access**,
    domain the verified one. Copy it once.

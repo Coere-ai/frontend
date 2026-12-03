@@ -188,14 +188,26 @@ form only with the id of an installed Coere: from `?i=`, or from `i`
 inside `next` when `next` is a `/connect` address, which is how a new
 install's connect tab arrives (section 4). The id passes when the site
 knows it from the install ping (and it was not removed), or when it is well
-formed and made in the last 24 hours (at most 10 minutes ahead). When the
-database cannot answer, any well formed id passes, so the gate never locks
-sign up out. Otherwise the page says Install Coere first, with Add to
-Chrome (`COERE_STORE_URL`, else `/install`), and quietly asks `coere.hello`
-of this browser's connected Coere and of `COERE_EXTENSION_IDS` for an
-install id, then opens sign up again with it. The sign up action checks
-the id again; the page's answer is never trusted. Each refusal writes a
-`signup_gate_shown` growth event, at most once an hour per address.
+formed and made in the last 24 hours (or up to a day ahead, for a computer
+whose clock runs fast). When the database cannot answer, any well formed
+id passes, so the gate never locks sign up out. Otherwise the page says
+why, with Add to Chrome (`COERE_STORE_URL`, else `/install`): Install
+Coere first (no id, or a malformed one); Open Coere to make your account
+(an id too old to check: click Coere and press Create account, or add it
+to Chrome again); Add Coere to Chrome again (the id's install was
+removed). It also asks `coere.hello`, once, of this browser's connected
+Coere and of `COERE_EXTENSION_IDS` for an install id. The id that answer
+names goes to the server (`passOnInstall`), which takes it as an update's
+install ping would (made since 2026, at most a day ahead, not removed, 30
+an hour from one address under `install.ip`) and records it
+(`growth_install_ping`, reason `hello`). Only when the server took it
+does the page open sign up again with it, marked `h=1`; a marked visit
+never asks again, so the page reloads itself at most once and never loops.
+A page script can pass on any id this way, but no more than it could
+already make known with an update ping, so the gate lets nothing new
+through. The sign up action checks the id again; the page's answer is
+never trusted. Each refusal writes a `signup_gate_shown` growth event, at
+most once an hour per address.
 
 This is a funnel step, not a security boundary: anyone can type a fresh
 UUIDv7. Email codes, one account per device and the 3 a day per network
@@ -1234,6 +1246,13 @@ Revokes the calling token (`revoked_reason = 'signed_out'`). `204`.
   "settingsVersion": 0 }
 ```
 
+`plan.monthlyLimitMicros` is the monthly limit in force: the account's own
+or its plan's, held to the account's monthly ceiling
+(`account_ceiling_micros`: the site's $10, or an invite's raised one;
+before migration 14, `spend_ceiling_micros`), since the gate holds both.
+So Premium's $100 and Plus's $20 answer $10 under the site's ceiling. When
+the ceiling cannot be read, it is the limit alone.
+
 A suspended account gets this answer too, since the Console's backup
 switches read it and turning the backup off stays in reach (8.12).
 
@@ -1890,9 +1909,10 @@ then monthly, then daily.
 The v4 extension's one anonymous install ping. No token, no cookie, no
 CORS headers. Body at most 1 KiB, exactly
 `{ installId, version, lang, reason }`: `installId` an install id (section
-2), made in the last 30 days and at most 10 minutes ahead for
-`reason: "install"` (a retried ping can be days late), or any time since
-2026 for `"update"` (an install from before this version); `version`
+2), made in the last 30 days for `reason: "install"` (a retried ping can
+be days late), or any time since 2026 for `"update"` (an install from
+before this version), and for either at most a day ahead of the server's
+clock (a computer's clock can run fast); `version`
 `^[0-9]{1,5}(\.[0-9]{1,5}){0,3}$`; `lang` a language tag of at most 16
 characters, stored lowercase; any other field is `400`. `growth_install_ping`
 stores the id, version, language and when it arrived, and nothing else: no
@@ -2027,8 +2047,8 @@ secret key alone reading and writing: `growth_invites`,
 `growth_referral_codes`, `growth_referrals`, `growth_credit_ledger` (micro
 dollars; the balance is the sum), `growth_installs`, `growth_signups` (one
 row per account, made by a trigger on `profiles`, kept naming nobody when
-the account goes), `growth_events`, `growth_active_days`,
-`growth_active_daily`, `activity_measure_daily`,
+the account goes, with `growth_on_sign_up`'s first answer in `outcome`),
+`growth_events`, `growth_active_days`, `activity_measure_daily`,
 `activity_measure_user_day` and `growth_upkeep_state`. Section 17 says what
 each holds and Appendix A lists the functions.
 
@@ -2337,9 +2357,13 @@ One formula, used on every admin page and in the extension:
   injected memories came from (the extension's Statistics "raw"), less the
   tokens of the block Coere sent, floored at 0. The extension works it out
   per import; the site adds it up. A transfer saves 0.
-- **Original context tokens**, per import: `tokens_saved + tokens_sent`,
-  which is the larger of the source and the block. It comes from data every
-  extension version already sends, so all history counts.
+- **Original context tokens**, per UTC day and AI: the source tokens the
+  extension measured (`activity_measure_daily.source_tokens`, 8.9) when
+  its measures cover every import counted that day for that AI (runs at
+  least the uses); else `tokens_saved + tokens_sent`, the larger of the
+  source and the block per import, which every version sends, so all
+  history counts. `growth_original_tokens()` in the database and
+  `originalTokens()` in `src/lib/growth/savings.ts`.
 - **Time saved**: the original context read again by hand, at 0.75 words a
   token and 238 words a minute, in seconds: `tokens * 45 / 238` (about
   0.19 s a token; 1,000,000 tokens is about 52.5 hours). 238 words a minute
@@ -2458,8 +2482,10 @@ admin note (600, admins only) and the page's language (en, es, fr, nl, ja).
 Every account has a referral code, made the first time `/account` is
 opened. **Refer a friend** (`#refer`) shows the link with **Copy link**
 (counted, at most 30 an hour), Invited (opens of the link), Joined,
-Qualified, the credit earned and the balance, "Up to 20 rewards a month",
-and that credit applies to paid plans when billing starts.
+Qualified, the credit earned (rewards credited, less those voided, with
+restores added back: `earnedMicros`) and the balance (the whole ledger:
+`creditMicros`), "Up to 20 rewards a month", and that credit applies to
+paid plans when billing starts.
 
 1. **The link.** `/r/<code>` counts the open for the referrer, keeps the
    code in the growth cookie and goes home (or `/install` with
@@ -2477,6 +2503,10 @@ and that credit applies to paid plans when billing starts.
    days is not covered by the network rule. An invite and a referral can
    both apply; the invite's plan wins and the sign up's source is
    `invite`. The referred person gets nothing extra.
+   `growth_on_sign_up` is safe to run twice for one account: it keeps its
+   first answer in `growth_signups.outcome`, and a second call (the site's
+   retry after a first call that committed) gets that answer back and
+   writes nothing, so the source and the single `signup_made` stay.
 3. **Qualifying.** `growth_try_qualify` runs when the first build finishes
    and when a device is connected (triggers on `profiles.first_build_at`
    and `devices`, which never fail the write that fired them), and from the
@@ -2498,8 +2528,13 @@ Nothing spends it yet; `admin_adjust` is kept for later and has no page.
 ### 17.4 Installs and removals
 
 The v4 extension's install ping (8.13) makes a `growth_installs` row:
-`first_seen` `install` or `update` (or `sign_up` and `goodbye` when the
-site first heard of the id there), the version, the language and when.
+`first_seen` `install` or `update` (or `hello`, `sign_up` and `goodbye`
+when the site first heard of the id from the sign up page's `coere.hello`
+answer, at sign up or on the goodbye page), the version, the language and
+when. A `hello` row becomes `install` or `update` when the extension's own
+ping lands. The goodbye page records any id it is given, so ids it was
+the first to hear of are kept but left out of every install and removal
+count and rate.
 Signing up or connecting links it to the account, once. When the extension
 is removed, Chrome opens `/goodbye?i=<install id>`, which marks the install
 removed (`growth_install_uninstalled`, idempotent; 20 an hour from one
@@ -2517,7 +2552,7 @@ undercount: Chrome does not always open the page.
 `referral_opened`, `referral_copied`, `referral_signup`, `referral_blocked`,
 `referral_unknown`, `referral_qualified`, `referral_rewarded`,
 `referral_capped`, `referral_expired`, `referral_voided`,
-`referral_restored`, `install`, `install_update`, `uninstall`,
+`referral_restored`, `install`, `install_update`, `install_hello`, `uninstall`,
 `uninstall_reason`, `signup_gate_shown`, `signup_started`, `signup_made`,
 `grant_lapsed` and `grant_ended`, with the account, invite, referral,
 install and a short reason code where one applies.
@@ -2525,11 +2560,14 @@ install and a short reason code where one applies.
 **Active** means at least one counted app event that UTC day: a row in
 `activity_daily_user` with uses, which exists only for people who share
 usage statistics. A trigger keeps `growth_active_days` (one row per account
-per day) and `growth_active_daily` (DAU; WAU, active in the 7 days to the
-day; MAU, in the 30 days to the day), adding each new day's coverage once,
-so late days are right. The admin pages name this apart from **Seen**
-(`active_counts`, Coere reached coere.ai, everyone). Delete my usage
-statistics deletes the person's active days.
+per day). DAU, WAU (active in the 7 days to the day) and MAU (in the 30
+days to the day) are read from those rows when a page asks
+(`growth_active_levels`, one pass over the range's days), so nothing can
+count a person twice: not two batches at once, not a late day. Delete my
+usage statistics deletes the person's active days, and they leave the
+figures at once, past days included; so does a deleted account, and an
+active day older than 25 months (the upkeep). The admin pages name this
+apart from **Seen** (`active_counts`, Coere reached coere.ai, everyone).
 
 Timings and sizes (6.7, 8.9) go to `activity_measure_daily` by UTC day,
 kind and AI, with no row per person. The p50 and p90 are interpolated
@@ -2580,7 +2618,8 @@ or none when there is nothing to divide by.
   **D1+, D7+, D30+**: on day N or after. **Install retention**: of installs
   at least N days old, not removed by day N; installs that made an account.
   **Uninstall rate**: removals against installs alive at the start, by week
-  and for the range, with the reasons and newest notes.
+  and for the range, with the reasons and newest notes. Ids first heard of
+  on the goodbye page are left out of all of these (17.4).
 - **Joins against leaves** per week: joins; deleted; uninstalled (the
   account's last live install was removed); went inactive (an active day
   and none in the next 30 days); resurrected (an active day more than 30
@@ -2756,7 +2795,7 @@ admin_security_ips(p_since timestamptz, p_limit integer) returns table (ip text,
 account_ceiling_micros(p_user uuid) returns bigint
 account_ceilings(p_users uuid[]) returns table (user_id uuid, ceiling_micros bigint)
 spend_cap_refusal(p_user uuid, p_amount bigint) returns text  -- reads account_ceiling_micros
-growth_install_ping(p_install uuid, p_version text, p_lang text, p_reason text) returns boolean
+growth_install_ping(p_install uuid, p_version text, p_lang text, p_reason text) returns boolean  -- reason install | update | hello
 growth_install_state(p_install uuid) returns text  -- known | uninstalled | unknown
 growth_install_link(p_install uuid, p_user uuid) returns boolean
 growth_install_uninstalled(p_install uuid) returns text  -- recorded | already | added
@@ -2772,13 +2811,16 @@ growth_code_kind(p_code text) returns text  -- invite_live | invite_ended | refe
 growth_referral_open(p_code text) returns boolean
 growth_note_referral_copy(p_user uuid) returns void
 growth_on_sign_up(p_user uuid, p_install uuid, p_invite text, p_referral text, p_device_key text,
-  p_ip text, p_utm jsonb) returns jsonb  -- {source, invite, referral}
+  p_ip text, p_utm jsonb) returns jsonb  -- {source, invite, referral}; a second call answers the first's
 growth_try_qualify(p_user uuid) returns text
 growth_admin_void_referral(p_id bigint, p_note text) returns text
 growth_admin_restore_referral(p_id bigint) returns text
 growth_admin_give_invite(p_invite bigint, p_user uuid) returns text
 record_app_measures(p_user uuid, p_measures jsonb, p_day_runs integer) returns integer
 growth_time_saved_seconds(p_tokens numeric) returns numeric
+growth_original_tokens(p_uses bigint, p_saved bigint, p_sent bigint, p_runs bigint, p_source bigint) returns bigint
+growth_original_by_day(p_from date, p_to date) returns table (day date, tokens bigint)
+growth_active_levels(p_from date, p_to date) returns table (day date, dau bigint, wau bigint, mau bigint)
 growth_hist_quantile(p_hist bigint[], p_q numeric) returns numeric
 admin_growth_summary(p_from date, p_to date) returns jsonb
 admin_growth_series(p_from date, p_to date, p_grain text) returns table (bucket date, new_users bigint,
@@ -2808,7 +2850,7 @@ admin_retention_weekly(p_from date, p_to date) returns table (week date, joins b
   retained_users bigint, uses_per_retained numeric, installs bigint, uninstalls bigint, installs_alive bigint)
 admin_retention_reasons(p_from date, p_to date) returns table (reason text, uninstalls bigint, with_note bigint)
 admin_retention_notes(p_limit integer) returns table (at timestamptz, reason text, note text)
-growth_account_view(p_user uuid) returns jsonb  -- {code, invited, joined, qualified, creditMicros,
+growth_account_view(p_user uuid) returns jsonb  -- {code, invited, joined, qualified, earnedMicros, creditMicros,
   -- rewardsThisMonth, planId, planName, grant: {planId, endsAt, forever, source} | null}
 growth_upkeep() returns jsonb
 growth_upkeep_run() returns jsonb
