@@ -20,7 +20,7 @@ export async function checkOwnRows(db) {
     await refused(db, "A cannot select * from devices", "select * from public.devices", DENIED);
     equal("A sees only A's usage", await one(db, "usage", "select count(*)::int from public.usage_events where user_id <> $1", [A]), 0);
     equal("A sees only A's totals", (await rows(db, "totals", "select user_id from public.user_totals"))?.map((r) => r.user_id), [A]);
-    equal("plans are readable", await one(db, "plans", "select count(*)::int from public.plans"), 3);
+    equal("plans are readable", await one(db, "plans", "select count(*)::int from public.plans"), 4);
 
     await refused(db, "A cannot change plan_id", "update public.profiles set plan_id = 'team' where id = $1", DENIED, [A]);
     await refused(db, "A cannot change status", "update public.profiles set status = 'active' where id = $1", DENIED, [A]);

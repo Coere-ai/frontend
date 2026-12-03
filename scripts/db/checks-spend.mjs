@@ -68,6 +68,7 @@ export async function checkSpendColumns(db) {
     [
       { id: "free", monthly: 5000000, daily: null, first: 10000000 },
       { id: "plus", monthly: 20000000, daily: null, first: 10000000 },
+      { id: "premium", monthly: 100000000, daily: null, first: 10000000 },
       { id: "team", monthly: 100000000, daily: null, first: 10000000 },
     ],
   );
@@ -283,7 +284,7 @@ export async function setSpendValues(db) {
 
 export async function checkSpendKept(db) {
   equal("a rerun keeps a plan's edited daily limits", await rows(db, "plus kept", "select daily_limit_micros::int as d, first_build_limit_micros::int as f from public.plans where id = 'plus'"), [{ d: 3500000, f: 12000000 }]);
-  equal("and the plans left alone still have no daily limit", await one(db, "others kept", "select count(*)::int from public.plans where id <> 'plus' and daily_limit_micros is null"), 2);
+  equal("and the plans left alone still have no daily limit", await one(db, "others kept", "select count(*)::int from public.plans where id <> 'plus' and daily_limit_micros is null"), 3);
   equal(
     "a rerun keeps an account's own daily limit and first build",
     await rows(db, "A kept", "select daily_limit_micros::int as d, first_build_at = '2026-11-01T00:00:00Z' as at, first_build_mark_micros::int as m from public.profiles where id = $1", [A]),

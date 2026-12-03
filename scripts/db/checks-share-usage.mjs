@@ -47,10 +47,18 @@ const PRODUCT = {
   admin_activity_days: "select * from public.admin_activity_days(null, null)",
   admin_activity_peak: "select * from public.admin_activity_peak(null, null, 'UTC')",
   admin_activity_breakdown: "select * from public.admin_activity_breakdown(null, null, 'all')",
+  admin_growth_summary: "select * from public.admin_growth_summary(null, null)",
+  admin_growth_series: "select * from public.admin_growth_series(null, null, 'day')",
+  admin_growth_funnel: "select * from public.admin_growth_funnel(null, null)",
+  admin_growth_timings: "select * from public.admin_growth_timings(null, null)",
+  admin_retention_cohorts: "select * from public.admin_retention_cohorts(null, null, 12)",
+  admin_retention_weekly: "select * from public.admin_retention_weekly(null, null)",
 };
 
-// Readers with no feature count among their columns at all.
-const NONE = ["admin_email_counts", "admin_levels", "admin_security_counts", "admin_security_ips", "admin_storage_totals", "admin_storage_usage", "admin_table_stats", "admin_top_accounts", "admin_usage_by_kind", "admin_usage_by_model"];
+// Readers with no feature count among their columns at all. admin_retention_summary reads
+// active days only from growth_active_days, which a person who does not share never gets
+// (checks-growth.mjs), and its mean account age moves with the clock, so it is not compared here.
+const NONE = ["admin_retention_summary", "admin_growth_sources", "admin_growth_invites", "admin_growth_referrals", "admin_retention_reasons", "admin_retention_notes", "admin_email_counts", "admin_levels", "admin_security_counts", "admin_security_ips", "admin_storage_totals", "admin_storage_usage", "admin_table_stats", "admin_top_accounts", "admin_usage_by_kind", "admin_usage_by_model"];
 
 async function seed(db) {
   const today = "(now() at time zone 'utc')::date";
@@ -132,7 +140,9 @@ async function checkEveryFunction(db) {
   equal("every admin function is checked for a person who does not share", found.filter((f) => !known.has(f)), []);
   for (const fn of NONE) {
     const cols = (await rows(db, `${fn} columns`, "select unnest(proargnames) as c from pg_proc where proname = $1 and pronamespace = 'public'::regnamespace", [fn])) ?? [];
-    equal(`${fn} answers no feature count`, cols.map((r) => r.c).filter((c) => FEATURE.includes(c)), []);
+    // An invite's `uses` counts the accounts that used the link, not feature uses.
+    const allowed = fn === "admin_growth_invites" ? ["uses"] : [];
+    equal(`${fn} answers no feature count`, cols.map((r) => r.c).filter((c) => FEATURE.includes(c) && !allowed.includes(c)), []);
   }
 }
 
