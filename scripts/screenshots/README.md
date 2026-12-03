@@ -54,8 +54,13 @@ Set `SHOTS_VERBOSE=1` to see the dev server's log, and
    Fernhill Creative, an agency with seven people and one open invite; five
    more organizations; 312 accounts on the three plans; two months of AI use
    by model; devices; a month of the security log; a month of the email
-   log; the developer waitlist and both interest lists; and a month of site
-   visits, clicks and section reads. A seeded random source makes every run
+   log; the developer waitlist and both interest lists; a month of site
+   visits, clicks and section reads; and the growth round's world
+   (`seed/growth.mjs`): how each account came, invites, referrals and
+   credit, installs with removals and their reasons, sign up starts,
+   timings, tokens saved, memory builds and a few deleted accounts, for
+   Growth and Retention. The growth walkthrough (`scripts/e2e/growth.mjs`)
+   seeds the rest without it, since it counts its own invites from zero. A seeded random source makes every run
    the same. People at the six organizations sign in with their work email;
    the other accounts are older ones that keep the placeholder address, so
    no made up address at a real mail provider is stored. Fernhill's
@@ -120,7 +125,7 @@ certificates and memory file are in a temporary folder removed at the end.
 ```
 run.mjs                 the command: starts everything, takes the pictures, stops everything
 fake-supabase/          the stand in: server, REST (rest.mjs, rest-parse.mjs), Auth, Storage
-seed/                   the made up world: people, accounts, usage and totals, the org graph, security, email, the site
+seed/                   the made up world: people, accounts, usage and totals, the org graph, security, email, the site, growth
 maya/                   Maya's chats and the memory file made from them
 lib/                    the dev server, the proxy, certificates, the extension's browser, Maya's setup, email codes, the fake AI, the shooter
 shots/                  the pictures: site.mjs, dashboard.mjs, admin.mjs, welcome.mjs

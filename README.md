@@ -207,6 +207,18 @@ pictures: [the site](docs/screenshots/site/README.md),
       <sub>Email: every code the site sent and what became of it.</sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/admin/growth.webp" alt="Growth over 30 days: users, new users and the growth rates, users and new users over time, sign ups by source, the funnel, invites and referrals, active people, usage, tokens and time saved, cost per account, timings, the split by AI site and the referral review" />
+      <br />
+      <sub>Growth: sign ups, the funnel, referrals, active people, tokens and time saved.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/admin/retention.webp" alt="Retention over 90 days: D1, D7 and D30, installs kept, time to first memory, backup and lifetime, the weekly cohort grid, joins against leaves by week, churned and resurrected, usage per retained user and uninstalls with their reasons" />
+      <br />
+      <sub>Retention: cohorts, joins against leaves, and why people remove Coere.</sub>
+    </td>
+  </tr>
 </table>
 
 ## Commands
@@ -640,8 +652,8 @@ one menu button.
 | `/admin/analytics` | The site analytics: the Optagon landing page's dashboard, ported whole |
 | `/admin/users` | Every account a page at a time, searchable by username and sorted by chats saved, tokens moved, AI spend, last active or joined, and whether its free first build is used. A person with usage statistics off reads 0 for every feature count, and spend always shows. One opens to its totals, Their last year, When they are busy, What they moved where, devices and graph, with its plan, its own daily, first build, monthly and lifetime dollar limits, each limit in force with its spend, a reset of the free first build, suspend and restore, and revoke every device |
 | `/admin/organizations` | Every organization, and the only place one is made. One opens to its members, roles, access, settings, invites and graph, and can be deleted |
-| `/admin/growth` | Growth: the referral review (every referral with a status filter, Void with a note and Restore) today; the growth figures follow from the readers in `src/lib/admin/growth.ts` (`docs/accounts.md` 17) |
-| `/admin/retention` | Retention: the figures follow from the readers in `src/lib/admin/retention.ts` |
+| `/admin/growth` | Growth over 7, 30 or 90 days, 12 months or all time: users, new users, week over week, month over month and compound monthly growth, activation; users and new users over time; sign ups by source and utm source; the funnel; invites and referrals; DAU, WAU, MAU and DAU/MAU, with Seen apart; usage over time; AI tokens, tokens saved and time saved with the formula; cost per seen and active account; timings (average, p50, p90) with their buckets; a split by AI site; and the referral review (every referral with a status filter, Void with a note and Restore). Every chart has a table view, and CSV where the readers have one (`docs/accounts.md` 17) |
+| `/admin/retention` | Retention over the same ranges: D1, D7 and D30, installs kept 1, 7 and 30 days, installs that made an account, time to first memory, memory backup and account lifetime; the weekly cohort grid over 8, 12 or 26 weeks; joins against each kind of leave (deleted, removed Coere, went inactive) with net changes; churned, resurrected and the quick ratio; usage per retained user; and uninstalls with the weekly rate, reasons and the newest notes |
 | `/admin/custom` | Custom: personal invite links for the early users program, with the full link once, and every invite's status, opens, uses and who redeemed it, with Copy link, Edit notes, Give to an account and Revoke |
 | `/admin/interested` | Who is interested: the developer waitlist, Coere Connect and Coere for Teams, each by day with a CSV download, and Export all. `/admin/waitlist` leads here |
 | `/admin/launch` | The launch countdowns on `/install` and `/try-teams`: the moment, whether the timer shows, and the countdown line the page shows |

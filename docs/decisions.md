@@ -4,6 +4,50 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-03: the Growth and Retention pages
+
+The figures on `/admin/growth` and `/admin/retention`, built on the
+readers of the growth migration. Where the pages met the spec
+differently:
+
+1. **The referral review sits at the end of Growth**, not inside
+   Invites and referrals. It lists 50 referrals a page, and in the
+   middle it pushed every chart below it two screens down. The invite
+   and referral tiles stay in their place.
+2. **Users and new users are two charts side by side**, not one chart
+   of two lines. On one axis the running total flattened the daily new
+   users into the baseline. New users is drawn as bars with deleted
+   accounts beside them.
+3. **The funnel is two groups.** Site visitors and installs reported
+   are counts of their own; the share of the step before starts at
+   Accounts made, so no step reads as more than 100% of a count of other
+   people. The reader still answers step 3's share against installs.
+4. **Cost per account is drawn per seen and per active account**, each
+   bucket's AI cost over the people of its own length (DAU for a day,
+   WAU for a week, MAU for a month). The tile keeps the spec's last full
+   month per seen account. This is the brief's cost per active user.
+5. **Cohort cells print their share in the text colour over a bar in
+   the heat ramp**, not on a filled cell. The ramp's middle step gives
+   under 4.5:1 with either text colour, so a filled cell could not keep
+   every share readable.
+6. **The uninstall rate tile sits with the uninstalls**, beside the share
+   that gave a reason, so the headline tiles fill three even rows.
+7. **Charts open on the first bucket with anything in it.** A range that
+   reaches back before the first account (12 months today) would
+   otherwise start on weeks of zeros. The tables and CSV keep every
+   bucket the reader answers.
+8. **Retention is pictured over 90 days**, so D30, installs kept 30 days
+   and the cohort grid have weeks to show; the page itself opens on 30
+   days like Growth.
+9. **The screenshot world gains a growth seed** (`seed/growth.mjs`), on
+   the screenshot stack only; the growth walkthrough counts its invites
+   and referrals from zero and leaves it out. In the shared activity
+   seed a person not seen for a week now has activity only up to the day
+   they were last seen, so retention, churn and lifetime read true.
+10. **A long switch scrolls inside itself, and a section's controls keep
+    to the screen's width**, in the shared panel parts. The referral
+    filter widened Growth at 390 before.
+
 ## 2026-12-03: the growth round (invites, referrals, install first, Growth and Retention)
 
 The shared brief and the build spec of the round decide most of it; these
