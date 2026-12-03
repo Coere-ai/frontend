@@ -13,9 +13,12 @@ import { defaultLocale, locales } from "./locales";
  * The rewrite runs after the files and the fixed routes (afterFiles), so
  * public files, _next, the share images and the API, admin and dashboard
  * routes are served as they are. The prefixes left out below are the paths
- * that already name a language and the dynamic routes outside the site.
+ * that already name a language and the dynamic routes outside the site:
+ * /welcome is the onboarding host page and /r/<code> a referral link. An
+ * invite, /welcome/<code>, is a site page in five languages, so it has one
+ * rewrite of its own, ahead of the general ones.
  */
-const SKIP = [...locales, "api", "admin", "dashboard", "welcome", "_next", "preview"].join("|");
+const SKIP = [...locales, "api", "admin", "dashboard", "welcome", "_next", "preview", "r"].join("|");
 
 /**
  * The first segment of a path that should be read as English: any segment
@@ -25,6 +28,7 @@ const SKIP = [...locales, "api", "admin", "dashboard", "welcome", "_next", "prev
 export const ENGLISH_SEGMENT = `(?!(?:${SKIP})(?:/|$))[^/]+`;
 
 export const localeRewrites = [
+  { source: "/welcome/:code([0-9A-Za-z]{22})", destination: `/${defaultLocale}/welcome/:code` },
   { source: "/", destination: `/${defaultLocale}` },
   { source: `/:first(${ENGLISH_SEGMENT})`, destination: `/${defaultLocale}/:first` },
   { source: `/:first(${ENGLISH_SEGMENT})/:rest*`, destination: `/${defaultLocale}/:first/:rest*` },

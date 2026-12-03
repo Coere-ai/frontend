@@ -112,12 +112,12 @@ beforeEach(() => {
   db.calls = [];
 });
 
-const post = async (events: unknown[]) => {
+const post = async (events: unknown[], extra: Record<string, unknown> = {}) => {
   const { POST } = await import("./route");
   return POST(new Request("https://coere.ai/api/v1/events", {
     method: "POST",
     headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
-    body: JSON.stringify({ events }),
+    body: JSON.stringify({ events, ...extra }),
   }));
 };
 const stored = () => db.calls.filter((c) => c.fn.startsWith("record_app_events"));
@@ -168,6 +168,30 @@ describe("POST /api/v1/events", () => {
   it("refuses tokens sent on a kind that sends none", async () => {
     assert.equal((await post([{ kind: "memory_search", count: 1, tokensSent: 5 }])).status, 400);
     assert.equal(stored().length, 0);
+  });
+
+  it("stores measures after the counts, and drops a bad one alone", async () => {
+    const measures = [
+      { kind: "chat_save", runs: 1, ms: 420, chars: 900, ai: "claude" },
+      { kind: "chat_save", runs: 1, title: "My chat" },
+    ];
+    assert.equal((await post(BATCH, { measures })).status, 204);
+    const call = db.calls.find((c) => c.fn === "record_app_measures");
+    assert.deepEqual(call?.args.p_measures, [{ kind: "chat_save", runs: 1, ms: 420, chars: 900, ai: "claude" }]);
+    assert.equal(call?.args.p_day_runs, 20_000);
+    assert.equal(stored().length, 1);
+  });
+
+  it("takes an empty events list beside measures, and refuses one without", async () => {
+    assert.equal((await post([], { measures: [{ kind: "transfer", runs: 1, tokensMoved: 50 }] })).status, 204);
+    assert.equal(stored().length, 0);
+    assert.equal(db.calls.filter((c) => c.fn === "record_app_measures").length, 1);
+    assert.equal((await post([])).status, 400);
+  });
+
+  it("answers 204 when the measures function is not there yet", async () => {
+    db.missing.add("record_app_measures/3");
+    assert.equal((await post(BATCH, { measures: [{ kind: "transfer", runs: 1 }] })).status, 204);
   });
 
   it("asks for the retention purge at most once a day", async () => {

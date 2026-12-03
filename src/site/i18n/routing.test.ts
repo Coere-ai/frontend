@@ -32,6 +32,16 @@ test("a path that already names a language, and the routes outside the site, are
   }
 });
 
+test("an invite is served from /en, a referral link and the onboarding page are left alone", () => {
+  assert.equal(rewrite("/welcome/Abcdefghijklmnopqrstu9"), "/en/welcome/Abcdefghijklmnopqrstu9");
+  assert.equal(rewrite("/welcome/short"), null);
+  assert.equal(rewrite("/welcome"), null);
+  assert.equal(rewrite("/r/abc"), null);
+  assert.equal(rewrite("/r/abcd2345"), null);
+  assert.equal(rewrite("/rabbits"), "/en/rabbits");
+  assert.equal(rewrite("/goodbye"), "/en/goodbye");
+});
+
 test("a word that only starts like a language code is still English", () => {
   assert.equal(rewrite("/esports"), "/en/esports");
   assert.equal(rewrite("/administer"), "/en/administer");

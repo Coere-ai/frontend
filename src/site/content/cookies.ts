@@ -74,6 +74,14 @@ export const cookieRows: CookieRow[] = [
     lasts: "15 minutes, or until the step is done",
   },
   {
+    name: "coere_growth",
+    kind: "cookie",
+    category: "necessary",
+    purpose: "Holds an invite or a friend's referral until you make your account. Sealed so only coere.ai can read it.",
+    setBy: "coere.ai, when you open an invite or referral link",
+    lasts: "30 days, or until you make your account",
+  },
+  {
     name: "coere_stats",
     kind: "cookie",
     category: "necessary",

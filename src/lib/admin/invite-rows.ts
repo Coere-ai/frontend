@@ -126,7 +126,6 @@ export interface InviteInput {
 export function cleanText(raw: unknown, max: number, lines = false): string | null {
   if (typeof raw !== "string") return null;
   const kept = lines ? raw.replace(/\r\n?/g, "\n").replace(/[^\S\n]+\n/g, "\n") : raw.replace(/\s+/g, " ");
-  // eslint-disable-next-line no-control-regex
   const bare = kept.replace(lines ? /[\u0000-\u0009\u000B-\u001F\u007F]/g : /[\u0000-\u001F\u007F]/g, "").trim();
   if (!bare) return null;
   return bare.slice(0, max);

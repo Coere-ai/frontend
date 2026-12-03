@@ -66,6 +66,9 @@ test("site paths gain the language's prefix and English keeps its own", () => {
   assert.equal(localizePath("/sign-in", "es"), "/sign-in");
   assert.equal(localizePath("/dashboard/memory", "ja"), "/dashboard/memory");
   assert.equal(localizePath("/signals", "es"), "/es/signals");
+  // The onboarding host page is English only; an invite is not.
+  assert.equal(localizePath("/welcome", "es"), "/welcome");
+  assert.equal(localizePath("/welcome/Abcdefghijklmnopqrstu9", "es"), "/es/welcome/Abcdefghijklmnopqrstu9");
 });
 
 test("a browser path splits into its language and the page", () => {

@@ -36,11 +36,12 @@ export function hasLocale(value: string): value is Locale {
 }
 
 /**
- * The account pages, which exist in English only for now. A link to one
+ * The account pages, which exist in English only for now. /welcome is one;
+ * an invite, /welcome/<code>, is not, so it gains a prefix. A link to one
  * from a page in another language goes to the English address, and the
  * language menu on one of them offers each language's home page.
  */
-const ENGLISH_ONLY = /^\/(sign-in|sign-up|sign-out|connect|account|welcome|dashboard|admin|api)(\/|$|\?|#)/;
+const ENGLISH_ONLY = /^\/(?:(?:sign-in|sign-up|sign-out|connect|account|dashboard|admin|api)(?:\/|$|\?|#)|welcome(?:$|\?|#))/;
 
 export function isEnglishOnly(path: string): boolean {
   return ENGLISH_ONLY.test(path);

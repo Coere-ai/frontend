@@ -107,6 +107,8 @@ export function hourOf(v: unknown, now: number): string {
 
 /**
  * The batch as `record_app_events` takes it, or null when any entry is off.
+ * An empty `events` is an empty batch when the body carries measures, and
+ * refused when it does not.
  * Entries of one kind, AI and hour are summed into one. A kind's count is
  * clamped to its cap across all its entries, in order, and tokens saved and
  * tokens sent to SAVED_PER_USE for each use counted.
@@ -114,7 +116,9 @@ export function hourOf(v: unknown, now: number): string {
 export function parseEvents(body: unknown, now = Date.now()): AppEvent[] | null {
   if (!isRecord(body) || !Array.isArray(body.events)) return null;
   const list = body.events as unknown[];
-  if (list.length === 0 || list.length > MAX_EVENTS) return null;
+  // An empty list is allowed only beside measures (src/lib/growth/measures.ts), which ride apart.
+  if (list.length === 0) return Array.isArray(body.measures) && body.measures.length > 0 ? [] : null;
+  if (list.length > MAX_EVENTS) return null;
   const byKey = new Map<string, AppEvent>();
   for (const e of list) {
     if (!isRecord(e) || typeof e.kind !== "string" || !KINDS.has(e.kind)) return null;

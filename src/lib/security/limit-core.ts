@@ -114,6 +114,16 @@ export const LIMITS = {
   "email_check.ip": { max: 5, windowSeconds: 3600 },
   /** Resend's delivery webhook, per address. */
   "email_webhook.ip": { max: 600, windowSeconds: 60 },
+  /** The extension's anonymous install ping, per address (docs/accounts.md 8.13). */
+  "install.ip": { max: 30, windowSeconds: 3600 },
+  /** Invite opens, Get started and referral links, per address. Past it nothing is counted or set. */
+  "growth_open.ip": { max: 60, windowSeconds: 60 },
+  /** The goodbye page with an install id, and its reason form, per address. */
+  "goodbye.ip": { max: 20, windowSeconds: 3600 },
+  /** Invite or referral codes typed on the sign up page, per address. */
+  "growth_code.ip": { max: 20, windowSeconds: 3600 },
+  /** The Copy link button of Refer a friend, per account. */
+  "referral_copy.user": { max: 30, windowSeconds: 3600 },
 } as const satisfies Record<string, LimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

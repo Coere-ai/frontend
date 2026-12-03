@@ -23,7 +23,12 @@ describe("parseEvents", () => {
     assert.equal(parseEvents({ events: [{ kind: "transfer", count: 1, tokensSaved: 100_000_001 }] }), null);
     assert.equal(parseEvents({ events: Array.from({ length: 51 }, () => ({ kind: "voice", count: 1 })) }), null);
     assert.equal(parseEvents({ events: [] }), null);
+    assert.equal(parseEvents({ events: [], measures: [] }), null);
     assert.equal(parseEvents({}), null);
+  });
+
+  it("takes an empty events list when measures ride beside it", () => {
+    assert.deepEqual(parseEvents({ events: [], measures: [{ kind: "transfer", runs: 1 }] }), []);
   });
 });
 
