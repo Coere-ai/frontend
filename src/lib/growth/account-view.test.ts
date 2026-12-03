@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { creditDollars, planLine, readAccountView, referralLink } from "./account-view-core";
 
 test("the account view reads growth_account_view's answer", () => {
-  const v = readAccountView({ code: "abcd2345", invited: 4, joined: "2", qualified: 1, creditMicros: 5000000, rewardsThisMonth: 1, planId: "premium", planName: "Premium", grant: { planId: "premium", endsAt: null, forever: true } });
-  assert.deepEqual(v, { code: "abcd2345", invited: 4, joined: 2, qualified: 1, creditMicros: 5_000_000, rewardsThisMonth: 1, planId: "premium", planName: "Premium", grant: { planId: "premium", endsAt: null, forever: true } });
+  const v = readAccountView({ code: "abcd2345", invited: 4, joined: "2", qualified: 1, earnedMicros: "5000000", creditMicros: 7000000, rewardsThisMonth: 1, planId: "premium", planName: "Premium", grant: { planId: "premium", endsAt: null, forever: true } });
+  assert.deepEqual(v, { code: "abcd2345", invited: 4, joined: 2, qualified: 1, earnedMicros: 5_000_000, creditMicros: 7_000_000, rewardsThisMonth: 1, planId: "premium", planName: "Premium", grant: { planId: "premium", endsAt: null, forever: true } });
+  assert.equal(readAccountView({ creditMicros: 2000000 })?.earnedMicros, 0, "an answer from before earnedMicros reads as nothing earned");
   assert.equal(readAccountView(null), null);
 });
 

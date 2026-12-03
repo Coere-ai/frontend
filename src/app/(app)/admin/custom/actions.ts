@@ -93,7 +93,7 @@ export async function revokeInvite(id: number): Promise<AdminResult> {
 
 const GIVE_ANSWER: Record<string, string> = {
   redeemed: "Given. The account is on the invite's plan now.",
-  has_grant: "That account already has a free plan. End it on the account's page first.",
+  has_grant: "That account already has a free plan. To end it, open the account in Users and save a plan in its Plan card. Then give the invite again.",
   used_up: "That invite has no uses left.",
   expired: "That invite has expired.",
   revoked: "That invite is revoked.",

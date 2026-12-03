@@ -14,11 +14,13 @@ import { readShareUsage, type ShareUsageDb } from "./share-usage";
  * or deleted since the gate); a failed read throws. shareUsage, the usage
  * statistics choice, is read on its own and is true on any failure, so a
  * database from before migration 20261126100000_activity answers as before.
+ * The monthly ceiling is read on its own too (readCeiling), and the monthly
+ * limit answered is held to it.
  */
 export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof accountBody> & { shareUsage: boolean }) | null> {
   const db = supabase();
   const month = monthKey();
-  const [profile, plan, usage, memory, device, member, totals, settings, shareUsage] = await Promise.all([
+  const [profile, plan, usage, memory, device, member, totals, settings, shareUsage, ceilingMicros] = await Promise.all([
     db.from("profiles").select("id, email, username, created_at, memory_sync, include_sensitive").eq("id", a.userId).maybeSingle(),
     db.from("plans").select("id, name, storage_limit_bytes").eq("id", a.planId).maybeSingle(),
     db.from("usage_monthly").select("requests, input_tokens, output_tokens, cost_micros").eq("user_id", a.userId).eq("month", month).maybeSingle(),
@@ -28,6 +30,7 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
     db.from("user_totals").select("tokens_saved, input_tokens, output_tokens, cost_micros, memories, chats").eq("user_id", a.userId).maybeSingle(),
     db.from("user_settings").select("version").eq("user_id", a.userId).maybeSingle(),
     readShareUsage(db as unknown as ShareUsageDb, a.userId),
+    readCeiling(db as unknown as CeilingDb, a.userId),
   ]);
   // supabase-js reports a failed query in its result rather than throwing.
   // A failed read must not look like a missing row: null below means signed
@@ -41,7 +44,7 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
     month,
     profile: profile.data as AccountRows["profile"],
     plan: plan.data as AccountRows["plan"],
-    limits: { monthlyMicros: a.monthlyLimitMicros, lifetimeMicros: a.lifetimeLimitMicros },
+    limits: { monthlyMicros: a.monthlyLimitMicros, lifetimeMicros: a.lifetimeLimitMicros, ceilingMicros },
     usage: usage.data as AccountRows["usage"],
     memory: memory.data as AccountRows["memory"],
     device: device.data as AccountRows["device"],
@@ -50,4 +53,27 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
     settingsVersion: (settings.data as { version: number | string } | null)?.version ?? null,
   };
   return { ...accountBody(rows), shareUsage };
+}
+
+type CeilingDb = { rpc(fn: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }> };
+
+const MISSING = new Set(["PGRST202", "42883"]);
+
+/**
+ * The account's monthly ceiling: account_ceiling_micros (migration 14, the
+ * site's ceiling raised by a live free plan that sets one), else before that
+ * migration the site's own (spend_ceiling_micros). Null when neither can be
+ * read, and the account answers with the plan's limit as before.
+ */
+export async function readCeiling(db: CeilingDb, userId: string): Promise<number | null> {
+  const asNumber = (v: unknown) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+  try {
+    const own = await db.rpc("account_ceiling_micros", { p_user: userId });
+    if (!own.error) return asNumber(own.data);
+    if (!MISSING.has(own.error.code ?? "")) return null;
+    const site = await db.rpc("spend_ceiling_micros");
+    return site.error ? null : asNumber(site.data);
+  } catch {
+    return null;
+  }
 }

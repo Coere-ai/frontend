@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { PGlite } from "@electric-sql/pglite";
 
-import { bucketOf, quantileMs, TIMING_EDGES_MS, timeSavedSeconds, tokensSaved } from "./savings";
+import { bucketOf, originalTokens, quantileMs, TIMING_EDGES_MS, timeSavedSeconds, tokensSaved } from "./savings";
 
 const HISTS: number[][] = [
   [0, 0, 4, 4, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -22,6 +22,22 @@ test("time saved reads the original context at 238 words a minute", () => {
   assert.equal(timeSavedSeconds(-5), 0);
   assert.equal(tokensSaved(1200, 300), 900);
   assert.equal(tokensSaved(100, 300), 0);
+});
+
+// [uses, saved, sent] and [runs, sourceTokens] or null for no measures.
+const ORIGINAL: [[number, number, number], [number, number] | null][] = [
+  [[3, 1504, 400], null],
+  [[2, 0, 900], [2, 600]],
+  [[3, 10, 20], [1, 999]],
+  [[0, 0, 0], [2, 450]],
+  [[2, 100, 50], [0, 0]],
+  [[1, 300, 100], [3, 250]],
+];
+
+test("original tokens use the measured source where the measures cover every import", () => {
+  assert.equal(originalTokens({ uses: 3, saved: 1504, sent: 400 }, null), 1904);
+  assert.equal(originalTokens({ uses: 2, saved: 0, sent: 900 }, { runs: 2, sourceTokens: 600 }), 600, "a block larger than its source no longer counts as context");
+  assert.equal(originalTokens({ uses: 3, saved: 10, sent: 20 }, { runs: 1, sourceTokens: 999 }), 30, "measures for only some imports fall back");
 });
 
 test("the edges are the ones the extension sends", () => {
@@ -53,6 +69,7 @@ test("the database answers the same quantiles and time saved", async () => {
   try {
     await db.exec(pick("growth_hist_quantile"));
     await db.exec(pick("growth_time_saved_seconds"));
+    await db.exec(pick("growth_original_tokens"));
     for (const hist of HISTS) {
       for (const q of [0, 0.25, 0.5, 0.9, 1]) {
         const { rows } = await db.query<{ v: string | null }>("select public.growth_hist_quantile($1::bigint[], $2)::text as v", [hist, q]);
@@ -64,6 +81,10 @@ test("the database answers the same quantiles and time saved", async () => {
     for (const tokens of [0, 317.3333, 1904, 123456, 9_999_999]) {
       const { rows } = await db.query<{ v: string }>("select public.growth_time_saved_seconds($1)::text as v", [tokens]);
       assert.equal(Number(rows[0].v), timeSavedSeconds(tokens), String(tokens));
+    }
+    for (const [[uses, saved, sent], m] of ORIGINAL) {
+      const { rows } = await db.query<{ v: string }>("select public.growth_original_tokens($1, $2, $3, $4, $5)::text as v", [uses, saved, sent, m?.[0] ?? null, m?.[1] ?? null]);
+      assert.equal(Number(rows[0].v), originalTokens({ uses, saved, sent }, m ? { runs: m[0], sourceTokens: m[1] } : null), JSON.stringify([uses, saved, sent, m]));
     }
   } finally {
     await db.close();

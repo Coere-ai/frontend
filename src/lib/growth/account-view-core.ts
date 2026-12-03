@@ -8,6 +8,9 @@ export interface AccountGrowth {
   invited: number;
   joined: number;
   qualified: number;
+  /** What referrals earned: rewards credited, less those voided, restores added back. */
+  earnedMicros: number;
+  /** The balance: the whole ledger, admin adjustments included. */
   creditMicros: number;
   rewardsThisMonth: number;
   planId: string;
@@ -26,6 +29,7 @@ export function readAccountView(raw: unknown): AccountGrowth | null {
     invited: n(r.invited),
     joined: n(r.joined),
     qualified: n(r.qualified),
+    earnedMicros: n(r.earnedMicros),
     creditMicros: n(r.creditMicros),
     rewardsThisMonth: n(r.rewardsThisMonth),
     planId: typeof r.planId === "string" ? r.planId : "free",

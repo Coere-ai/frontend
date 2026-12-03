@@ -98,7 +98,7 @@ export default async function AccountPage() {
                     invited={growth.invited}
                     joined={growth.joined}
                     qualified={growth.qualified}
-                    earned={creditDollars(growth.creditMicros)}
+                    earned={creditDollars(growth.earnedMicros)}
                     balance={creditDollars(growth.creditMicros)}
                   />
                 </div>

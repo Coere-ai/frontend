@@ -1,14 +1,16 @@
 /**
  * The one formula for tokens saved and time saved, and the timing
  * histogram's quantile (docs/accounts.md 15 and 17). The database has the
- * same two (growth_time_saved_seconds, growth_hist_quantile), and a test
- * runs both on the same numbers.
+ * same three (growth_original_tokens, growth_time_saved_seconds,
+ * growth_hist_quantile), and a test runs both on the same numbers.
  *
  * - Tokens saved for a context import: the tokens of the chats behind the
  *   memories, less what Coere sent, floored at 0. The extension works it out
  *   per import.
- * - Original context tokens: tokens saved plus tokens sent, which is the
- *   larger of the two.
+ * - Original context tokens, per UTC day and AI: the source tokens the
+ *   extension measured, when its measures cover every import counted that
+ *   day for that AI; else tokens saved plus tokens sent, the larger of the
+ *   source and the block per import, which every version sends.
  * - Time saved: the original context read again by hand, at 0.75 words a
  *   token and 238 words a minute (the mean silent reading rate for English
  *   non fiction, Brysbaert 2019), so tokens x 45 / 238 seconds.
@@ -23,6 +25,13 @@ export const SAVINGS_FORMULA =
 
 export function tokensSaved(sourceTokens: number, injectedTokens: number): number {
   return Math.max(0, sourceTokens - injectedTokens);
+}
+
+/** One UTC day and AI of context imports: the activity counts, and the extension's measures when it sent any. */
+export function originalTokens(counts: { uses: number; saved: number; sent: number }, measured: { runs: number; sourceTokens: number } | null): number {
+  const pos = (n: number) => Math.max(0, n || 0);
+  if (measured && pos(measured.runs) > 0 && pos(measured.runs) >= pos(counts.uses)) return pos(measured.sourceTokens);
+  return pos(counts.saved) + pos(counts.sent);
 }
 
 /** Whole seconds, rounded half away from zero as Postgres rounds. */

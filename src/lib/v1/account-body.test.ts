@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { accountBody, monthKey } from "./account-body";
+import { accountBody, monthInForce, monthKey } from "./account-body";
 
 describe("accountBody", () => {
   it("has the shape of 8.3", () => {
@@ -50,5 +50,32 @@ describe("monthKey", () => {
   it("is the first of the month in UTC", () => {
     assert.equal(monthKey(new Date("2026-11-30T23:59:59Z")), "2026-11-01");
     assert.equal(monthKey(new Date("2027-01-01T00:00:00Z")), "2027-01-01");
+  });
+});
+
+describe("the monthly limit in force", () => {
+  it("is held to the account's monthly ceiling", () => {
+    assert.equal(monthInForce(100_000_000, 10_000_000), 10_000_000, "Premium's $100 under the site's $10");
+    assert.equal(monthInForce(20_000_000, "10000000"), 10_000_000, "Plus's $20 too");
+    assert.equal(monthInForce(100_000_000, 25_000_000), 25_000_000, "an invite's raised ceiling");
+    assert.equal(monthInForce(5_000_000, 10_000_000), 5_000_000, "Free's $5 is already lower");
+    assert.equal(monthInForce(20_000_000, null), 20_000_000, "no ceiling read: the plan's limit");
+    assert.equal(monthInForce(20_000_000, undefined), 20_000_000);
+  });
+
+  it("is what the account answers", () => {
+    const body = accountBody({
+      month: "2026-12-01",
+      profile: { id: "u1", email: null, username: null, created_at: "2026-12-01T00:00:00Z", memory_sync: true, include_sensitive: false },
+      plan: { id: "premium", name: "Premium", storage_limit_bytes: 104857600 },
+      limits: { monthlyMicros: 100_000_000, lifetimeMicros: null, ceilingMicros: 10_000_000 },
+      usage: null,
+      memory: null,
+      device: { id: "d1", name: "Chrome" },
+      org: null,
+      totals: null,
+      settingsVersion: 1,
+    });
+    assert.equal(body.plan?.monthlyLimitMicros, 10_000_000);
   });
 });
