@@ -2,7 +2,7 @@ import "server-only";
 
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 
-import type { InstallState } from "./sign-up-gate";
+import { resolveInstall, type GateAnswer, type InstallState } from "./sign-up-gate";
 
 /**
  * The few growth reads and writes the sign up steps make, each through the
@@ -50,4 +50,9 @@ export async function noteGrowthEvent(kind: GrowthEventKind, reason: string | nu
   } catch {
     console.error("growth event not stored", kind);
   }
+}
+
+/** The sign up gate for this request, against the database (sign-up-gate.ts). */
+export function checkInstall(query: string | null, next: string): Promise<GateAnswer> {
+  return resolveInstall({ query, next, now: Date.now(), state: installState });
 }

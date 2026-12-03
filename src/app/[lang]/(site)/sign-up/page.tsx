@@ -10,8 +10,7 @@ import { safeNext } from "@/lib/auth/next-path";
 import { getUser } from "@/lib/auth/user";
 import { parseExtensionIds } from "@/lib/connect/params";
 import { readGrowth } from "@/lib/growth/cookie";
-import { installState, noteGrowthEvent } from "@/lib/growth/growth-db";
-import { resolveInstall } from "@/lib/growth/sign-up-gate";
+import { checkInstall, noteGrowthEvent } from "@/lib/growth/growth-db";
 import { storeRule } from "@/lib/growth/store";
 import { addressOf } from "@/lib/security/address";
 import { ipSubject } from "@/lib/security/limit-core";
@@ -64,7 +63,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
   const head = await headers();
   const sharing = shareUsageAtSignUp(head);
   const [gate, growth] = await Promise.all([
-    resolveInstall({ query: typeof query.i === "string" ? query.i : null, next, now: Date.now(), state: installState }),
+    checkInstall(typeof query.i === "string" ? query.i : null, next),
     readGrowth().catch(() => null),
   ]);
 
