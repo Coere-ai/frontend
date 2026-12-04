@@ -1,0 +1,1156 @@
+{
+ "swagger": "2.0",
+ "info": {
+  "description": "",
+  "title": "standard public schema",
+  "version": "12.2.3"
+ },
+ "host": "localhost",
+ "basePath": "/",
+ "schemes": [
+  "https"
+ ],
+ "consumes": [
+  "application/json",
+  "application/vnd.pgrst.object+json",
+  "text/csv"
+ ],
+ "produces": [
+  "application/json",
+  "application/vnd.pgrst.object+json",
+  "text/csv"
+ ],
+ "paths": {
+  "/": {
+   "get": {
+    "produces": [
+     "application/openapi+json",
+     "application/json"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   }
+  },
+  "/profiles": {
+   "get": {
+    "tags": [
+     "profiles"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "profiles"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "profiles"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "profiles"
+    ]
+   }
+  },
+  "/plans": {
+   "get": {
+    "tags": [
+     "plans"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "plans"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "plans"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "plans"
+    ]
+   }
+  },
+  "/devices": {
+   "get": {
+    "tags": [
+     "devices"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "devices"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "devices"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "devices"
+    ]
+   }
+  },
+  "/site_settings": {
+   "get": {
+    "tags": [
+     "site_settings"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "site_settings"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "site_settings"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "site_settings"
+    ]
+   }
+  },
+  "/usage_daily": {
+   "get": {
+    "tags": [
+     "usage_daily"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "usage_daily"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "usage_daily"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "usage_daily"
+    ]
+   }
+  },
+  "/email_suppressions": {
+   "get": {
+    "tags": [
+     "email_suppressions"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "email_suppressions"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "email_suppressions"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "email_suppressions"
+    ]
+   }
+  },
+  "/rate_limits": {
+   "get": {
+    "tags": [
+     "rate_limits"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "rate_limits"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "rate_limits"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "rate_limits"
+    ]
+   }
+  },
+  "/growth_invites": {
+   "get": {
+    "tags": [
+     "growth_invites"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "growth_invites"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "growth_invites"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "growth_invites"
+    ]
+   }
+  },
+  "/growth_plan_grants": {
+   "get": {
+    "tags": [
+     "growth_plan_grants"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "growth_plan_grants"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "growth_plan_grants"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "growth_plan_grants"
+    ]
+   }
+  },
+  "/security_events": {
+   "get": {
+    "tags": [
+     "security_events"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "security_events"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "security_events"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "security_events"
+    ]
+   }
+  },
+  "/device_codes": {
+   "get": {
+    "tags": [
+     "device_codes"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "device_codes"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "device_codes"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "device_codes"
+    ]
+   }
+  },
+  "/auth_codes": {
+   "get": {
+    "tags": [
+     "auth_codes"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "auth_codes"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "auth_codes"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "auth_codes"
+    ]
+   }
+  },
+  "/user_settings": {
+   "get": {
+    "tags": [
+     "user_settings"
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "user_settings"
+    ]
+   },
+   "delete": {
+    "tags": [
+     "user_settings"
+    ]
+   },
+   "patch": {
+    "tags": [
+     "user_settings"
+    ]
+   }
+  },
+  "/plan_names": {
+   "get": {
+    "tags": [
+     "plan_names"
+    ]
+   }
+  },
+  "/rpc/admin_table_stats": {
+   "post": {
+    "tags": [
+     "(rpc) admin_table_stats"
+    ]
+   }
+  }
+ },
+ "definitions": {
+  "profiles": {
+   "required": [
+    "id",
+    "plan_id",
+    "first_build_mark_micros",
+    "status",
+    "memory_sync",
+    "include_sensitive",
+    "created_at",
+    "updated_at",
+    "share_usage"
+   ],
+   "properties": {
+    "id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "email": {
+     "format": "text",
+     "type": "string"
+    },
+    "username": {
+     "format": "text",
+     "type": "string"
+    },
+    "display_name": {
+     "format": "text",
+     "type": "string",
+     "description": "What the person asked to be called."
+    },
+    "plan_id": {
+     "default": "free",
+     "description": "Note:\nThis is a Foreign Key to `plans.id`.<fk table='plans' column='id'/>",
+     "format": "text",
+     "type": "string"
+    },
+    "monthly_limit_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "lifetime_limit_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "daily_limit_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "first_build_limit_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "first_build_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "first_build_mark_micros": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "status": {
+     "default": "active",
+     "format": "public.account_status",
+     "type": "string",
+     "enum": [
+      "active",
+      "suspended"
+     ]
+    },
+    "memory_sync": {
+     "default": "true",
+     "format": "boolean",
+     "type": "boolean"
+    },
+    "include_sensitive": {
+     "default": "false",
+     "format": "boolean",
+     "type": "boolean"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "updated_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "last_seen_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "share_usage": {
+     "default": "true",
+     "format": "boolean",
+     "type": "boolean"
+    },
+    "share_usage_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "plans": {
+   "required": [
+    "id",
+    "name",
+    "monthly_limit_micros",
+    "first_build_limit_micros",
+    "storage_limit_bytes",
+    "requests_per_minute",
+    "created_at"
+   ],
+   "properties": {
+    "id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "text",
+     "type": "string"
+    },
+    "name": {
+     "format": "text",
+     "type": "string"
+    },
+    "monthly_limit_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "lifetime_limit_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "daily_limit_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "first_build_limit_micros": {
+     "default": "10000000",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "storage_limit_bytes": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "requests_per_minute": {
+     "format": "integer",
+     "type": "integer"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "devices": {
+   "required": [
+    "id",
+    "user_id",
+    "name",
+    "token_hash",
+    "token_hint",
+    "created_at"
+   ],
+   "properties": {
+    "id": {
+     "default": "gen_random_uuid()",
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "user_id": {
+     "description": "Note:\nThis is a Foreign Key to `profiles.id`.<fk table='profiles' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "name": {
+     "format": "text",
+     "type": "string"
+    },
+    "token_hash": {
+     "format": "text",
+     "type": "string"
+    },
+    "token_hint": {
+     "format": "text",
+     "type": "string"
+    },
+    "extension_id": {
+     "format": "text",
+     "type": "string"
+    },
+    "extension_version": {
+     "format": "text",
+     "type": "string"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "last_used_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "revoked_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "revoked_reason": {
+     "format": "text",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "site_settings": {
+   "required": [
+    "key",
+    "value",
+    "updated_at"
+   ],
+   "properties": {
+    "key": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "text",
+     "type": "string"
+    },
+    "value": {
+     "format": "jsonb"
+    },
+    "updated_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "usage_daily": {
+   "required": [
+    "user_id",
+    "day",
+    "requests",
+    "input_tokens",
+    "output_tokens",
+    "cache_write_tokens",
+    "cache_read_tokens",
+    "cost_micros",
+    "updated_at"
+   ],
+   "properties": {
+    "user_id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `profiles.id`.<fk table='profiles' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "day": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "date",
+     "type": "string"
+    },
+    "requests": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "input_tokens": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "output_tokens": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "cache_write_tokens": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "cache_read_tokens": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "cost_micros": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "updated_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "email_suppressions": {
+   "required": [
+    "email",
+    "reason",
+    "created_at"
+   ],
+   "properties": {
+    "email": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "text",
+     "type": "string"
+    },
+    "reason": {
+     "format": "text",
+     "type": "string"
+    },
+    "campaign_id": {
+     "description": "Note:\nThis is a Foreign Key to `email_campaigns.id`.<fk table='email_campaigns' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "rate_limits": {
+   "required": [
+    "bucket",
+    "key",
+    "window_start",
+    "hits"
+   ],
+   "properties": {
+    "bucket": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "text",
+     "type": "string"
+    },
+    "key": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "text",
+     "type": "string"
+    },
+    "window_start": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "hits": {
+     "default": "0",
+     "format": "integer",
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  },
+  "growth_invites": {
+   "required": [
+    "id",
+    "code",
+    "name",
+    "plan_id",
+    "expires_at",
+    "max_uses",
+    "uses",
+    "opens",
+    "lang",
+    "created_at",
+    "updated_at"
+   ],
+   "properties": {
+    "id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "code": {
+     "format": "text",
+     "type": "string"
+    },
+    "name": {
+     "format": "text",
+     "type": "string"
+    },
+    "note": {
+     "format": "text",
+     "type": "string"
+    },
+    "company": {
+     "format": "text",
+     "type": "string"
+    },
+    "plan_id": {
+     "default": "premium",
+     "description": "Note:\nThis is a Foreign Key to `plans.id`.<fk table='plans' column='id'/>",
+     "format": "text",
+     "type": "string"
+    },
+    "grant_months": {
+     "format": "integer",
+     "type": "integer"
+    },
+    "grant_until": {
+     "format": "date",
+     "type": "string"
+    },
+    "ceiling_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "expires_at": {
+     "default": "(now() + '30 days'::interval)",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "max_uses": {
+     "default": "1",
+     "format": "integer",
+     "type": "integer"
+    },
+    "uses": {
+     "default": "0",
+     "format": "integer",
+     "type": "integer"
+    },
+    "opens": {
+     "default": "0",
+     "format": "integer",
+     "type": "integer"
+    },
+    "first_opened_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "last_opened_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "admin_note": {
+     "format": "text",
+     "type": "string"
+    },
+    "lang": {
+     "default": "en",
+     "format": "text",
+     "type": "string"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "updated_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "revoked_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "growth_plan_grants": {
+   "required": [
+    "id",
+    "user_id",
+    "plan_id",
+    "source",
+    "starts_at",
+    "created_at"
+   ],
+   "properties": {
+    "id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "user_id": {
+     "description": "Note:\nThis is a Foreign Key to `profiles.id`.<fk table='profiles' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "plan_id": {
+     "description": "Note:\nThis is a Foreign Key to `plans.id`.<fk table='plans' column='id'/>",
+     "format": "text",
+     "type": "string"
+    },
+    "previous_plan_id": {
+     "description": "Note:\nThis is a Foreign Key to `plans.id`.<fk table='plans' column='id'/>",
+     "format": "text",
+     "type": "string"
+    },
+    "source": {
+     "format": "text",
+     "type": "string"
+    },
+    "invite_id": {
+     "description": "Note:\nThis is a Foreign Key to `growth_invites.id`.<fk table='growth_invites' column='id'/>",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "ceiling_micros": {
+     "format": "bigint",
+     "type": "integer"
+    },
+    "starts_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "ends_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "ended_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "end_reason": {
+     "format": "text",
+     "type": "string"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "security_events": {
+   "required": [
+    "id",
+    "kind",
+    "created_at",
+    "hits"
+   ],
+   "properties": {
+    "id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "user_id": {
+     "description": "Note:\nThis is a Foreign Key to `profiles.id`.<fk table='profiles' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "org_id": {
+     "description": "Note:\nThis is a Foreign Key to `organizations.id`.<fk table='organizations' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "kind": {
+     "description": "Note:\nThis is a Foreign Key to `security_event_kinds.kind`.<fk table='security_event_kinds' column='kind'/>",
+     "format": "text",
+     "type": "string"
+    },
+    "ip_hash": {
+     "format": "text",
+     "type": "string"
+    },
+    "country": {
+     "format": "text",
+     "type": "string"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "ip": {
+     "format": "inet",
+     "type": "string"
+    },
+    "route": {
+     "format": "text",
+     "type": "string"
+    },
+    "reason": {
+     "format": "text",
+     "type": "string"
+    },
+    "hits": {
+     "default": "1",
+     "format": "integer",
+     "type": "integer"
+    }
+   },
+   "type": "object"
+  },
+  "device_codes": {
+   "required": [
+    "code_hash",
+    "user_id",
+    "challenge",
+    "extension_id",
+    "created_at",
+    "expires_at"
+   ],
+   "properties": {
+    "code_hash": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "text",
+     "type": "string"
+    },
+    "user_id": {
+     "description": "Note:\nThis is a Foreign Key to `profiles.id`.<fk table='profiles' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "challenge": {
+     "format": "text",
+     "type": "string"
+    },
+    "extension_id": {
+     "format": "text",
+     "type": "string"
+    },
+    "device_name": {
+     "format": "text",
+     "type": "string"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "expires_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "used_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "auth_codes": {
+   "required": [
+    "id",
+    "purpose",
+    "email_key",
+    "code_hash",
+    "tries",
+    "created_at",
+    "expires_at"
+   ],
+   "properties": {
+    "id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "purpose": {
+     "format": "text",
+     "type": "string"
+    },
+    "email_key": {
+     "format": "text",
+     "type": "string"
+    },
+    "user_id": {
+     "format": "uuid",
+     "type": "string"
+    },
+    "code_hash": {
+     "format": "text",
+     "type": "string"
+    },
+    "tries": {
+     "default": "0",
+     "format": "integer",
+     "type": "integer"
+    },
+    "created_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "expires_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "used_at": {
+     "format": "timestamp with time zone",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "user_settings": {
+   "required": [
+    "user_id",
+    "settings",
+    "version",
+    "updated_at"
+   ],
+   "properties": {
+    "user_id": {
+     "description": "Note:\nThis is a Primary Key.<pk/>\nThis is a Foreign Key to `profiles.id`.<fk table='profiles' column='id'/>",
+     "format": "uuid",
+     "type": "string"
+    },
+    "settings": {
+     "default": "{}",
+     "format": "jsonb"
+    },
+    "version": {
+     "default": "0",
+     "format": "bigint",
+     "type": "integer"
+    },
+    "updated_at": {
+     "default": "now()",
+     "format": "timestamp with time zone",
+     "type": "string"
+    },
+    "updated_by": {
+     "format": "text",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "plan_names": {
+   "description": "Plan names for the pricing page.",
+   "properties": {
+    "id": {
+     "format": "text",
+     "type": "string"
+    },
+    "name": {
+     "format": "text",
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ }
+}
