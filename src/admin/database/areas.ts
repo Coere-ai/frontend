@@ -93,6 +93,8 @@ export const KNOWN_TABLES: Record<string, { area: AreaId; about: string }> = {
   org_memory: { area: "memory", about: "Each organization's shared graph and its counts." },
   site_settings: { area: "settings", about: "Site wide settings, such as the monthly ceiling." },
   plans: { area: "settings", about: "The plans and their limits." },
+  dev_error_groups: { area: "other", about: "Browser errors grouped by fault, open or resolved, for the Dev page." },
+  dev_error_events: { area: "other", about: "Each browser error, rejection or warning, scrubbed and kept 30 days." },
 };
 
 /** A table's area, by name for tables made later. */

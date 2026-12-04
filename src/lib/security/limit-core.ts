@@ -148,6 +148,8 @@ export const LIMITS = {
   "access.ip": { max: 5, windowSeconds: 3600 },
   "apply.ip": { max: 5, windowSeconds: 3600 },
   "request.email": { max: 3, windowSeconds: 3600 },
+  /** Browser error batches from the site and the extension's pages, per address (docs/security.md 17). A page sends a few a minute at most. */
+  "dev_error.ip": { max: 60, windowSeconds: 60 },
 } as const satisfies Record<string, LimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

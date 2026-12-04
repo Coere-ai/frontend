@@ -1007,3 +1007,31 @@ Where the code differs from the spec:
 7. **The first box keeps the id `code`**, so the screenshot tool and the
    walkthroughs still find the step; they now type the code into the boxes
    and let the sixth digit send it.
+
+## 2026-12-04: Browser errors on the admin Dev page
+
+The owner asked for a Dev page that logs every error and warning browsers
+emit, signed in or anonymous, with counts, grouping, resolve, copy and
+export.
+
+1. **Our own collector, no service.** A few hundred lines of scrub,
+   reporter and route keep the data on coere.ai and under its own limits,
+   with no third party to name in the privacy policy.
+2. **No consent banner gate.** Error reports hold no address, cookie or
+   visitor id, and are kept 30 days to keep the site working, so they rest
+   on legitimate interest, as the privacy page says. A signed in report
+   names the account because the session cookie goes with any request.
+3. **Scrubbed twice.** The page scrubs before it sends and the server
+   again before it stores, so an old or forged page cannot store what the
+   rules leave out.
+4. **The fingerprint is the server's.** The page sends the message and
+   stack; the server makes the hash from the kind, the normalized message
+   and the top frame without its build hash, so one fault groups across
+   deploys and a page cannot choose its group.
+5. **The extension reports through its worker.** Its pages message the
+   worker, which holds the device token and posts with a keepalive fetch;
+   no page reads the token and no permission is added. Content scripts
+   never report.
+6. **Files name no account.** Copy all, .txt and .json carry counts of
+   accounts and anonymous visitors only, so an export can go to anyone
+   helping fix a fault.

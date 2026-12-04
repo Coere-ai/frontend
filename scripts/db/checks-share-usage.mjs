@@ -58,7 +58,7 @@ const PRODUCT = {
 // Readers with no feature count among their columns at all. admin_retention_summary reads
 // active days only from growth_active_days, which a person who does not share never gets
 // (checks-growth.mjs), and its mean account age moves with the clock, so it is not compared here.
-const NONE = ["admin_request_counts", "admin_retention_summary", "admin_growth_sources", "admin_growth_invites", "admin_growth_referrals", "admin_retention_reasons", "admin_retention_notes", "admin_email_counts", "admin_levels", "admin_security_counts", "admin_security_ips", "admin_storage_totals", "admin_storage_usage", "admin_table_stats", "admin_top_accounts", "admin_usage_by_kind", "admin_usage_by_model"];
+const NONE = ["admin_dev_errors", "admin_request_counts", "admin_retention_summary", "admin_growth_sources", "admin_growth_invites", "admin_growth_referrals", "admin_retention_reasons", "admin_retention_notes", "admin_email_counts", "admin_levels", "admin_security_counts", "admin_security_ips", "admin_storage_totals", "admin_storage_usage", "admin_table_stats", "admin_top_accounts", "admin_usage_by_kind", "admin_usage_by_model"];
 
 async function seed(db) {
   const today = "(now() at time zone 'utc')::date";

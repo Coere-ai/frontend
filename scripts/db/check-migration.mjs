@@ -29,6 +29,7 @@ import { checkAuditFixes } from "./checks-audit-fixes.mjs";
 import { checkGrowth } from "./checks-growth.mjs";
 import { checkAdminRound, checkInviteHolds } from "./checks-admin-round.mjs";
 import { checkRequests } from "./checks-requests.mjs";
+import { checkDevErrors } from "./checks-dev-errors.mjs";
 import { checkMemoryReset } from "./checks-memory-reset.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
@@ -144,6 +145,9 @@ async function main() {
 
   // Contact, access and hiring requests, the resume bucket and their upkeep (section R of the admin round).
   await checkRequests(bootDatabase, sql);
+
+  // Browser errors from the site and the extension, grouped, resolved and kept 30 days (section E of the dev round).
+  await checkDevErrors(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

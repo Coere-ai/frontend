@@ -21,7 +21,8 @@ export type NavIcon =
   | "security"
   | "email"
   | "launch"
-  | "database";
+  | "database"
+  | "dev";
 
 export interface AdminSection {
   /** The panel id: the last part of the path, "statistics" for /admin itself. */
@@ -86,6 +87,7 @@ export const ADMIN_GROUPS: readonly AdminGroup[] = [
     sections: [
       { id: "launch", href: "/admin/launch", label: "Launch" },
       { id: "database", href: "/admin/database", label: "Database" },
+      { id: "dev", href: "/admin/dev", label: "Dev" },
     ],
   },
 ];

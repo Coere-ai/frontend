@@ -96,9 +96,10 @@ let upkeepAt = -Infinity;
 /**
  * At most once an hour per server instance: security_upkeep, which drops
  * the raw addresses and rows the 30 day promise covers (docs/security.md
- * 3), growth_upkeep (docs/accounts.md 17), and requests_upkeep (docs/security.md
+ * 3), growth_upkeep (docs/accounts.md 17), requests_upkeep (docs/security.md
  * 13), whose list of resume files no application points to any more is
- * removed from the private bucket here. The database runs each at most once an hour across every instance, so
+ * removed from the private bucket here, and dev_errors_upkeep (docs/security.md 17),
+ * which costs one index read when nothing is due. The database runs the first three at most once an hour across every instance, so
  * the promise holds even when no security event is written for a while.
  * Null when it is not this instance's turn.
  */
@@ -133,5 +134,11 @@ export function proxyUpkeep(now: number = Date.now()): Promise<void> | null {
       if (removed.error) console.error("resume removal failed; the next upkeep tries again");
     })
     .catch(() => console.error("requests upkeep failed"));
-  return Promise.all([security, growth, requests]).then(() => undefined);
+  // The dev round's section E: browser errors older than 30 days go, then the groups left empty.
+  const devErrors = Promise.resolve(c.rpc("dev_errors_upkeep"))
+    .then(({ error }) => {
+      if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("dev errors upkeep failed", error.code);
+    })
+    .catch(() => console.error("dev errors upkeep failed"));
+  return Promise.all([security, growth, requests, devErrors]).then(() => undefined);
 }
