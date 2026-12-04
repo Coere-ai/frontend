@@ -266,7 +266,7 @@ export function reportToPdf(r: Report): Promise<Buffer> {
   const w = new Writer(doc);
   header(w, r);
   for (const page of r.pages) {
-    const tables = r.tables.filter((t) => t.page === page);
+    const tables = r.tables.filter((t) => t.page === page && t.pdf !== false);
     if (!tables.length) continue;
     if (page !== r.pages[0]) {
       doc.addPage();
