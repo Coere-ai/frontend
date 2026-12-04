@@ -58,6 +58,8 @@ The limits (`LIMITS` in `limit-core.ts`):
 | `admin_sign_in.all` | 30 failures an hour | the `/admin` sign in form, every address together |
 | `admin_action.ip` | 120 a minute | every admin write |
 | `admin_security.ip` | 30 a minute | blocks, unblocks and lifts |
+| `admin_rows.ip` | 60 a minute | row edits, new rows and deletes from the Database page's table browser |
+| `admin_rows_read.ip` | 600 a minute | the table browser's row reads, and each email revealed |
 | `token.ip` | 20 a minute | `POST /api/v1/auth/token` |
 | `connect_code.user` | 20 in 15 minutes | connect codes per account |
 | `org_invite.user` | 30 an hour | organization invites per account |
@@ -801,3 +803,44 @@ production and 15 minutes, set only by the sign in and sign up actions
 when their `next` is a `/connect` address, and cleared once a code is
 made. A page script can neither set nor read it. It holds the request's
 state and nothing about the person.
+
+## 16. The table browser (2026-12-04)
+
+The Database page reads and edits rows (`docs/admin.md` 13). It is the
+most powerful page of the panel, so:
+
+- **Admin only.** The three data routes (`schema`, `rows`, `row`) go
+  through `adminRoute` (a bare 404 without the session; the admin route
+  test walks them) and every row read counts against
+  `admin_rows_read.ip` (600 a minute). The three writes are
+  `adminAction`s: the session again, the admin write limit and
+  `admin_rows.ip` (60 a minute). `src/lib/admin/db-actions.test.ts` holds
+  them to the session.
+- **No SQL from input.** Reads and writes are supabase-js query builders
+  with the server key. The table must be one PostgREST lists; every column
+  must be one of that table's; every value is checked against its type
+  (`values.ts`); a row is matched with one `eq` per primary key column and
+  nothing else, and a write must name the whole key. An update changes no
+  key column. A delete names at most 50 rows.
+- **Hidden columns never leave the database.** Columns named with hash,
+  secret, token, key, code, password, salt, seal or signature that hold
+  text, bytes, JSON, a uuid, a list or an address are left out of every
+  select, never sorted or filtered on, and never written here (`key`
+  spares foreign keys and names ending in `_id`). Emails are masked on the
+  server; one is shown only when the admin clicks it, through the same
+  limited route. Neither is ever edited here.
+- **Read only tables.** Views; tables without a primary key, or whose key
+  is hidden or an email; the security log, its kinds and its secret.
+  Accounts are deleted only through `deleteAccount` on the account's page
+  and made only by signing up. `auth` and `storage` are not exposed, so
+  they are never shown or written.
+- **Every write is logged before it runs**: `admin_row_updated`,
+  `admin_row_inserted` or `admin_row_deleted`, at route `/admin/database`,
+  with the table, the row's key and the column names, never a value (key
+  values are never hidden columns). A delete logs one row per row. When
+  the log row is refused, nothing is written. The kinds come from
+  migration file 15, section D.
+- **Read only** is on each time the page opens. It guards against a slip;
+  the server checks everything whatever the page sends.
+- **No new public route.** Everything is under `/api/admin` and the admin
+  pages.
