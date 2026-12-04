@@ -140,8 +140,8 @@ export async function setUsername(userId: string, form: FormData): Promise<Admin
 }
 
 /**
- * Deletes an account for good (docs/admin.md 5). `confirm` is what the
- * admin typed: the account's username, else its real email, else its id.
+ * Deletes an account for good (docs/admin.md 5). `confirm` must be `true`:
+ * the admin saw what goes and pressed Delete account, or answered y.
  * The deletion is the self service one (src/lib/account/delete-account.ts),
  * so it leaves the same state as the person's own Delete account, with the
  * same rule: the only admin of an organization is refused until another
@@ -151,14 +151,14 @@ export async function setUsername(userId: string, form: FormData): Promise<Admin
  *
  * The page, the terminal, the quick security panel and the AI assistant
  * all call this one action. GET /api/admin/users/<id>/deletion says first
- * what goes and the word to type.
+ * what goes.
  */
-export async function deleteAccount(input: { userId: string; confirm: string }): Promise<AdminResult> {
+export async function deleteAccount(input: { userId: string; confirm: true }): Promise<AdminResult> {
   return adminAction(
     "deleteAccount",
     async () => {
       const hdrs = await headers();
-      return runAdminDeletion(input ?? { userId: "", confirm: "" }, {
+      return runAdminDeletion(input ?? { userId: "", confirm: false }, {
         read: readDeletionWho,
         remove: removeAccount,
         log: (userId) => logSecurityEvent("account_deleted", { headers: hdrs, route: "/admin", reason: deletionReason(userId) }),
