@@ -117,8 +117,11 @@ const valueOf = (t: ReportTable, label: string) => {
 
 describe("the sheets, from fixed reader output", () => {
   test("growth: headline, series, sources, funnel, timings and by AI site", () => {
-    const [headline, series, sources, funnel, timings, byAi] = growthTables(GROWTH);
-    assert.deepEqual([headline, series, sources, funnel, timings, byAi].map((t) => t!.sheet), ["Growth headline", "Growth over time", "Sign ups by utm source", "Funnel", "Timings", "By AI site"]);
+    const [headline, series, sources, funnel, timings, timingsByAi, byAi] = growthTables(GROWTH);
+    assert.deepEqual([headline, series, sources, funnel, timings, timingsByAi, byAi].map((t) => t!.sheet), ["Growth headline", "Growth over time", "Sign ups by utm source", "Funnel", "Timings", "Timings by AI", "By AI site"]);
+    assert.equal(timingsByAi!.pdf, false);
+    assert.equal(headline!.rows.find((r) => r[0] === "Tokens saved")![2], "Of 2,400,000 original");
+    assert.equal(headline!.rows.find((r) => r[0] === "Cost per seen account")![2], "2026-11, 230 seen");
     assert.deepEqual(valueOf(headline!, "Users"), { value: 312, format: "count" });
     assert.deepEqual(valueOf(headline!, "New users, week over week"), { value: 0.5, format: "signed" });
     assert.deepEqual(valueOf(headline!, "Credit paid"), { value: 20, format: "money" });
