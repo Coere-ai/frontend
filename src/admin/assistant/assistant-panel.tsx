@@ -72,8 +72,9 @@ function Answer({ item, onGo }: { item: Extract<ViewItem, { kind: "answer" }>; o
 
 function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposal" }>; onGo: (href: string) => void }) {
   const { proposal: p, state } = item;
-  const allow = useRef<HTMLButtonElement>(null);
   const waiting = state === "waiting";
+  // The admin's Allow is the confirm; the assistant never presses it.
+  const runIt = (x: typeof p) => runApproved(x, ACTIONS);
   return (
     <section
       aria-label={`Approval: ${p.title}`}
@@ -97,17 +98,16 @@ function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposa
       {waiting ? (
         <div className="mt-3 flex gap-2">
           <button
-            ref={allow}
             type="button"
-            onClick={() => void decide(p.toolUseId, true, (x) => runApproved(x, ACTIONS))}
-            className="h-8 rounded-lg px-3 text-[13px] font-medium transition-opacity hover:opacity-90"
+            onClick={() => void decide(p.toolUseId, true, runIt)}
+            className="h-8 rounded-lg px-3 text-[13px] font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             style={p.danger ? { background: "var(--color-negative)", color: "#fff" } : { background: "var(--color-ink)", color: "var(--color-canvas)" }}
           >
             Allow
           </button>
           <button
             type="button"
-            onClick={() => void decide(p.toolUseId, false, (x) => runApproved(x, ACTIONS))}
+            onClick={() => void decide(p.toolUseId, false, runIt)}
             className="h-8 rounded-lg border px-3 text-[13px] text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-canvas-soft)]"
             style={{ borderColor: "var(--color-border)" }}
           >

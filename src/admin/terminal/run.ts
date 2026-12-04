@@ -11,7 +11,7 @@
  */
 
 import type { AdminResult } from "@/lib/admin/action";
-import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
+import { deleteQuestion, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { EmailPayload, EmailMessageRow } from "@/lib/admin/email";
 import type { GrowthPayload, ReferralsPage } from "@/lib/admin/growth";
 import { claimedCell, type InviteRow } from "@/lib/admin/invite-rows";
@@ -24,7 +24,7 @@ import type { ReferralRow } from "@/lib/admin/growth-rows";
 import { bytes, compact, dollars, whole } from "@/lib/dashboard/format";
 import { parseIp, parseRange } from "@/lib/security/ip";
 
-import { NO_MATCH, typeToConfirm } from "./confirm";
+import { CANCELLED, isYes } from "./confirm";
 import { BLOCK_FOR_FORM, helpFor, listing, type BLOCK_FOR } from "./commands";
 import { intFlag, parse, textFlag, type Parsed } from "./parse";
 import { columns, dayOf, paginate, pairs, pct, table, when, type Column } from "./table";
@@ -41,7 +41,7 @@ export interface Actions {
   setStatus(userId: string, status: string): Promise<AdminResult>;
   setPlan(userId: string, form: FormData): Promise<AdminResult>;
   revokeAllDevices(userId: string): Promise<AdminResult>;
-  deleteAccount(input: { userId: string; confirm: string }): Promise<AdminResult>;
+  deleteAccount(input: { userId: string; confirm: true }): Promise<AdminResult>;
   createInvite(form: FormData): Promise<InviteMade>;
   revokeInvite(id: number): Promise<AdminResult>;
   voidReferral(id: number, form: FormData): Promise<AdminResult>;
@@ -240,19 +240,18 @@ async function usersRevoke(io: Io, p: Parsed): Promise<void> {
 }
 
 /**
- * users delete: prints what goes, then asks for the username (else the
- * email, else the id) typed out, and runs only on an exact match. The
- * server checks the match again.
+ * users delete: prints what goes, then asks `Delete <username>? [y/N]` as
+ * every other change asks. Only y or yes runs it; the action is sent an
+ * explicit confirm.
  */
 async function usersDelete(io: Io, p: Parsed): Promise<void> {
   const a = await resolveAccount(io, p.args[0]);
   const d = await io.get<DeletionPreview>(`/api/admin/users/${enc(a.id)}/deletion`);
   if (d.refusal) return io.print(d.refusal, "error");
-  const noun = confirmNoun(d);
-  const typed = await io.ask(d.lines, typeToConfirm(noun));
-  if (typed === null) return;
-  if (!confirmMatches(typed, d)) return io.print(NO_MATCH, "error");
-  report(io, await io.actions.deleteAccount({ userId: d.id, confirm: typed }));
+  const answer = await io.ask(d.lines, deleteQuestion(d));
+  if (answer === null) return;
+  if (!isYes(answer)) return io.print(CANCELLED, "muted");
+  report(io, await io.actions.deleteAccount({ userId: d.id, confirm: true }));
 }
 
 // Blocks ---------------------------------------------------------------------------------------

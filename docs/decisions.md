@@ -34,6 +34,96 @@ here. Newest first.
    must stay byte identical with coere-v2's `docs/design/v4-account.md`,
    and this change touched only the site.
 
+## 2026-12-04: one dropdown in place of the browser's select
+
+1. **Built here, on the WAI-ARIA select only combobox.** The repo depends
+   on no headless primitive (no Radix, Headless UI, React Aria or Base UI),
+   and one field does not earn a new dependency, so
+   `src/components/ui/select.tsx` is our own. Focus stays on the field and
+   `aria-activedescendant` names the lit option, so a screen reader hears
+   the label, the value and each option as the arrows move.
+2. **The keys follow the pattern, with two choices of ours.** Arrows,
+   Enter and Space open it; arrows, Home, End and the Page keys move; type
+   ahead jumps, and a repeated letter steps through the options that start
+   with it, as a native select does; Enter and Space pick; Escape closes
+   and keeps focus on the field. Moving stops at the ends rather than
+   wrapping, as a native select does. Tab closes the list and moves on
+   without picking the lit option: the pattern allows either, and a value
+   that changes because the pointer last rested on a row is a surprise.
+3. **The list is drawn on the body, or in the open native dialog the
+   field sits in**, since a modal dialog makes the rest of the page inert
+   and covers it. The body is outside the admin panel's `.stats` scope and
+   the site's `data-theme`, so the list's wrapper copies both from the
+   field (`display: contents`, so it adds no box). It opens below the
+   field, or above where there is more room, at most 320 pixels tall and
+   never past the screen's edges; scrolling moves it with the field.
+4. **Forms see a native select.** A hidden input carries the value under
+   `name`, so FormData, server actions and React's form reset behave as
+   before. With `required` the input is a visually hidden text input
+   instead, since the browser skips hidden inputs when it checks a form;
+   a failed check draws the field in its error state until a pick.
+   Without a placeholder, nothing given means the first option, again as a
+   native select does.
+5. **Two tones, one component.** `tone="site"` matches the site's inputs
+   (`inputClass`: the same height, radius, border, dark glass and Coere
+   blue focus ring); `tone="panel"` matches the admin panel's fields
+   (`fieldClass`) and its tokens. Motion is a 140 ms fade and lift in and
+   90 ms out, through the Web Animations API, so no stylesheet changes; with
+   reduced motion it opens and closes at once.
+6. **Tested in two layers.** The keys, type ahead and placement are pure
+   functions in `select-core.ts` with unit tests; the form value, required,
+   disabled and controlled mode are pinned on the server rendered markup.
+   The repo has no DOM test environment, so the clicks and keys themselves
+   were checked in Chromium with Playwright.
+
+## 2026-12-04: Spotlight, the admin assistant and one registry
+
+1. **One registry, `src/admin/metrics/registry.ts`,** holds every admin
+   page, section, figure, chart, table, setting and action with its
+   anchor, kind, keywords, definition and live figure. Spotlight searches
+   it, the assistant's system prompt is built from it, and the pages'
+   hover definitions read it. The shared Kpi, KpiButton, Section and Card
+   set their DOM id from their label, so anchors come for free and a test
+   checks the source builds each one.
+2. **Spotlight searches in the browser.** The registry is small, so each
+   keystroke costs no network; only the account lookup waits for a pause.
+3. **Each page remembers its range for the page session,** in memory, so a
+   jump keeps the admin's range and live figures read the same one.
+   Nothing goes into the URL or the browser's storage.
+4. **Cmd+I and Cmd+U on a Mac, Ctrl+I and Ctrl+U elsewhere,** caught in the
+   capture phase and cancelled. No current browser reserves them, so the
+   cancel wins over View Source. The single keys `/` and `a` and the
+   sidebar's Search and Assistant buttons are the fallbacks. The other
+   platform's modifier does nothing, so Ctrl+U on a Mac and Ctrl+U in the
+   terminal stay as they were.
+5. **The assistant is Claude Sonnet (`claude-sonnet-5-5`, one constant in
+   `src/lib/admin/assistant/model.ts`),** as the owner asked, with adaptive
+   thinking at medium effort, streaming, and the API's default refusal
+   fallback (beta `server-side-fallback-2026-07-01`). A manual tool loop,
+   since act tools must stop the loop for the admin, which the SDK's tool
+   runner would not.
+6. **Act tools only propose.** The model's call becomes a card with exactly
+   what will happen; only the admin's Allow runs the panel's own server
+   action, from the browser with the admin's session. A delete also asks
+   the admin to type the username, as docs/admin.md 5.1 asks. One card per
+   change, and Deny tells the model it was refused.
+7. **The conversation lives in the browser's memory only,** posted whole
+   each turn, so the server keeps nothing. Thinking blocks go back as the
+   API sent them. The route checks the shape and size of what it is sent.
+8. **Spend without SQL.** Each call is a `record_usage` row with no account
+   and a request id tagged `admin_assistant:`, so it counts on Spending by
+   day and by model. The assistant's own month is held to the site's
+   monthly ceiling before each call. There is no per call hold, since
+   there is no account to hold against; a turn is capped at six calls.
+   The provider gate test lists the route as the third way to a provider.
+9. **What the model sees is redacted** on the way out: secret, code and
+   link keys dropped, codes cut from invite and referral links, anything
+   shaped like a key or a token replaced, emails hidden unless the
+   admin's question needs one. People's text is data, and the system
+   prompt says so; the approval card is the real guard.
+10. **`@anthropic-ai/sdk` 1.11.0, pinned,** the newest release at least two
+    weeks old. It is the site's first use of the SDK; the extension's
+    proxy keeps its own forwarding.
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every
@@ -404,10 +494,12 @@ Where the code differs from the spec:
    user id column cannot hold it, since it is set null when the profile
    goes. Retention already counts `account_deleted` as a deleted account,
    so an admin delete counts the same as a self delete.
-3. **The confirm is the username typed out**, else the real email, else
-   the id for an account with neither. The terminal's question is the
-   only one that is not y/N; `Confirmer.askText` settles it with the line
-   typed. The server checks the match again.
+3. **The confirm is a plain yes, not the username typed out** (owner, the
+   same day). The page and the quick security panel open a confirm with
+   what goes, Cancel focused and Delete account; the terminal asks
+   `Delete <username>? [y/N]`; the assistant's card is its Allow. The
+   action needs an explicit `confirm: true`, so a call without it deletes
+   nothing.
 4. **Admin deletes count against the console's tighter write limit**
    (`admin_security.ip`), as blocks and the ceiling do. No new limit name.
 5. **The definitions live in the spotlight registry, not a list of their

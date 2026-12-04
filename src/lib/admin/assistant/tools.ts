@@ -247,7 +247,14 @@ async function readFigures(deps: AssistantDeps, i: Input): Promise<ToolOutcome> 
     case "growth": {
       const g = await deps.growth(range);
       if (g.needsMigration) return answer({ asOf, note: "The growth figures need migration 14." });
-      return answer({ asOf, range: g.range, summary: g.summary, funnel: g.funnel, timings: g.timings.slice(0, 12), sources: g.sources.slice(0, 12) });
+      return answer({
+        asOf,
+        range: g.range,
+        summary: g.summary,
+        funnel: g.funnel.map((f) => ({ step: f.step, label: f.label, value: f.value, shareOfPrevious: f.shareOfPrevious })),
+        timings: g.timings.filter((t) => t.ai === "all").map((t) => ({ kind: t.kind, runs: t.runs, avgMs: t.avgMs, p50Ms: t.p50Ms, p90Ms: t.p90Ms })),
+        sources: g.sources.slice(0, 12),
+      });
     }
     case "retention": {
       const r = await deps.retention(range);
@@ -408,9 +415,9 @@ export async function runTool(name: string, rawInput: unknown, deps: AssistantDe
           kind: "proposal",
           proposal: {
             title: `Delete the account ${who(preview)}`,
-            lines: [`Account ${who(preview)}, id ${preview.id}, plan ${preview.plan}.`, ...preview.lines, "This cannot be undone."],
+            lines: [...preview.lines, "This cannot be undone."],
             danger: true,
-            run: { kind: "delete_account", userId: preview.id, confirm: preview.confirmWord },
+            run: { kind: "delete_account", userId: preview.id },
             href: `/admin/users/${preview.id}`,
           },
         };

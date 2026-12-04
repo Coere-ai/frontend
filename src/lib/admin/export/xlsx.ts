@@ -40,11 +40,11 @@ export async function reportToXlsx(report: Report): Promise<Buffer> {
   wb.creator = "Coere admin";
   wb.created = new Date(report.generatedAt);
 
-  const about = wb.addWorksheet("About", { views: [{ state: "frozen", ySplit: 1 }] });
+  const about = wb.addWorksheet("About", { views: [{ state: "frozen", ySplit: 1 }], pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   about.columns = [
     { header: "Item", key: "a", width: 34 },
-    { header: "Value", key: "b", width: 60 },
-    { header: "Definition", key: "c", width: 90 },
+    { header: "Value", key: "b", width: 44 },
+    { header: "Definition", key: "c", width: 80 },
   ];
   about.getRow(1).font = { bold: true };
   about.getRow(1).fill = HEADER_FILL;
@@ -56,10 +56,16 @@ export async function reportToXlsx(report: Report): Promise<Buffer> {
   const defHead = about.addRow(["Figure", "Page", "Definition"]);
   defHead.font = { bold: true };
   for (const d of report.definitions) about.addRow([d.label, d.page, d.definition]);
+  about.getColumn(1).alignment = { vertical: "top" };
+  about.getColumn(2).alignment = { vertical: "top" };
   about.getColumn(3).alignment = { wrapText: true, vertical: "top" };
 
   for (const t of report.tables) {
-    const ws = wb.addWorksheet(t.sheet, { views: [{ state: "frozen", ySplit: 1 }] });
+    const ws = wb.addWorksheet(t.sheet, {
+      views: [{ state: "frozen", ySplit: 1 }],
+      // Printed, a sheet fits the page's width, landscape when it is wide, with its header on every page.
+      pageSetup: { orientation: t.columns.length > 8 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:1" },
+    });
     ws.columns = t.columns.map((c, i) => {
       const longest = Math.max(c.label.length, ...t.rows.slice(0, 200).map((r) => String(cellOf(r[i] ?? null, c).value ?? "").length));
       return { header: c.label, key: `c${i}`, width: Math.min(60, Math.max(10, longest + 2)) };

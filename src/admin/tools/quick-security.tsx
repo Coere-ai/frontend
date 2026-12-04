@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AdminResult } from "@/lib/admin/action";
-import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
+import { accountName, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { LookupAccount, LookupBlock, LookupPayload } from "@/lib/admin/lookup";
 import { ago, day } from "@/lib/dashboard/format";
 
@@ -21,8 +21,8 @@ import "./quick-security.css";
  * email, a name, a username, an account id or an IP address; arrows move
  * through the results and Enter opens what can be done: block or unblock
  * the account, block its last known address or network, lift a block, or
- * open its panel, or delete it. Every block asks first, here in the panel;
- * a delete shows what goes and asks for the username typed out. The changes
+ * open its panel, or delete it. Every change asks first, here in the panel,
+ * with Cancel focused; a delete first shows what goes. The changes
  * go through the Users and Security pages' own server actions.
  */
 
@@ -99,13 +99,11 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [reload, setReload] = useState(0);
   const [deletion, setDeletion] = useState<DeletionPreview | null>(null);
-  const [deleteTyped, setDeleteTyped] = useState("");
 
   const dialog = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const actList = useRef<HTMLUListElement>(null);
   const cancelBtn = useRef<HTMLButtonElement>(null);
-  const deleteField = useRef<HTMLInputElement>(null);
 
   const rows: Row[] = useMemo(() => {
     if (!found) return [];
@@ -147,7 +145,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
   }, [typed, reload]);
 
   useEffect(() => {
-    if (asking) (deleteField.current ?? cancelBtn.current)?.focus();
+    if (asking) cancelBtn.current?.focus();
     else if (picked) actList.current?.focus();
     else search.current?.focus();
   }, [asking, picked]);
@@ -163,7 +161,6 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
       setWorking(true);
       try {
         setDeletion(await getJson<DeletionPreview>(`/api/admin/users/${encodeURIComponent(a.account.id)}/deletion`));
-        setDeleteTyped("");
         setAsking(a);
       } catch (err) {
         setNotice({ ok: false, text: err instanceof Error ? err.message : "Could not read the account." });
@@ -175,7 +172,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
     setAsking(a);
   };
 
-  const deleteReady = asking?.kind === "delete" && deletion !== null && !deletion.refusal && confirmMatches(deleteTyped, deletion);
+  const deleteReady = asking?.kind === "delete" && deletion !== null && !deletion.refusal;
 
   const go = async () => {
     const a = asking;
@@ -185,7 +182,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
     if (a.kind === "delete") {
       if (!deleteReady || !deletion) return;
       setWorking(true);
-      r = await ACTIONS.deleteAccount({ userId: deletion.id, confirm: deleteTyped });
+      r = await ACTIONS.deleteAccount({ userId: deletion.id, confirm: true });
       setWorking(false);
       setAsking(null);
       setDeletion(null);
@@ -331,38 +328,18 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                 <div className="rounded-lg border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
                   {asking.kind === "delete" && deletion ? (
                     <>
-                      <ul className="space-y-1 text-[13px] leading-[1.5] text-[color:var(--color-ink)]">
+                      <p className="text-[14px] font-medium text-[color:var(--color-ink)]">Delete {accountName(deletion)}?</p>
+                      <ul className="mt-2 space-y-1 text-[13px] leading-[1.5] text-[color:var(--color-muted)]">
                         {deletion.lines.map((l) => (
                           <li key={l}>{l}</li>
                         ))}
+                        <li className="text-[color:var(--color-ink)]">This cannot be undone.</li>
                       </ul>
                       {deletion.refusal ? (
                         <p className="mt-3 text-[13px]" style={{ color: "var(--color-negative)" }}>
                           {deletion.refusal}
                         </p>
-                      ) : (
-                        <label className="mt-3 block text-[12px] text-[color:var(--color-muted)]">
-                          Type <span style={{ fontFamily: "var(--font-geist-mono), monospace", color: "var(--color-ink)" }}>{deletion.confirmWord}</span> to confirm
-                          <input
-                            ref={deleteField}
-                            value={deleteTyped}
-                            onChange={(e) => setDeleteTyped(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                void go();
-                              }
-                            }}
-                            aria-label={`Type the ${confirmNoun(deletion)} to confirm`}
-                            autoComplete="off"
-                            autoCapitalize="none"
-                            spellCheck={false}
-                            maxLength={320}
-                            className="mt-1.5 block h-9 w-full rounded-md border bg-[color:var(--color-raised)] px-2 text-[13px] text-[color:var(--color-ink)] outline-none"
-                            style={{ borderColor: "var(--color-border)" }}
-                          />
-                        </label>
-                      )}
+                      ) : null}
                     </>
                   ) : (
                     <p className="text-[14px] leading-[1.5] text-[color:var(--color-ink)]">{confirmText(asking, length)}</p>
@@ -392,7 +369,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                       className="rounded-lg border px-3 py-1.5 text-[13px] text-[color:var(--color-ink)] hover:bg-[color:var(--color-raised)]"
                       style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
                     >
-                      Cancel{asking.kind === "delete" ? null : <span className="text-[color:var(--color-muted-soft)]"> n</span>}
+                      Cancel <span className="text-[color:var(--color-muted-soft)]">n</span>
                     </button>
                     <button
                       type="button"
@@ -410,7 +387,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                             : asking.kind === "status" && asking.status === "active"
                               ? "Unblock"
                               : "Block"}
-                      {asking.kind === "delete" ? null : <span className="opacity-60"> y</span>}
+                      <span className="opacity-60"> y</span>
                     </button>
                   </div>
                 </div>

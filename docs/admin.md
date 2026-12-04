@@ -1,32 +1,53 @@
 # The admin panel's keyboard tools
 
-Two tools sit over every signed in page of `/admin`: a terminal and a
-quick security panel. Both only read and change what the panel's own
-pages already read and change. The pages themselves are described in
-docs/accounts.md section 9 and docs/security.md section 5.
+Four tools sit over every signed in page of `/admin`: Spotlight, the AI
+assistant, a terminal and a quick security panel. All of them only read
+and change what the panel's own pages already read and change. The pages
+themselves are described in docs/accounts.md section 9 and
+docs/security.md section 5.
 
 ## 1. Keys
 
 | Key | What it does |
 |---|---|
+| `Cmd+I` on a Mac, `Ctrl+I` elsewhere, or `/` | Opens Spotlight (section 9). |
+| `Cmd+U` on a Mac, `Ctrl+U` elsewhere, or `a` | Opens or closes the assistant (section 10). |
 | `t` | Opens the terminal. |
 | `s` | Opens the quick security panel. |
 | `?` | Shows the list of keys. |
 | `Esc` | Closes whichever is open. |
 
 A key counts only when the person is not typing: never while the focus is
-in a text field, a text area, a select or anything editable, never with
-Ctrl, Cmd or Alt held, never as a held key repeats, and never while a
-dialog is open. The rules are `src/admin/tools/hotkeys.ts`.
+in a text field, a text area, a select or anything editable, never as a
+held key repeats, and never while a dialog is open. A single key never
+counts with Ctrl, Cmd or Alt held. The two combinations count only with
+the platform's own command key (Cmd on a Mac, Ctrl elsewhere) and without
+Shift or Alt, so Ctrl+U in the terminal still deletes to the caret and
+Cmd+Shift+I still opens the browser's tools. Inside Spotlight, Cmd+I
+closes it; inside the assistant, Cmd+U closes it. The rules are
+`src/admin/tools/hotkeys.ts`.
 
-By mouse, the sidebar's foot has **Terminal**, **Security** and **Keys**,
-each with its key beside it, above Sign out. On a phone the top bar has
+The combinations are caught before the page sees them and cancelled
+(`preventDefault`). Ctrl+U is View Source in Chrome, Edge and Firefox on
+Windows and Linux, and none of them reserve it, so the page's cancel wins
+and the assistant opens instead (checked in Chromium with Playwright: the
+event arrives and is cancelled). Cmd+U and Cmd+I are not bound in Chrome
+on a Mac; Safari binds Cmd+I to mailing the page and lets a page cancel
+it, as web editors do with Cmd+S. Where a browser keeps a combination for
+itself all the same, the fallbacks are the single keys `/` and `a`, and
+the **Search** and **Assistant** buttons.
+
+By mouse, the sidebar's foot has **Search** and **Assistant**, then
+**Terminal**, **Security** and **Keys**, each with its key beside it,
+above Sign out. On a phone the top bar has Search, Ask (the assistant),
 Terminal and Security.
 
-Both tools load on first use (`next/dynamic`), so no admin page grows
-until a key opens one. Each is a dialog with a label. Focus stays inside
-it while it is open and goes back to where it was when it closes. The
-page behind does not scroll.
+Every tool loads on first use (`next/dynamic`), so no admin page grows
+until a key opens one. Spotlight, the terminal, the quick security panel
+and the keys list are dialogs with a label. Focus stays inside each while
+it is open and goes back to where it was when it closes, unless Spotlight
+jumped to a spot, which takes the focus. The page behind does not scroll.
+The assistant is a sidebar beside the page, not a dialog.
 
 ## 2. The terminal
 
@@ -69,7 +90,7 @@ Times are in the viewer's own time zone, written `2026-12-04 14:03`.
 
 Every command that changes something prints exactly what will change,
 then asks `Are you sure? [y/N]`. Only `y` or `yes` runs it. `users delete`
-asks for the username typed out instead (section 5). Enter on its
+names the account in its question: `Delete <username>? [y/N]`. Enter on its
 own, any other answer, Ctrl+C and Esc cancel, and the terminal says
 `Cancelled. Nothing changed.`
 
@@ -86,7 +107,7 @@ gives its usage and flags, and marks what asks first.
 | `users show <email\|id\|username>` | One account: plan and any free plan, status, organization, dates, devices, last address and its blocks, spend, tokens saved, memory, credit. | `GET /api/admin/lookup`, `GET /api/admin/users/<id>` |
 | `users plan <who> <plan>` | Moves an account to a plan. Asks first. | `setPlan` |
 | `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
-| `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Type the username to confirm:` and runs only on an exact match. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
+| `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Delete <username>? [y/N]`. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
@@ -149,8 +170,8 @@ The arrow keys move through the results and Enter opens what can be done:
   address, the /64 of an IPv6 one).
 - Lift any block that covers that address.
 - Open the account's panel.
-- Delete the account: the panel shows what goes and asks for the username
-  typed out, as the account page does (section 5).
+- Delete the account: the panel shows what goes and asks first, with
+  Cancel focused, as the account page does (section 5).
 
 For an address: block it, block its network, or lift a block on it.
 
@@ -208,12 +229,12 @@ action:
 - the quick security panel: Delete the account.
 
 Each first reads `GET /api/admin/users/<id>/deletion`, which answers what
-goes (one short line each), the word to type and whether the deletion
-would be refused. The admin types the account's username. An account with
-no username takes its email, and one with neither takes its id. The button
-reads Delete account and works only on an exact match; the terminal asks
-`Type the username to confirm:` and runs only on an exact match. The server
-checks the match again.
+goes (one short line each) and whether the deletion would be refused. The
+page opens a confirm dialog titled `Delete <username>?` with those lines,
+Cancel focused and a Delete account button; Esc or Cancel closes it. The
+quick security panel asks the same way (`y` goes ahead, `n` cancels). The
+terminal asks `Delete <username>? [y/N]` like every other change. Nothing
+is typed out. The action itself runs only with `confirm: true`.
 
 The deletion is the self service one, `deleteAccount` in
 `src/lib/account/delete-account.ts`, so an admin delete and a person's own
@@ -237,8 +258,8 @@ One server action, admin only:
 ```ts
 import { deleteAccount } from "@/app/(app)/admin/users/actions";
 
-// confirm: the account's username, else its real email, else its id.
-const r = await deleteAccount({ userId, confirm });
+// confirm must be true: the admin saw what goes and said yes.
+const r = await deleteAccount({ userId, confirm: true });
 // r: { ok: true, notice } | { ok: false, error }
 ```
 
@@ -247,8 +268,8 @@ From a client component, `ACTIONS.deleteAccount` in
 as `{ ok: false }`. Before calling it, read
 `GET /api/admin/users/<id>/deletion` (`DeletionPreview` in
 `src/lib/admin/account-deletion.ts`), show its `lines` to the admin and
-have them type `confirmWord`; `confirmMatches(typed, preview)` checks it
-the way the server does. Never fill in the confirm for the admin.
+send `confirm: true` only after the admin's own yes (the assistant's
+approval card's Allow). Never confirm for the admin.
 
 ## 6. Short pages, definitions on the label
 
@@ -312,7 +333,14 @@ so. Cohorts cover 26 weeks.
 
 | File | Holds |
 |---|---|
-| `src/admin/tools/admin-tools.tsx` | The keys, the mouse buttons, the keys list, and where the two tools mount. |
+| `src/admin/tools/admin-tools.tsx` | The keys, the mouse buttons, the keys list, and where the tools mount. |
+| `src/admin/metrics/registry.ts`, `anchor.ts` | Every page, section, figure, chart, table, setting and action, with its anchor, kind, keywords, definition and live figure (section 9.1). |
+| `src/admin/metrics/search.ts` | Spotlight's search, also the assistant's `search_admin`. Pure and tested. |
+| `src/admin/metrics/readers.ts`, `range-memory.ts`, `jump.ts` | Live figures, each page's remembered range, and going to a spot and lighting it. |
+| `src/admin/tools/spotlight.tsx` | Spotlight. |
+| `src/admin/assistant/` | The sidebar: its state (`store.ts`), the panel, the safe Markdown, and what Allow runs (`run-approved.ts`). |
+| `src/lib/admin/assistant/` | The route's side: the tools, the loop, the prompt, redaction, the conversation check, spend, and the model id (`model.ts`). |
+| `src/app/api/admin/assistant/route.ts` | `POST /api/admin/assistant`. |
 | `src/admin/tools/hotkeys.ts` | When a key counts. |
 | `src/admin/tools/quick-security.tsx` | The quick security panel. |
 | `src/admin/tools/server.ts` | The server actions both tools call, and the reader for the data routes. |
@@ -327,3 +355,149 @@ so. Cohorts cover 26 weeks.
 | `src/lib/admin/export/report.ts` | The export's tables, built from the readers' answers. Pure and tested. |
 | `src/lib/admin/export/xlsx.ts`, `pdf.ts`, `load.ts`, `src/app/api/admin/export/route.ts` | The two files, what they read, and the route. |
 | `src/admin/export-links.tsx` | Export PDF and Export spreadsheet on a page. |
+
+## 9. Spotlight
+
+`Cmd+I` (`Ctrl+I` off a Mac, or `/`) opens a floating search bar in the
+middle of the screen. Results change on every keystroke, grouped by the
+page they are on. Each row says what the thing is called, what kind of
+thing it is (page, section, figure, chart, table, setting or action), the
+page it is on and, when it has one, its live figure. The lit row also
+shows its short definition. Up and Down move, Enter goes, Esc closes.
+Before anything is typed it lists every page and the tools.
+
+It searches the registry (9.1) in the browser, so a keystroke costs no
+network. Each word of the query must match somewhere: in the label (which
+counts most), the keywords, the page's name or the definition. A word
+matches exactly, by its start, inside a word, with one typo (two for a
+word of seven letters or more), or by its letters in order. It also finds
+accounts by username, name, email, id or address through
+`GET /api/admin/lookup`, 250 ms after typing stops, and actions such as
+"block an address", "make an invite" and "open terminal".
+
+Going to a result opens its page with a client navigation, waits for the
+spot to render (the pages load their data first, up to 12 seconds),
+scrolls it into view and lights it with a calm outline in the brand blue
+that fades once over about two seconds. With less motion asked for, it
+does not scroll smoothly and the outline holds still, then goes. Each
+page remembers the range picked on it for the page session
+(`range-memory.ts`), so a jump lands on the range the admin chose last,
+and live figures read that same range.
+
+The field is a combobox with a listbox of options, grouped, and the lit
+option is its active descendant.
+
+### 9.1 The registry
+
+`src/admin/metrics/registry.ts` is the one list of every admin page,
+section, figure, chart, table, setting and action: id, label, page, path,
+DOM anchor, kind, keywords, a short definition and, where there is one,
+the live figure's reader, path and format. The pages' hover definitions
+read it too. Kpi, KpiButton, Section and Card set their DOM id from their
+own label (`anchor.ts`): `tile-` or `section-`, then the words before the
+first comma or bracket, so "Cost per model, this month" is
+`section-cost-per-model`. A title whose first words change passes its own
+id. The registry test checks that ids and anchors are unique and that the
+pages' source builds every anchor.
+
+A live figure loads only when a row that shows it is on screen, through
+the page's own admin data route at the page's range, once for every row
+that shares it, and is kept for a minute.
+
+## 10. The assistant
+
+`Cmd+U` (`Ctrl+U` off a Mac, or `a`) opens a sidebar on the right of the
+panel. It stays open, with its chat, while the admin moves between admin
+pages, and the page makes room for it on a wide screen. Ask it about any
+figure, where something is, or for a change. Answers stream in as Markdown
+drawn as React elements: raw HTML shows as text, and a link to a place in
+the panel is a button that goes there and lights the spot, as Spotlight
+does. Links anywhere else show as plain text. Each answer has Copy, and
+the header has Clear chat.
+
+The chat lives only in the page's memory: it survives moving between admin
+pages, is gone on reload, and is never kept in the browser's storage or on
+the server.
+
+### 10.1 On the server
+
+`POST /api/admin/assistant` takes the whole conversation and streams back
+one JSON event a line (`src/lib/admin/assistant/protocol.ts`). In order it
+checks: the admin session (a bare 404 without it, as every admin route),
+the caller's own origin, storage, `ANTHROPIC_API_KEY`, the admin write
+limit (`admin_action.ip`) and its own, `admin_assistant.ip` (20 turns a
+minute), then the conversation's shape and size.
+
+It calls Claude through the official SDK (`@anthropic-ai/sdk`) with the
+model in `src/lib/admin/assistant/model.ts`: `claude-sonnet-5-5`, adaptive
+thinking at medium effort, streaming, and the API's default refusal
+fallback. The loop is written out by hand: read tools run on the server
+and the round goes again, up to six rounds a turn. The system prompt is
+built once from the registry (every page and what it holds, with hrefs and
+definitions) and never changes by the day or the request, so it and the
+tools cache, and so does the conversation.
+
+### 10.2 Tools
+
+| Tool | What it does |
+|---|---|
+| `search_admin` | Searches the registry. |
+| `read_figures` | Statistics, activity, Growth, Retention, Spending, Limits, the security summary, Email, Users, Organizations or Interested, through the pages' own loaders, at a range. Money comes back in dollars. |
+| `lookup_accounts` | The lookup route's reader. |
+| `list_invites`, `list_referrals`, `list_blocks`, `security_events` | The Custom, Growth and Security lists. |
+| `open` | A link to a registry entry, a page or an account. |
+| `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite` | Changes. Each only makes a proposal (10.3). |
+
+Each answer is compact JSON, capped in size and in list length, after
+redaction (`redact.ts`): keys named like a secret, code or link are
+dropped, invite and referral links lose their code, anything shaped like a
+key or a token is replaced, and emails are hidden unless the tool was
+called with `include_emails`, which the prompt allows only when the
+admin's question is about an email address. Every tool input is checked
+before use, since inputs stream unchecked.
+
+### 10.3 Changes wait for Allow
+
+An act tool changes nothing. The route works out exactly what would happen
+(for a delete, from the deletion preview; for a block, the parsed address
+and its length) and stops the turn with a proposal. The sidebar shows it
+as a card with the account's username, the address or the invite, every
+effect, and Allow and Deny. A delete asks the admin to type the account's
+username first, as the account page does; the assistant never fills it in.
+
+Only Allow runs the change, and it runs the panel's own server action from
+the browser with the admin's session (`run-approved.ts`): `deleteAccount`,
+`setStatus`, `blockAddress`, `unblockAddress`, `revokeInvite`,
+`voidReferral`, `restoreReferral` or `createInvite`. Each checks the
+session again, counts against the admin write limits and logs as it does
+on its page. Deny runs nothing and tells the model the admin refused.
+There is one card per change and no way to allow several at once; the
+admin cannot ask something else while a card waits. Once every card of a
+turn is chosen, the results go back together and the answer goes on. The
+route logs each choice as the tool's name and allowed or denied, nothing
+more. A new invite's link shows on its card to copy; the model is told
+only that it was made.
+
+### 10.4 Spend
+
+Each call is metered through `record_usage` with no account and no device,
+kind `message`, and a request id tagged `admin_assistant:`, so it counts in
+the Spending page's totals, by day and by model. No SQL was added. Before
+each call the route adds up this UTC month's tagged rows and holds them to
+the site's monthly ceiling, the one every account has
+(`spend.monthly_ceiling`, $10 unless changed on Limits): when the
+assistant's own month reaches it, it says so and stops until the 1st. It
+does not take a per call hold as the extension's calls do, because it has
+no account to hold against; one turn can spend at most six calls of 16,000
+output tokens, under a dollar.
+
+### 10.5 What goes to Anthropic
+
+The question, the conversation so far, and what the tools read: mostly
+totals, and for an account its username, display name, plan, dates,
+devices and last address, and its email only when asked. Never keys,
+passwords, session cookies, invite codes or links, chats or memories.
+Text people wrote (usernames, display names, invite names and notes,
+goodbye notes, block reasons, email errors) is treated as data: the system
+prompt says so, and the approval step is the real guard. The privacy page
+says this under "What goes to coere.ai and on to Anthropic".

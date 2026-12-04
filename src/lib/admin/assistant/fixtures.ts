@@ -42,7 +42,7 @@ export function standIns(): AssistantDeps & { calls: string[] } {
       seen(`growth:${range}`, {
         range,
         grain: "day",
-        summary: { usersTotal: 42, newUsers: 7, referrals: { creditPaidMicros: 5_000_000 } },
+        summary: { usersTotal: 42, newUsers: 7, referrals: { creditPaidMicros: 5_000_000 }, tokens: { ai: 900, saved: 400, timeSavedSeconds: 7200 } },
         series: [],
         sources: [],
         funnel: [],
@@ -113,7 +113,6 @@ export function standIns(): AssistantDeps & { calls: string[] } {
         plan: "plus",
         liveDevices: 2,
         org: null,
-        confirmWord: "maya",
         lines: ["Its memory, chats and settings.", "Its 2 connected browsers."],
         refusal: null,
       }),

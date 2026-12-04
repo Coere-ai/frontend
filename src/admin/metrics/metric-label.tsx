@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import { REGISTRY } from "./registry";
 
@@ -21,13 +21,17 @@ export function useDefinition(anchor: string | null | undefined): string | undef
  * A figure's label that shows its definition on hover or focus, in a small
  * popover on the label itself. The label is focusable and names the
  * popover as its description, so a keyboard or a screen reader gets the
- * same words. With no definition it is plain text.
+ * same words. Hidden, it takes no room, so it never widens the page. With
+ * no definition it is plain text.
  */
 export function MetricLabel({ label, def }: { label: string; def?: string }) {
   const id = useId();
+  const [right, setRight] = useState(false);
   if (!def) return <>{label}</>;
+  // Opens toward the side with room, so it never runs off the screen.
+  const place = (el: HTMLElement) => setRight(el.getBoundingClientRect().left + 300 > window.innerWidth - 12);
   return (
-    <span className="group/def relative inline-block max-w-full">
+    <span className="group/def relative inline-block max-w-full" onPointerEnter={(e) => place(e.currentTarget)} onFocus={(e) => place(e.currentTarget)}>
       <span
         tabIndex={0}
         aria-describedby={id}
@@ -38,7 +42,7 @@ export function MetricLabel({ label, def }: { label: string; def?: string }) {
       <span
         role="tooltip"
         id={id}
-        className="pointer-events-none invisible absolute top-full left-0 z-30 mt-2 w-[min(18rem,80vw)] rounded-lg border px-3 py-2 text-left text-[12px] leading-[1.45] font-normal text-[color:var(--color-ink)] opacity-0 shadow-lg transition-opacity group-focus-within/def:visible group-focus-within/def:opacity-100 group-hover/def:visible group-hover/def:opacity-100"
+        className={`pointer-events-none absolute top-full z-30 mt-2 hidden w-[min(18rem,80vw)] rounded-lg border px-3 py-2 text-left text-[12px] leading-[1.45] font-normal text-[color:var(--color-ink)] shadow-lg group-focus-within/def:block group-hover/def:block ${right ? "right-0" : "left-0"}`}
         style={{ borderColor: "var(--color-border)", background: "var(--color-raised)" }}
       >
         {def}

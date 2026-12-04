@@ -10,6 +10,7 @@ test("every section is listed once, under one group, in the owner's groups", () 
       ["Overview", ["Statistics", "Analytics"]],
       ["People", ["Users", "Organizations", "Interested"]],
       ["Growth", ["Growth", "Retention", "Custom"]],
+      ["Requests", ["Inbox", "Access", "Hiring"]],
       ["Money", ["Spending", "Limits"]],
       ["Trust", ["Security", "Email"]],
       ["Site", ["Launch", "Database"]],
@@ -18,6 +19,12 @@ test("every section is listed once, under one group, in the owner's groups", () 
   const hrefs = ADMIN_SECTIONS.map((s) => s.href);
   assert.equal(new Set(hrefs).size, hrefs.length);
   assert.equal(new Set(ADMIN_SECTIONS.map((s) => s.id)).size, ADMIN_SECTIONS.length);
+});
+
+test("the Requests pages light their own rows", () => {
+  assert.equal(sectionFor("/admin/inbox")?.label, "Inbox");
+  assert.equal(sectionFor("/admin/access")?.label, "Access");
+  assert.equal(sectionFor("/admin/hiring")?.label, "Hiring");
 });
 
 test("the Email row points at the panel id email", () => {

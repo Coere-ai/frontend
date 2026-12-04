@@ -46,6 +46,8 @@ export interface ReportTable {
   page: ExportPage;
   /** A headline table: figures as tiles in the PDF. */
   headline?: boolean;
+  /** False for a table only the spreadsheet carries, such as each AI's timings. */
+  pdf?: boolean;
   columns: Column[];
   rows: Cell[][];
   charts?: ChartSpec[];
@@ -86,7 +88,9 @@ const HEADLINE_COLUMNS: Column[] = [
   { label: "Value", format: "text" },
   { label: "Detail", format: "text" },
 ];
-const fig = (label: string, value: CellValue, format: CellFormat, detail = ""): Cell[] => [label, typed(value, format), detail];
+/** A detail line's whole numbers get thousands separators; a date's digits stay as they are. */
+const grouped = (s: string) => s.replace(/(?<![-\d.])\d{4,}(?![-\d])/g, (n) => Number(n).toLocaleString("en-US"));
+const fig = (label: string, value: CellValue, format: CellFormat, detail = ""): Cell[] => [label, typed(value, format), grouped(detail)];
 
 // Growth ------------------------------------------------------------------------------------------
 
@@ -225,11 +229,7 @@ export function growthTables(g: GrowthPayload): ReportTable[] {
     ],
     rows: g.funnel.map((f) => [f.step, f.label, f.value, f.shareOfPrevious, f.ownCount ? "Yes" : "No"]),
   };
-  const timings: ReportTable = {
-    sheet: "Timings",
-    title: "Timings",
-    page: "growth",
-    columns: [
+  const timingColumns: Column[] = [
       { label: "Timing", format: "text" },
       { label: "AI", format: "text" },
       { label: "Runs", format: "count" },
@@ -242,9 +242,10 @@ export function growthTables(g: GrowthPayload): ReportTable[] {
       { label: "First builds", format: "count" },
       { label: "Characters a save", format: "count" },
       { label: "Share of source sent", format: "percent" },
-    ],
-    rows: g.timings.map((t) => [MEASURE_LABEL[t.kind] ?? t.kind, t.ai === "all" ? "Every AI" : t.ai, t.runs, t.avgMs, t.p50Ms, t.p90Ms, t.chats, t.failureShare, t.memoriesPerRun, t.firstBuilds, t.charsPerRun, t.compression]),
-  };
+  ];
+  const timingRow = (t: GrowthPayload["timings"][number]): Cell[] => [MEASURE_LABEL[t.kind] ?? t.kind, t.ai === "all" ? "Every AI" : t.ai, t.runs, t.avgMs, t.p50Ms, t.p90Ms, t.chats, t.failureShare, t.memoriesPerRun, t.firstBuilds, t.charsPerRun, t.compression];
+  const timings: ReportTable = { sheet: "Timings", title: "Timings, every AI", page: "growth", columns: timingColumns, rows: g.timings.filter((t) => t.ai === "all").map(timingRow) };
+  const timingsByAi: ReportTable = { sheet: "Timings by AI", title: "Timings by AI", page: "growth", pdf: false, columns: timingColumns, rows: g.timings.filter((t) => t.ai !== "all").map(timingRow) };
   const byAi: ReportTable = {
     sheet: "By AI site",
     title: "By AI site",
@@ -259,7 +260,7 @@ export function growthTables(g: GrowthPayload): ReportTable[] {
     ],
     rows: g.aiBreakdown.map((r) => [r.name, r.chatsSaved, r.memorySent, r.tokensSaved, r.chatSaveP50Ms, r.extractPerChatP50Ms]),
   };
-  return [headline, series, sources, funnel, timings, byAi];
+  return [headline, series, sources, funnel, timings, timingsByAi, byAi];
 }
 
 // Retention ---------------------------------------------------------------------------------------

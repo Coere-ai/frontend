@@ -23,7 +23,8 @@ export type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
 
 /** The changes the assistant can ask for, each run by the panel's own server action once the admin allows it. */
 export type ProposalRun =
-  | { kind: "delete_account"; userId: string; confirm: string }
+  /** The admin's Allow on the card is the confirm; the action is sent `confirm: true`. */
+  | { kind: "delete_account"; userId: string }
   | { kind: "set_account_status"; userId: string; status: "active" | "suspended" }
   | { kind: "block_address"; target: string; minutes: string; reason: string }
   | { kind: "unblock_address"; blockId: number }
