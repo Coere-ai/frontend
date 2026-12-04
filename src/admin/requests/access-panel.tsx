@@ -7,13 +7,16 @@ import { approveAccess, declineAccess } from "@/app/(app)/admin/access/actions";
 import type { AccessPayload } from "@/lib/admin/requests";
 import { ACCESS_STATUS_LABEL, DECIDED_BY_LABEL, inviteWord, searchRows, type AccessRow, type AccessStatus } from "@/lib/admin/requests-rows";
 import { ago, day } from "@/lib/dashboard/format";
+import { Disclosure, StatusDot, type DotTone } from "@/stats/panel/parts";
 import { Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
-import { CopyButton, Facts, NeedsMigration, quiet, SearchBox, Written } from "./parts";
+import { CopyButton, Facts, filterLabel, NeedsMigration, SearchBox, Written } from "./parts";
+
+const TONE: Record<AccessStatus, DotTone> = { pending: "accent", approved: "positive", declined: "muted" };
 
 type Filter = AccessStatus | "all";
 const FILTERS: { value: Filter; label: string }[] = [
@@ -37,7 +40,8 @@ function readMonths(raw: string): number | null | "bad" {
  * /admin/access: who asked for access, and the decision. Approve makes a
  * personal Coere Premium invite for each (Custom lists it) and emails the
  * link; Approve again sends the same link while it works, or a new one.
- * Decline sends nothing unless the box is ticked.
+ * Decline sends nothing unless the box is ticked. A row opens the
+ * request with its company, decision and invite.
  */
 export function AccessPanel() {
   const { data, error, reload } = useAdminData<AccessPayload>("/api/admin/access");
@@ -59,7 +63,6 @@ export function AccessPanel() {
   const opened = data?.rows.find((r) => r.id === openId) ?? null;
   const chosen = rows.filter((r) => picked.has(r.id));
   const counts = data?.counts ?? {};
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
 
   const toggle = (id: number) =>
     setPicked((p) => {
@@ -107,65 +110,63 @@ export function AccessPanel() {
       {data?.needsMigration ? <NeedsMigration /> : null}
       {opened ? <Opened row={opened} now={now} pending={action.pending} onApprove={() => approve([opened])} onDecline={() => decline([opened])} onClose={() => setOpenId(null)} /> : null}
 
-      <Card title="Decide" id="section-decide">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-40">
-            <Label htmlFor="access-months">Free for, in months</Label>
-            <input id="access-months" inputMode="numeric" placeholder="For good" value={months} onChange={(e) => setMonths(e.target.value)} className={fieldClass} style={fieldStyle} />
-          </div>
-          <Button strong type="button" disabled={action.pending || chosen.length === 0} onClick={() => approve(chosen)}>
-            Approve {chosen.length ? chosen.length : ""}
-          </Button>
-          <Button type="button" disabled={action.pending || chosen.length === 0} onClick={() => decline(chosen)}>
-            Decline {chosen.length ? chosen.length : ""}
-          </Button>
-          <label className="flex items-center gap-2 pb-1.5 text-[12px] text-[color:var(--color-muted)]">
-            <input type="checkbox" checked={declineEmail} onChange={(e) => setDeclineEmail(e.target.checked)} />
-            Send a short email when declining
-          </label>
-        </div>
-        <p className="mt-3 text-[12px] text-[color:var(--color-muted)]">Pick requests in the list. Each approval makes a personal invite on Custom: Coere Premium, one account, the link works 30 days.</p>
-        <div className="mt-2">
-          <Status text={action.message} />
-        </div>
-      </Card>
-
       <Section
         title="Access requests"
-        control={<Segmented value={filter} onChange={(v) => (setFilter(v as Filter), setPicked(new Set()))} options={FILTERS.map((f) => ({ value: f.value, label: `${f.label} ${f.value === "all" ? total : (counts[f.value] ?? 0)}` }))} />}
+        control={<Segmented value={filter} onChange={(v) => (setFilter(v as Filter), setPicked(new Set()))} options={FILTERS.map((f) => ({ value: f.value, label: filterLabel(f.label, f.value === "all" ? 0 : (counts[f.value] ?? 0), f.value === "pending") }))} />}
       >
         <div className="mb-3 flex flex-wrap items-center gap-4">
           <SearchBox value={query} onChange={setQuery} label="Search name, email or company" />
-          <label className="flex items-center gap-2 text-[12px] text-[color:var(--color-muted)]">
+          <label className="flex items-center gap-2 text-[13px] text-[color:var(--color-muted)]">
             <input type="checkbox" checked={allShownPicked} onChange={() => setPicked(allShownPicked ? new Set() : new Set(rows.slice(0, MAX_AT_ONCE).map((r) => r.id)))} />
             Pick all shown{rows.length > MAX_AT_ONCE ? ` (first ${MAX_AT_ONCE})` : ""}
           </label>
         </div>
+        {/* The decision for the picked requests: Approve and Decline in view, how long and whether to email behind More options. With nothing listed there is nothing to decide, so only its anchor stays. */}
+        <div id="section-decide" className={`admin-anchor space-y-3 ${rows.length ? "mb-4" : "hidden"}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button strong type="button" disabled={action.pending || chosen.length === 0} onClick={() => approve(chosen)}>
+              {chosen.length ? `Approve ${chosen.length}` : "Approve"}
+            </Button>
+            <Button type="button" disabled={action.pending || chosen.length === 0} onClick={() => decline(chosen)}>
+              {chosen.length ? `Decline ${chosen.length}` : "Decline"}
+            </Button>
+            <span className="text-[13px] text-[color:var(--color-muted)]">{chosen.length ? `${chosen.length} picked` : "Pick requests in the list"}</span>
+          </div>
+          <Disclosure summary="More options">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="w-40">
+                <Label htmlFor="access-months">Free for, in months</Label>
+                <input id="access-months" inputMode="numeric" placeholder="For good" value={months} onChange={(e) => setMonths(e.target.value)} className={fieldClass} style={fieldStyle} />
+              </div>
+              <label className="flex items-center gap-2 pb-1.5 text-[13px] text-[color:var(--color-muted)]">
+                <input type="checkbox" checked={declineEmail} onChange={(e) => setDeclineEmail(e.target.checked)} />
+                Send a short email when declining
+              </label>
+            </div>
+          </Disclosure>
+        </div>
+        <div className="mb-3">
+          <Status text={action.message} />
+        </div>
         <Table
-          head={["Name", "Email", "Status", "Asked", "Decided", ""]}
+          left={3}
+          head={["Name", "Email", "Status", "Asked"]}
           empty={query ? "Nothing matches that search." : filter === "pending" ? "No requests are waiting." : "No requests here yet."}
+          onRowClick={(i) => setOpenId(rows[i]?.id ?? null)}
           rows={rows.map((r) => [
-            <label key="name" className="flex min-w-[11rem] items-start gap-2.5">
-              <input type="checkbox" className="mt-1" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Pick ${r.name}`} />
-              <span>
-                {r.name}
-                {r.company ? <span className={quiet}>{r.company}</span> : null}
-              </span>
+            <label key="name" className="flex min-w-[11rem] items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
+              <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Pick ${r.name}`} />
+              <span title={r.company ?? undefined}>{r.name}</span>
             </label>,
-            r.email,
-            <span key="status" className="whitespace-nowrap">
-              {ACCESS_STATUS_LABEL[r.status]}
-              {r.invite ? <span className={quiet}>{inviteWord(r.invite, now)}</span> : null}
+            <span key="email" className="text-[color:var(--color-muted)]">
+              {r.email}
+            </span>,
+            <span key="status" title={r.invite ? inviteWord(r.invite, now) : undefined}>
+              <StatusDot tone={TONE[r.status]}>{ACCESS_STATUS_LABEL[r.status]}</StatusDot>
             </span>,
             <span key="asked" className="whitespace-nowrap">
               {ago(r.createdAt)}
             </span>,
-            <span key="decided" className="whitespace-nowrap">
-              {r.decidedAt ? day(r.decidedAt) : ""}
-            </span>,
-            <button key="open" type="button" className="text-[12px] text-[color:var(--color-ink)] underline decoration-[color:var(--color-muted-soft)] underline-offset-[3px]" onClick={() => setOpenId(r.id)}>
-              Open
-            </button>,
           ])}
         />
       </Section>
@@ -190,7 +191,7 @@ function Opened({ row, now, pending, onApprove, onDecline, onClose }: { row: Acc
         />
         <div>
           <p className="mb-1.5 text-[12px] text-[color:var(--color-muted)]">What they will use Coere for</p>
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
+          <div className="rounded-lg p-4" style={{ background: "var(--color-canvas-soft)" }}>
             <Written text={row.useCase ?? "Not given."} />
           </div>
         </div>

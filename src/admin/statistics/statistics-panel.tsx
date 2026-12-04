@@ -6,7 +6,8 @@ import { changeParts, RANGE_LABEL, type ActivityTotals, type RangeKey } from "@/
 import type { FlowKey } from "@/lib/admin/totals";
 import type { ActivityPayload, StatisticsPayload } from "@/lib/admin/types";
 import { bytes, compact, dollars } from "@/lib/dashboard/format";
-import { Kpi, Section, Table } from "@/stats/panel/ui";
+import { Disclosure } from "@/stats/panel/parts";
+import { Kpi, Section, StatList, Table } from "@/stats/panel/ui";
 
 import { RangeControl, useViewerZone, ZoneControl, type ZoneChoice } from "../activity/activity-controls";
 import { AiBreakdown } from "../activity/ai-breakdown";
@@ -59,20 +60,27 @@ const RANGED: Array<{ key: keyof ActivityTotals; label: string; money?: boolean 
   { key: "aiCostMicros", label: "AI spend", money: true },
 ];
 
+/** The figures in view; the rest of the range's totals wait under More figures. */
+const LEAD: Array<keyof ActivityTotals> = ["signUps", "chatsSaved", "aiCostMicros"];
+
 function ActivityTiles({ a }: { a: ActivityPayload }) {
   const range = RANGE_LABEL[a.range.key];
   const t = a.totals;
+  const tile = (r: (typeof RANGED)[number]) => <ChangeTile key={r.key} label={r.label} now={t[r.key]} before={a.before[r.key]} range={range} money={r.money} />;
   return (
-    <section aria-label="Totals">
+    <section aria-label="Totals" className="space-y-4">
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         <Kpi label="Accounts" value={compact(t.accounts)} line={`${compact(t.sharing)} sharing`} />
-        <Kpi label="Active today" value={compact(t.activeToday)} />
         <Kpi label="Active in 7 days" value={compact(t.active7d)} />
-        <Kpi label="Active in 30 days" value={compact(t.active30d)} />
-        {RANGED.map((r) => (
-          <ChangeTile key={r.key} label={r.label} now={t[r.key]} before={a.before[r.key]} range={range} money={r.money} />
-        ))}
+        {RANGED.filter((r) => LEAD.includes(r.key)).map(tile)}
       </div>
+      <Disclosure summary="More figures">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+          <Kpi label="Active today" value={compact(t.activeToday)} />
+          <Kpi label="Active in 30 days" value={compact(t.active30d)} />
+          {RANGED.filter((r) => !LEAD.includes(r.key)).map(tile)}
+        </div>
+      </Disclosure>
     </section>
   );
 }
@@ -112,32 +120,21 @@ function OldTotals({ s }: { s: StatisticsPayload }) {
   );
 }
 
-function Downloads({ range, tz }: { range: RangeKey; tz: string }) {
+/** The page's own CSV files, listed in its Export menu. */
+function csvFiles(range: RangeKey, tz: string) {
   const q = `range=${range}&tz=${encodeURIComponent(tz)}`;
-  const link = "rounded-lg border px-3 py-1.5 text-[13px] transition-colors hover:bg-[color:var(--color-raised)]";
-  const style = { borderColor: "var(--color-border)", background: "var(--color-canvas-soft)", color: "var(--color-ink)" };
-  return (
-    <Section title="Download CSV">
-      <div className="flex flex-wrap gap-2">
-        <a className={link} style={style} href={`/api/admin/activity/csv?table=days&${q}`} download>
-          Days
-        </a>
-        <a className={link} style={style} href={`/api/admin/activity/csv?table=breakdown&${q}`} download>
-          By AI and direction
-        </a>
-        <a className={link} style={style} href={`/api/admin/activity/csv?table=peak&${q}`} download>
-          Peak times
-        </a>
-      </div>
-    </Section>
-  );
+  return [
+    { key: "csv-days", text: "Days as CSV", href: `/api/admin/activity/csv?table=days&${q}` },
+    { key: "csv-breakdown", text: "By AI and direction as CSV", href: `/api/admin/activity/csv?table=breakdown&${q}` },
+    { key: "csv-peak", text: "Peak times as CSV", href: `/api/admin/activity/csv?table=peak&${q}` },
+  ];
 }
 
 /**
  * Statistics (docs/accounts.md 9 and 15): one range and one time zone for
  * the whole page, the tiles with their change on the range before, the year
- * graph, peak times, what moved where, the trends, the downloads, then what
- * the product holds now and the top lists. Every number is added up in the
+ * graph, peak times, what moved where and the trends, then what the
+ * product holds now and the top lists. The CSV files sit in Export. Every number is added up in the
  * database.
  */
 export function StatisticsPanel() {
@@ -165,7 +162,7 @@ export function StatisticsPanel() {
         <>
           <RangeControl value={range} onChange={setRange} />
           <ZoneControl value={zoneChoice} onChange={setZoneChoice} />
-          <ExportLinks page="statistics" range={range} />
+          <ExportLinks page="statistics" range={range} extra={a?.ready ? csvFiles(a.range.key, a.tz) : []} />
         </>
       }
     >
@@ -178,7 +175,6 @@ export function StatisticsPanel() {
               <PeakGrid title="Peak times" cells={a.peak} metrics={PEAK_METRICS} zone={a.tz} average />
               <AiBreakdown title="What moved where" rows={a.breakdown} rangeLabel={RANGE_LABEL[a.range.key]} />
               <TrendChart title="Trends by day" year={a.year} from={a.range.from} metrics={TREND_METRICS} />
-              <Downloads range={a.range.key} tz={a.tz} />
             </>
           ) : (
             <OldTotals s={s} />
@@ -197,18 +193,20 @@ function Holdings({ s }: { s: StatisticsPayload }) {
   return (
     <>
       <Section title="What the product holds">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5">
-          <Kpi label="Organizations" value={compact(t.organizations)} />
-          <Kpi label="Memories" value={level(t.memories)} />
-          <Kpi label="Chats in memory" value={level(t.chats)} />
-          <Kpi label="Storage" value={bytes(t.storageBytes)} />
-          <Kpi label="Tokens saved" value={compact(t.tokensSaved)} />
-          <Kpi label="Context imports" value={compact(t.contextImports)} />
-          <Kpi label="Transfers" value={compact(t.transfers)} />
-          <Kpi label="Extractions" value={compact(t.extractions)} />
-          <Kpi label="Cori chats" value={compact(t.coriChats)} />
-          <Kpi label="Actions" value={compact(t.actionRuns)} />
-        </div>
+        <StatList
+          items={[
+            { label: "Organizations", value: compact(t.organizations) },
+            { label: "Memories", value: level(t.memories) },
+            { label: "Chats in memory", value: level(t.chats) },
+            { label: "Storage", value: bytes(t.storageBytes) },
+            { label: "Tokens saved", value: compact(t.tokensSaved) },
+            { label: "Context imports", value: compact(t.contextImports) },
+            { label: "Transfers", value: compact(t.transfers) },
+            { label: "Extractions", value: compact(t.extractions) },
+            { label: "Cori chats", value: compact(t.coriChats) },
+            { label: "Actions", value: compact(t.actionRuns) },
+          ]}
+        />
       </Section>
       <div className="grid gap-8 lg:grid-cols-2">
         <Section title="Top accounts by tokens saved">

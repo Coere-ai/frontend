@@ -5,14 +5,15 @@ import { LIMIT_KINDS, type LimitKind } from "@/lib/admin/limit-input";
 import { dollarField } from "@/lib/admin/money";
 import type { LimitsPayload } from "@/lib/admin/types";
 import { whole } from "@/lib/dashboard/format";
-import { Table } from "@/stats/panel/ui";
+import { Disclosure } from "@/stats/panel/parts";
+import { Section, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
 
-import { PlanLimitsCard } from "./plan-limits-card";
+import { PlanLimitsTable } from "./plan-limits-card";
 
 export const LIMIT_NAMES: Record<LimitKind, string> = {
   daily: "Daily limit",
@@ -36,15 +37,13 @@ export function LimitsPanel() {
       {data ? (
         <>
           <CeilingCard data={data} reload={reload} />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <EveryPlanCard data={data} reload={reload} />
-            <OverridesCard data={data} reload={reload} />
-          </div>
-          <div id="section-plan-limits" className="admin-anchor grid gap-4 lg:grid-cols-3">
-            {data.plans.map((plan) => (
-              <PlanLimitsCard key={plan.id} plan={plan} reload={reload} />
-            ))}
-          </div>
+          <PlanLimitsTable plans={data.plans} reload={reload} />
+          <OverridesCard data={data} reload={reload} />
+          <Disclosure summary="More options">
+            <div className="max-w-2xl">
+              <EveryPlanCard data={data} reload={reload} />
+            </div>
+          </Disclosure>
         </>
       ) : null}
     </AdminPanel>
@@ -71,11 +70,9 @@ function CeilingCard({ data, reload }: { data: LimitsPayload; reload: () => void
         </Button>
       </form>
       {ceiling.enforced ? (
-        <>
-          <p className="mt-2 text-[12px] text-[color:var(--color-muted)]">
-            {whole(ceiling.reached)} {ceiling.reached === 1 ? "account" : "accounts"} at the ceiling this month.
-          </p>
-        </>
+        <p className="mt-3 text-[13px] text-[color:var(--color-muted)]">
+          {whole(ceiling.reached)} {ceiling.reached === 1 ? "account" : "accounts"} at the ceiling this month
+        </p>
       ) : (
         <p className="mt-2 text-[12px] text-[color:var(--color-ink)]">Off until migration 20261203200000_spend_cap runs.</p>
       )}
@@ -122,19 +119,21 @@ function OverridesCard({ data, reload }: { data: LimitsPayload; reload: () => vo
     if (window.confirm(`Clear the ${what} on ${n} ${n === 1 ? "account" : "accounts"}? Each then follows its plan's ${what}.`)) run(() => clearOverrides(kind, true));
   };
   return (
-    <Card title="Accounts with their own limits">
+    <Section title="Accounts with their own limits">
       <Table
         head={["Limit", "Accounts", ""]}
         empty="No limits."
         rows={LIMIT_KINDS.map((kind) => [
           LIMIT_NAMES[kind],
           whole(data.overrides[kind]),
-          <Button key="clear" type="button" disabled={pending || data.overrides[kind] === 0} onClick={() => clear(kind)}>
-            Clear all
-          </Button>,
+          data.overrides[kind] > 0 ? (
+            <Button key="clear" type="button" disabled={pending} onClick={() => clear(kind)}>
+              Clear all
+            </Button>
+          ) : null,
         ])}
       />
       <Status text={message} />
-    </Card>
+    </Section>
   );
 }

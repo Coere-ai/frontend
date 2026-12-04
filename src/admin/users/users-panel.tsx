@@ -6,8 +6,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { PeopleSort, PeopleWindow } from "@/lib/admin/activity";
 import type { PersonRow, UsersPayload } from "@/lib/admin/types";
-import { ago, bytes, compact, day, dollars, whole } from "@/lib/dashboard/format";
-import { headCellClass, Kpi, Section, Segmented } from "@/stats/panel/ui";
+import { ago, compact, day, dollars, whole } from "@/lib/dashboard/format";
+import { StatusDot } from "@/stats/panel/parts";
+import { bodyCellClass, EmptyCard, headCellClass, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { fieldClass, fieldStyle } from "../controls";
@@ -23,32 +24,30 @@ interface Column {
   cell: (r: PersonRow, window: PeopleWindow) => React.ReactNode;
 }
 
+/**
+ * Five columns that answer who is using Coere and how much, each on one
+ * line. Plan, devices, memory and the rest live on the account's own page,
+ * one click away.
+ */
 const COLUMNS: Column[] = [
   {
     label: "Person",
     cell: (r) => (
-      // The username and display name name the person; the placeholder email is never shown.
-      <span>
+      // The username names the person; the placeholder email is never shown.
+      <span className="inline-flex items-center gap-2">
         <Link href={`/admin/users/${r.id}`} onClick={(e) => e.stopPropagation()} className="underline-offset-2 hover:underline">
           {r.username ?? "No username"}
         </Link>
-        {r.displayName ? <span className="block text-[color:var(--color-muted)]">{r.displayName}</span> : null}
-        {r.org ? <span className="block text-[color:var(--color-muted)]">{`${r.org.name} (${r.org.role})`}</span> : null}
+        {r.status === "suspended" ? <StatusDot tone="negative">Suspended</StatusDot> : null}
+        {r.displayName ? <span className="hidden truncate text-[color:var(--color-muted-soft)] xl:inline">{r.displayName}</span> : null}
       </span>
     ),
   },
-  { label: "Chats saved", sort: "chats", cell: (r) => (r.shareUsage ? compact(r.chatsSaved) : "Not shared") },
-  { label: "Tokens moved", sort: "tokens", cell: (r) => (r.shareUsage ? compact(r.tokensSent) : "Not shared") },
+  { label: "Chats saved", sort: "chats", cell: (r) => (r.shareUsage ? compact(r.chatsSaved) : <span className="text-[color:var(--color-muted-soft)]">Not shared</span>) },
+  { label: "Tokens moved", sort: "tokens", cell: (r) => (r.shareUsage ? compact(r.tokensSent) : <span className="text-[color:var(--color-muted-soft)]">Not shared</span>) },
   { label: "AI spend", sort: "spend", cell: (r) => dollars(r.periodCostMicros) },
   { label: "Last active", sort: "last_active", cell: (r) => (r.lastSeenAt ? ago(r.lastSeenAt) : "Never") },
   { label: "Joined", sort: "joined", cell: (r) => day(r.createdAt) },
-  { label: "Usage statistics", cell: (r) => (r.shareUsage ? "Shared" : "Off") },
-  { label: "Plan", cell: (r) => r.plan },
-  { label: "Status", cell: (r) => r.status },
-  { label: "Devices", cell: (r) => whole(r.devices) },
-  { label: "Month cost", cell: (r) => dollars(r.monthCostMicros) },
-  { label: "First build", cell: (r) => (r.firstBuildAt ? `Used ${day(r.firstBuildAt)}` : "Free") },
-  { label: "Memory", cell: (r) => (r.memoryBytes ? bytes(r.memoryBytes) : "") },
 ];
 
 const SORT_NAME: Record<PeopleSort, string> = { chats: "chats saved", tokens: "tokens moved", spend: "AI spend", last_active: "last active", joined: "joined" };
@@ -58,7 +57,8 @@ const SORT_NAME: Record<PeopleSort, string> = { chats: "chats saved", tokens: "t
  * keeps usernames that start with what is typed; a column header sorts by
  * it, highest first; the window switch reads the numbers over all time or
  * the last 30 days. Next and Back walk the pages. A row opens the account,
- * where the plan, limits, suspend, revoke and password actions live.
+ * where the plan, status, devices, memory, limits, suspend, revoke and
+ * password actions live.
  */
 export function UsersPanel() {
   const router = useRouter();
@@ -149,8 +149,8 @@ export function UsersPanel() {
             ) : null}
             {rows.length ? (
               // relative keeps the headers' screen reader words inside the box that scrolls, not the page.
-              <div className="relative overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-                <table className="w-full text-[12.5px] whitespace-nowrap">
+              <div className="relative overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+                <table className="w-full text-[13px] whitespace-nowrap">
                   <thead>
                     <tr>
                       {COLUMNS.map((c, i) => {
@@ -163,8 +163,13 @@ export function UsersPanel() {
                             className={`${headCellClass} ${i === 0 ? "text-left" : "text-right"}`}
                           >
                             {c.sort && data.ready ? (
-                              <button type="button" onClick={() => pick(c.sort!)} className={`transition-colors ${on ? "text-[color:var(--color-ink)] underline underline-offset-4" : "hover:text-[color:var(--color-ink)]"}`}>
+                              <button type="button" onClick={() => pick(c.sort!)} className={`inline-flex items-center gap-1 transition-colors ${on ? "text-[color:var(--color-ink)]" : "hover:text-[color:var(--color-ink)]"}`}>
                                 {c.label}
+                                {on ? (
+                                  <svg aria-hidden width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="m6 9 6 6 6-6" />
+                                  </svg>
+                                ) : null}
                                 <span className="sr-only">{on ? ", sorted highest first" : ", sort by this"}</span>
                               </button>
                             ) : (
@@ -184,7 +189,7 @@ export function UsersPanel() {
                         onClick={() => router.push(`/admin/users/${r.id}`)}
                       >
                         {COLUMNS.map((c, i) => (
-                          <td key={c.label} className={`px-3 py-2 ${i === 0 ? "text-left" : "text-right tabular-nums"}`} style={{ color: "var(--color-ink)" }}>
+                          <td key={c.label} className={`${bodyCellClass} ${i === 0 ? "text-left" : "text-right tabular-nums"}`} style={{ color: "var(--color-ink)" }}>
                             {c.cell(r, data.window)}
                           </td>
                         ))}
@@ -194,17 +199,15 @@ export function UsersPanel() {
                 </table>
               </div>
             ) : (
-              <p className="rounded-xl border px-3 py-6 text-center text-[12.5px] text-[color:var(--color-muted)]" style={{ borderColor: "var(--color-border)" }}>
-                {query ? "No username starts with that." : "No accounts yet."}
-              </p>
+              <EmptyCard>{query ? "No username starts with that." : "No accounts yet."}</EmptyCard>
             )}
             <nav aria-label="Pages" className="mt-3 flex items-center gap-2">
               <button
                 type="button"
                 disabled={trail.length < 2}
                 onClick={() => setTrail(backTrail)}
-                className="rounded-md border px-2.5 py-1.5 text-[12px] disabled:opacity-50"
-                style={{ borderColor: "var(--color-border)", color: "var(--color-ink)" }}
+                className="h-8 rounded-lg border px-3 text-[13px] transition-colors hover:bg-[color:var(--color-raised)] disabled:opacity-50"
+                style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)", color: "var(--color-ink)" }}
               >
                 Back
               </button>
@@ -212,8 +215,8 @@ export function UsersPanel() {
                 type="button"
                 disabled={!data.next || !current}
                 onClick={() => setTrail((t) => nextTrail(t, data.next, current))}
-                className="rounded-md border px-2.5 py-1.5 text-[12px] disabled:opacity-50"
-                style={{ borderColor: "var(--color-border)", color: "var(--color-ink)" }}
+                className="h-8 rounded-lg border px-3 text-[13px] transition-colors hover:bg-[color:var(--color-raised)] disabled:opacity-50"
+                style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)", color: "var(--color-ink)" }}
               >
                 Next
               </button>

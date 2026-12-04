@@ -6,6 +6,7 @@ import { sendCheckEmail } from "@/app/(app)/admin/email/actions";
 import { savePostalAddress } from "@/app/(app)/admin/email/campaign-actions";
 import type { EmailPayload } from "@/lib/admin/email";
 import type { StudioPayload } from "@/lib/email/campaign/studio";
+import { Disclosure, StatusDot } from "@/stats/panel/parts";
 import { Segmented, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
@@ -61,21 +62,28 @@ function tabFromLocation(): Tab {
   return SETUP_ANCHORS.includes(hash) ? "setup" : "outbound";
 }
 
-/** How the site sends email, in one plain paragraph. */
+/** How the site sends email, as one status line. */
 function SetupLine({ setup }: { setup: EmailPayload["setup"] }) {
+  const line = "text-[13px] text-[color:var(--color-ink)]";
   if (setup.mode === "resend") {
     return (
-      <p className="text-[13px] text-[color:var(--color-ink)]">
-        Sending through Resend from {setup.from}. {setup.webhook ? "Deliveries, opens, clicks, bounces and spam reports come back from Resend." : "Set RESEND_WEBHOOK_SECRET to see deliveries, opens and bounces here."}
+      <p className={line}>
+        <StatusDot tone={setup.webhook ? "positive" : "warning"}>
+          {setup.webhook ? `Sending through Resend from ${setup.from}` : `Sending through Resend from ${setup.from}. Set RESEND_WEBHOOK_SECRET to see deliveries here.`}
+        </StatusDot>
       </p>
     );
   }
   if (setup.mode === "sink") {
-    return <p className="text-[13px] text-[color:var(--color-ink)]">This is a local run: emails are kept in a local folder and never sent.</p>;
+    return (
+      <p className={line}>
+        <StatusDot tone="warning">Local run: emails stay in a local folder</StatusDot>
+      </p>
+    );
   }
   return (
-    <p role="note" className="text-[13px] text-[color:var(--color-ink)]">
-      Email is not set up. Set {setup.missing.join(" and ")} and deploy again. Until then sign up is closed, and sign in works with the password alone.
+    <p role="note" className={line}>
+      <StatusDot tone="negative">{`Email is not set up. Set ${setup.missing.join(" and ")} and deploy again. Until then sign up is closed.`}</StatusDot>
     </p>
   );
 }
@@ -110,7 +118,6 @@ function PostalAddress({ studio, reload }: { studio: StudioPayload | null; reloa
         action.run(() => savePostalAddress(text));
       }}
     >
-      <p className={muted}>Every campaign email ends with it, as the US CAN-SPAM Act and similar laws ask. A street address, a PO box or a registered mailbox all count.</p>
       <div>
         <Label htmlFor="postal">Postal address, on one line</Label>
         <input id="postal" name="postal" key={studio?.postalAddress ?? ""} defaultValue={studio?.postalAddress ?? ""} maxLength={300} className={fieldClass} style={fieldStyle} />
@@ -219,17 +226,14 @@ export function EmailPanel() {
           {tab === "setup" ? (
             <div className="space-y-6">
               <SetupLine setup={data.setup} />
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card title="Postal address">
+              <div className="grid items-start gap-4 lg:grid-cols-2">
+                <Card title="Postal address" def="Every campaign email ends with it, as the US CAN-SPAM Act and similar laws ask. A street address, a PO box or a registered mailbox all count.">
                   <PostalAddress studio={studio.data} reload={studio.reload} />
-                </Card>
-                <Card title="Resend settings">
-                  <ResendSettings />
                 </Card>
                 <Card title="Sending domains">
                   <Domains domains={data.domains} />
                 </Card>
-                <Card title="Send a check email">
+                <Card title="Send a check email" def="Sends a short email to the address you type, so you can see sending work from start to end.">
                   <form
                     className="space-y-3"
                     onSubmit={(e) => {
@@ -238,7 +242,6 @@ export function EmailPanel() {
                       action.run(() => sendCheckEmail(form));
                     }}
                   >
-                    <p className={muted}>Sends a short email to the address you type, so you can see sending work from start to end.</p>
                     <div>
                       <Label htmlFor="check-to">Your email</Label>
                       <input id="check-to" name="to" type="email" autoComplete="email" required maxLength={254} className={fieldClass} style={fieldStyle} />
@@ -250,6 +253,9 @@ export function EmailPanel() {
                   </form>
                 </Card>
               </div>
+              <Disclosure summary="Resend settings" id="section-resend-settings">
+                <ResendSettings />
+              </Disclosure>
             </div>
           ) : null}
         </div>

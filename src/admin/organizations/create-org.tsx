@@ -7,7 +7,7 @@ import { createOrganization } from "@/app/(app)/admin/organizations/actions";
 import { Select } from "@/components/ui/select";
 import type { PlanRow } from "@/lib/admin/types";
 
-import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
+import { Button, fieldClass, fieldStyle, Label, Status } from "../controls";
 
 /**
  * Making an organization, which only the operator does: a name, a plan
@@ -27,8 +27,8 @@ export function CreateOrg({ plans }: { plans: PlanRow[] }) {
     });
 
   return (
-    <Card title="Create an organization">
-      <form action={submit} className="grid gap-3 md:grid-cols-[2fr_1fr_2fr_auto] md:items-end">
+    <div>
+      <form action={submit} className="grid max-w-4xl gap-3 md:grid-cols-[2fr_1fr_2fr_auto] md:items-end">
         <div>
           <Label htmlFor="org-name">Name</Label>
           <input id="org-name" name="name" required maxLength={80} autoComplete="off" className={fieldClass} style={fieldStyle} />
@@ -48,6 +48,6 @@ export function CreateOrg({ plans }: { plans: PlanRow[] }) {
       <div className="mt-2">
         <Status text={message} />
       </div>
-    </Card>
+    </div>
   );
 }

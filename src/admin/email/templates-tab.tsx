@@ -12,6 +12,7 @@ import { VARIABLES } from "@/lib/email/campaign/variables";
 import type { StudioPayload } from "@/lib/email/campaign/studio";
 import { ago } from "@/lib/dashboard/format";
 import { Select } from "@/components/ui/select";
+import { MoreMenu } from "@/stats/panel/parts";
 import { Segmented } from "@/stats/panel/ui";
 
 import { Button, fieldClass, fieldStyle, Label, Status } from "../controls";
@@ -199,7 +200,7 @@ export function TemplatesTab({ studio, onSendTemplate }: { studio: StudioPayload
           </section>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+        <div className="flex flex-wrap items-end gap-3 border-t pt-4" style={{ borderColor: "var(--color-rule-subtle)" }}>
           {readOnly ? (
             <p className={muted}>The site sends this email on its own. It changes with the code, in src/lib/email/templates.ts.</p>
           ) : (
@@ -229,20 +230,28 @@ export function TemplatesTab({ studio, onSendTemplate }: { studio: StudioPayload
                   Send check
                 </Button>
                 {draft.id ? (
-                  <Button type="button" disabled={busy} onClick={() => {
-                    if (!window.confirm(`Delete the template ${draft.name}? Campaigns already sent keep their own copy.`)) return;
-                    void run(() => deleteTemplate(draft.id), (r) => {
-                      if (r.ok) {
-                        const d = fromStarter(0);
-                        setDraft(d);
-                        setSaved(JSON.stringify(d));
-                        setPicked("new");
-                        list.reload();
-                      }
-                    });
-                  }}>
-                    Delete
-                  </Button>
+                  <MoreMenu
+                    label="Template: more"
+                    items={[
+                      {
+                        label: "Delete the template",
+                        danger: true,
+                        disabled: busy,
+                        onSelect: () => {
+                          if (!window.confirm(`Delete the template ${draft.name}? Campaigns already sent keep their own copy.`)) return;
+                          void run(() => deleteTemplate(draft.id), (r) => {
+                            if (r.ok) {
+                              const d = fromStarter(0);
+                              setDraft(d);
+                              setSaved(JSON.stringify(d));
+                              setPicked("new");
+                              list.reload();
+                            }
+                          });
+                        },
+                      },
+                    ]}
+                  />
                 ) : null}
               </div>
             </>
@@ -256,7 +265,6 @@ export function TemplatesTab({ studio, onSendTemplate }: { studio: StudioPayload
           <Segmented value={tool} onChange={setTool} options={TOOLS} />
           {tool === "images" ? (
             <div className="space-y-2">
-              <p className={muted}>Pictures served from www.coere.ai/email, drawn at twice their size for sharp screens. Insert puts an image tag with its size and alt text where the cursor is.</p>
               <ImageBank onInsert={readOnly ? undefined : (tag) => editor.current?.insert(tag)} />
             </div>
           ) : null}

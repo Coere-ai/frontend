@@ -7,7 +7,9 @@ import { fieldName, LIMIT_KINDS, type LimitKind } from "@/lib/admin/limit-input"
 import { dollarField } from "@/lib/admin/money";
 import type { PlanRow } from "@/lib/admin/types";
 
-import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
+import { Section } from "@/stats/panel/ui";
+
+import { Button, fieldClass, fieldStyle, Status } from "../controls";
 import { definitionOf } from "../metrics/registry";
 import { useAction } from "../use-action";
 
@@ -20,14 +22,39 @@ const saved = (plan: PlanRow): Record<LimitKind, number | null> => ({
   lifetime: plan.lifetimeLimitMicros,
 });
 
+const COLUMNS: Record<LimitKind, string> = { daily: "Daily", first_build: "First build", monthly: "Monthly", lifetime: "Lifetime" };
+const GRID = "grid min-w-[640px] grid-cols-[minmax(7rem,1fr)_repeat(4,minmax(0,8.5rem))_5.5rem] items-center gap-3";
+
 /**
- * One plan's four limits in dollars and cents. The daily limit may be blank,
- * meaning off, and the lifetime limit blank, meaning none; the first build
- * and monthly limits must be amounts. The card says whether what
- * is typed is saved, and the form starts again from the saved values after
- * each save, so what it shows is what applies.
+ * Every plan's four limits in one table, a plan a row, in dollars and
+ * cents. The daily limit may be blank, meaning off, and the lifetime limit
+ * blank, meaning none; the first build and monthly limits must be amounts.
  */
-export function PlanLimitsCard({ plan, reload }: { plan: PlanRow; reload: () => void }) {
+export function PlanLimitsTable({ plans, reload }: { plans: PlanRow[]; reload: () => void }) {
+  return (
+    <Section title="Plan limits" id="section-plan-limits" def={definitionOf("limits.section-plan-limits")}>
+      <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+        <div className={`${GRID} px-4 py-2.5 text-[12px] text-[color:var(--color-muted)]`} aria-hidden>
+          <span>Plan</span>
+          {LIMIT_KINDS.map((k) => (
+            <span key={k}>{`${COLUMNS[k]}, $`}</span>
+          ))}
+          <span />
+        </div>
+        {plans.map((plan) => (
+          <PlanRowForm key={plan.id} plan={plan} reload={reload} />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * One plan's row. Save lights up once something is typed, and the form
+ * starts again from the saved values after each save, so what it shows is
+ * what applies.
+ */
+function PlanRowForm({ plan, reload }: { plan: PlanRow; reload: () => void }) {
   const { run, pending, message } = useAction(reload);
   const [dirty, setDirty] = useState(false);
   const values = saved(plan);
@@ -41,33 +68,30 @@ export function PlanLimitsCard({ plan, reload }: { plan: PlanRow; reload: () => 
     });
 
   return (
-    <Card title={`${plan.name} plan`} def={definitionOf("limits.section-plan-limits")}>
-      <form key={key} action={save} onChange={() => setDirty(true)} className="space-y-3">
-        <div className="grid grid-cols-2 gap-2">
-          {LIMIT_KINDS.map((kind) => (
-            <div key={kind}>
-              <Label htmlFor={`${plan.id}-${kind}`}>{FIELD_LABELS[kind]}</Label>
-              <input
-                id={`${plan.id}-${kind}`}
-                name={fieldName(kind)}
-                inputMode="decimal"
-                required={kind === "first_build" || kind === "monthly"}
-                defaultValue={dollarField(values[kind])}
-                placeholder={kind === "lifetime" ? "None" : kind === "daily" ? "Off" : undefined}
-                className={fieldClass}
-                style={fieldStyle}
-              />
-            </div>
-          ))}
-        </div>
-        <div className="flex items-center gap-3">
+    <div className="border-t px-4 py-3" style={{ borderColor: "var(--color-rule-subtle)" }}>
+      <form key={key} action={save} onChange={() => setDirty(true)} className={GRID} aria-label={`${plan.name} plan`}>
+        <span className="text-[13px] text-[color:var(--color-ink)]">{plan.name}</span>
+        {LIMIT_KINDS.map((kind) => (
+          <input
+            key={kind}
+            id={`${plan.id}-${kind}`}
+            aria-label={`${plan.name} plan, ${FIELD_LABELS[kind]}`}
+            name={fieldName(kind)}
+            inputMode="decimal"
+            required={kind === "first_build" || kind === "monthly"}
+            defaultValue={dollarField(values[kind])}
+            placeholder={kind === "lifetime" ? "None" : kind === "daily" ? "Off" : undefined}
+            className={`${fieldClass} tabular-nums`}
+            style={fieldStyle}
+          />
+        ))}
+        <span className="text-right">
           <Button strong disabled={pending || !dirty}>
-            Save
+            {pending ? "Saving" : "Save"}
           </Button>
-          <span className="text-[12px] text-[color:var(--color-muted)]">{pending ? "Saving" : dirty ? "Not saved yet" : "Saved"}</span>
-        </div>
+        </span>
       </form>
       <Status text={message} />
-    </Card>
+    </div>
   );
 }

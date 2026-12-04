@@ -8,6 +8,7 @@ import { CONFIRM_OVER, CONFIRM_WORD, type AudienceSpec, type WaitlistList } from
 import type { CampaignTotals, AudiencePreview } from "@/lib/email/campaign/server";
 import type { StudioPayload } from "@/lib/email/campaign/studio";
 import { whole } from "@/lib/dashboard/format";
+import { StatusDot } from "@/stats/panel/parts";
 import { Segmented } from "@/stats/panel/ui";
 
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
@@ -189,7 +190,7 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
               </div>
             ) : null}
 
-            <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }} aria-live="polite">
+            <div className="border-t pt-4" style={{ borderColor: "var(--color-rule-subtle)" }} aria-live="polite">
               {preview ? (
                 <div className="space-y-2">
                   <p className="text-[13px] text-[color:var(--color-muted)]">{preview.label}</p>
@@ -218,12 +219,15 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
       </div>
 
       {studio && !studio.postalAddress ? (
-        <p role="alert" className="rounded-xl border p-4 text-[13px] text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-negative)", background: "var(--color-surface)" }}>
-          Campaign emails have no postal address yet, and the law in the US and many other places asks for one.{" "}
-          <button type="button" onClick={onSetup} className="underline underline-offset-2">
-            Set it on the Setup tab
-          </button>
-          .
+        <p role="alert" className="text-[13px] text-[color:var(--color-ink)]">
+          <StatusDot tone="negative">
+            <span>
+              Campaign emails need a postal address.{" "}
+              <button type="button" onClick={onSetup} className="underline underline-offset-2">
+                Set it on the Setup tab
+              </button>
+            </span>
+          </StatusDot>
         </p>
       ) : null}
       {studio && studio.mode === "off" ? <p role="alert" className="text-[13px] text-[color:var(--color-ink)]">Email is not set up: set {studio.missing.join(" and ")} and deploy again.</p> : null}
@@ -290,7 +294,7 @@ function ConfirmDialog({
         setTyped("");
         setMessage(null);
       }}
-      className="stats m-auto w-[min(560px,calc(100vw-32px))] rounded-2xl border p-0 backdrop:bg-black/60"
+      className="stats m-auto w-[min(560px,calc(100vw-32px))] rounded-xl border p-0 backdrop:bg-black/60"
       style={{ borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-ink)" }}
     >
       <form
@@ -471,7 +475,7 @@ export function CampaignProgress({ id, onDone }: { id: string; onDone: () => voi
         </div>
       </div>
 
-      <section className="rounded-2xl border p-6" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }} aria-live="polite">
+      <section className="rounded-xl border p-6" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }} aria-live="polite">
         <p className="text-[13px] text-[color:var(--color-muted)]">{totals ? `${totals.audienceLabel}, from ${totals.subject}` : "Loading…"}</p>
         <h2 className="mt-1 text-[22px] font-medium text-[color:var(--color-ink)]">{totals?.name ?? ""}</h2>
         <div className="mt-5 flex items-end justify-between gap-3">
@@ -500,7 +504,7 @@ export function CampaignProgress({ id, onDone }: { id: string; onDone: () => voi
       </section>
 
       {totals && totals.sent > 0 ? (
-        <section className="rounded-2xl border p-6" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+        <section className="rounded-xl border p-6" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
           <h3 className="mb-4 text-[15px] font-medium text-[color:var(--color-ink)]">How it went</h3>
           <CampaignFunnel campaign={totals} />
           <p className="mt-4 text-[12px] text-[color:var(--color-muted-soft)]">* Opens are approximate. Apple Mail opens every image for privacy, and other apps block images.</p>

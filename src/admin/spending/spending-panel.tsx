@@ -6,7 +6,7 @@ import { batchShare, COST_RANGES, KIND_ALL_DAYS, modelName, shareText, type Cost
 import { rangeTitle, spentWords, yesterdayLine } from "@/lib/admin/cost-range";
 import type { CostPayload } from "@/lib/admin/types";
 import { bytes, dollars, whole } from "@/lib/dashboard/format";
-import { Kpi, Section, Segmented } from "@/stats/panel/ui";
+import { EmptyCard, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { SERIES_COLORS } from "../day-chart";
@@ -106,7 +106,7 @@ export function SpendingPanel() {
           <Cards data={data} />
           <SpendChart range={data.range} chart={data.chart} colors={colorOf} />
           {data.range === "month" ? (
-            <p className="-mt-4 font-mono text-[12px] text-[color:var(--color-muted-soft)]">
+            <p className="-mt-4 text-[13px] text-[color:var(--color-muted)] tabular-nums">
               {lastMonthName()} in full {dollars(data.lastMonthMicros)}
             </p>
           ) : null}
@@ -118,9 +118,7 @@ export function SpendingPanel() {
               {data.byKind ? (
                 <RankedBars rows={lists.kindRows} format={dollars} empty="No AI use in this range." />
               ) : (
-                <p className="rounded-2xl border p-5 text-[13px] text-[color:var(--color-muted)]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-                  {kindMissing(data)}
-                </p>
+                <EmptyCard>{kindMissing(data)}</EmptyCard>
               )}
             </Section>
           </div>

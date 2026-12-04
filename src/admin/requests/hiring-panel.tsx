@@ -7,13 +7,16 @@ import type { HiringPayload } from "@/lib/admin/requests";
 import { HIRING_STATUS_LABEL, HIRING_STATUSES, safeLink, searchRows, type ApplicationRow, type HiringStatus } from "@/lib/admin/requests-rows";
 import { ago, bytes, day } from "@/lib/dashboard/format";
 import { roles, type RoleSlug } from "@/site/content/roles";
+import { MoreMenu, StatusDot, type DotTone } from "@/stats/panel/parts";
 import { Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
-import { CopyButton, Facts, NeedsMigration, quiet, SearchBox, Written } from "./parts";
+import { CopyButton, Facts, filterLabel, NeedsMigration, SearchBox, Written } from "./parts";
+
+const TONE: Record<HiringStatus, DotTone> = { new: "accent", reviewing: "warning", interview: "warning", offer: "positive", rejected: "muted" };
 
 type RoleFilter = RoleSlug | "all";
 type StatusFilter = HiringStatus | "all";
@@ -48,8 +51,8 @@ export function HiringPanel() {
       })
       .reduce((a, [, n]) => a + n, 0);
 
-  const roleOptions = [{ value: "all", label: `All roles ${count("all", status)}` }, ...roles.map((x) => ({ value: x.slug, label: `${x.title} ${count(x.slug, status)}` }))];
-  const statusOptions = [{ value: "all", label: "Any status" }, ...HIRING_STATUSES.map((s) => ({ value: s, label: `${HIRING_STATUS_LABEL[s]} ${count(role, s)}` }))];
+  const roleOptions = [{ value: "all", label: "All roles" }, ...roles.map((x) => ({ value: x.slug, label: x.title }))];
+  const statusOptions = [{ value: "all", label: "Any status" }, ...HIRING_STATUSES.map((s) => ({ value: s, label: filterLabel(HIRING_STATUS_LABEL[s], count(role, s), s === "new") }))];
 
   return (
     <AdminPanel title="Hiring" ready={!!data} error={error} reload={reload} control={<Segmented value={role} onChange={(v) => setRole(v as RoleFilter)} options={roleOptions} />}>
@@ -78,19 +81,18 @@ export function HiringPanel() {
           <SearchBox value={query} onChange={setQuery} label="Search name, email, link or notes" />
         </div>
         <Table
-          head={["Applicant", "Role", "Status", "Resume", "Applied"]}
+          left={3}
+          head={["Applicant", "Role", "Status", "Applied"]}
           empty={query ? "Nothing matches that search." : "No applications here yet."}
           onRowClick={(i) => setOpenId(rows[i]?.id ?? null)}
           rows={rows.map((r) => [
-            <span key="who" className="block min-w-[10rem]">
-              <span className={r.status === "new" ? "font-medium" : ""}>{r.name}</span>
-              <span className={quiet}>{r.email}</span>
+            <span key="who" className={`block min-w-[8rem] ${r.status === "new" ? "font-medium" : ""}`} title={r.email}>
+              {r.name}
             </span>,
             r.roleTitle,
-            HIRING_STATUS_LABEL[r.status],
-            <span key="cv" className="whitespace-nowrap">
-              {r.resumeType}, {bytes(r.resumeBytes)}
-            </span>,
+            <StatusDot key="status" tone={TONE[r.status]}>
+              {HIRING_STATUS_LABEL[r.status]}
+            </StatusDot>,
             <span key="at" className="whitespace-nowrap">
               {ago(r.createdAt)}
             </span>,
@@ -150,7 +152,7 @@ function Opened({
         />
         <div>
           <p className="mb-1.5 text-[12px] text-[color:var(--color-muted)]">Why Coere</p>
-          <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
+          <div className="rounded-lg p-4" style={{ background: "var(--color-canvas-soft)" }}>
             <Written text={row.why ?? "Not given."} />
           </div>
         </div>
@@ -170,12 +172,10 @@ function Opened({
             <Button strong disabled={pending || notes === (row.notes ?? "")}>
               Save notes
             </Button>
-            <Button type="button" disabled={pending} onClick={onDelete}>
-              Delete
-            </Button>
             <Button type="button" onClick={onClose}>
               Close
             </Button>
+            <MoreMenu label="Application: more" items={[{ label: "Delete the application", danger: true, disabled: pending, onSelect: onDelete }]} />
           </div>
         </form>
         <Status text={message} />

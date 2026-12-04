@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ACCOUNT_SORTS, modelName, sortAccounts, type AccountSort, type AccountUsage, type ModelUsage, type TokenCounts } from "@/lib/admin/cost";
 import { limitsInForce, paused } from "@/lib/admin/limits-in-force";
 import { compact, dollars, whole } from "@/lib/dashboard/format";
+import { StatusDot, useShowMore } from "@/stats/panel/parts";
 import { Section, Segmented, Table } from "@/stats/panel/ui";
 
 /** The token and money columns both tables share, in the order of their heads. */
@@ -24,23 +25,32 @@ export function ModelTable({ title, models, total }: { title: string; models: Mo
   );
 }
 
-/** The account's limits in force, each with its spend: the first build allowance while it runs, else the month (and the day when set). */
+/**
+ * The account's nearest limit as one figure, the share of it spent, with
+ * every limit in force and its spend on hover: the first build allowance
+ * while it runs, else the month (and the day when set). A paused account
+ * reads Paused.
+ */
 function limitsCell(a: AccountUsage) {
-  const label = limitsInForce(a.spend)
-    .map((l) => `${l.label}: ${dollars(l.spentMicros)} of ${dollars(l.limitMicros)}`)
-    .join(", ");
-  return paused(a.spend) ? <strong key="limits">{label}, paused</strong> : label;
+  const lines = limitsInForce(a.spend);
+  const label = lines.map((l) => `${l.label}: ${dollars(l.spentMicros)} of ${dollars(l.limitMicros)}`).join(", ");
+  const nearest = Math.max(0, ...lines.map((l) => (l.limitMicros > 0 ? l.spentMicros / l.limitMicros : 0)));
+  return (
+    <span key="limits" title={label}>
+      {paused(a.spend) ? <StatusDot tone="negative">Paused</StatusDot> : lines.length ? `${Math.min(100, Math.round(nearest * 100))}%` : ""}
+    </span>
+  );
 }
 
 /** The range's heaviest accounts, sorted by cost, tokens or requests. */
 export function AccountTable({ title, accounts }: { title: string; accounts: AccountUsage[] }) {
   const [sort, setSort] = useState<AccountSort>("cost");
-  const shown = sortAccounts(accounts, sort);
+  const { shown, more } = useShowMore(sortAccounts(accounts, sort), 10);
   return (
     <Section title={title} control={<Segmented value={sort} onChange={(v) => setSort(v as AccountSort)} options={ACCOUNT_SORTS.map((s) => ({ ...s }))} />}>
       <div className="overflow-x-auto whitespace-nowrap">
         <Table
-          head={["Account", "Requests", "Tokens", "Cost", "Limits"]}
+          head={["Account", "Requests", "Tokens", "Cost", "Of limit"]}
           empty="No account used AI in this range."
           rows={shown.map((a) => [
             <Link key="a" href={`/admin/users/${a.id}`} className="underline-offset-2 hover:underline">
@@ -53,6 +63,7 @@ export function AccountTable({ title, accounts }: { title: string; accounts: Acc
           ])}
         />
       </div>
+      {more}
     </Section>
   );
 }
