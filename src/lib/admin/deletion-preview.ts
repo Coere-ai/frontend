@@ -5,7 +5,7 @@ import { readMembership } from "@/lib/org/membership";
 import { countAdmins } from "@/lib/org/queries";
 import { supabase } from "@/lib/supabase";
 
-import { confirmWord, refusalFor, removalLines, type DeletionPreview } from "./account-deletion";
+import { refusalFor, removalLines, type DeletionPreview } from "./account-deletion";
 
 /** The account's id, username and real email, for the confirm. Null when there is no such account. */
 export async function readDeletionWho(userId: string): Promise<{ id: string; username: string | null; email: string | null } | null> {
@@ -16,7 +16,7 @@ export async function readDeletionWho(userId: string): Promise<{ id: string; use
 }
 
 /**
- * What deleting one account would remove, for the confirm on the account
+ * What deleting one account would remove, for the confirm dialog on the account
  * page, in the terminal and in the quick security panel. Reads the profile,
  * the live device count and the organization role with its admin and
  * member counts. Null when there is no such account.
@@ -45,5 +45,5 @@ export async function loadDeletionPreview(userId: string): Promise<DeletionPrevi
   }
   const who = { id: p.id, username: p.username ?? null, email: p.email && !isPlaceholderEmail(p.email) ? p.email : null };
   const base = { ...who, displayName: p.display_name ?? null, plan: p.plan_id, liveDevices: devices.count ?? 0, org };
-  return { ...base, confirmWord: confirmWord(who), lines: removalLines(base), refusal: refusalFor(org) };
+  return { ...base, lines: removalLines(base), refusal: refusalFor(org) };
 }

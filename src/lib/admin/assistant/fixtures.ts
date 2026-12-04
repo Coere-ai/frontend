@@ -113,7 +113,6 @@ export function standIns(): AssistantDeps & { calls: string[] } {
         plan: "plus",
         liveDevices: 2,
         org: null,
-        confirmWord: "maya",
         lines: ["Its memory, chats and settings.", "Its 2 connected browsers."],
         refusal: null,
       }),

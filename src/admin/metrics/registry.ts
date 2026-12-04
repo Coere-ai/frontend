@@ -153,7 +153,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   // On one account's own page, /admin/users/<id>, so they carry no anchor on /admin/users.
   entry("users", "setting", "Dollar limits", "A blank field follows the plan. Until the free first build finishes, the first build allowance applies in place of the monthly and daily limits; after it, the month counts only spend after the build.", null, { id: "users.dollar-limits", keywords: ["account limits", "own limits"] }),
   entry("users", "setting", "Set a new password", "For a person who wrote to the contact email. Nothing is emailed, and Coere browsers stay connected until Revoke every device.", null, { id: "users.set-a-new-password", keywords: ["reset password", "forgot password"] }),
-  entry("users", "setting", "Delete account", "Deletes the account as its own Delete account does. Type the username to confirm; the only admin of an organization is refused.", null, { id: "users.delete-account", keywords: ["delete user", "remove account", "users delete"] }),
+  entry("users", "setting", "Delete account", "Deletes the account as its own Delete account does, after a confirm that shows what goes. The only admin of an organization is refused.", null, { id: "users.delete-account", keywords: ["delete user", "remove account", "users delete"] }),
   table("users", "Accounts", "Accounts with plan, organization, devices, spend and activity, 50 a page.", { keywords: ["user list", "search users"] }),
 
   // Organizations
@@ -256,6 +256,15 @@ export const REGISTRY: readonly RegistryEntry[] = [
   setting("custom", "New invite", "Make a personal invite link with plan, duration, ceiling and expiry.", { keywords: ["make invite", "create invite", "invite link"] }),
   table("custom", "Invites", "Every invite with its status, opens and who used it.", { keywords: ["invite list", "revoke invite"] }),
 
+  // Requests: /admin/inbox, /admin/access, /admin/hiring
+  page("inbox", "Messages from the site's Contact form: read them, reply by email, mark replied or archive.", ["contact", "messages", "contact us", "support", "requests"]),
+  table("inbox", "Contact requests", "Each message with who sent it, its topic and status. Open hides the archived.", { keywords: ["contact list", "messages", "reply"] }),
+  page("access", "Requests for access to Coere while it is invite only: approve to send a personal Coere Premium invite, or decline.", ["request access", "waitlist", "approve", "invite only", "early access"]),
+  setting("access", "Decide", "Approve or decline the picked requests. An approval makes a personal invite on Custom and emails its link.", { keywords: ["approve access", "decline access", "send invite"] }),
+  table("access", "Access requests", "Each request with its status, when it came and when it was decided.", { keywords: ["access list", "pending requests"] }),
+  page("hiring", "Job applications for Software Engineer Intern and Marketing Officer, with resumes, status and the team's notes.", ["careers", "jobs", "applications", "resumes", "candidates", "recruiting"]),
+  table("hiring", "Applications", "Each application with its role, status and resume. Kept 12 months.", { keywords: ["candidates", "resume", "cv"] }),
+
   // Spending
   page("spending", "AI spend by day, model, kind of call and account, and storage's cost.", ["cost", "money", "bill"]),
   tile("spending", "Spent this month", "AI spend this UTC month so far, against the same days of last month.", { keywords: ["month spend", "cost"], value: v("cost", "monthMicros", "money") }),
@@ -333,6 +342,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   // Actions
   action("security", "Block an address", "Opens the block form on Security.", "section-block-an-address", { keywords: ["block ip", "ban"], id: "security.action-block-an-address" }),
   action("custom", "Make an invite", "Opens the new invite form on Custom.", "section-new-invite", { keywords: ["create invite", "invite link", "new invite"] }),
+  action("access", "Approve access", "Opens the access requests to approve.", "section-decide", { keywords: ["approve request", "let someone in", "grant access"] }),
   action("limits", "Change the monthly ceiling", "Opens the monthly ceiling on Limits.", "section-monthly-ceiling-for-every-account", { keywords: ["set ceiling", "spend cap"] }),
   action("growth", "Void a referral", "Opens the referral list on Growth.", "section-referrals", { keywords: ["void referral", "restore referral"] }),
   action("statistics", "Open terminal", "Opens the admin terminal (t).", null, { keywords: ["shell", "console", "command line"], tool: "terminal" }),

@@ -464,10 +464,12 @@ Where the code differs from the spec:
    user id column cannot hold it, since it is set null when the profile
    goes. Retention already counts `account_deleted` as a deleted account,
    so an admin delete counts the same as a self delete.
-3. **The confirm is the username typed out**, else the real email, else
-   the id for an account with neither. The terminal's question is the
-   only one that is not y/N; `Confirmer.askText` settles it with the line
-   typed. The server checks the match again.
+3. **The confirm is a plain yes, not the username typed out** (owner, the
+   same day). The page and the quick security panel open a confirm with
+   what goes, Cancel focused and Delete account; the terminal asks
+   `Delete <username>? [y/N]`; the assistant's card is its Allow. The
+   action needs an explicit `confirm: true`, so a call without it deletes
+   nothing.
 4. **Admin deletes count against the console's tighter write limit**
    (`admin_security.ip`), as blocks and the ceiling do. No new limit name.
 5. **The definitions live in the spotlight registry, not a list of their
