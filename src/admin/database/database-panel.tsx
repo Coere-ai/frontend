@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
+import type { SchemaPayload } from "@/lib/admin/db/types";
 import type { DatabasePayload, FoldersPayload } from "@/lib/admin/types";
 import { bytes, whole } from "@/lib/dashboard/format";
 import { Kpi, Section, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { useAdminData } from "../use-admin-data";
+import { TableBrowser } from "./browser/table-browser";
+import { SchemaMap } from "./map/schema-map";
 
 /**
  * The database and Storage at a glance. A table with Row Level Security
@@ -15,15 +18,27 @@ import { useAdminData } from "../use-admin-data";
  * is the only thing meant to reach past it. The tables and the bucket
  * totals refresh each minute. The largest folders group every file in the
  * memory bucket, so they load on open and on refresh only.
+ *
+ * The map draws every table PostgREST exposes with its columns and foreign
+ * keys, and the table browser under it reads and edits rows. The schema
+ * loads once per visit and on refresh.
  */
 export function DatabasePanel() {
   const { data, error, reload } = useAdminData<DatabasePayload>("/api/admin/database");
   const folders = useAdminData<FoldersPayload>("/api/admin/database/folders", { poll: false });
+  const schema = useAdminData<SchemaPayload>("/api/admin/database/schema", { poll: false });
+  const [browsing, setBrowsing] = useState<string | null>(null);
   const reloadFolders = folders.reload;
+  const reloadSchema = schema.reload;
   const reloadAll = useCallback(() => {
     reload();
     reloadFolders();
-  }, [reload, reloadFolders]);
+    reloadSchema();
+  }, [reload, reloadFolders, reloadSchema]);
+  const browse = useCallback((name: string) => {
+    setBrowsing(name);
+    requestAnimationFrame(() => document.getElementById("section-table-browser")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, []);
   const off = data?.tables.filter((t) => !t.rls) ?? [];
 
   return (
@@ -37,6 +52,12 @@ export function DatabasePanel() {
             <Kpi label="Storage" value={bytes(data.buckets.reduce((s, b) => s + b.bytes, 0))} />
           </section>
           <RlsWarning names={off.map((t) => `${t.schema}.${t.name}`)} />
+          <Section title="Map">
+            {schema.data ? <SchemaMap data={schema.data} onBrowse={browse} /> : <p className="text-[12.5px] text-[color:var(--color-muted)]">{schema.error ?? "Loading…"}</p>}
+          </Section>
+          <Section title="Table browser">
+            {schema.data ? <TableBrowser data={schema.data} table={browsing ?? schema.data.tables.find((t) => t.name === "profiles")?.name ?? schema.data.tables[0]?.name ?? null} onTable={setBrowsing} /> : null}
+          </Section>
           <Section title="Tables">
             <div className="overflow-x-auto whitespace-nowrap">
               <Table
