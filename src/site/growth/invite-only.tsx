@@ -25,6 +25,7 @@ export function InviteOnly({ signIn, enter }: { signIn: string; enter: Enter }) 
   const showField = open || Boolean(state.error);
   return (
     <div>
+      {/* The way to ask for an invite. A request form, when there is one, links here in place of the email. */}
       <a href={mailtoHref(siteConfig.email, "An invite to Coere")} className={buttonClass("primary", "h-12 w-full px-6 text-[16px]")}>
         Ask for an invite
       </a>

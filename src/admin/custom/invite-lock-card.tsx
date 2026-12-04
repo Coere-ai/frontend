@@ -38,6 +38,7 @@ export function InviteLockCard() {
             Invite only. New accounts need a personal invite link.
           </h3>
           <p className="mt-1 text-[12px] text-[color:var(--color-muted)]">{state}</p>
+          {action.message ? <p className="mt-1 text-[12px] text-[color:var(--color-ink)]">{action.message}</p> : null}
         </div>
       </div>
 
@@ -67,7 +68,8 @@ export function InviteLockCard() {
           </div>
         </div>
       ) : null}
-      <div className="mt-2">
+      {/* Read out as it changes; the line above shows it. */}
+      <div className="sr-only">
         <Status text={action.message} />
       </div>
     </section>

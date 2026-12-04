@@ -8,12 +8,12 @@ import { InviteForm } from "./invite-form";
 import { InviteLockCard } from "./invite-lock-card";
 import { InviteTable } from "./invite-table";
 
-/** /admin/custom: personal invite links for the early users program. */
+/** /admin/custom: personal invite links for the exclusive early user program. */
 export function CustomPanel() {
   const { data, error, reload } = useAdminData<InvitesPayload>("/api/admin/custom");
   return (
     <AdminPanel title="Custom" ready={!!data} error={error} reload={reload}>
-      <p className="-mt-4 text-[14px] text-[color:var(--color-muted)]">Personal invite links for the early users program.</p>
+      <p className="-mt-4 text-[14px] text-[color:var(--color-muted)]">Personal invite links for the exclusive early user program.</p>
       <InviteLockCard />
       {data?.needsMigration ? (
         <p role="note" className="text-[13px] text-[color:var(--color-ink)]">
