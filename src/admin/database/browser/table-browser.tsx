@@ -57,7 +57,7 @@ export function TableBrowser({ data, table, onTable }: { data: SchemaPayload; ta
   }, [onTable]);
 
   return (
-    <div className="grid overflow-hidden rounded-2xl border lg:grid-cols-[220px_minmax(0,1fr)]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <div className="grid overflow-hidden rounded-xl border lg:grid-cols-[220px_minmax(0,1fr)]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <div className="flex max-h-[260px] flex-col border-b lg:max-h-[min(82vh,860px)] lg:border-r lg:border-b-0" style={{ borderColor: "var(--color-rule-subtle)" }}>
         <div className="p-2">
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a table" aria-label="Find a table" className={fieldClass} style={fieldStyle} />

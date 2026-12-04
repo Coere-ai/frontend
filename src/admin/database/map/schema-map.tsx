@@ -230,7 +230,7 @@ export function SchemaMap({ data, onBrowse }: { data: SchemaPayload; onBrowse: (
 
   return (
     <div className={full ? "fixed inset-0 z-[70] p-0" : "relative"} style={full ? { background: "var(--color-sidebar)" } : undefined}>
-      <div className={`relative overflow-hidden ${full ? "h-full" : "h-[min(78vh,820px)] min-h-[440px] rounded-2xl border"}`} style={{ borderColor: "var(--color-border)" }}>
+      <div className={`relative overflow-hidden ${full ? "h-full" : "h-[min(78vh,820px)] min-h-[440px] rounded-xl border"}`} style={{ borderColor: "var(--color-border)" }}>
         <div
           ref={viewport}
           tabIndex={0}

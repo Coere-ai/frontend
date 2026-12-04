@@ -904,9 +904,11 @@ A campaign started from a card sends once the Send tab is open.
 
 ## 13. Database: the map and the table browser
 
-`/admin/database` (Site, Database) shows the tiles, then the map, then the
-table browser, then the tables by size with Row Level Security, the
-buckets and the largest folders.
+`/admin/database` (Site, Database) shows the tiles, the map and the table
+browser. The tables by size with Row Level Security, the buckets and the
+largest folders sit under Sizes and Row Level Security (section 6.1); a
+public table's name there opens it in the browser. A table with Row Level
+Security off is named in one red dotted line at the top.
 
 ### 13.1 Where the schema comes from
 

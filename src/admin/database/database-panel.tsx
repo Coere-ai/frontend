@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import type { SchemaPayload } from "@/lib/admin/db/types";
 import type { DatabasePayload, FoldersPayload } from "@/lib/admin/types";
 import { bytes, whole } from "@/lib/dashboard/format";
+import { Disclosure, StatusDot } from "@/stats/panel/parts";
 import { Kpi, Section, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
@@ -58,28 +59,41 @@ export function DatabasePanel() {
           <Section title="Table browser">
             {schema.data ? <TableBrowser data={schema.data} table={browsing ?? schema.data.tables.find((t) => t.name === "profiles")?.name ?? schema.data.tables[0]?.name ?? null} onTable={setBrowsing} /> : null}
           </Section>
-          <Section title="Tables">
-            <div className="overflow-x-auto whitespace-nowrap">
-              <Table
-                head={["Table", "Rows, estimated", "Size", "Row Level Security", "Policies"]}
-                empty="No tables were reported."
-                rows={data.tables.map((t) => [`${t.schema}.${t.name}`, whole(t.rows), bytes(t.bytes), t.rls ? "On" : <strong key="off">Off</strong>, whole(t.policies)])}
-              />
+          <Disclosure summary="Sizes and Row Level Security">
+            <div className="space-y-8">
+              <Section title="Tables">
+                <div className="overflow-x-auto whitespace-nowrap">
+                  <Table
+                    head={["Table", "Rows, estimated", "Size", "Row Level Security", "Policies"]}
+                    empty="No tables were reported."
+                    rows={data.tables.map((t) => [
+                      t.schema === "public" ? (
+                        <button key="name" type="button" onClick={() => browse(t.name)} className="hover:underline">{`${t.schema}.${t.name}`}</button>
+                      ) : (
+                        `${t.schema}.${t.name}`
+                      ),
+                      whole(t.rows),
+                      bytes(t.bytes),
+                      t.rls ? "On" : <StatusDot key="off" tone="negative">Off</StatusDot>,
+                      whole(t.policies),
+                    ])}
+                  />
+                </div>
+              </Section>
+              <div className="grid gap-8 lg:grid-cols-2">
+                <Section title="Storage buckets">
+                  <Table head={["Bucket", "Files", "Size"]} empty="No buckets." rows={data.buckets.map((b) => [b.bucket, whole(b.objects), bytes(b.bytes)])} />
+                </Section>
+                <Section title="Largest folders in memory">
+                  {folders.data ? (
+                    <Table head={["Folder", "Files", "Size"]} empty="The memory bucket is empty." rows={folders.data.folders.map((f) => [f.label, whole(f.objects), bytes(f.bytes)])} />
+                  ) : (
+                    <p className="text-[12.5px] text-[color:var(--color-muted)]">{folders.error ?? "Loading…"}</p>
+                  )}
+                </Section>
+              </div>
             </div>
-          </Section>
-          <div className="grid gap-8 lg:grid-cols-2">
-            <Section title="Storage buckets">
-              <Table head={["Bucket", "Files", "Size"]} empty="No buckets." rows={data.buckets.map((b) => [b.bucket, whole(b.objects), bytes(b.bytes)])} />
-            </Section>
-            <Section title="Largest folders in memory">
-              {folders.data ? (
-                <Table head={["Folder", "Files", "Size"]} empty="The memory bucket is empty." rows={folders.data.folders.map((f) => [f.label, whole(f.objects), bytes(f.bytes)])} />
-              ) : (
-                <p className="text-[12.5px] text-[color:var(--color-muted)]">{folders.error ?? "Loading…"}</p>
-              )}
-            </Section>
-          </div>
-          <p className="text-[12px] text-[color:var(--color-muted)]">Row counts are Postgres&apos;s own estimates, refreshed when it analyzes a table.</p>
+          </Disclosure>
         </>
       ) : null}
     </AdminPanel>
@@ -90,8 +104,10 @@ export function DatabasePanel() {
 export function RlsWarning({ names }: { names: string[] }) {
   if (names.length === 0) return null;
   return (
-    <div role="alert" className="rounded-xl border-2 p-4 text-[12.5px]" style={{ borderColor: "var(--color-ink)", color: "var(--color-ink)" }}>
-      <strong>Row Level Security is off</strong> on {names.join(", ")}. No policy guards {names.length === 1 ? "it" : "them"} while it is off. Turn it on in the SQL editor.
-    </div>
+    <p role="alert" className="text-[13px] text-[color:var(--color-ink)]">
+      <StatusDot tone="negative">
+        Row Level Security is off on {names.join(", ")}. Turn it on in the SQL editor.
+      </StatusDot>
+    </p>
   );
 }

@@ -351,7 +351,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   tile("database", "Tables", "How many tables there are."),
   tile("database", "Rows, estimated", "Rows across every table, estimated."),
   tile("database", "Storage", "Bytes held in storage buckets."),
-  table("database", "Tables", "Each table with rows, size, Row Level Security and policies.", { keywords: ["rls", "policies"] }),
+  table("database", "Tables", "Each table with rows, size, Row Level Security and policies, under Sizes and Row Level Security. Rows are Postgres's own estimates, refreshed when it analyzes a table.", { keywords: ["rls", "policies", "sizes"] }),
   table("database", "Storage buckets", "Each bucket with files and size."),
   table("database", "Largest folders in memory", "The memory bucket's largest folders.", { keywords: ["folders"] }),
 
