@@ -1,22 +1,22 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 
+import { askCoere, decide, type ButtonWhy } from "@/lib/connect/auto";
 import { extensionRuntime, sendToExtension } from "@/lib/connect/bridge";
 import { deviceName } from "@/lib/connect/device-name";
 import { loadedAddress, loadedElsewhere } from "@/lib/connect/loaded-path";
 import type { ConnectParams } from "@/lib/connect/params";
-import { authCardClass, FormStatus } from "@/site/account/auth-shell";
-import { buttonClass } from "@/site/ui/button";
-import { CheckIcon, UserIcon } from "@/site/ui/icons/interface-icons";
+import { markTried, triedHere } from "@/lib/connect/tried";
 
 import { connectExtension } from "./actions";
+import { AccountCard, Connected, Heading } from "./connect-views";
 
 /** What each way of failing tells the person, in the order they are likely to meet them. */
 const PROBLEMS = {
   missing: "Open this page in Chrome with Coere installed, then press Connect Coere.",
   no_answer: "Coere did not answer. Open this page in Chrome with Coere installed, then press Connect Coere.",
-  timeout: "Coere did not answer in time. Check it is turned on in this browser, then try again.",
+  timeout: "Coere did not answer in time. Check it is turned on in this browser, then press Connect Coere.",
   state: "This link is out of date. Click Sign in in Coere to get a new one.",
   exchange: "Coere could not finish connecting. Press Connect Coere to try again.",
   signed_out: "You were signed out. Reload this page to sign in again.",
@@ -26,6 +26,13 @@ const PROBLEMS = {
 
 type Problem = keyof typeof PROBLEMS;
 
+/** The line under the account while the button shows, by why it shows. */
+const WARNING = "Coere in this browser will use this account. Only connect if you opened this page from Coere.";
+const OTHER_ACCOUNT = "Coere in this browser uses another account now. Connect only if you want it to use this one.";
+
+/** checking: asking Coere; ready: the button; working: making and handing over the code; done: connected now; already: connected before. */
+type Stage = "checking" | "ready" | "working" | "done" | "already";
+
 /** The extension's answer to `coere.connect`, or the problem it names. */
 function readAnswer(answer: unknown): Problem | null {
   const value = answer as { ok?: unknown; reason?: unknown } | null;
@@ -34,69 +41,109 @@ function readAnswer(answer: unknown): Problem | null {
 }
 
 /**
- * The confirm step. Nothing is made until the person presses the button, so
- * a link someone else sent cannot connect their extension to this account.
+ * The connect step. It first asks Coere in this browser whether this exact
+ * request is its own (auto.ts). When it is, and the account is the one
+ * Coere expects, it connects with no press. Otherwise it shows the button
+ * and the warning, so a link someone else sent cannot connect anything on
+ * its own. The server action checks everything again either way.
  */
-export function ConnectCard({ username, params }: { username: string | null; params: ConnectParams }) {
+export function ConnectCard({
+  username,
+  userId,
+  params,
+  intent,
+  switchBefore,
+  switchAfter,
+}: {
+  username: string | null;
+  userId: string;
+  params: ConnectParams;
+  /** The person signed in or made the account on the way here (intent.ts). */
+  intent: boolean;
+  /** Use another account, before connecting: leaves Coere as it is. */
+  switchBefore: ReactNode;
+  /** Use another account, once connected: disconnects Coere too. */
+  switchAfter: ReactNode;
+}) {
+  const [stage, setStage] = useState<Stage>("checking");
+  const [why, setWhy] = useState<ButtonWhy | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [done, setDone] = useState(false);
-  const [pending, startTransition] = useTransition();
-
-  // Arrived here by a client side navigation (from sign in), Coere would see its message come from
-  // the page the document loaded at and turn it away, so the page loads itself once as a whole.
-  useEffect(() => {
-    if (loadedElsewhere(loadedAddress(), window.location.pathname)) window.location.reload();
-  }, []);
+  const [, startTransition] = useTransition();
+  // One run of the check per page, even when React runs the effect twice.
+  const asked = useRef(false);
+  // One connect at a time, whether a press or the page started it.
+  const busy = useRef(false);
 
   function connect() {
+    if (busy.current) return;
     setProblem(null);
     // Checked first, so a browser that cannot reach Coere never makes a code.
     if (!extensionRuntime()) {
+      setStage("ready");
       setProblem("missing");
       return;
     }
+    busy.current = true;
+    setStage("working");
     startTransition(async () => {
       const made = await connectExtension({ ...params, deviceName: deviceName(navigator.userAgent) });
-      if (!made.ok) return setProblem(made.reason);
-      const sent = await sendToExtension(params.ext, { type: "coere.connect", code: made.code, state: params.state });
-      const failed = sent.ok ? readAnswer(sent.answer) : sent.reason;
-      if (failed) setProblem(failed);
-      else setDone(true);
+      const failed = made.ok ? await handOver(made.code) : made.reason;
+      busy.current = false;
+      if (failed) {
+        setProblem(failed);
+        setStage("ready");
+      } else setStage("done");
     });
   }
 
-  if (done) {
-    return (
-      <div role="status" className={`${authCardClass} text-center`}>
-        <span className="mx-auto grid h-12 w-12 place-items-center text-brand-600 dark:text-brand-300">
-          <CheckIcon size={36} strokeWidth={2} />
-        </span>
-        <p className="mt-5 text-2xl font-medium tracking-[-0.02em] text-neutral-950 dark:text-white">Connected</p>
-        <p className="mt-2 text-[15px] text-neutral-500 dark:text-white/65">Coere is connected. You can close this tab.</p>
-      </div>
-    );
+  async function handOver(code: string): Promise<Problem | null> {
+    const sent = await sendToExtension(params.ext, { type: "coere.connect", code, state: params.state });
+    return sent.ok ? readAnswer(sent.answer) : sent.reason;
   }
 
+  useEffect(() => {
+    // Arrived here by a client side navigation (from sign in), Coere would see its message come from
+    // the page the document loaded at and turn it away, so the page loads itself once as a whole.
+    if (loadedElsewhere(loadedAddress(), window.location.pathname)) {
+      window.location.reload();
+      return;
+    }
+    if (asked.current) return;
+    asked.current = true;
+    // With no bridge in this browser both questions answer `missing` at once, and the button shows.
+    void askCoere(sendToExtension, params.ext, params.state).then((answers) => {
+      const verdict = decide({ ...answers, userId, intent, tried: triedHere(params.state) });
+      if (verdict.do === "connected") return setStage("already");
+      if (verdict.do === "connect" && markTried(params.state)) return connect();
+      setWhy(verdict.do === "button" ? verdict.why : null);
+      if (verdict.do === "button" && verdict.why === "timeout") setProblem("timeout");
+      setStage("ready");
+    });
+    // Runs once per page: the params and the person cannot change without a new page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (stage === "done") return <Connected username={username} lede="Your setup opens in Coere." switchAccount={switchAfter} />;
+  if (stage === "already") return <Connected username={username} lede="Coere in this browser already uses this account. You can close this tab." switchAccount={switchAfter} />;
+
+  const ready = stage === "ready";
   return (
-    <div className={`space-y-6 ${authCardClass}`}>
-      <div>
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center text-brand-600 dark:text-brand-300">
-            <UserIcon size={26} />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[13px] text-neutral-500 dark:text-white/60">Signed in as</p>
-            <p className="text-[17px] font-medium tracking-[-0.01em] break-all text-neutral-950 dark:text-white">{username ?? "Your account"}</p>
-          </div>
-        </div>
-        <p className="mt-4 text-[14px] leading-relaxed text-neutral-500 dark:text-white/65">
-          Coere in this browser will use this account. Only connect if you opened this page from Coere.
-        </p>
+    <>
+      <Heading
+        title="Connect Coere to your account"
+        lede={ready ? "One press links Coere in this browser to your account." : stage === "working" ? "Linking Coere in this browser to your account." : "Checking with Coere in this browser."}
+      />
+      <div className="mt-8">
+        <AccountCard
+          username={username}
+          line={ready ? (why === "other_account" ? OTHER_ACCOUNT : WARNING) : null}
+          busy={!ready}
+          busyLabel={stage === "working" ? "Connecting" : "Checking"}
+          error={problem ? PROBLEMS[problem] : null}
+          onConnect={connect}
+        />
+        <div className="mt-6 flex justify-center">{switchBefore}</div>
       </div>
-      <button type="button" onClick={connect} disabled={pending} className={buttonClass("primary", "w-full disabled:opacity-60")}>
-        {pending ? "Connecting" : "Connect Coere"}
-      </button>
-      <FormStatus error={problem ? PROBLEMS[problem] : null} />
-    </div>
+    </>
   );
 }

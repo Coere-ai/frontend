@@ -1,5 +1,6 @@
 // Makes the extension Maya's, the way she would: install opens the connect
-// page, she signs in with her password and presses Connect Coere; then her
+// page, she signs in with her password and the page connects Coere by
+// itself, since Coere opened it and she signed in on the way; then her
 // chats go into the Library and her memory file is imported on the Memory
 // page, as Import memory does. After that the site's dashboard frames a
 // Console that holds her chats and memory.
@@ -15,8 +16,8 @@ const WELCOME = /^https:\/\/www\.coere\.ai\/welcome/;
 
 /**
  * Install opens the connect page; Maya signs in, with the code from her
- * email since the browser is new, and presses Connect Coere,
- * and the tab goes on to coere.ai/welcome framing the extension's
+ * email since the browser is new, the page connects Coere with no press,
+ * and coere.ai/welcome opens framing the extension's
  * onboarding. Returns that tab and the extension's id, read from the frame.
  */
 export async function signInAndConnect(context, sinkDir) {
@@ -32,9 +33,12 @@ export async function signInAndConnect(context, sinkDir) {
   // The connect page loads itself once as a whole document after a sign in (src/lib/connect/loaded-path.ts).
   await tab.waitForFunction(() => performance.getEntriesByType("navigation")[0]?.name.includes("/connect?"), null, { timeout: 30_000 });
   await tab.waitForLoadState("load");
-  await tab.getByRole("button", { name: "Connect Coere" }).click();
-  // The connect tab goes on to coere.ai/welcome, which frames the extension's own onboarding page (docs/accounts.md 6.9).
-  const onboarding = await tabMatching(context, WELCOME);
+  // No press: Coere answers that this request is its own, so the page connects by itself (docs/accounts.md 4, step 4).
+  // Then coere.ai/welcome opens, in this tab or a new one, framing the extension's own onboarding page (6.9).
+  const onboarding = await tabMatching(context, WELCOME).catch(async (error) => {
+    const shown = tab.isClosed() ? "" : await tab.locator("main").innerText().catch(() => "");
+    throw new Error(`${error.message}\nThe connect page showed: ${JSON.stringify(shown.slice(0, 600))}`);
+  });
   let frame = null;
   for (const end = Date.now() + 60_000; !frame && Date.now() < end; await new Promise((r) => setTimeout(r, 250)))
     frame = onboarding.frames().find((f) => ONBOARDING.test(f.url())) ?? null;

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { safeNext } from "@/lib/auth/next-path";
+import { rememberConnectIntent } from "@/lib/connect/intent-cookie";
 import type { SignUpState } from "@/lib/auth/sign-up-state";
 import { CODE_REFUSED, finishSignUp, resendSignUpCode, restartSignUp, startSignUp } from "@/lib/auth/sign-up-steps";
 import { writeGrowth } from "@/lib/growth/cookie";
@@ -28,6 +29,8 @@ export async function signUp(previous: SignUpState, form: FormData): Promise<Sig
   if (intent === "code") {
     const next = await finishSignUp(prev, form, head);
     if (next) return next;
+    // Made the account on the way to /connect: that page may now connect this request without a press.
+    await rememberConnectIntent(prev.next);
     redirect(prev.next);
   }
   return startSignUp(prev, form, head);

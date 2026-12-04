@@ -168,12 +168,13 @@ export const privacySections: PrivacySection[] = [
       "coere_signed_in holds only the value 1, so the menu shows Dashboard instead of Sign in.",
       "coere_device holds a random id for this browser, signed by coere.ai, for one account per device and trusted devices. It lasts 400 days.",
       "coere_pending holds a sign up, sign in or password reset for up to 15 minutes while you type the code from your email, sealed so only coere.ai can read it.",
+      "coere_connect holds the random state of a connect request for up to 15 minutes after you sign in or sign up from the page Coere opens to connect, so that page can connect Coere without a press. Scripts cannot read it.",
       "coere_growth holds an invite or a friend's referral code for up to 30 days, until you make your account, sealed so only coere.ai can read it.",
       "coere_ext holds the id of your Coere extension, so the dashboard can talk to it. Signing out clears it.",
       "coere_stats keeps the person who runs Coere signed in to the admin pages. Visitors never get it.",
     ],
     after: [
-      "The site also keeps a few things in your browser's storage that hold no id: coere.dashboard.reloaded, so the dashboard reloads at most once; coere-invite-opening, so a personal invite page plays its opening once a tab; and for the product previews on our pages, coere-console, coere.memory.view and coere.solution.scope.",
+      "The site also keeps a few things in your browser's storage that hold no id: coere.dashboard.reloaded, so the dashboard reloads at most once; coere.connect.auto, so the connect page connects Coere on its own at most once a tab; coere-invite-opening, so a personal invite page plays its opening once a tab; and for the product previews on our pages, coere-console, coere.memory.view and coere.solution.scope.",
     ],
   },
   {

@@ -358,7 +358,7 @@ drawn on `/privacy#cookies`.
 | `/sign-up` | Create an account with a username, an email and a password, then the code sent to the email. Only with an installed Coere's id (3.1.4); otherwise Install Coere first. |
 | `/reset-password` | A username or email, then the code and a new password. A signed in person goes to `/account`. |
 | `/sign-out` | Where the Console in its own tab goes after Sign out (section 6.9). It signs this browser's session out as it loads when `Sec-Fetch-Site` is `none` or `same-origin`, and waits for its Sign out button on a visit from another site. A signed out visitor goes to `/sign-in`. |
-| `/connect` | Hands a connect code to the extension (section 4). |
+| `/connect` | Hands a connect code to the extension (section 4), by itself when Coere in this browser says the request is its own. A signed out visitor goes to `/sign-up`. |
 | `/account` | The steps a device token may not take, signed in on the site (section 7): the display name, username and password, Sign out, the browsers with Revoke, the backup switches, an admin's invites, deleting the account. |
 | `/dashboard/...` | The person's dashboard (section 7). |
 | `/admin/...` | The operator's panel (section 9). It keeps its own USER and PASSWORD guard, separate from accounts. |
@@ -389,24 +389,67 @@ a device token through a coere.ai tab.
    list unset, any id passes outside production and none passes in
    production. A malformed `state` or `challenge` is refused too. A
    refusal writes `connect_refused`.
-3. **Sign in if needed.** Signed out, `/connect` redirects to
-   `/sign-in?next=<the whole /connect address>`. With `i` it goes to
-   `/sign-up?next=<the whole /connect address>` instead, so a new install
-   reaches account creation in one step, unless this browser's device
-   cookie already made an account (`device_sign_up_taken`), then to
-   `/sign-in` as before. The Connect Coere action links the install to the
-   account (`growth_install_link`), never moving it from another account.
-4. **The person confirms.** The page shows the account's username and a
-   **Connect Coere** button. Nothing happens without the press. This stops a
-   link made by someone else from connecting their extension to this
-   account.
+3. **Sign up or sign in if needed.** Signed out, `/connect` redirects to
+   `/sign-up?next=<the whole /connect address>`, with or without `i`, so a
+   new install reaches account creation in one step. The page's "Already
+   have an account? Sign in" goes to `/sign-in` with the same `next`. When
+   this browser's device cookie already made an account
+   (`device_sign_up_taken`), it goes to `/sign-in?next=...` instead. Sign
+   up takes the install id from `i`, or from Coere's `coere.hello` answer
+   when the address has none (3.1.4). A sign in or sign up whose `next` is
+   a `/connect` address sets the `coere_connect` cookie (HttpOnly, 15
+   minutes) to that address's `state`. The connect action links the
+   install to the account (`growth_install_link`), never moving it from
+   another account.
+4. **The page connects, by itself when it is safe.** The page shows the
+   account's username, and first asks Coere in this browser two things at
+   once, waiting at most 4 seconds for each: `coere.hello`, and
+   `coere.connect` with an empty `code` and this address's `state` (the
+   probe). Coere checks the state against its pending record before it
+   reads the code, so it answers `{ ok: false, reason: 'exchange' }` only
+   when the state is its own pending, fresh request, and `state` otherwise;
+   an empty code makes no trade and changes nothing. The page then:
+   - **connects with no press** when the probe answered exactly
+     `{ ok: false, reason: 'exchange' }`, and the account is the one Coere
+     expects: `coere.hello` says Coere is signed out or already uses this
+     account, or `coere_connect` holds this `state` (the person signed in
+     or made the account on the way here), and this tab has not already
+     connected this request on its own (`coere.connect.auto` in session
+     storage, set before the try). Steps 5 and 6 then run as they would
+     after a press.
+   - **shows Coere is connected** when the probe answered `state` and
+     `coere.hello` names this account: a reload after connecting.
+   - **shows the Connect Coere button** in every other case, with "Coere
+     in this browser will use this account. Only connect if you opened
+     this page from Coere.": a link Coere did not open, a request Coere no
+     longer holds, Coere on another account ("Coere in this browser uses
+     another account now."), a request this tab already tried, a browser
+     with no bridge, or no answer within 4 seconds ("Coere did not answer
+     in time."). Nothing is made until the press.
+
+   Why this is safe: the `state` is 16 random bytes that only this
+   browser's Coere holds, in `chrome.storage.session`. A link someone else
+   made carries a state this Coere does not hold, so the page shows the
+   button and makes no code; even after a press, Coere refuses the code
+   for its state and the code never leaves the page. The connect action
+   runs every check it runs after a press. What the press guarded, a link
+   connecting this browser by itself, still needs one.
+
+   The extension keeps three things for this: it checks the state before
+   the code in `coere.connect`; it answers the probe with no side effect
+   (no trade, no tab change, no onboarding: those follow only `{ ok: true }`);
+   and `coere.hello` keeps `signedIn` and `userId`.
 5. **The site makes a code.** A server action checks the session again,
    stores `device_codes(code_hash, user_id, challenge, extension_id,
    device_name, expires_at = now + 5 min)` and returns the code to the page.
 6. **The page hands it over.** The page calls
    `chrome.runtime.sendMessage(ext, { type: 'coere.connect', code, state })`.
    With no `chrome.runtime` (another browser, or Coere not installed) the
-   page says to open it in Chrome with Coere installed.
+   page says to open it in Chrome with Coere installed. On `{ ok: true }`
+   it says "Coere is connected. Your setup opens in Coere." That state is
+   complete on its own: Coere may move or close the tab at once. "Not
+   you? Use another account" disconnects Coere (`coere.sign_out`) and
+   signs the site out.
 7. **The extension trades it.** The background checks that the sender's
    origin is the site and its path is `/connect`, and that `state` matches
    the pending record. It then calls `POST /api/v1/auth/token` with
@@ -437,7 +480,7 @@ and never with chat text, memory text or the token.
 | Message | Allowed from | Answer | What it does |
 |---|---|---|---|
 | `{type:'coere.hello'}` | any site page | `{ok:true, version, build:4, signedIn, userId, installId}` | Lets the site know Coere is installed and which account it uses. `installId` is the install record's id, or null; the sign up gate reads it (3.1.4). |
-| `{type:'coere.connect', code, state}` | `/connect` | `{ok:true}` or `{ok:false, reason:'state'\|'exchange'}` | Section 4. |
+| `{type:'coere.connect', code, state}` | `/connect` | `{ok:true}` or `{ok:false, reason:'state'\|'exchange'}` | Section 4. With an empty `code` it is the page's probe: `exchange` means the state is Coere's pending request. |
 | `{type:'coere.open', target}` | `/dashboard` and below | `{ok:true}` | Opens a local page. `target` is one of `library`, `memory`, `home`, `cori`, `settings-folder`, `settings-import`, `settings-logs`, `settings-transfer`. |
 | `{type:'coere.backup'}` | `/dashboard` and below | `{ok:true}` | Pushes the memory file now (section 6.5). |
 | `{type:'coere.settings'}` | `/dashboard` and below | `{ok:true}` | Pulls the synced settings now (section 6.6). |

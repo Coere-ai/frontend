@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 
 import { getUser } from "@/lib/auth/user";
 import { cleanDeviceName } from "@/lib/connect/device-name";
+import { forgetConnectIntent } from "@/lib/connect/intent-cookie";
 import { checkConnectParams } from "@/lib/connect/params";
 import { storeConnectCode } from "@/lib/connect/store-code";
 import { hitLimit, userSubject } from "@/lib/security/limit";
@@ -15,8 +16,10 @@ import { EXTENSION_COOKIE, readableCookieOptions } from "@/lib/supabase/cookie-o
 export type ConnectResult = { ok: true; code: string } | { ok: false; reason: "signed_out" | "refused" | "unavailable" };
 
 /**
- * Makes the one time connect code when the person presses Connect Coere
- * (docs/accounts.md section 4, step 5). The page's check is not trusted: the
+ * Makes the one time connect code when the person presses Connect Coere, or
+ * when the page connects by itself because Coere in this browser said the
+ * request is its own (docs/accounts.md section 4, steps 4 and 5). Either way
+ * the same checks run here. The page's check is not trusted: the
  * session and the address are checked again here. Only the code's hash is
  * stored; the code itself goes back to this page alone, which hands it to
  * the extension. A refusal is logged once a minute per address, as the
@@ -46,6 +49,7 @@ export async function connectExtension(input: { ext: string; state: string; chal
   if (!stored.ok) return { ok: false, reason: "unavailable" };
 
   (await cookies()).set(EXTENSION_COOKIE, checked.params.ext, readableCookieOptions);
+  await forgetConnectIntent();
   if (checked.params.i) await linkInstall(checked.params.i, user.id);
   return { ok: true, code: stored.code };
 }
