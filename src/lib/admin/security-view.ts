@@ -32,6 +32,7 @@ export const KIND_LABEL: Record<string, string> = {
   admin_viewed_memory: "Admin memory view",
   admin_set_password: "Admin set a password",
   admin_set_username: "Admin set a username",
+  admin_set_developer: "Admin changed a developer account",
   scanner_probe: "Scanner probe",
   suspicious_request: "Suspicious request",
   blocked_request: "Blocked request",

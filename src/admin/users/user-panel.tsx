@@ -69,7 +69,7 @@ export function UserPanel({ id }: { id: string }) {
   const g = data?.growth;
   const grant = g?.grant;
   const line = u
-    ? [u.displayName, `${u.plan} plan`, u.org ? `${u.org.role} of ${u.org.name}` : null, u.lastSeenAt ? `seen ${ago(u.lastSeenAt)}` : "never seen"].filter(Boolean).join(", ")
+    ? [u.displayName, `${u.plan} plan`, u.developer ? "developer account" : null, u.org ? `${u.org.role} of ${u.org.name}` : null, u.lastSeenAt ? `seen ${ago(u.lastSeenAt)}` : "never seen"].filter(Boolean).join(", ")
     : undefined;
 
   return (

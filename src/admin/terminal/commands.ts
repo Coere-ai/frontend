@@ -244,6 +244,15 @@ export const COMMANDS: readonly CommandSpec[] = [
     ],
   },
   {
+    name: "dev",
+    summary: "Developer accounts: API cost, speed and run details in the extension.",
+    mutates: true,
+    subs: [
+      { name: "on", usage: "dev on <id|username|email>", summary: "Make an account a developer account.", args: { min: 1, max: 1 }, mutates: true },
+      { name: "off", usage: "dev off <id|username|email>", summary: "Make a developer account an ordinary one again.", args: { min: 1, max: 1 }, mutates: true },
+    ],
+  },
+  {
     name: "lock",
     summary: "Invite only: whether new accounts need a personal invite.",
     defaultSub: "show",

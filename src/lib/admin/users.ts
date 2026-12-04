@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 
 import { encodeCursor, isMissing, nextCursor, toPersonActivity, type Cursor, type PeopleSort, type PeopleWindow, type PersonActivity } from "./activity";
 import { windowStart } from "./by-day";
+import { readDevelopers, type DevelopersDb } from "./developers";
 import { readAll } from "./read-all";
 import { STAT_DAYS } from "./statistics";
 import { confirmedSignUps, num, type DailyTotalsRow } from "./totals";
@@ -125,7 +126,9 @@ export async function loadUsers(asked: UsersQuery): Promise<UsersPayload> {
     totals: (totals?.data ?? []) as { user_id: string; tokens_saved: unknown; cost_micros: unknown }[],
     files: (files?.data ?? []) as { user_id: string; bytes: unknown }[],
   });
-  const rows = withActivity(base, ordered, shown, ready);
+  // A small word beside a developer account's name; null before the dev round's migration, and none show.
+  const developers = await readDevelopers(db as unknown as DevelopersDb, ordered.map((p) => p.id));
+  const rows = withActivity(base, ordered, shown, ready).map((r) => (developers?.has(r.id) ? { ...r, developer: true } : r));
 
   const last = rows.at(-1);
   return {

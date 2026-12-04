@@ -17,8 +17,8 @@ import { supabase } from "@/lib/supabase";
  * What the operator changes on an account: its plan, its own dollar
  * limits (daily, first build, monthly and lifetime), its free first build,
  * suspend or restore, revoking every device, and a new password or
- * username for a person who forgot theirs or has none, and deleting the
- * account. Each re-checks the admin session and writes only the one
+ * username for a person who forgot theirs or has none, making it a
+ * developer account or an ordinary one again, and deleting the account. Each re-checks the admin session and writes only the one
  * account it names.
  */
 
@@ -92,6 +92,28 @@ export async function revokeAllDevices(userId: string): Promise<AdminResult> {
     const count = data?.length ?? 0;
     if (count > 0) await logSecurityEvent("device_revoked", { userId, headers: await headers() });
     return done(count === 0 ? "No device was connected." : `Revoked ${count} ${count === 1 ? "device" : "devices"}.`);
+  });
+}
+
+/**
+ * Makes an account a developer account, or an ordinary one again
+ * (docs/admin.md 5). A developer account sees the extension's developer
+ * views: AI cost, the speed benchmark, the token and time figures and
+ * Restart onboarding. The extension reads the flag from GET /api/v1/account
+ * when its dashboard opens, so the change shows there the next time it
+ * does. Before migration 20261212000000_dev_round there is no column, and
+ * the action says so. The event is `admin_set_developer`, naming the
+ * account, with the reason "on" or "off".
+ */
+export async function setDeveloper(userId: string, on: boolean): Promise<AdminResult> {
+  return adminAction("setDeveloper", async () => {
+    if (!isUuid(userId) || typeof on !== "boolean") return refused(NO_ACCOUNT);
+    const { data, error } = await supabase().from("profiles").update({ developer: on, updated_at: new Date().toISOString() }).eq("id", userId).select("id");
+    if (error?.code === "42703") return refused("Developer accounts need the dev round's SQL (file 16). Run it, then try again.");
+    check(error, "profiles update");
+    if (!data?.length) return refused(NO_ACCOUNT);
+    await logSecurityEvent("admin_set_developer", { userId, headers: await headers(), route: "/admin", reason: on ? "on" : "off" });
+    return done(on ? "Developer account on. Its developer views show the next time its dashboard opens." : "Developer account off. Its developer views go the next time its dashboard opens.");
   });
 }
 

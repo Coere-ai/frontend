@@ -49,6 +49,7 @@ export interface Actions {
   restoreReferral(id: number): Promise<AdminResult>;
   setSpendCeiling(form: FormData): Promise<AdminResult>;
   setInviteLock(on: boolean, confirmed: boolean): Promise<AdminResult>;
+  setDeveloper(userId: string, on: boolean): Promise<AdminResult>;
   approveAccess(ids: number[], o: { months?: number | null; via?: string }): Promise<AdminResult>;
   declineAccess(ids: number[], o: { email?: boolean; via?: string }): Promise<AdminResult>;
 }
@@ -750,6 +751,20 @@ async function lock(io: Io, p: Parsed): Promise<void> {
   io.print(l.on ? "New accounts need a personal invite link. lock off turns it off." : "Anyone with Coere installed can make an account. lock on turns invite only on.", "muted");
 }
 
+/** dev on|off <account>: makes an account a developer account or an ordinary one, after y, as the switch on its page does. */
+async function dev(io: Io, p: Parsed): Promise<void> {
+  const on = p.sub === "on";
+  const a = await resolveAccount(io, p.args[0] ?? "");
+  const detail = await io.get<UserDetailPayload>(`/api/admin/users/${enc(a.id)}`);
+  if (detail.user.developer === null) return io.print("Developer accounts need the dev round's SQL (file 16). Run it, then try again.", "error");
+  if (detail.user.developer === on) return io.print(`${who(a)} is already ${on ? "a developer account" : "an ordinary account"}.`, "muted");
+  const lines = on
+    ? [`Make ${who(a)} a developer account.`, "Its extension shows API cost, speed and run details the next time its dashboard opens."]
+    : [`Make ${who(a)} an ordinary account.`, "Its extension hides the developer views the next time its dashboard opens."];
+  if (!(await io.confirm(lines))) return;
+  report(io, await io.actions.setDeveloper(a.id, on));
+}
+
 async function launch(io: Io, p: Parsed): Promise<void> {
   const l = await io.get<Record<string, { at: string; show: boolean; saved: boolean; updatedAt: string | null }>>("/api/admin/launch");
   if (p.flags.json) return printJson(io, l);
@@ -857,6 +872,8 @@ export async function runLine(io: Io, line: string): Promise<void> {
         return await launch(io, p);
       case "lock":
         return await lock(io, p);
+      case "dev":
+        return await dev(io, p);
     }
   } catch (err) {
     io.print(err instanceof Error && err.message ? err.message : "That did not work. Try again in a minute.", "error");

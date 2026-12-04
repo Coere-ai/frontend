@@ -87,6 +87,7 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     restoreReferral: record("restoreReferral"),
     setSpendCeiling: record("setSpendCeiling"),
     setInviteLock: record("setInviteLock"),
+    setDeveloper: record("setDeveloper"),
     approveAccess: record("approveAccess", ok("Approved 1 request. The email went.")),
     declineAccess: record("declineAccess", ok("Declined 1 request.")),
   };
@@ -273,6 +274,31 @@ describe("what a change shows before it runs", () => {
     await runLine(same.io, "lock off");
     assert.deepEqual([same.asked, same.calls], [[], []]);
     assert.equal(same.printed[0].text, "Invite only is already off.");
+  });
+
+  test("dev on names the account, says what shows, and runs only on y", async () => {
+    const detail = (developer: boolean | null) => ({ user: { developer } });
+    const yes = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([account()], null, "email"), "/api/admin/users/": detail(false) } });
+    await runLine(yes.io, "dev on maya@fernhillcreative.co");
+    assert.deepEqual(yes.asked, [["Make maya a developer account.", "Its extension shows API cost, speed and run details the next time its dashboard opens."]]);
+    assert.deepEqual(yes.calls, [{ name: "setDeveloper", args: [account().id, true] }]);
+    const no = rig({ answer: "n", routes: { "/api/admin/lookup": lookup([account()]), "/api/admin/users/": detail(false) } });
+    await runLine(no.io, "dev on maya");
+    assert.deepEqual(no.calls, []);
+    const off = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([account()]), "/api/admin/users/": detail(true) } });
+    await runLine(off.io, "dev off maya");
+    assert.deepEqual(off.calls, [{ name: "setDeveloper", args: [account().id, false] }]);
+  });
+
+  test("dev asks nothing when the account is already so, or before the SQL ran", async () => {
+    const same = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([account()]), "/api/admin/users/": { user: { developer: true } } } });
+    await runLine(same.io, "dev on maya");
+    assert.deepEqual([same.asked, same.calls], [[], []]);
+    assert.equal(same.printed.at(-1)?.text, "maya is already a developer account.");
+    const early = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([account()]), "/api/admin/users/": { user: { developer: null } } } });
+    await runLine(early.io, "dev off maya");
+    assert.deepEqual([early.asked, early.calls], [[], []]);
+    assert.equal(early.printed.at(-1)?.tone, "error");
   });
 
   test("lock off asks first and lock shows the state", async () => {

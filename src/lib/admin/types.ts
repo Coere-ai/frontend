@@ -112,6 +112,8 @@ export interface PersonRow extends UserRow {
   aiTokens: number;
   /** AI spend over the window: all time, or the last 30 days. */
   periodCostMicros: number;
+  /** True for a developer account (profiles.developer); missing for every other. */
+  developer?: boolean;
 }
 
 /**
@@ -162,7 +164,8 @@ export interface DeviceRow {
 }
 
 export interface UserDetailPayload {
-  user: UserRow & { displayName: string | null; memorySync: boolean; includeSensitive: boolean };
+  /** `developer` is null until migration 20261212000000_dev_round has run. */
+  user: UserRow & { displayName: string | null; memorySync: boolean; includeSensitive: boolean; developer: boolean | null };
   totals: Totals;
   month: { costMicros: number; requests: number; inputTokens: number; outputTokens: number };
   memory: { bytes: number; memories: number; chats: number; uploadedAt: string | null } | null;

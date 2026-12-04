@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { toSpend } from "@/lib/v1/spend";
 
 import { readAccountCeiling, readCeilingInForce, withCeiling } from "./ceiling-read";
+import { readDevelopers, type DevelopersDb } from "./developers";
 import { isMissing, rangeDates, toActivityDays, toBreakdown, toPeak, yearDates, type RangeKey } from "./activity";
 import { num, toTotals } from "./totals";
 import type { UserDetailPayload } from "./types";
@@ -60,7 +61,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
   const activityReady = ![days!, peak!, breakdown!].some((x) => isMissing(x.error));
   if (activityReady) for (const x of [days!, peak!, breakdown!]) if (x.error) throw new Error(`activity read failed: ${x.error.code}`);
 
-  const [member, devices, month, totals, file, plans, spend, siteCeiling, accountCeiling, growthView] = await Promise.all([
+  const [member, devices, month, totals, file, plans, spend, siteCeiling, accountCeiling, growthView, developers] = await Promise.all([
     db.from("org_members").select("user_id, org_id, role, organizations(name)").eq("user_id", id).maybeSingle(),
     db
       .from("devices")
@@ -76,6 +77,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
     readCeilingInForce(),
     readAccountCeiling(id).catch(() => null),
     db.rpc("growth_account_view", { p_user: id }),
+    readDevelopers(db as unknown as DevelopersDb, [id]),
   ]);
   // The account's own ceiling, raised by a live free plan, in place of the site's.
   const ceiling = accountCeiling === null ? siteCeiling : { ...siteCeiling, micros: accountCeiling };
@@ -102,6 +104,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
       displayName: (profile.display_name as string | null) ?? null,
       memorySync: profile.memory_sync !== false,
       includeSensitive: profile.include_sensitive === true,
+      developer: developers === null ? null : developers.has(id),
     },
     totals: withoutFeatureCounts(toTotals(totals.data), shareUsage),
     month: {

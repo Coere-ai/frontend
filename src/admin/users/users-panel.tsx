@@ -39,6 +39,7 @@ const COLUMNS: Column[] = [
           {r.username ?? "No username"}
         </Link>
         {r.status === "suspended" ? <StatusDot tone="negative">Suspended</StatusDot> : null}
+        {r.developer ? <span className="text-[11px] text-[color:var(--color-muted)]">Developer</span> : null}
         {r.displayName ? <span className="hidden truncate text-[color:var(--color-muted-soft)] xl:inline">{r.displayName}</span> : null}
       </span>
     ),
