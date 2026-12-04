@@ -65,7 +65,14 @@ export function wordScore(token: string, field: string): number {
   if (token.length >= 3 && field.includes(token)) return 0.7;
   if (token.length >= 3) {
     const max = token.length >= 7 ? 2 : 1;
-    if (fw.some((w) => w.length >= 3 && (editDistance(token, w, max) <= max || (w.length > token.length && editDistance(token, w.slice(0, token.length), max) <= max)))) return 0.6;
+    let best = max + 1;
+    for (const w of fw) {
+      if (w.length < 3) continue;
+      best = Math.min(best, editDistance(token, w, max));
+      if (w.length > token.length) best = Math.min(best, editDistance(token, w.slice(0, token.length), max));
+    }
+    // One typo is a near miss; two are a guess.
+    if (best <= max) return best <= 1 ? 0.65 : 0.45;
   }
   if (token.length >= 3 && inOrder(token, field.replace(/ /g, ""))) return 0.3;
   return 0;
