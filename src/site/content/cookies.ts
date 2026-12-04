@@ -98,6 +98,14 @@ export const cookieRows: CookieRow[] = [
     lasts: "12 hours",
   },
   {
+    name: "coere.admin.dbmap.positions.v1",
+    kind: "localStorage",
+    category: "necessary",
+    purpose: "Remembers where the site's operator dragged the tables on the admin database map. Visitors never get it.",
+    setBy: "coere.ai, on the admin Database page",
+    lasts: "Until the operator resets the layout or clears this site's data",
+  },
+  {
     name: "site.vid",
     kind: "localStorage",
     category: "analytics",
