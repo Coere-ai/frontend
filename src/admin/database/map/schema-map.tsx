@@ -104,7 +104,10 @@ export function SchemaMap({ data, onBrowse }: { data: SchemaPayload; onBrowse: (
       const v = fitBox(group, w - panel, h - 72, 40, 1);
       // A table with links all over the map is shown at a zoom that still reads, centred, its neighbours around it.
       const k = 0.45;
-      apply(v.k < k ? { k, x: (w - panel) / 2 - (box.x + box.w / 2) * k, y: (h + 72) / 2 - (box.y + box.h / 2) * k } : { ...v, y: v.y + 72 });
+      // The group's top sits under the toolbar, unless that would push the table itself off the bottom.
+      const top = 104 - group.y * k;
+      const y = (box.y + box.h) * k + top <= h - 24 ? top : h / 2 - (box.y + box.h / 2) * k;
+      apply(v.k < k ? { k, x: (w - panel) / 2 - (box.x + box.w / 2) * k, y } : { ...v, y: v.y + 72 });
       setPicked(name);
     },
     [cards, data.relations, size, apply],

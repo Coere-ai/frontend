@@ -38,7 +38,7 @@ export function MapSearch({ tables, query, onQuery, onPick }: { tables: SchemaTa
     onPick(h);
   };
   return (
-    <div data-map-stop className="relative w-[min(280px,calc(100vw-120px))]">
+    <div data-map-stop className="db-search relative w-[min(280px,calc(100vw-120px))]">
       <div className="flex items-center gap-2 rounded-lg border px-2.5 focus-within:border-[color:var(--color-muted-soft)]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
         <SearchIcon className="h-3.5 w-3.5 shrink-0 text-[color:var(--color-muted-soft)]" />
         <input
@@ -63,7 +63,7 @@ export function MapSearch({ tables, query, onQuery, onPick }: { tables: SchemaTa
             } else if (e.key === "Enter") pick(hits[at]);
             else if (e.key === "Escape") onQuery("");
           }}
-          className="h-8 w-full bg-transparent text-[12.5px] text-[color:var(--color-ink)] outline-none focus-visible:outline-none placeholder:text-[color:var(--color-muted-soft)]"
+          className="h-8 w-full bg-transparent text-[12.5px] text-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-muted-soft)]"
         />
       </div>
       {hits.length ? (
