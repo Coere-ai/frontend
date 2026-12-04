@@ -46,7 +46,7 @@ test("Spent follows the range, with its comparison in a few words", () => {
 
   const today = spentFigures("today", points, NOW);
   assert.deepEqual(today, { micros: 500_000, beforeMicros: 1_000_000, firstDay: null });
-  assert.deepEqual(spentWords("today", today, NOW), { change: "−50%", against: "vs yesterday" });
+  assert.deepEqual(spentWords("today", today, NOW), { line: "Yesterday $1.00" });
 
   const month = spentFigures("month", points, NOW);
   assert.deepEqual(month, { micros: 1_500_000, beforeMicros: 0, firstDay: null });
@@ -55,7 +55,7 @@ test("Spent follows the range, with its comparison in a few words", () => {
   const days30 = spentFigures("30d", points, NOW);
   assert.deepEqual(days30, { micros: 8_250_000, beforeMicros: 0, firstDay: null });
   assert.deepEqual(spentWords("30d", { ...days30, beforeMicros: 4_125_000 }, NOW), { change: "+100%", against: "vs the 30 days before" });
-  assert.deepEqual(spentWords("today", { micros: 0, beforeMicros: 0, firstDay: null }, NOW), { against: "None yesterday" });
+  assert.deepEqual(spentWords("today", { micros: 0, beforeMicros: 0, firstDay: null }, NOW), { line: "None yesterday" });
   assert.deepEqual(spentWords("all", { micros: 0, beforeMicros: null, firstDay: null }, NOW), {});
 });
 
@@ -137,8 +137,11 @@ test("today by hour comes from the day's calls, keyed by UTC hour", () => {
   assert.deepEqual(h.models.map((m) => m.model), ["claude-sonnet-5-5", "claude-haiku-5-5", ""]);
   const view = costView("today", DAYS, MODELS, h, NOW);
   const s = spendSeries(view.chart, "hour");
-  assert.equal(s.keys.length, 24);
+  // The hours after now (18:00) are not drawn.
+  assert.equal(s.keys.length, 19);
+  assert.equal(s.keys.at(-1), "2026-12-04T18");
   assert.equal(s.total[9], 400);
+  for (const m of s.models) assert.equal(m.values.length, 19);
   // Any other range ignores hours.
   assert.equal(costView("30d", DAYS, MODELS, h, NOW).chart.hours, null);
 });
@@ -154,8 +157,8 @@ test("the chart's series line up across every model at each grain", () => {
   assert.deepEqual(month.models.find((m) => m.model === "claude-haiku-5-5")?.values, [5_710_000, 1_000_000]);
 });
 
-test("the bucket holding today says so far, hours aside", () => {
+test("the bucket holding now says so far", () => {
   assert.deepEqual(seriesNames(["2026-11-23", "2026-11-30"], "week"), { labels: ["Week of Nov 23", "Week of Nov 30, so far"], ticks: ["11/23", "11/30"] });
   assert.deepEqual(seriesNames(["2026-12-04"], "day").labels, ["Dec 4, so far"]);
-  assert.deepEqual(seriesNames(["2026-12-04T22", "2026-12-04T23"], "hour").labels, ["10pm", "11pm"]);
+  assert.deepEqual(seriesNames(["2026-12-04T22", "2026-12-04T23"], "hour").labels, ["10pm", "11pm, so far"]);
 });

@@ -1,3 +1,5 @@
+import { dollars } from "@/lib/dashboard/format";
+
 import type { DayPoint } from "./by-day";
 import { modelLines, modelName, type CostRange, type ModelDayLine } from "./cost";
 import { bucketLabel, bucketTick } from "./growth-view";
@@ -86,11 +88,17 @@ export function spentFigures(range: CostRange, days: readonly DayPoint[], now: n
   return { micros: sumBetween(days, w.from, w.to), beforeMicros: w.before ? sumBetween(days, w.before.from, w.before.to) : null, firstDay: range === "all" ? first : null };
 }
 
-/** The words under Spent: what the change is against, or that there was none; for all time, the first day of spend. */
+/** Yesterday's whole spend, in place of a change: a part of today against all of yesterday means little. */
+export function yesterdayLine(micros: number): string {
+  return micros > 0 ? `Yesterday ${dollars(micros)}` : "None yesterday";
+}
+
+/** The words under Spent: what the change is against, or that there was none; for today, yesterday's spend; for all time, the first day of spend. */
 export function spentWords(range: CostRange, s: SpentFigures, now: number = Date.now()): { change?: string; against?: string; line?: string } {
   if (range === "all" || s.beforeMicros === null) return s.firstDay ? { line: `Since ${shortDay(s.firstDay, now)}` } : {};
-  const what = range === "today" ? "yesterday" : range === "30d" ? "the 30 days before" : `the same days of ${MONTH_NAMES[(new Date(now).getUTCMonth() + 11) % 12]}`;
-  if (s.beforeMicros <= 0) return { against: `None ${range === "today" ? what : `in ${what}`}` };
+  if (range === "today") return { line: yesterdayLine(s.beforeMicros) };
+  const what = range === "30d" ? "the 30 days before" : `the same days of ${MONTH_NAMES[(new Date(now).getUTCMonth() + 11) % 12]}`;
+  if (s.beforeMicros <= 0) return { against: `None in ${what}` };
   const pct = Math.round(((s.micros - s.beforeMicros) / s.beforeMicros) * 100);
   return { change: pct === 0 ? "0%" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`, against: `vs ${what}` };
 }
@@ -199,16 +207,23 @@ export function costView(
       to: w.to,
       days: keys.map((date) => ({ date, count: byDay.get(date) ?? 0 })),
       models: modelLines(modelRows, keys, (r) => String(r.day ?? "").slice(0, 10), modelName),
-      hours: range === "today" ? hours : null,
+      hours: range === "today" && hours ? hoursSoFar(hours, now) : null,
     },
   };
 }
 
-/** Every bucket's label and tick. The last day, week or month holds today, so its label says "so far". */
+/** Today's hours up to the current one, so the hours still to come are not drawn as $0. */
+function hoursSoFar(hours: { total: DayPoint[]; models: ModelDayLine[] }, now: number): { total: DayPoint[]; models: ModelDayLine[] } {
+  const last = new Date(now).toISOString().slice(0, 13);
+  const keep = (points: readonly DayPoint[]) => points.filter((p) => p.date <= last);
+  return { total: keep(hours.total), models: hours.models.map((m) => ({ ...m, points: keep(m.points) })) };
+}
+
+/** Every bucket's label and tick. The last hour, day, week or month holds now, so its label says "so far". */
 export function seriesNames(keys: readonly string[], grain: CostGrain): { labels: string[]; ticks: string[] } {
   const names = keys.map((k) => bucketName(k, grain));
   return {
-    labels: names.map((n, i) => (grain !== "hour" && i === names.length - 1 ? `${n.label}, so far` : n.label)),
+    labels: names.map((n, i) => (i === names.length - 1 ? `${n.label}, so far` : n.label)),
     ticks: names.map((n) => n.tick),
   };
 }

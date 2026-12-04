@@ -2,8 +2,8 @@
 
 import { useCallback, useMemo } from "react";
 
-import { batchShare, COST_RANGES, KIND_ALL_DAYS, modelName, percentChange, shareText, type CostRange } from "@/lib/admin/cost";
-import { rangeTitle, spentWords } from "@/lib/admin/cost-range";
+import { batchShare, COST_RANGES, KIND_ALL_DAYS, modelName, shareText, type CostRange } from "@/lib/admin/cost";
+import { rangeTitle, spentWords, yesterdayLine } from "@/lib/admin/cost-range";
 import type { CostPayload } from "@/lib/admin/types";
 import { bytes, dollars, whole } from "@/lib/dashboard/format";
 import { Kpi, Section, Segmented } from "@/stats/panel/ui";
@@ -40,7 +40,6 @@ function colorsByModel(data: CostPayload): Map<string, string> {
 
 function Cards({ data }: { data: CostPayload }) {
   const spent = spentWords(data.range, data.spent);
-  const today = percentChange(data.todayMicros, data.yesterdayMicros);
   const batch = data.byKind ? batchShare(data.byKind) : null;
   // The split by kind holds all time to its last days; the tile says so in two words.
   const batchLabel = data.range === "all" ? `Batch share, ${KIND_ALL_DAYS} days` : "Batch share";
@@ -49,7 +48,7 @@ function Cards({ data }: { data: CostPayload }) {
   return (
     <section aria-label="Totals" className={`grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 ${showToday ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
       <Kpi className="xl:col-span-2" label="Spent" value={dollars(data.spent.micros)} change={spent.change} against={spent.against} line={spent.line} />
-      {showToday ? <Kpi label="Today" value={dollars(data.todayMicros)} change={today.change} against={today.change ? "vs yesterday" : "None yesterday"} /> : null}
+      {showToday ? <Kpi label="Today" value={dollars(data.todayMicros)} line={yesterdayLine(data.yesterdayMicros)} /> : null}
       {batch ? (
         <Kpi label={batchLabel} value={shareText(batch.costShare)} line={batch.requests ? `${dollars(batch.costMicros)}, ${whole(batch.requests)} results` : undefined} />
       ) : data.kindState === "failed" ? (

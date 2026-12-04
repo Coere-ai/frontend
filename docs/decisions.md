@@ -12,8 +12,10 @@ here. Newest first.
    and tables already did.
 2. **Spent is compared only where it means something:** this month
    against the same days of last month, the last 30 days against the 30
-   before, today against yesterday. All time has no comparison and names
-   its first day of spend instead.
+   before. Today names yesterday's whole spend instead of a change, since
+   part of a day against a whole one reads as a fall every morning; the
+   Today tile does the same. All time has no comparison and names its
+   first day of spend instead.
 3. **Today stays as its own tile beside any other range**, as the live
    figure while the page polls; for Today it would repeat Spent, so it
    folds in.
@@ -22,9 +24,9 @@ here. Newest first.
    with no rollup, and the page polls each minute.
 5. **The chart's window switch became a bucket switch** (Day, Week, and
    Month for all time past a month) inside the range. Defaults: Today by
-   hour, else one bar; this month and 30 days by day; all time by day up
-   to 92 days of history, by week up to two years, then by month. All
-   time starts at the first day with spend.
+   hour up to the current one, else one bar; this month and 30 days by
+   day; all time by day up to 92 days of history, by week up to two
+   years, then by month. All time starts at the first day with spend.
 6. **No SQL.** All time reads every row of `daily_totals` and
    `usage_model_daily` (a row a day, and a row a day and model), so it
    stays a few thousand rows. Today's hours add up that day's
