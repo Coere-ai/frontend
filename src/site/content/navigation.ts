@@ -14,8 +14,10 @@ export const navTabs: { id: NavTabId; label: string; href: string }[] = [
  * The first step for someone new: install Coere. The extension opens the
  * connect page, where they make an account or sign in, so a sign up first
  * would only land them on a page that says to install (docs/launch.md 7.5).
+ * /start sends them to /install, or to Request access while Coere is invite
+ * only (src/app/[lang]/(site)/start/page.tsx).
  */
-export const startHref = "/install";
+export const startHref = "/start";
 export const startLabel = "Start for free";
 
 /** The site's waitlist button: it opens the developer waitlist page. */

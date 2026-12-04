@@ -11,6 +11,11 @@ export const EMAIL_KIND_LABEL: Record<string, string> = {
   add_email_code: "Add an email code",
   already_registered: "Already has an account",
   admin_check: "Admin check",
+  access_received: "Access request received",
+  access_approved: "Access approved",
+  access_declined: "Access declined",
+  application_received: "Application received",
+  admin_notice: "Admin notice",
 };
 
 export const EMAIL_STATUS_LABEL: Record<string, string> = {

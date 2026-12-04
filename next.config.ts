@@ -32,6 +32,12 @@ const nextConfig: NextConfig = {
     resolveAlias: { "motion/react": "framer-motion" },
   },
   poweredByHeader: false,
+  experimental: {
+    // A careers application carries a resume of at most 4 MB through a
+    // server action (src/lib/requests/resume.ts), with room for the form's
+    // other fields. Vercel takes 4.5 MB a request at most.
+    serverActions: { bodySizeLimit: "4.4mb" },
+  },
   // The screenshot tool (scripts/screenshots) runs next dev; its pictures never show the dev badge.
   ...(process.env.COERE_SCREENSHOTS ? { devIndicators: false as const } : {}),
   // The docs read their Markdown from disk when a page is drawn, so the

@@ -6,9 +6,7 @@ import { PanelLabel, PanelLink, PanelMore } from "./panel-parts";
 /** What each team does, in a few words, and its icon. */
 const about: Record<Team, { icon: FeatureIconName; line: string }> = {
   Engineering: { icon: "code", line: "The extension, the server and the memory." },
-  Business: { icon: "briefcase", line: "First companies and partners." },
   Marketing: { icon: "megaphone", line: "Launches, content and community." },
-  Internships: { icon: "cap", line: "A summer or a semester with the team." },
 };
 
 /** Careers menu: the kinds of roles open, each opening the job board on that team, and the invitation. */
