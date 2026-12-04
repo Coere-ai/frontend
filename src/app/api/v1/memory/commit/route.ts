@@ -2,7 +2,8 @@ import { commitMemory } from "@/lib/memory/commit";
 import { parseCommitPath } from "@/lib/memory/upload-rules";
 import { readJson } from "@/lib/v1/body";
 import { gate } from "@/lib/v1/gate";
-import { json, problem } from "@/lib/v1/http";
+import { json, problem, refusal } from "@/lib/v1/http";
+import { RESET_WAITING_DETAIL } from "@/lib/v1/memory-reset-state";
 import { problemFor } from "@/lib/v1/refusals";
 
 // POST /api/v1/memory/commit (docs/accounts.md 8.6)
@@ -25,7 +26,7 @@ export async function POST(req: Request): Promise<Response> {
   if (!path) return problem("bad_request");
   try {
     const done = await commitMemory(g.account, path);
-    if (!done.ok) return problem(done.reason);
+    if (!done.ok) return done.reason === "memory_reset" ? refusal("memory_reset", RESET_WAITING_DETAIL) : problem(done.reason);
     return json({ bytes: done.bytes, digest: done.digest, uploadedAt: done.uploadedAt, counts: done.counts });
   } catch {
     return problem("unavailable");

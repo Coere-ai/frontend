@@ -103,6 +103,30 @@ test("a delete is only a proposal, built from the deletion preview, and changes 
   assert.deepEqual(deps.calls, ["lookup:maya", `preview:${MAYA_ID}`]);
 });
 
+test("a memory reset is only a proposal: a card naming the account by its masked email and what is reset", async () => {
+  const deps = standIns();
+  const out = await runTool("reset_memory", { account: "maya" }, deps);
+  assert.equal(out.kind, "proposal");
+  if (out.kind !== "proposal") return;
+  assert.equal(out.proposal.title, "Reset the memory of maya");
+  assert.equal(out.proposal.danger, true);
+  assert.deepEqual(out.proposal.run, { kind: "reset_memory", userId: MAYA_ID });
+  assert.equal(out.proposal.href, `/admin/users/${MAYA_ID}#section-reset-memory`);
+  const lines = out.proposal.lines.join("\n");
+  assert.ok(lines.includes("ma••@fernhill.example"), "the card names the account by its masked email");
+  assert.doesNotMatch(lines, /maya@fernhill\.example/, "never the whole address");
+  assert.match(lines, /Goes: the memory copy on coere\.ai/);
+  assert.match(lines, /Stays: .*spend and usage/);
+  assert.doesNotMatch(lines, /[—–·]/);
+  // Only a read happened: the lookup.
+  assert.deepEqual(deps.calls, ["lookup:maya"]);
+  assert.equal(isActTool("reset_memory"), true);
+  const missing = await runTool("reset_memory", { account: "nobody" }, standIns());
+  assert.equal(missing.kind === "result" && missing.isError, true);
+  const bad = await runTool("reset_memory", {}, standIns());
+  assert.equal(bad.kind === "result" && bad.isError, true);
+});
+
 test("an act tool on an unknown account refuses without a proposal", async () => {
   const out = await result("delete_account", { account: "nobody" });
   assert.equal(out.isError, true);

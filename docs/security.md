@@ -59,6 +59,7 @@ The limits (`LIMITS` in `limit-core.ts`):
 | `admin_action.ip` | 120 a minute | every admin write |
 | `admin_security.ip` | 30 a minute | blocks, unblocks and lifts |
 | `admin_rows.ip` | 60 a minute | row edits, new rows and deletes from the Database page's table browser |
+| `admin_memory_reset.ip` | 10 an hour | Reset memory on an account (docs/admin.md 5.2) |
 | `admin_rows_read.ip` | 600 a minute | the table browser's row reads, and each email revealed |
 | `token.ip` | 20 a minute | `POST /api/v1/auth/token` |
 | `connect_code.user` | 20 in 15 minutes | connect codes per account |

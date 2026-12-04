@@ -5,7 +5,7 @@ import { createInvite, revokeInvite, setInviteLock } from "@/app/(app)/admin/cus
 import { restoreReferral, voidReferral } from "@/app/(app)/admin/growth/actions";
 import { setSpendCeiling } from "@/app/(app)/admin/limits/actions";
 import { blockAddress, unblockAddress } from "@/app/(app)/admin/security/actions";
-import { deleteAccount, revokeAllDevices, setDeveloper, setPlan, setStatus } from "@/app/(app)/admin/users/actions";
+import { deleteAccount, resetMemory, revokeAllDevices, setDeveloper, setPlan, setStatus } from "@/app/(app)/admin/users/actions";
 import type { AdminResult } from "@/lib/admin/action";
 
 import type { Actions } from "../terminal/run";
@@ -30,6 +30,7 @@ export const ACTIONS: Actions = {
   setPlan: safe(setPlan),
   revokeAllDevices: safe(revokeAllDevices),
   deleteAccount: safe(deleteAccount),
+  resetMemory: safe(resetMemory),
   createInvite: safe(createInvite),
   revokeInvite: safe(revokeInvite),
   voidReferral: safe(voidReferral),

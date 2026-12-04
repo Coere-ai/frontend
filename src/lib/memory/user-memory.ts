@@ -58,6 +58,19 @@ export async function downloadLink(userId: string): Promise<string | null> {
 }
 
 /**
+ * Removes the stored files (the copy, its index, anything staged) and the
+ * person's part of their organization's graph, for a row already gone: the
+ * admin's Reset memory deletes the row in the database first
+ * (reset_account_memory, migration 16 section M), so no reader serves a
+ * file left behind if this fails.
+ */
+export async function removeMemoryFiles(userId: string, orgId: string | null): Promise<void> {
+  await removePaths([userMemoryPath(userId), userIndexPath(userId)]);
+  await clearIncoming(userId);
+  if (orgId) await refreshMemberPart(orgId, userId).catch(() => console.error("organization graph not updated"));
+}
+
+/**
  * Removes the file, its index, anything staged and the row, then sets the
  * totals and takes the person's part out of their organization's graph.
  * The dashboard's backup switch and account deletion call this too.

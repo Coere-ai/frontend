@@ -117,6 +117,7 @@ gives its usage and flags, and marks what asks first.
 | `users plan <who> <plan>` | Moves an account to a plan. Asks first. | `setPlan` |
 | `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
 | `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Delete <username>? [y/N]`. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
+| `memory reset <email\|id\|username>` | Resets an account's memory so its first build starts over (section 5.2). Prints the account and what goes and stays, then asks first. | `GET /api/admin/lookup`, `resetMemory` |
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
@@ -287,6 +288,49 @@ as `{ ok: false }`. Before calling it, read
 send `confirm: true` only after the admin's own yes (the assistant's
 approval card's Allow). Never confirm for the admin.
 
+### 5.2 Resetting an account's memory
+
+When a person's build breaks and they cannot start it again, an admin
+resets that account's memory, so the first build starts over. Three
+places, one server action, `resetMemory` in
+`src/app/(app)/admin/users/actions.ts`:
+
+- the account's page, under More actions: the Reset memory card;
+- the terminal: `memory reset <email|id|username>`;
+- the AI assistant: `reset_memory`, an approval card (section 10.3).
+
+The card opens a plain confirm with Cancel focused and two lines
+(`RESET_LINES` in `src/lib/admin/memory-reset.ts`): what goes (the memory
+copy on coere.ai, its build checkpoints and the memory in their browser;
+the free first build opens again) and what stays (the account, plan,
+devices, saved chats, settings, spend and usage). The terminal prints the
+account and the same lines and asks `Are you sure? [y/N]`. The assistant's
+card names the account by username and masked email with the same lines.
+The action runs only with `confirm: true`.
+
+On the server, `reset_account_memory` (migration 16, section M) locks the
+profile and, in one transaction, deletes the `memory_files` row and the
+account's `call_replay` rows, gives the free first build again as
+`reset_first_build` does, and sets `profiles.memory_reset_at` with no
+applied time. Then the action removes the Storage files (the copy, its
+index and anything staged) and the account's part of its organization's
+graph, and writes `admin_reset_memory` at route `/admin` with the reason
+`Memory reset by an admin: account <id>`. Spend, usage, holds and batches
+stay: they are money already spent or held. The account, its plan, devices,
+settings and every other account stay too. A second reset within a minute
+is refused, and the action counts against `admin_memory_reset.ip` (10 an
+hour) as well as the admin write limit.
+
+The extension reads `memoryResetAt` in `GET /api/v1/account` at its start,
+every 30 minutes and before a push. When it is newer than the reset it
+applied last, it stops the build, wipes its memory and build state, shows
+the first run's Start again and says so with
+`POST /api/v1/account/memory/reset` (docs/accounts.md 6.11, 8.12). Until it
+does, the card reads `Memory reset, waiting for the extension`, and a
+backup upload or commit is refused, so a push already under way never
+stores the old memory again. Then it reads `Reset applied`. The page reads
+the account again every minute.
+
 ## 6. Short pages, definitions on the label
 
 The admin pages state figures and little else. A page has at most one
@@ -447,6 +491,8 @@ beyond the blocks the Security page lists, or anything a person typed
 | `src/lib/admin/account-deletion.ts` | The confirm word, the lines that say what a deletion removes, and the admin delete's steps. Pure and tested. |
 | `src/lib/admin/deletion-preview.ts`, `src/app/api/admin/users/[id]/deletion/route.ts` | What deleting one account would remove. |
 | `src/admin/users/delete-account.tsx` | The Delete account card on an account's page. |
+| `src/lib/admin/memory-reset.ts` | Reset memory's lines, its status words and its steps. Pure and tested. |
+| `src/admin/users/memory-reset.tsx` | The Reset memory card and its confirm on an account's page. |
 | `src/admin/metrics/registry.ts`, `metric-label.tsx` | Every figure's definition, and the label that shows it on hover or focus. |
 | `src/lib/admin/export/report.ts`, `tables.ts` | The export's model and every page's tables, built from the readers' answers. Pure and tested (`fixtures.ts`). |
 | `src/lib/admin/export/xlsx.ts`, `pdf.ts`, `load.ts`, `src/app/api/admin/export/route.ts` | The two files, what they read, and the route. |
@@ -545,7 +591,7 @@ tools cache, and so does the conversation.
 | `list_invites`, `list_referrals`, `list_blocks`, `security_events` | The Custom, Growth and Security lists. |
 | `list_contact_requests`, `list_access_requests`, `list_applications` | The Inbox, Access and Hiring lists (section 11). A message is what a stranger typed, cut to 300 characters and read as data. Never a resume. |
 | `open` | A link to a registry entry, a page or an account. |
-| `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite`, `approve_access` | Changes. Each only makes a proposal (10.3). |
+| `delete_account`, `reset_memory`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite`, `approve_access` | Changes. Each only makes a proposal (10.3). |
 | `list_email_templates`, `read_email_template`, `preview_email_audience` | The Email page's templates, one template whole with the image bank and the variables, and an audience's count after its exclusions (section 12.8). |
 | `draft_email_template`, `send_email_check`, `send_email_campaign` | Email changes. Each only makes a proposal (section 12.8). |
 

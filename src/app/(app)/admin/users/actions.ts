@@ -8,6 +8,8 @@ import { deletionReason, runAdminDeletion } from "@/lib/admin/account-deletion";
 import { readDeletionWho } from "@/lib/admin/deletion-preview";
 import { isUuid } from "@/lib/admin/http";
 import { LIMIT_COLUMNS, LIMIT_KINDS, readAccountLimits } from "@/lib/admin/limit-input";
+import { resetReason, runMemoryReset } from "@/lib/admin/memory-reset";
+import { removeMemoryFiles } from "@/lib/memory/user-memory";
 import { setUsername as writeUsername } from "@/lib/account/username";
 import { normalizeUsername, passwordProblem, usernameProblem } from "@/lib/auth/identity";
 import { logSecurityEvent } from "@/lib/security/events";
@@ -17,8 +19,9 @@ import { supabase } from "@/lib/supabase";
  * What the operator changes on an account: its plan, its own dollar
  * limits (daily, first build, monthly and lifetime), its free first build,
  * suspend or restore, revoking every device, and a new password or
- * username for a person who forgot theirs or has none, making it a
- * developer account or an ordinary one again, and deleting the account. Each re-checks the admin session and writes only the one
+ * username for a person who forgot theirs or has none, resetting its
+ * memory, making it a developer account or an ordinary one again, and
+ * deleting the account. Each re-checks the admin session and writes only the one
  * account it names.
  */
 
@@ -187,5 +190,53 @@ export async function deleteAccount(input: { userId: string; confirm: true }): P
       });
     },
     { limit: "admin_security.ip" },
+  );
+}
+
+const MISSING_FN = new Set(["PGRST202", "42883"]);
+
+/**
+ * Resets one account's memory (docs/admin.md 5.2) so its first build can
+ * start over when a build broke and the person cannot restart it. `confirm`
+ * must be `true`: the admin saw what goes and pressed Reset memory,
+ * answered y, or chose Allow on the assistant's card. The database step
+ * (reset_account_memory) deletes the memory row and the keyed call
+ * answers, gives the free first build again and stamps the reset in one
+ * transaction; the Storage files and the organization part go after it.
+ * Spend, usage, holds and batches stay. The extension wipes its own memory
+ * when it next reads the account. A second reset within a minute is
+ * refused, and the action counts against its own limit of 10 an hour per
+ * address on top of the admin write limit. The event is
+ * `admin_reset_memory`, naming the account; never the email.
+ *
+ * The page, the terminal and the AI assistant all call this one action.
+ */
+export async function resetMemory(input: { userId: string; confirm: true }): Promise<AdminResult> {
+  return adminAction(
+    "resetMemory",
+    async () => {
+      const hdrs = await headers();
+      const db = supabase();
+      return runMemoryReset(input ?? { userId: "", confirm: false }, {
+        read: async (userId) => {
+          const [profile, member] = await Promise.all([
+            db.from("profiles").select("id, username").eq("id", userId).maybeSingle<{ id: string; username: string | null }>(),
+            db.from("org_members").select("org_id").eq("user_id", userId).maybeSingle<{ org_id: string }>(),
+          ]);
+          check(profile.error, "profiles read");
+          check(member.error, "org_members read");
+          return profile.data ? { id: profile.data.id, username: profile.data.username, orgId: member.data?.org_id ?? null } : null;
+        },
+        reset: async (userId) => {
+          const { data, error } = await db.rpc("reset_account_memory", { p_user: userId });
+          if (error && MISSING_FN.has(error.code ?? "")) return "missing";
+          check(error, "reset_account_memory");
+          return data === "ok" || data === "not_found" || data === "too_soon" ? data : "not_found";
+        },
+        removeFiles: removeMemoryFiles,
+        log: (userId) => logSecurityEvent("admin_reset_memory", { userId, headers: hdrs, route: "/admin", reason: resetReason(userId) }),
+      });
+    },
+    { limit: "admin_memory_reset.ip" },
   );
 }

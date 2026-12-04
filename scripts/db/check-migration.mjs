@@ -30,6 +30,7 @@ import { checkGrowth } from "./checks-growth.mjs";
 import { checkAdminRound, checkInviteHolds } from "./checks-admin-round.mjs";
 import { checkRequests } from "./checks-requests.mjs";
 import { checkDevErrors } from "./checks-dev-errors.mjs";
+import { checkMemoryReset } from "./checks-memory-reset.mjs";
 import { checkDevRound } from "./checks-dev-round.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
@@ -94,6 +95,7 @@ async function main() {
   await checkStorage(db);
   await checkServerWrites(db);
   await checkInterestTables(db);
+  await checkMemoryReset(db);
 
   // A third run over real rows must keep them all.
   await setSpendValues(db);

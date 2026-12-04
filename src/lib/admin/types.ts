@@ -9,6 +9,7 @@ import type { AccountUsage, CostRange, KindState, KindUsage, ModelDayLine, Model
 import type { SpentFigures } from "./cost-range";
 import type { LimitKind } from "./limit-input";
 import type { DayTotals } from "./totals";
+import type { MemoryResetState } from "./memory-reset";
 
 /**
  * What each admin data route answers. The panels are client components and
@@ -173,6 +174,8 @@ export interface UserDetailPayload {
   plans: PlanRow[];
   /** spend_state(): every limit resolved, with the spend the gate checks it against. */
   spend: Spend;
+  /** The last Reset memory and whether the extension applied it (migration 16 section M); no reset before it runs. */
+  memoryReset: MemoryResetState;
   /** The live free plan, the credit balance and the referrals made (migration 14). Null before it runs. */
   growth: { grant: { planId: string; endsAt: string | null; forever: boolean; source: string } | null; creditMicros: number; joined: number; qualified: number } | null;
   /** Their own activity: a year by day, the peak grid and the AI breakdown over the range. */

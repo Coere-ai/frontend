@@ -4,6 +4,43 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: Reset memory for one account
+
+The owner's ask: "make it so that in admin panel admin and the AI
+assistant has choice to like reset a user's data so that they can actually
+restart memory extraction". A build that breaks can leave a person with no
+way to start it again.
+
+1. **Memory and build state go, money stays.** The server deletes the
+   `memory_files` row, the Storage files, the organization part and the
+   account's `call_replay` rows, and gives the free first build again
+   (`reset_account_memory`, migration 16 section M). Usage records, spend,
+   holds and batches stay: they are money already spent or held, and a
+   batch left at Anthropic is read and metered by the wiped extension a day
+   after it ends (its `restored_at`), as after a restore.
+2. **One stamp, and the extension pulls it.** `profiles.memory_reset_at` is
+   answered in `GET /api/v1/account` as `memoryResetAt`, which the
+   extension already reads at its start and every 30 minutes, so the reset
+   needs no push channel. The extension says it applied it with
+   `POST /api/v1/account/memory/reset`, which sets
+   `memory_reset_applied_at` for the newest stamp only. The admin page
+   reads waiting, then applied.
+3. **Backups wait for the extension.** While a reset waits, an upload and a
+   commit are refused (409, `memory_reset`), and a commit that was already
+   under way removes what it wrote. Otherwise a push that started before
+   the reset could store the old memory again, and the wiped extension
+   would restore it. An extension that never learns of the reset keeps
+   being refused until it is updated, which only v4 builds before this one
+   can be, and v4 is not public yet.
+4. **One action for three places.** The account page, the terminal
+   (`memory reset`) and the assistant's `reset_memory` card all call
+   `resetMemory` with `confirm: true`, behind adminAction with its own
+   limit (`admin_memory_reset.ip`, 10 an hour) and a one minute guard in
+   the database against a double press. It writes `admin_reset_memory`.
+5. **The two lines say it all.** What goes and what stays, one line each,
+   shared by the confirm, the terminal and the card (`RESET_LINES`), so the
+   three never drift.
+
 ## 2026-12-04: the Custom page's invite list, one dot per person, and a shorter form
 
 1. **A row is a dot, the name and Copy link.** The owner found the ten

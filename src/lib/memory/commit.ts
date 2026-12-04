@@ -2,6 +2,7 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 import type { DeviceAccount } from "@/lib/v1/device-auth";
+import { readMemoryReset, resetWaiting, type MemoryResetDb } from "@/lib/v1/memory-reset-state";
 
 import { buildIndex } from "./build-index";
 import { COERE_MIMETYPE, openCoere } from "./coere-zip";
@@ -22,7 +23,12 @@ import { deleteMemory } from "./user-memory";
 
 export type Committed =
   | { ok: true; bytes: number; digest: string; uploadedAt: string; counts: MemoryCounts }
-  | { ok: false; reason: "not_found" | "too_large" | "bad_request" | "memory_sync_off" | "sensitive_off" | "unavailable" };
+  | { ok: false; reason: "not_found" | "too_large" | "bad_request" | "memory_sync_off" | "sensitive_off" | "unavailable" }
+  /** An admin's Reset memory waits for the extension (migration 16 section M): nothing is kept. */
+  | { ok: false; reason: "memory_reset" };
+
+/** True while an admin's Reset memory waits for the extension. */
+const resetPending = async (userId: string): Promise<boolean> => resetWaiting(await readMemoryReset(supabase() as unknown as MemoryResetDb, userId));
 
 /**
  * Whether the person still wants a backup, read fresh: on, on without
@@ -45,6 +51,10 @@ export async function commitMemory(a: DeviceAccount, staged: string): Promise<Co
   if (!a.memorySync) {
     await removePaths([staged]);
     return { ok: false, reason: "memory_sync_off" };
+  }
+  if (await resetPending(a.userId)) {
+    await removePaths([staged]);
+    return { ok: false, reason: "memory_reset" };
   }
   const size = await objectSize(staged);
   if (size === null) return { ok: false, reason: "not_found" };
@@ -120,6 +130,12 @@ export async function commitMemory(a: DeviceAccount, staged: string): Promise<Co
   if (wanted === "plain" && built.includesSensitive) {
     await deleteMemory(a.userId, a.orgId);
     return { ok: false, reason: "sensitive_off" };
+  }
+  // An admin reset the memory while this ran: its row delete may have come
+  // before this upsert, so this commit removes what it just wrote.
+  if (await resetPending(a.userId)) {
+    await deleteMemory(a.userId, a.orgId);
+    return { ok: false, reason: "memory_reset" };
   }
   const totals = await db.rpc("set_memory_totals", { p_user: a.userId });
   if (totals.error) console.error("set_memory_totals failed", totals.error.code);

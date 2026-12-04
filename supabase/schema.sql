@@ -9173,6 +9173,8 @@ notify pgrst, 'reload schema';
 -- pages, grouped by fingerprint, resolved and reopened, kept 30 days.
 -- Section V: developer accounts. profiles.developer, written only by the
 -- server, and the security kind the admin's change writes.
+-- Section M: reset memory. The reset stamp and when the extension applied
+-- it, its security kind, reset_account_memory() and memory_reset_applied().
 -- ===========================================================================
 
 -- ===========================================================================
@@ -9481,6 +9483,105 @@ on conflict (kind) do update set suspicious = excluded.suspicious;
 -- ===========================================================================
 
 
+notify pgrst, 'reload schema';
+
+-- ===========================================================================
+-- M. Reset memory
+-- ===========================================================================
+
+
+-- M1. The reset stamp and when the extension applied it ---------------------
+
+-- memory_reset_at: when an admin last reset this account's memory. Null
+-- when never. GET /api/v1/account answers it as memoryResetAt, and the
+-- extension wipes its own memory when it sees a newer one than it applied.
+-- memory_reset_applied_at: when the extension said it applied that reset.
+-- Null while the reset waits for the extension. Neither is readable by a
+-- signed in session: the profiles grants name their columns one by one.
+alter table public.profiles add column if not exists memory_reset_at timestamptz;
+alter table public.profiles add column if not exists memory_reset_applied_at timestamptz;
+
+
+-- M2. The security kind ---------------------------------------------------------
+
+insert into public.security_event_kinds (kind, suspicious) values
+  ('admin_reset_memory', false)
+on conflict (kind) do update set suspicious = excluded.suspicious;
+
+
+-- M3. The reset ---------------------------------------------------------------
+
+-- Resets one account's memory on the server. The account row is locked, so
+-- two resets at once take turns. Answers:
+--   'ok'         done;
+--   'not_found'  no such account;
+--   'too_soon'   the last reset was under a minute ago (a double click).
+-- It deletes the memory_files row (the backup's record; the site removes
+-- the Storage files and the organization part after it) and the account's
+-- call_replay rows (sealed answers under a key the wiped extension no
+-- longer holds). It gives the free first build again as reset_first_build
+-- does, and stamps memory_reset_at with no applied time. Spend, usage,
+-- holds and batches stay: they are money already spent or held. The
+-- account, its plan, devices and settings stay too.
+create or replace function public.reset_account_memory(p_user uuid)
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_last timestamptz;
+begin
+  select p.memory_reset_at into v_last from public.profiles p where p.id = p_user for update;
+  if not found then
+    return 'not_found';
+  end if;
+  if v_last is not null and v_last > now() - interval '1 minute' then
+    return 'too_soon';
+  end if;
+  delete from public.memory_files where user_id = p_user;
+  delete from public.call_replay where user_id = p_user;
+  perform public.reset_first_build(p_user);
+  update public.profiles
+     set memory_reset_at = now(),
+         memory_reset_applied_at = null,
+         updated_at = now()
+   where id = p_user;
+  perform public.set_memory_totals(p_user);
+  return 'ok';
+end;
+$$;
+
+revoke all on function public.reset_account_memory(uuid) from public, anon, authenticated;
+grant execute on function public.reset_account_memory(uuid) to service_role;
+
+
+-- M4. The extension applied it ---------------------------------------------
+
+-- The extension sends the stamp it applied. It is recorded only when it is
+-- the account's newest reset, compared to the millisecond since the site
+-- answers the stamp as a JavaScript ISO time, so an old one never marks a
+-- newer reset applied. True when recorded, or recorded already.
+create or replace function public.memory_reset_applied(p_user uuid, p_at timestamptz)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  update public.profiles p
+     set memory_reset_applied_at = coalesce(p.memory_reset_applied_at, now())
+   where p.id = p_user
+     and p.memory_reset_at is not null
+     and date_trunc('milliseconds', p.memory_reset_at) = date_trunc('milliseconds', p_at);
+  return found;
+end;
+$$;
+
+revoke all on function public.memory_reset_applied(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.memory_reset_applied(uuid, timestamptz) to service_role;
+
+-- PostgREST reads the new columns and functions at once.
 notify pgrst, 'reload schema';
 
 -- ===========================================================================
