@@ -144,6 +144,7 @@ gives its usage and flags, and marks what asks first.
 | `limits set <dollars>` | Sets the monthly ceiling. Asks first, showing the old and the new. | `setSpendCeiling` |
 | `lock` | Whether invite only is on (new accounts need a personal invite link), and since when. | `GET /api/admin/invite-lock` |
 | `lock on`, `lock off` | Turns invite only on or off. Existing accounts are never affected. Asks first. | `setInviteLock` |
+| `dev on <id\|username\|email>`, `dev off <...>` | Makes an account a developer account, or an ordinary one again (section 14). Asks first. | `setDeveloper` |
 | `stats` | The product's running totals. | `GET /api/admin/statistics` |
 | `export all pdf\|xlsx [--range ...]` | Downloads everything every admin page shows for the range, every table in full, as a PDF or a spreadsheet (section 7). | `GET /api/admin/export` |
 | `export pdf\|xlsx [--range ...] [--page <page>]` | The same for one page, or every page. | `GET /api/admin/export` |
@@ -1015,3 +1016,43 @@ rules.
 
 Spotlight finds the map, the browser and each table by name; going to a
 table opens it in the browser.
+
+## 14. Developer accounts
+
+The extension's developer views show only on a developer account: AI
+cost and AI usage (the Statistics section), the speed benchmark, the
+token and time figures of a run, the Saved chats card, File upload
+(beta) and Restart onboarding. No switch in the extension turns them on.
+An admin does, so a person never meets those settings and figures by
+accident.
+
+- **On an account's page**, `/admin/users/<id>`, under More actions: the
+  Developer account card, one switch. Each flip asks with a plain confirm
+  first. Before the dev round's SQL (file 16) has run, the switch is off
+  and greyed, and the card says to run it.
+- **In the terminal**: `dev on <account>` and `dev off <account>`, named
+  as for `block user`. The terminal says what changes and runs only on
+  `y`. An account that is already so is not asked about again.
+- **In Users**, a developer account has the small word Developer beside
+  its username. Its own page says "developer account" in its line.
+
+Both call one server action, `setDeveloper` in
+`src/app/(app)/admin/users/actions.ts`. It writes `profiles.developer`
+with the server key and logs `admin_set_developer`, naming the account,
+with the reason `on` or `off`. A person can neither read nor change the
+column with their own session (docs/accounts.md 8.3).
+
+`GET /api/v1/account` answers it as `developer`. The extension reads the
+account when its dashboard opens and at its other account reads, keeps
+the answer, and shows the developer views only while it is true and the
+browser is connected. Signed out or on an ordinary account, none of them
+show and their sections send the page back to Home. So a change shows the
+next time the person opens the dashboard.
+
+| File | Holds |
+|---|---|
+| `supabase/migrations/20261212000000_dev_round.sql`, section V | The column and the security kind. |
+| `scripts/db/checks-dev-round.mjs` | The checks: off for every account, server only, the kind. |
+| `src/lib/v1/developer.ts` | The account answer's read, false on any failure. |
+| `src/lib/admin/developers.ts` | Which accounts of a page are developers, for Users and an account's page. |
+| `src/admin/users/developer-card.tsx` | The card on an account's page. |
