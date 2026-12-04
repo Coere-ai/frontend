@@ -8127,7 +8127,8 @@ notify pgrst, 'reload schema';
 -- campaigns with their recipients sent a batch at a time, suppressions,
 -- and their functions. Section R: contact, access and hiring requests, the
 -- private resume bucket and their upkeep. Section I: the invite use a sign
--- up holds while invite only is on and its account is made.
+-- up holds while invite only is on and its account is made. Section D: the
+-- security kinds a row write from the Database page's table browser logs.
 -- ===========================================================================
 
 -- ===========================================================================
@@ -9134,6 +9135,26 @@ grant execute on function public.growth_sign_up_settle(uuid, uuid, uuid, text, t
 
 -- ===========================================================================
 -- END of section I
+-- ===========================================================================
+
+
+-- ===========================================================================
+-- D. Database browser: the security kinds of a row write
+-- ===========================================================================
+
+-- The Database page's table browser (docs/admin.md 13; docs/security.md 16)
+-- edits, adds and deletes rows through supabase-js with the server key. It
+-- reads the schema from PostgREST's own API description, so it needs no
+-- function here. Each write is logged first, with the table, the row's key
+-- and the column names, and a write whose log row is refused never runs.
+-- These are the three kinds that log takes. Nothing else changes.
+
+insert into public.security_event_kinds (kind, suspicious) values
+  ('admin_row_updated', false), ('admin_row_inserted', false), ('admin_row_deleted', false)
+on conflict (kind) do update set suspicious = excluded.suspicious;
+
+-- ===========================================================================
+-- END of section D
 -- ===========================================================================
 
 
