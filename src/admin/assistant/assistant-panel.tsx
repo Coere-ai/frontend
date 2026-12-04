@@ -74,8 +74,8 @@ function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposa
   const { proposal: p, state } = item;
   const [typed, setTyped] = useState("");
   const waiting = state === "waiting";
-  // A delete asks the admin to type the account's name, as the account page does; the assistant never fills it in.
-  const confirm = p.run.kind === "delete_account" ? p.run : null;
+  // A delete asks the admin to type the account's name, as the account page does, and a campaign past 50 addresses SEND, as the Send tab does; the assistant never fills either in.
+  const confirm = p.run.kind === "delete_account" || (p.run.kind === "start_email_campaign" && p.run.confirm) ? p.run : null;
   const confirmed = !confirm || typed.trim().toLowerCase() === confirm.confirm.toLowerCase();
   const runIt = (x: typeof p) => runApproved(confirm && x.run.kind === "delete_account" ? { ...x, run: { ...x.run, confirm: typed.trim() } } : x, ACTIONS);
   return (

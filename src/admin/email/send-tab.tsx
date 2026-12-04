@@ -79,6 +79,12 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [running, setRunning] = useState<string | null>(null);
+  // A campaign still sending opens on its own once per visit to Send, never again after Back.
+  const [visited, setVisited] = useState(false);
+  const openCampaign = useCallback((id: string) => {
+    setVisited(true);
+    setRunning(id);
+  }, []);
   const dialog = useRef<HTMLDialogElement>(null);
 
   const template = chosen || templates.data?.templates[0]?.id || "";
@@ -115,7 +121,7 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
 
   return (
     <div className="space-y-6">
-      <ResumeList onOpen={setRunning} />
+      <ResumeList onOpen={openCampaign} auto={!visited} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="1. The template">
@@ -165,7 +171,7 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
             {kind === "pasted" ? (
               <div className="space-y-2">
                 <Label htmlFor="send-pasted">Addresses, one per line or split by commas. Up to 5,000.</Label>
-                <textarea id="send-pasted" rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} className={`${fieldClass} font-mono`} style={fieldStyle} placeholder={"maya@fernhill.example\nsam@fernhill.example"} />
+                <textarea id="send-pasted" rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} className={`${fieldClass} font-mono`} style={fieldStyle} placeholder={"maya@fernhillcreative.co\nsam@fernhillcreative.co"} />
                 <Button type="button" disabled={checking || !pasted.trim()} onClick={() => void check(specKey)}>
                   {checking ? "Counting" : "Count these addresses"}
                 </Button>
@@ -229,7 +235,7 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
           const r = await startCampaign({ templateId: picked.id, audience: spec, confirm }).catch(() => ({ ok: false as const, error: "That did not reach the server. Try again." }));
           if (r.ok && r.id) {
             dialog.current?.close();
-            setRunning(r.id);
+            openCampaign(r.id);
           }
           return r;
         }}
@@ -324,10 +330,21 @@ function ConfirmDialog({
   );
 }
 
-/** Campaigns still sending or paused, to carry on with. */
-function ResumeList({ onOpen }: { onOpen: (id: string) => void }) {
+/**
+ * Campaigns still sending or paused, to carry on with. One still sending
+ * (started from the assistant, or left when a page closed) opens on its
+ * own once, so opening Send carries it on.
+ */
+function ResumeList({ onOpen, auto }: { onOpen: (id: string) => void; auto: boolean }) {
   const { data } = useAdminData<{ campaigns: CampaignTotals[] }>("/api/admin/email/outbound?kind=campaign&page=1&days=90");
   const open = (data?.campaigns ?? []).filter((c) => c.status === "sending" || c.status === "paused");
+  const carried = useRef(false);
+  useEffect(() => {
+    if (carried.current || !data || !auto) return;
+    carried.current = true;
+    const sending = data.campaigns.find((c) => c.status === "sending");
+    if (sending) onOpen(sending.id);
+  }, [data, onOpen, auto]);
   if (open.length === 0) return null;
   return (
     <Card title="Not finished">

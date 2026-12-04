@@ -29,6 +29,7 @@ import type { RetentionPayload } from "@/lib/admin/retention";
 import type { ActivityPayload, CostPayload, InterestedPayload, LimitsPayload, OrgsPayload, SecurityPayload, StatisticsPayload, UsersPayload } from "@/lib/admin/types";
 import { parseIp, parseRange } from "@/lib/security/ip";
 
+import { EMAIL_ACT_TOOLS, EMAIL_READ_TOOLS, EMAIL_TOOLS, isEmailTool, runEmailTool, type EmailToolDeps } from "./email-tools";
 import type { Proposal } from "./protocol";
 import { redactText, toolJson } from "./redact";
 
@@ -51,6 +52,8 @@ export interface AssistantDeps {
   invites(): Promise<InvitesPayload>;
   referrals(status: string | null): Promise<ReferralsPage>;
   deletionPreview(userId: string): Promise<DeletionPreview | null>;
+  /** The Email page's templates, audiences and setup, for the email tools (email-tools.ts). */
+  emailTools: EmailToolDeps;
   /** Today as yyyy-mm-dd, UTC. */
   today(): string;
 }
@@ -72,8 +75,8 @@ const tool = (name: string, description: string, properties: Record<string, unkn
   eager_input_streaming: true,
 });
 
-export const READ_TOOLS = ["search_admin", "read_figures", "lookup_accounts", "list_invites", "list_referrals", "list_blocks", "security_events"] as const;
-export const ACT_TOOLS = ["delete_account", "set_account_status", "block_address", "unblock_address", "revoke_invite", "void_referral", "restore_referral", "create_invite"] as const;
+export const READ_TOOLS = ["search_admin", "read_figures", "lookup_accounts", "list_invites", "list_referrals", "list_blocks", "security_events", ...EMAIL_READ_TOOLS] as const;
+export const ACT_TOOLS = ["delete_account", "set_account_status", "block_address", "unblock_address", "revoke_invite", "void_referral", "restore_referral", "create_invite", ...EMAIL_ACT_TOOLS] as const;
 
 /** The tools, in a fixed order so the request's prefix stays the same and caches. */
 export const TOOLS: Anthropic.Beta.BetaTool[] = [
@@ -151,6 +154,7 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     },
     ["name"],
   ),
+  ...EMAIL_TOOLS,
 ];
 
 // Input checks ---------------------------------------------------------------------------------
@@ -545,6 +549,7 @@ export async function runTool(name: string, rawInput: unknown, deps: AssistantDe
         };
       }
       default:
+        if (isEmailTool(name)) return await runEmailTool(name, i, deps.emailTools);
         return refuse(`There is no tool called ${redactText(name, { maxString: 40 })}.`);
     }
   } catch (err) {

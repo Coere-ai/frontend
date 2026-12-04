@@ -25,7 +25,7 @@ export type VariableName = keyof VariableValues;
 export const VARIABLES: readonly { name: VariableName; line: string; sample: string }[] = [
   { name: "first_name", line: "The person's first name, when Coere knows it. Write {{first_name|there}} to say Hi there when it does not.", sample: "Maya" },
   { name: "username", line: "Their Coere username, for people with an account.", sample: "maya" },
-  { name: "email", line: "The address the email goes to.", sample: "maya@fernhill.example" },
+  { name: "email", line: "The address the email goes to.", sample: "maya@fernhillcreative.co" },
   { name: "unsubscribe_url", line: "Their one click unsubscribe link. Every campaign email has one; if the template has none, Coere adds a footer with it.", sample: "https://www.coere.ai/api/email/unsubscribe?t=sample" },
   { name: "postal_address", line: "Coere's postal address, from Setup. The law asks for it in every campaign email.", sample: "Coere AI. Set the postal address on the Setup tab." },
   { name: "site_url", line: "The site's address, for links to Coere.", sample: "https://www.coere.ai" },
@@ -35,7 +35,7 @@ export const VARIABLES: readonly { name: VariableName; line: string; sample: str
 export const VARIABLE_NAMES = new Set<string>(VARIABLES.map((v) => v.name));
 
 /** The sample recipient the preview shows. */
-export const SAMPLE_RECIPIENT: Recipient = { email: "maya@fernhill.example", firstName: "Maya", username: "maya" };
+export const SAMPLE_RECIPIENT: Recipient = { email: "maya@fernhillcreative.co", firstName: "Maya", username: "maya" };
 
 export function sampleValues(postalAddress: string | null): VariableValues {
   const v = Object.fromEntries(VARIABLES.map((x) => [x.name, x.sample])) as unknown as VariableValues;

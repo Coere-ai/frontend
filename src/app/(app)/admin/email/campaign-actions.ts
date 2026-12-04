@@ -95,6 +95,21 @@ export async function sendTemplateCheck(input: unknown, to: unknown): Promise<Ad
   });
 }
 
+/** The assistant's check copy: a saved template, by id, to the address the admin gave. */
+export async function sendSavedTemplateCheck(templateId: unknown, to: unknown): Promise<AdminResult> {
+  return adminAction("sendSavedTemplateCheck", async () => {
+    if (!isUuid(templateId)) return refused("That template is gone.");
+    try {
+      const t = await getTemplate(templateId);
+      if (!t) return refused("That template is gone.");
+      // The send itself checks the session, the limits and the address again.
+      return await sendTemplateCheck({ name: t.name, subject: t.subject, preheader: t.preheader, html: t.html, text: t.text }, to);
+    } catch (e) {
+      return migrationRefusal(e);
+    }
+  });
+}
+
 export async function savePostalAddress(text: unknown): Promise<AdminResult> {
   return adminAction("savePostalAddress", async () => {
     const value = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
