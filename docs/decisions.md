@@ -970,3 +970,22 @@ Where the code differs from the spec:
 7. **The first box keeps the id `code`**, so the screenshot tool and the
    walkthroughs still find the step; they now type the code into the boxes
    and let the sixth digit send it.
+
+## Developer accounts (2026-12-04)
+
+The owner asked that the extension's developer views (API cost, speed,
+run details) show only for accounts an admin marks, instead of a switch
+anyone could turn on.
+
+1. **A column, not a plan or a role.** `profiles.developer boolean not
+   null default false`, file 16 section V. A plan changes limits and
+   billing; this changes only what the extension shows.
+2. **No grant to a person's own session.** The column grants on profiles
+   name what a person may read; this one stays with the server key, so a
+   person cannot read or set it from the browser.
+3. **Read on its own, false on any failure.** `GET /api/v1/account` reads
+   it apart from the rest, as it reads `shareUsage`, so a database before
+   file 16 answers false and the account read never fails for it.
+4. **One action for the page and the terminal.** `setDeveloper` logs
+   `admin_set_developer` with the reason on or off. Users shows a small
+   word, not a column.
