@@ -72,8 +72,12 @@ function Answer({ item, onGo }: { item: Extract<ViewItem, { kind: "answer" }>; o
 
 function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposal" }>; onGo: (href: string) => void }) {
   const { proposal: p, state } = item;
-  const allow = useRef<HTMLButtonElement>(null);
+  const [typed, setTyped] = useState("");
   const waiting = state === "waiting";
+  // A delete asks the admin to type the account's name, as the account page does; the assistant never fills it in.
+  const confirm = p.run.kind === "delete_account" ? p.run : null;
+  const confirmed = !confirm || typed.trim().toLowerCase() === confirm.confirm.toLowerCase();
+  const runIt = (x: typeof p) => runApproved(confirm && x.run.kind === "delete_account" ? { ...x, run: { ...x.run, confirm: typed.trim() } } : x, ACTIONS);
   return (
     <section
       aria-label={`Approval: ${p.title}`}
@@ -94,20 +98,36 @@ function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposa
           </PanelLink>
         </div>
       ) : null}
+      {waiting && confirm ? (
+        <div className="mt-3">
+          <label htmlFor={`confirm-${p.toolUseId}`} className="text-[12px] text-[color:var(--color-muted)]">
+            Type the {confirm.noun} <span className="font-mono text-[color:var(--color-ink)]">{confirm.confirm}</span> to confirm
+          </label>
+          <input
+            id={`confirm-${p.toolUseId}`}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            className="mt-1 h-8 w-full rounded-lg border bg-[color:var(--color-surface)] px-2.5 text-[13px] text-[color:var(--color-ink)] outline-none focus:border-[color:var(--color-muted)]"
+            style={{ borderColor: "var(--color-border)" }}
+          />
+        </div>
+      ) : null}
       {waiting ? (
         <div className="mt-3 flex gap-2">
           <button
-            ref={allow}
             type="button"
-            onClick={() => void decide(p.toolUseId, true, (x) => runApproved(x, ACTIONS))}
-            className="h-8 rounded-lg px-3 text-[13px] font-medium transition-opacity hover:opacity-90"
+            disabled={!confirmed}
+            onClick={() => void decide(p.toolUseId, true, runIt)}
+            className="h-8 rounded-lg px-3 text-[13px] font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             style={p.danger ? { background: "var(--color-negative)", color: "#fff" } : { background: "var(--color-ink)", color: "var(--color-canvas)" }}
           >
             Allow
           </button>
           <button
             type="button"
-            onClick={() => void decide(p.toolUseId, false, (x) => runApproved(x, ACTIONS))}
+            onClick={() => void decide(p.toolUseId, false, runIt)}
             className="h-8 rounded-lg border px-3 text-[13px] text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-canvas-soft)]"
             style={{ borderColor: "var(--color-border)" }}
           >

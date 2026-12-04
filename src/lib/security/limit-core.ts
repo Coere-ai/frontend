@@ -132,6 +132,16 @@ export const LIMITS = {
   "growth_code.ip": { max: 20, windowSeconds: 3600 },
   /** The Copy link button of Refer a friend, per account. */
   "referral_copy.user": { max: 30, windowSeconds: 3600 },
+  /**
+   * The public request forms (docs/security.md 13), per address: Contact 5
+   * each 10 minutes, Request access and a job application 5 an hour each.
+   * And per email address across all three, 3 an hour, so nobody fills
+   * someone else's inbox with thank you emails.
+   */
+  "contact.ip": { max: 5, windowSeconds: 600 },
+  "access.ip": { max: 5, windowSeconds: 3600 },
+  "apply.ip": { max: 5, windowSeconds: 3600 },
+  "request.email": { max: 3, windowSeconds: 3600 },
 } as const satisfies Record<string, LimitRule>;
 
 export type LimitName = keyof typeof LIMITS;

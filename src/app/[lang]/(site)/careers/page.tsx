@@ -8,7 +8,7 @@ import { DarkPage } from "@/site/ui/page-theme";
 import { SoftHero } from "@/site/ui/soft-hero";
 import { EnglishOnly } from "@/site/i18n/english-only";
 
-const description = "Join Coere's founding team in San Francisco, in engineering, business and marketing, or as an intern.";
+const description = "Join Coere's founding team in San Francisco. We are hiring a Software Engineer Intern and a Marketing Officer.";
 
 export const metadata: Metadata = {
   title: "Careers",

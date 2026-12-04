@@ -122,9 +122,10 @@ async function checkPeak(db) {
 async function checkStorage(db) {
   await as(db, "service_role", null, async () => {
     const got = await rows(db, "storage totals", "select bucket_id, objects::int, bytes::int from public.admin_storage_totals()");
-    equal("storage totals are one row a bucket, not a row a folder", got, [{ bucket_id: "memory", objects: 4, bytes: 4240 }]);
+    // The empty resume bucket of 20261211000000_admin_round is a bucket of its own.
+    equal("storage totals are one row a bucket, not a row a folder", got, [{ bucket_id: "memory", objects: 4, bytes: 4240 }, { bucket_id: "resumes", objects: 0, bytes: 0 }]);
     const folders = await one(db, "folders", "select count(*)::int from public.admin_storage_usage()");
-    check("the per folder reader still lists every folder for the Database page", folders === 4, String(folders));
+    check("the per folder reader still lists every folder for the Database page", folders === 5, String(folders));
   });
 }
 

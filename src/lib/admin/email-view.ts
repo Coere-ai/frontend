@@ -13,6 +13,11 @@ export const EMAIL_KIND_LABEL: Record<string, string> = {
   admin_check: "Admin check",
   campaign: "Campaign",
   campaign_check: "Campaign check copy",
+  access_received: "Access request received",
+  access_approved: "Access approved",
+  access_declined: "Access declined",
+  application_received: "Application received",
+  admin_notice: "Admin notice",
 };
 
 export const EMAIL_STATUS_LABEL: Record<string, string> = {

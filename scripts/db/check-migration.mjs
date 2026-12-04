@@ -28,6 +28,7 @@ import { checkSpendingReaders } from "./checks-admin-readers.mjs";
 import { checkAuditFixes } from "./checks-audit-fixes.mjs";
 import { checkGrowth } from "./checks-growth.mjs";
 import { checkAdminRound } from "./checks-admin-round.mjs";
+import { checkRequests } from "./checks-requests.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
@@ -135,6 +136,9 @@ async function main() {
 
   // The admin round: email templates, campaigns, Resend events and suppressions.
   await checkAdminRound(bootDatabase, sql);
+
+  // Contact, access and hiring requests, the resume bucket and their upkeep (section R of the admin round).
+  await checkRequests(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

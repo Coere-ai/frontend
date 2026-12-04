@@ -14,7 +14,21 @@ export interface EmailMessage {
   html: string;
 }
 
-export type EmailKind = "sign_up_code" | "sign_in_code" | "reset_code" | "add_email_code" | "already_registered" | "admin_check" | "campaign_check";
+export type EmailKind =
+  | "sign_up_code"
+  | "sign_in_code"
+  | "reset_code"
+  | "add_email_code"
+  | "already_registered"
+  | "admin_check"
+  // The request forms' classic emails (classic.ts, migration 20261211000000_admin_round section R).
+  | "access_received"
+  | "access_approved"
+  | "access_declined"
+  | "application_received"
+  | "admin_notice"
+  // A campaign's check copy to the admin (src/lib/email/campaign, section A).
+  | "campaign_check";
 
 export const EMAIL_KIND_FOR: Record<CodePurpose, EmailKind> = {
   sign_up: "sign_up_code",

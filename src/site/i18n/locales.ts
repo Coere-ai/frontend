@@ -41,7 +41,7 @@ export function hasLocale(value: string): value is Locale {
  * from a page in another language goes to the English address, and the
  * language menu on one of them offers each language's home page.
  */
-const ENGLISH_ONLY = /^\/(?:(?:sign-in|sign-up|sign-out|connect|account|dashboard|admin|api)(?:\/|$|\?|#)|welcome(?:$|\?|#))/;
+const ENGLISH_ONLY = /^\/(?:(?:sign-in|sign-up|sign-out|request-access|connect|account|dashboard|admin|api)(?:\/|$|\?|#)|welcome(?:$|\?|#))/;
 
 export function isEnglishOnly(path: string): boolean {
   return ENGLISH_ONLY.test(path);
