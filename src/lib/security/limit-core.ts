@@ -57,6 +57,10 @@ export const LIMITS = {
   "admin_assistant.ip": { max: 20, windowSeconds: 60 },
   /** Security console writes (blocks, unblocks, lifts), per address. */
   "admin_security.ip": { max: 30, windowSeconds: 60 },
+  /** Row edits, inserts and deletes from the Database page's table browser, per address, on top of the admin write limit. */
+  "admin_rows.ip": { max: 60, windowSeconds: 60 },
+  /** Row reads of the table browser, per address: a page of rows, one row, or one email revealed. */
+  "admin_rows_read.ip": { max: 600, windowSeconds: 60 },
   /** The extension's code for token trade, per address. */
   "token.ip": { max: 20, windowSeconds: 60 },
   /** Connect codes made per account. */

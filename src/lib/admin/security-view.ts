@@ -47,6 +47,9 @@ export const KIND_LABEL: Record<string, string> = {
   email_campaign_sent: "Email campaign started",
   email_unsubscribed: "Unsubscribed from campaign email",
   email_failed: "Email not sent",
+  admin_row_updated: "Admin changed a row",
+  admin_row_inserted: "Admin added a row",
+  admin_row_deleted: "Admin deleted a row",
 };
 
 /** A kind's label, or the kind itself with spaces for one added later. */
