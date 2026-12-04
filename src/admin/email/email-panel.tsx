@@ -13,6 +13,7 @@ import { AdminPanel } from "../admin-panel";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
+import { useRememberedRange } from "../metrics/range-memory";
 
 const WINDOWS = [
   { value: "7", label: "7 days" },
@@ -79,7 +80,7 @@ function Domains({ domains }: { domains: EmailPayload["domains"] }) {
 
 /** The Email page: how the site sends, how sending went, and a check email to try it. */
 export function EmailPanel() {
-  const [days, setDays] = useState("30");
+  const [days, setDays] = useRememberedRange<string>("email", "30");
   const [view, setView] = useState("all");
   const { data, error, reload } = useAdminData<EmailPayload>(`/api/admin/email?days=${days}`);
   const action = useAction(reload);

@@ -14,6 +14,7 @@ import { useAdminData } from "../use-admin-data";
 
 import { AccountTable, ModelTable } from "./cost-tables";
 import { RankedBars, type RankedRow } from "./ranked-bars";
+import { useRememberedRange } from "../metrics/range-memory";
 
 const OTHER = "var(--color-series-other)";
 
@@ -82,7 +83,7 @@ function Cards({ data }: { data: CostPayload }) {
  * from the database's own sums. Every figure comes from the cost readers.
  */
 export function SpendingPanel() {
-  const [range, setRange] = useState<CostRange>("month");
+  const [range, setRange] = useRememberedRange<CostRange>("spending", "month");
   const [view, setView] = useState("models");
   const { data, error, reload } = useAdminData<CostPayload>(`/api/admin/cost?range=${range}`);
   const label = (COST_RANGES.find((r) => r.value === (data?.range ?? range))?.label ?? "").toLowerCase();
