@@ -119,9 +119,9 @@ here. Newest first.
    runner would not.
 6. **Act tools only propose.** The model's call becomes a card with exactly
    what will happen; only the admin's Allow runs the panel's own server
-   action, from the browser with the admin's session. A delete also asks
-   the admin to type the username, as docs/admin.md 5.1 asks. One card per
-   change, and Deny tells the model it was refused.
+   action, from the browser with the admin's session. For a delete, Allow
+   is the confirm, as the plain yes is everywhere else (docs/admin.md 5).
+   One card per change, and Deny tells the model it was refused.
 7. **The conversation lives in the browser's memory only,** posted whole
    each turn, so the server keeps nothing. Thinking blocks go back as the
    API sent them. The route checks the shape and size of what it is sent.
@@ -139,6 +139,17 @@ here. Newest first.
 10. **`@anthropic-ai/sdk` 1.11.0, pinned,** the newest release at least two
     weeks old. It is the site's first use of the SDK; the extension's
     proxy keeps its own forwarding.
+11. **The admin frame moved into the admin layout.** Each page drew its
+    own frame, so every navigation remounted the sidebar and reset its
+    scroll. The layout now draws it when the admin is signed in; signing in
+    or out sets a cookie in a server action, which renders the layout
+    again. `AdminShell`, which the pages still wrap themselves in, now only
+    passes the page through, so a page from another branch never draws a
+    second frame.
+12. **The sidebar's foot is six even buttons in two columns** with line
+    icons and no key labels, the shortcut in each tooltip, and no divider
+    above them, as the owner asked.
+
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every
@@ -540,6 +551,24 @@ Where the code differs from the spec:
    12 months and says so.
 9. **"Export all" is the terminal's `export`**, so the shell's foot, which
    the spotlight work also changes, keeps its three buttons.
+10. **The export is the full record, made to hand to an AI** (owner, the
+    same day). Every figure every admin page shows for the range, every
+    chart as its full table, the definitions with every registry id. The
+    PDF is a document of text tables (no charts): a key: value summary,
+    captions naming page, section, period and units, plain numbers, ISO
+    dates, units in headers, wide tables split into parts that repeat the
+    first column. Per page exports are full for their page. A test reads
+    the PDF's text back (unpdf, a dev dependency) for known figures and
+    every metric id.
+11. **What stays out of the full export**: emails, invite codes, links,
+    names and notes, the security log's addresses (the blocks the page
+    lists are in), and uninstall notes. Interested is counts only.
+12. **Each page keeps the period its reader has.** Security and Email read
+    at most 90 days, Analytics at most 400, Spending's split by model the
+    page's nearest range; the report's notes say so rather than pretend.
+13. **Spotlight's Export everything downloads at once** (the last 30
+    days), through a `download` field on the registry entry; the page's
+    Export menu picks the range.
 
 ## 2026-12-04: email campaigns from the admin Email page
 

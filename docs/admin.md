@@ -37,10 +37,19 @@ it, as web editors do with Cmd+S. Where a browser keeps a combination for
 itself all the same, the fallbacks are the single keys `/` and `a`, and
 the **Search** and **Assistant** buttons.
 
-By mouse, the sidebar's foot has **Search** and **Assistant**, then
-**Terminal**, **Security** and **Keys**, each with its key beside it,
-above Sign out. On a phone the top bar has Search, Ask (the assistant),
-Terminal and Security.
+By mouse, the sidebar's foot has **Search**, **Assistant**, **Terminal**,
+**Security**, **Keys** and **Sign out** as six even outlined buttons in two
+columns, each with its line icon on the left (a magnifier, a sparkle, a
+terminal prompt, a shield, a keyboard and the way out). Each button's
+tooltip names its shortcut, and its label names it for a screen reader. On
+a phone the top bar's second row has the section menu, then Search,
+Assistant, Terminal and Security as icon buttons with their names.
+
+The frame (the sidebar, the phone's top bar and the tools) is drawn once
+by the admin layout, not by each page, so moving between admin pages keeps
+the sidebar's scroll, the open assistant and every tool's state. On a
+fresh load the page's row is scrolled into view when it sits outside the
+sidebar's visible part.
 
 Every tool loads on first use (`next/dynamic`), so no admin page grows
 until a key opens one. Spotlight, the terminal, the quick security panel
@@ -136,7 +145,8 @@ gives its usage and flags, and marks what asks first.
 | `lock` | Whether invite only is on (new accounts need a personal invite link), and since when. | `GET /api/admin/invite-lock` |
 | `lock on`, `lock off` | Turns invite only on or off. Existing accounts are never affected. Asks first. | `setInviteLock` |
 | `stats` | The product's running totals. | `GET /api/admin/statistics` |
-| `export pdf\|xlsx [--range ...] [--page all\|growth\|retention\|statistics]` | Downloads every metric of those pages as a PDF or a spreadsheet (section 7). | `GET /api/admin/export` |
+| `export all pdf\|xlsx [--range ...]` | Downloads everything every admin page shows for the range, every table in full, as a PDF or a spreadsheet (section 7). | `GET /api/admin/export` |
+| `export pdf\|xlsx [--range ...] [--page <page>]` | The same for one page, or every page. | `GET /api/admin/export` |
 | `growth [--range 7d\|30d\|90d\|12m\|all]` | The Growth page's headline figures. | `GET /api/admin/growth` |
 | `retention [--range ...]` | The Retention page's headline figures. | `GET /api/admin/retention` |
 | `database` | Tables by size, with Row Level Security and policies. | `GET /api/admin/database` |
@@ -298,41 +308,73 @@ page, the exports and Spotlight follow.
 
 ## 7. Exporting the metrics
 
-Growth, Retention and Statistics each have **Export PDF** and **Export
-spreadsheet** beside the range, for that page and that range. The
-terminal's `export pdf|xlsx [--range 7d|30d|90d|12m|all] [--page
-all|growth|retention|statistics]` makes the same files, every page unless
-told; it prints the file's name and size once the browser has it.
+**Export everything** is the full record of the admin panel for a range:
+every figure every admin page shows, every chart as its full table (all
+rows, never a sample), and every definition, as a PDF or a spreadsheet. It
+is made to be read by a person or handed to an AI. Reach it from:
 
-Both come from `GET /api/admin/export?format=pdf|xlsx&page=...&range=...`
-(`adminRoute`: a bare 404 without the session, `no-store`, never
-indexed). It reads with the pages' own readers and builds one report
-(`src/lib/admin/export/report.ts`, pure and tested), which two writers
-draw:
+- **Export** on Statistics' header (also on Growth and Retention): a short
+  menu with this page as PDF or as a spreadsheet, and Export everything as
+  PDF or as a spreadsheet, all for the page's range;
+- the terminal: `export all pdf|xlsx [--range 7d|30d|90d|12m|all]`, or
+  `export pdf|xlsx [--range ...] [--page <page>]` for one page (every page
+  unless told); it prints the file's name and size once the browser has
+  it;
+- Spotlight: Export everything as PDF or as a spreadsheet (the last 30
+  days).
 
-- **The spreadsheet** (`xlsx.ts`, exceljs, MIT). An About sheet first: the
-  range, when it was made (UTC), notes, then every definition of the pages
-  in it. Then one sheet a table: each page's headline figures, the series
-  behind each chart, sign ups by utm source, the funnel, timings, by AI
-  site, cohorts, joins and leaves, uninstall reasons, activity by day,
-  what moved where, and the top lists. Each sheet has a bold, frozen,
-  filterable header row, real dates and number formats (counts, dollars,
-  shares as percent).
-- **The PDF** (`pdf.ts`, pdfkit, MIT), drawn on the server in the PDF's
-  own Helvetica, so nothing is fetched: the Coere wordmark, the range and
-  the time, each page's headline figures as tiles, every chart as a static
-  chart on a light ground with a line that states its figures, the other
-  tables as tables (40 rows and the columns that fit; the spreadsheet has
-  all), and the definitions at the end. A4, with page numbers.
+What is in it, page by page: Statistics (headline figures, trends by day,
+the last year by day, peak times, what moved where, top accounts and
+organizations), Analytics (headline, traffic by day and by hour today,
+every page, referrers, devices, browsers, operating systems, countries,
+clicks, links off the site), Users (counts, plans with how many accounts
+each, sign ups by day, top accounts by AI spend by username), Organizations,
+Interested (counts and joins by day only), Growth (every tile, every series
+a row a bucket, sources and utm, the funnel, timings and their 12 buckets,
+by AI site), Retention (every tile, the cohort grid as shares and as
+counts, joins and leaves by week, the reasons people gave), Spending (the
+month, cost per day, per model per day, by model, by kind, top accounts by
+username), Limits (the settings and each plan's limits), Security (events
+by kind, sign ins by day, the blocks the page lists), Email (counts, by
+kind, by day) and Custom (invites by status and by plan).
 
-Both libraries load only in this route, on demand, as server external
-packages (`next.config.ts`), so no page's bundle grows.
+How it reads, for an AI as much as a person:
 
-Aggregates only. No email is ever in an export; the top accounts are
-named by username, as Statistics shows them. The goodbye page's free text
-notes stay on Retention and are left out of the files. Statistics has no
-all time range, so all time reads its last 12 months, and the report says
-so. Cohorts cover 26 weeks.
+- real, selectable text, never a picture of a table;
+- a short machine readable summary first, one `key: value` a line, the
+  unit in the key (`d1_retention_pct: 25.0`, `ai_spend_usd: 61.25`);
+- the same headings throughout: `Page: Growth`, then each table as
+  `Growth / Every series by day`, with a caption naming the page, the
+  section, the period, the row count and the units;
+- plain numbers (no thousands separators), units in the headers (`AI
+  spend (USD)`, `D1 (%)`, `p50 (ms)`), ISO dates;
+- a table wider than the page is split into parts that each repeat its
+  first column;
+- the definitions last, with every metric id of the admin registry.
+
+The spreadsheet has the same content: an About sheet first (the summary
+as key and value, the notes, and a contents list with each sheet's
+caption), one sheet a table with a bold, frozen, filterable header row,
+real dates and number formats, and a Definitions sheet last.
+
+Both come from `GET /api/admin/export?format=pdf|xlsx&page=all|<page>&range=...`
+(`adminRoute`: a bare 404 without the session, `no-store`, never indexed).
+It reads with the pages' own readers (`src/lib/admin/export/load.ts`); a
+page whose reader fails is left out with a note. The tables are built in
+`tables.ts` and the model in `report.ts`, both pure and tested; `pdf.ts`
+(pdfkit, MIT) and `xlsx.ts` (exceljs, MIT) draw them, loaded only in this
+route as server external packages.
+
+Each page keeps the period it can read: Growth, Retention, Statistics and
+Spending's day tables the range; Analytics the range's days (at most 400);
+Security and Email at most the last 90 days; Users, Organizations,
+Interested, Limits and Custom as of now. Statistics has no all time range,
+so all time reads its last 12 months. Spending's split by model covers the
+page's nearest range (the last 30 days, or all time). The notes say each.
+
+Never in a file: an email, an invite code, link or name, an IP address
+beyond the blocks the Security page lists, or anything a person typed
+(uninstall notes, invite notes). Accounts are named by username.
 
 ## 8. Files
 
@@ -357,9 +399,9 @@ so. Cohorts cover 26 weeks.
 | `src/lib/admin/deletion-preview.ts`, `src/app/api/admin/users/[id]/deletion/route.ts` | What deleting one account would remove. |
 | `src/admin/users/delete-account.tsx` | The Delete account card on an account's page. |
 | `src/admin/metrics/registry.ts`, `metric-label.tsx` | Every figure's definition, and the label that shows it on hover or focus. |
-| `src/lib/admin/export/report.ts` | The export's tables, built from the readers' answers. Pure and tested. |
+| `src/lib/admin/export/report.ts`, `tables.ts` | The export's model and every page's tables, built from the readers' answers. Pure and tested (`fixtures.ts`). |
 | `src/lib/admin/export/xlsx.ts`, `pdf.ts`, `load.ts`, `src/app/api/admin/export/route.ts` | The two files, what they read, and the route. |
-| `src/admin/export-links.tsx` | Export PDF and Export spreadsheet on a page. |
+| `src/admin/export-links.tsx` | The Export menu on a page: this page or everything, PDF or spreadsheet. |
 
 ## 9. Spotlight
 
@@ -378,7 +420,9 @@ matches exactly, by its start, inside a word, with one typo (two for a
 word of seven letters or more), or by its letters in order. It also finds
 accounts by username, name, email, id or address through
 `GET /api/admin/lookup`, 250 ms after typing stops, and actions such as
-"block an address", "make an invite" and "open terminal".
+"block an address", "make an invite" and "open terminal". An action with a
+`download` (Export everything as PDF or as a spreadsheet) downloads the
+file at once.
 
 Going to a result opens its page with a client navigation, waits for the
 spot to render (the pages load their data first, up to 12 seconds),
@@ -470,8 +514,9 @@ An act tool changes nothing. The route works out exactly what would happen
 (for a delete, from the deletion preview; for a block, the parsed address
 and its length) and stops the turn with a proposal. The sidebar shows it
 as a card with the account's username, the address or the invite, every
-effect, and Allow and Deny. A delete asks the admin to type the account's
-username first, as the account page does; the assistant never fills it in.
+effect, and Allow and Deny. For a delete, Allow is the confirm, as the
+plain yes is on the account page (section 5); the assistant never presses
+it.
 
 Only Allow runs the change, and it runs the panel's own server action from
 the browser with the admin's session (`run-approved.ts`): `deleteAccount`,
