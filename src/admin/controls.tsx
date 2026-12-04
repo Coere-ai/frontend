@@ -3,6 +3,8 @@
 // a quiet outlined one for the rest. Shared by every admin page so each form
 // reads the same. Colours come only from the panel's tokens.
 
+import { MetricLabel } from "@/stats/panel/ui";
+
 /** A text field or a select. */
 export const fieldClass =
   "w-full rounded-lg border bg-[color:var(--color-raised)] px-3 py-1.5 text-[13px] text-[color:var(--color-ink)] outline-none transition-colors placeholder:text-[color:var(--color-muted-soft)] focus:border-[color:var(--color-muted)] disabled:opacity-60";
@@ -46,11 +48,13 @@ export function Status({ text }: { text: string | null }) {
   );
 }
 
-/** A framed block for one group of settings or actions. */
-export function Card({ title, children }: { title: string; children: React.ReactNode }) {
+/** A framed block for one group of settings or actions. `def` is how it works, shown on the title (src/admin/metrics/definitions.ts). */
+export function Card({ title, children, def, id }: { title: string; children: React.ReactNode; def?: string; id?: string }) {
   return (
-    <section className="rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <h3 className="mb-4 text-[15px] font-medium text-[color:var(--color-ink)]">{title}</h3>
+    <section id={id} className="scroll-mt-20 rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <h3 className="mb-4 text-[15px] font-medium text-[color:var(--color-ink)]">
+        <MetricLabel label={title} def={def} />
+      </h3>
       {children}
     </section>
   );

@@ -77,9 +77,13 @@ export function ChartCard({
   csv,
   extra,
   empty,
+  id,
+  def,
   children,
 }: {
   title: string;
+  id?: string;
+  def?: string;
   table?: TableView;
   summary?: ReactNode;
   csv?: string;
@@ -92,6 +96,8 @@ export function ChartCard({
   return (
     <Section
       title={title}
+      id={id}
+      def={def}
       control={
         empty ? undefined : (
           <div className="flex flex-wrap items-center gap-2">
@@ -151,8 +157,12 @@ export function SeriesChart({
   type = "line",
   height = 260,
   money = false,
+  id,
+  def,
 }: {
   title: string;
+  id?: string;
+  def?: string;
   grain: GrowthGrain;
   series: GrowthPoint[];
   lines: SeriesLine[];
@@ -182,7 +192,7 @@ export function SeriesChart({
     rows: series.map((p, i) => [labels[i], ...lines.map((l) => (l.format ?? compactOrWhole)(l.value(p)))]),
   };
   return (
-    <ChartCard title={title} table={table} summary={summary} csv={csv} extra={extra} empty={any ? null : empty}>
+    <ChartCard title={title} table={table} summary={summary} csv={csv} extra={extra} empty={any ? null : empty} id={id} def={def}>
       <MultiLineChart labels={labels} ticks={ticks} series={drawn} type={type} switchable={false} height={height} legend curve="linear" />
     </ChartCard>
   );

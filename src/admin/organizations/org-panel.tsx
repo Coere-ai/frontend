@@ -94,7 +94,7 @@ export function OrgPanel({ id }: { id: string }) {
           </Card>
           <Card title="Delete the organization">
             <p className="mb-3 text-[12.5px] text-[color:var(--color-ink)]">
-              Deleting removes its shared graph, members list and invites. Every member keeps their own account and memory.
+              Members keep their own accounts and memory.
             </p>
             <Button type="button" disabled={pending} onClick={remove}>
               Delete {data.org.name}

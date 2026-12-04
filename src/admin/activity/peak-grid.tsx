@@ -29,7 +29,7 @@ const hourText = (h: number) => `${String(h).padStart(2, "0")}:00`;
  * Mondays and one Sunday still compares fairly; a person's grid has no
  * hour counts and shows sums. The five busiest cells are listed under it.
  */
-export function PeakGrid({ title, cells, metrics, zone, average, note }: { title: string; cells: PeakCell[]; metrics: PeakMetric[]; zone: string; average: boolean; note: string }) {
+export function PeakGrid({ title, cells, metrics, zone, average, note }: { title: string; cells: PeakCell[]; metrics: PeakMetric[]; zone: string; average: boolean; note?: string }) {
   const [key, setKey] = useState(metrics[0]!.key);
   const metric = metrics.find((m) => m.key === key) ?? metrics[0]!;
   const at = useMemo(() => new Map(cells.map((c) => [c.dow * 24 + c.hour, c])), [cells]);
@@ -80,7 +80,7 @@ export function PeakGrid({ title, cells, metrics, zone, average, note }: { title
             empty={`Hours in ${zone}. Point at a cell, or tab into the grid and use the arrow keys.`}
           />
         </div>
-        <p className="pb-1 text-[11.5px] text-[color:var(--color-muted)]">{note}</p>
+        {note ? <p className="pb-1 text-[11.5px] text-[color:var(--color-muted)]">{note}</p> : null}
         <div className="pb-2 text-[12px] text-[color:var(--color-ink)]">
           <p className="py-1 font-medium">Busiest hours</p>
           {busiest.length ? (

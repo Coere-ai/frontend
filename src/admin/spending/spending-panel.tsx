@@ -8,6 +8,7 @@ import { bytes, dollars, whole } from "@/lib/dashboard/format";
 import { Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
+import { definitionOf as def } from "../metrics/definitions";
 import { DayChart, SERIES_COLORS } from "../day-chart";
 import { lastMonthName } from "../period";
 import { useAdminData } from "../use-admin-data";
@@ -47,27 +48,24 @@ function Cards({ data }: { data: CostPayload }) {
   const batch = data.byKind ? batchShare(data.byKind) : null;
   const range = kindWindow(data, (COST_RANGES.find((r) => r.value === data.range)?.label ?? "").toLowerCase());
   return (
-    <section aria-label="Totals" className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-5">
+    <section id="totals" aria-label="Totals" className="grid scroll-mt-20 grid-cols-1 gap-3 min-[420px]:grid-cols-2 xl:grid-cols-5">
       <Kpi
         className="xl:col-span-2"
         label="Spent this month"
+        def={def("spending.month")}
         value={dollars(data.monthMicros)}
         change={month.change}
         against={month.change ? `vs the same days of ${last}` : `None in the same days of ${last}`}
       />
-      <Kpi label="Today" value={dollars(data.todayMicros)} change={today.change} against={today.change ? "vs yesterday" : "None yesterday"} />
+      <Kpi label="Today" def={def("spending.today")} value={dollars(data.todayMicros)} change={today.change} against={today.change ? "vs yesterday" : "None yesterday"} />
       {batch ? (
-        <Kpi
-          label={`Batch share, ${range}`}
-          value={shareText(batch.costShare)}
-          line={batch.requests ? `${dollars(batch.costMicros)} over ${whole(batch.requests)} batch results, ${shareText(batch.requestShare)} of calls` : "No batch results in this range"}
-        />
+        <Kpi label={`Batch share, ${range}`} def={def("spending.batch-share")} value={shareText(batch.costShare)} line={batch.requests ? `${dollars(batch.costMicros)}, ${whole(batch.requests)} results` : undefined} />
       ) : data.kindState === "failed" ? (
-        <Kpi label="Batch share" value="Not read" line="Could not be read this time" />
+        <Kpi label="Batch share" value="Not read" />
       ) : (
-        <Kpi label="Batch share" value="After the migration" line="Needs migration 20261203300000_admin_readers" />
+        <Kpi label="Batch share" value="After the migration" line="Migration 20261203300000" />
       )}
-      <Kpi label="Storage a month" value={dollars(data.storageMonthMicros)} line={`${bytes(data.storageBytes)} held now`} />
+      <Kpi label="Storage a month" def={def("spending.storage")} value={dollars(data.storageMonthMicros)} line={`${bytes(data.storageBytes)} held`} />
     </section>
   );
 }
@@ -121,7 +119,7 @@ export function SpendingPanel() {
           ) : view === "models" && chart.lines.length ? (
             <DayChart title="Cost per day" lines={chart.lines} colors={chart.colors} height={320} extra={<Segmented value={view} onChange={setView} options={VIEWS} />} />
           ) : (
-            <Section title="Cost per day" control={<Segmented value={view} onChange={setView} options={VIEWS} />}>
+            <Section title="Cost per day" id="by-day" def={def("spending.all-models")} control={<Segmented value={view} onChange={setView} options={VIEWS} />}>
               <p className="rounded-2xl border p-5 text-[13px] text-[color:var(--color-muted)]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
                 No AI use in the last year.
               </p>
@@ -146,9 +144,6 @@ export function SpendingPanel() {
           </div>
           <ModelTable title={`By model in full, ${label}`} models={data.byModel} total={data.total} />
           <AccountTable title={`Top spending accounts, ${label}`} accounts={data.accounts} />
-          <p className="text-[12px] text-[color:var(--color-muted)]">
-            Days are UTC. The month so far is compared with the same days of {lastMonthName()}. All models is the whole spend of each day, kept for deleted accounts too. A batch result is a call answered through the Message Batches API, priced at the batch rate. For all time, the split by kind covers the last {KIND_ALL_DAYS} days. Storage is priced at $0.021 per GB a month, on what the buckets hold now.
-          </p>
         </>
       ) : null}
     </AdminPanel>

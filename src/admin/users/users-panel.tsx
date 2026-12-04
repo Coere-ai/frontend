@@ -10,6 +10,7 @@ import { ago, bytes, compact, day, dollars, whole } from "@/lib/dashboard/format
 import { headCellClass, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
+import { definitionOf as def } from "../metrics/definitions";
 import { fieldClass, fieldStyle } from "../controls";
 import { DayChart } from "../day-chart";
 import { useAdminData } from "../use-admin-data";
@@ -99,10 +100,10 @@ export function UsersPanel() {
       {data ? (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label="Accounts" value={whole(data.counts.accounts)} />
-            <Kpi label="Suspended" value={whole(data.counts.suspended)} />
-            <Kpi label="Live devices" value={whole(data.counts.liveDevices)} />
-            <Kpi label="Cost this month" value={dollars(data.counts.monthCostMicros)} />
+            <Kpi label="Accounts" def={def("users.accounts")} value={whole(data.counts.accounts)} />
+            <Kpi label="Suspended" def={def("users.suspended")} value={whole(data.counts.suspended)} />
+            <Kpi label="Live devices" def={def("users.live-devices")} value={whole(data.counts.liveDevices)} />
+            <Kpi label="Cost this month" def={def("users.cost-this-month")} value={dollars(data.counts.monthCostMicros)} />
           </section>
           {/* The chart's own switches are wider than a phone; they scroll inside this box, not the page. */}
           <div className="overflow-x-auto">
@@ -142,10 +143,10 @@ export function UsersPanel() {
             </div>
             {!data.ready ? (
               <p className="mb-2 text-[12px] text-[color:var(--color-ink)]">
-                Sorting and the activity columns need migration 20261126300000_admin_people. Until it runs, this is the newest accounts first.
+                Run migration 20261126300000_admin_people for sorting. Newest first until then.
               </p>
             ) : data.window === "30d" && ["chats", "tokens", "spend"].includes(data.sort) ? (
-              <p className="mb-2 text-[12px] text-[color:var(--color-muted)]">Only the people with some {SORT_NAME[data.sort]} in the last 30 days are listed.</p>
+              <p className="mb-2 text-[12px] text-[color:var(--color-muted)]">Only accounts with {SORT_NAME[data.sort]} in 30 days.</p>
             ) : null}
             {rows.length ? (
               // relative keeps the headers' screen reader words inside the box that scrolls, not the page.

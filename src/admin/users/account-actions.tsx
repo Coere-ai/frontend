@@ -7,7 +7,10 @@ import { fieldName, LIMIT_KINDS, type LimitKind } from "@/lib/admin/limit-input"
 import type { PlanRow, UserDetailPayload } from "@/lib/admin/types";
 import { dollars } from "@/lib/dashboard/format";
 
+import { MetricLabel } from "@/stats/panel/ui";
+
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
+import { definitionOf as def } from "../metrics/definitions";
 import { useAction } from "../use-action";
 
 import { DeleteAccountCard } from "./delete-account";
@@ -100,9 +103,8 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
               Set password
             </Button>
           </form>
-          <p className="mt-3 text-[12px] text-[color:var(--color-ink)]">
-            For a person who forgot theirs and wrote to the contact email. Nothing is emailed: tell them the password yourself, then they change it on their account page.
-            It signs the account out on coere.ai, but its Coere browsers stay connected: if someone else had the account, also use Revoke every device.
+          <p className="mt-3 text-[12px] text-[color:var(--color-muted)]">
+            <MetricLabel label="Nothing is emailed" def={def("users.set-password")} />
           </p>
         </Card>
         <Card title="Set the username">
@@ -120,9 +122,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
               Set username
             </Button>
           </form>
-          <p className="mt-3 text-[12px] text-[color:var(--color-ink)]">
-            {user.username ? "For a person who forgot theirs." : "This account has no username, so it cannot sign in until it has one."} Then set a new password above and tell them both.
-          </p>
+          {user.username ? null : <p className="mt-3 text-[12px] text-[color:var(--color-ink)]">No username yet, so it cannot sign in.</p>}
         </Card>
       </div>
 
@@ -147,10 +147,8 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
               );
             })}
           </div>
-          <p className="text-[12px] text-[color:var(--color-ink)]">
-            Spent {dollars(user.monthCostMicros)} this month and {dollars(user.lifetimeCostMicros)} in all. Leave a field blank for the plan&apos;s limit; a value here overrides
-            the plan&apos;s. Until the free first build finishes, the first build allowance applies in place of the monthly and daily limits; after it, the month counts only
-            spend after the build. A daily limit is off unless set here or on the plan. The person never sees any of them.
+          <p className="text-[12px] text-[color:var(--color-muted)]">
+            <MetricLabel label={`Spent ${dollars(user.monthCostMicros)} this month, ${dollars(user.lifetimeCostMicros)} in all`} def={def("users.limits")} />
           </p>
           <Button strong disabled={pending}>
             Save limits

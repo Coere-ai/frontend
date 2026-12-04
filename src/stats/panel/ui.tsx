@@ -2,6 +2,38 @@
 // the segmented switch and the plain table. Shared by every admin page so
 // they all read as one panel. Colours come only from the panel's tokens.
 
+import { useId } from "react";
+
+/**
+ * A figure's label that shows its definition (src/admin/metrics/definitions.ts)
+ * on hover or focus, in a small popover on the label itself. The label is
+ * focusable and names the popover as its description, so a keyboard or a
+ * screen reader gets the same words. With no definition it is plain text.
+ */
+export function MetricLabel({ label, def }: { label: string; def?: string }) {
+  const id = useId();
+  if (!def) return <>{label}</>;
+  return (
+    <span className="group/def relative inline-block max-w-full">
+      <span
+        tabIndex={0}
+        aria-describedby={id}
+        className="cursor-help underline decoration-[color:var(--color-muted-soft)] decoration-dotted underline-offset-[5px] outline-none focus-visible:text-[color:var(--color-ink)] focus-visible:decoration-[color:var(--color-ink)]"
+      >
+        {label}
+      </span>
+      <span
+        role="tooltip"
+        id={id}
+        className="pointer-events-none invisible absolute top-full left-0 z-30 mt-2 w-[min(18rem,80vw)] rounded-lg border px-3 py-2 text-left text-[12px] leading-[1.45] font-normal text-[color:var(--color-ink)] opacity-0 shadow-lg transition-opacity group-focus-within/def:visible group-focus-within/def:opacity-100 group-hover/def:visible group-hover/def:opacity-100"
+        style={{ borderColor: "var(--color-border)", background: "var(--color-raised)" }}
+      >
+        {def}
+      </span>
+    </span>
+  );
+}
+
 /** How a stat card's change line reads: up and down tinted, the rest quiet. */
 export type ChangeTone = "up" | "down" | "flat";
 
@@ -9,7 +41,7 @@ export type ChangeTone = "up" | "down" | "flat";
  * One stat card: a label, a big figure and, when there is one, what it
  * changed by and against what period. `change` is the figure ("+12%") and
  * `against` names the period ("vs November"). `line` is a plain note in
- * place of a change.
+ * place of a change. `def` is the figure's definition, shown on the label.
  */
 export function Kpi({
   label,
@@ -18,9 +50,11 @@ export function Kpi({
   against,
   tone = "flat",
   line,
+  def,
   className = "",
 }: {
   label: string;
+  def?: string;
   value: string;
   change?: string;
   against?: string;
@@ -32,7 +66,9 @@ export function Kpi({
   const color = tone === "up" ? "var(--color-positive)" : tone === "down" ? "var(--color-negative)" : "var(--color-muted)";
   return (
     <div className={`rounded-2xl border p-5 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <div className="text-[13px] text-[color:var(--color-muted)]">{label}</div>
+      <div className="text-[13px] text-[color:var(--color-muted)]">
+        <MetricLabel label={label} def={def} />
+      </div>
       <div className="mt-3 text-[28px] leading-none font-medium text-[color:var(--color-ink)] tabular-nums">{value}</div>
       {change || against ? (
         <div className="mt-3 font-mono text-[12px] tabular-nums">
@@ -55,11 +91,13 @@ export function Framed({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Section({ title, children, control }: { title: string; children: React.ReactNode; control?: React.ReactNode }) {
+export function Section({ title, children, control, id, def }: { title: string; children: React.ReactNode; control?: React.ReactNode; id?: string; def?: string }) {
   return (
-    <section>
+    <section id={id} className={id ? "scroll-mt-20" : undefined}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{title}</h3>
+        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">
+          <MetricLabel label={title} def={def} />
+        </h3>
         {/* Kept to the width of the screen, so a long switch scrolls inside itself on a phone. */}
         {control ? <div className="max-w-full min-w-0 [&_[role=group]]:max-w-full [&>*]:max-w-full">{control}</div> : null}
       </div>

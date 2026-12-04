@@ -14,6 +14,8 @@ import { AdminPanel } from "../admin-panel";
 import { Button, fieldClass, fieldStyle, Label } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
+import { MetricLabel } from "@/stats/panel/ui";
+import { definitionOf as def } from "../metrics/definitions";
 
 /** An on and off switch in the panel's look: off white when on, with a dark knob. */
 function Toggle({ id, on, onChange }: { id: string; on: boolean; onChange: (v: boolean) => void }) {
@@ -68,15 +70,13 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
   return (
     <section className="rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <div className="flex items-baseline gap-2.5">
-        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{copy.name}</h3>
+        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">
+          <MetricLabel label={copy.name} def={def("launch.moment")} />
+        </h3>
         <a href={copy.path} target="_blank" rel="noreferrer" className={textButton}>
           coere.ai{copy.path}
         </a>
       </div>
-
-      <p className="mt-1 text-[12px] text-[color:var(--color-muted)]">
-        Shown on coere.ai{copy.path} until {copy.name} is out.
-      </p>
 
       {/* What a visitor sees, small: the page's title and its countdown, drawn by the page's own component, on the panel's dark ground. */}
       <div className="mt-4 rounded-xl border px-4 py-6 text-center text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas)" }} aria-label="Preview">
