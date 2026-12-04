@@ -139,7 +139,14 @@ export function emailStandIns(calls: string[] = []): EmailToolDeps {
     template: async (id) => (calls.push(`email:template:${id}`), id === TEMPLATE_ID ? template : null),
     audience: async (spec) => (
       calls.push(`email:audience:${spec.kind}`),
-      { label: spec.kind === "waitlist" ? "Everyone on the waitlist" : "A pasted list", count: spec.kind === "pasted" ? 2 : 120, excluded: { suppressed: 5, duplicate: 3, noEmail: 0, suspended: 0 }, excludedTotal: 8, capped: false }
+      {
+        label: spec.kind === "waitlist" ? "Everyone on the waitlist" : "A pasted list",
+        count: spec.kind === "pasted" ? 2 : 120,
+        excluded: { suppressed: 5, duplicate: 3, noEmail: 0, suspended: 0 },
+        excludedTotal: 8,
+        capped: false,
+        sample: spec.kind === "pasted" ? [{ email: "ma••@fernhill.example", firstName: "Maya" }, { email: "sa•@fernhill.example", firstName: null }] : [{ email: "an••@fernhill.example", firstName: null }],
+      }
     ),
     setup: async () => ({ mode: "resend", from: "hello@coere.ai", postalAddress: "Coere AI, 548 Market Street, San Francisco, CA 94104", canSign: true, migrated: true, plans: [{ id: "premium", name: "Premium" }] }),
   };

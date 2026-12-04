@@ -2,22 +2,32 @@ import { maskEmail } from "./audience";
 
 /**
  * The small page the unsubscribe link shows: one card, light or dark as the
- * person's system is, in the site's words. Self contained, with no script
- * and nothing loaded from elsewhere. Pure.
+ * person's system is, in the site's words. The link first shows the
+ * Confirm unsubscribe button, a form that posts back to the same link;
+ * the post shows the outcome. Self contained, with no script and nothing
+ * loaded from elsewhere. Pure.
  */
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const WORDS: Record<"done" | "already" | "bad" | "later", { title: string; lines: string[] }> = {
+export type UnsubscribeOutcome = "confirm" | "done" | "already" | "bad" | "later";
+
+const WORDS: Record<UnsubscribeOutcome, { title: string; lines: string[] }> = {
+  confirm: { title: "Unsubscribe from Coere emails?", lines: ["Press the button to get no more emails like this one from Coere.", "Emails about your account, such as sign in codes, still come."] },
   done: { title: "You are unsubscribed", lines: ["You will get no more emails like this one from Coere.", "Emails about your account, such as sign in codes, still come."] },
   already: { title: "You were already unsubscribed", lines: ["You get no emails like this one from Coere.", "Emails about your account, such as sign in codes, still come."] },
   bad: { title: "This link did not work", lines: ["It may have been cut short when it was copied. Open the link from the email again.", "Or write to us and we will take you off the list."] },
   later: { title: "That did not work just now", lines: ["Nothing changed. Try the link again in a minute."] },
 };
 
-export function unsubscribePage(outcome: keyof typeof WORDS, email: string | null): string {
+/** The page for one outcome. `action` is where the confirm page's button posts (the same link, with its token). */
+export function unsubscribePage(outcome: UnsubscribeOutcome, email: string | null, action?: string): string {
   const w = WORDS[outcome];
-  const who = email && (outcome === "done" || outcome === "already") ? `<p class="who">${esc(maskEmail(email))}</p>` : "";
+  const who = email && (outcome === "confirm" || outcome === "done" || outcome === "already") ? `<p class="who">${esc(maskEmail(email))}</p>` : "";
+  const form =
+    outcome === "confirm" && action
+      ? `<form method="post" action="${esc(action)}"><input type="hidden" name="confirm" value="1"><button type="submit">Confirm unsubscribe</button></form>`
+      : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -39,6 +49,9 @@ export function unsubscribePage(outcome: keyof typeof WORDS, email: string | nul
   p { margin: 0 0 10px; font-size: 15px; line-height: 1.55; color: var(--text); }
   .who { font-size: 13px; color: var(--soft); margin-bottom: 18px; }
   a { color: var(--accent); }
+  form { margin: 22px 0 0; }
+  button { font: inherit; font-size: 15px; font-weight: 600; color: #ffffff; background: #5267f7; border: 0; border-radius: 10px; padding: 11px 18px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .foot { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--soft); }
 </style>
 </head>
@@ -48,6 +61,7 @@ export function unsubscribePage(outcome: keyof typeof WORDS, email: string | nul
   <h1>${esc(w.title)}</h1>
   ${who}
   ${w.lines.map((l) => `<p>${esc(l)}</p>`).join("\n  ")}
+  ${form}
   <p class="foot"><a href="https://www.coere.ai">www.coere.ai</a></p>
 </main>
 </body>

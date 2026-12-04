@@ -13,9 +13,15 @@
  * form controls (input, button, select, textarea). A form tag goes but what
  * it held stays. Removed from every tag: on* event handlers, srcdoc,
  * formaction and action, and a link or source that is not http, https,
- * mailto, tel, cid, an anchor, a {{variable}} or a data: image. Removed
- * from styles: @import, expression(), behavior, -moz-binding and url() to
- * anything but http, https, cid or a data: image.
+ * mailto, tel, cid, an anchor or a data: image. A {{variable}} may be the
+ * whole address, or start it, only as {{unsubscribe_url}} or {{site_url}}
+ * (with no fallback, or an http or https one), since Coere fills those two
+ * with its own https addresses. Any other variable in an address must come
+ * after an http, https or mailto start written out, so a value filled in
+ * later can never pick the scheme. Removed from styles: @import (also
+ * spelled with CSS escapes, such as @\69mport), any at rule whose name is
+ * escaped, expression(), behavior, -moz-binding and url() to anything but
+ * http, https, cid or a data: image.
  *
  * A small tokenizer, not a DOM, so it runs the same on the server and in
  * the browser. Pure.
@@ -58,12 +64,25 @@ function schemeOf(raw: string): string | null {
   return m ? m[1]! : null;
 }
 
-const VARIABLE_ONLY = /^\s*\{\{\s*[a-z_]+(?:\s*\|[^}]*)?\s*\}\}\s*$/i;
+/** The two variables Coere fills with its own https address, so either may stand for the whole address or start it. */
+const URL_VARIABLE = /^\{\{\s*(?:unsubscribe_url|site_url)\s*(?:\|([^}]*))?\}\}/i;
+
+/** An address with a {{variable}} in it: safe only when no filled in value can choose its scheme. */
+function safeVariableUrl(value: string, attr: string): boolean {
+  const lead = URL_VARIABLE.exec(value);
+  if (lead) {
+    const fallback = (lead[1] ?? "").trim();
+    return fallback === "" || (!fallback.includes("{") && (schemeOf(fallback) === "http" || schemeOf(fallback) === "https"));
+  }
+  const scheme = schemeOf(value.slice(0, value.indexOf("{{")));
+  return scheme === "http" || scheme === "https" || (scheme === "mailto" && attr === "href");
+}
 
 /** True for an address an email may hold. */
 export function safeUrl(raw: string, attr: string): boolean {
   const value = raw.trim();
-  if (value === "" || value.startsWith("#") || VARIABLE_ONLY.test(value)) return true;
+  if (value === "" || value.startsWith("#")) return true;
+  if (value.includes("{{")) return safeVariableUrl(value, attr);
   const scheme = schemeOf(value);
   // A relative or protocol relative address stays on http or https.
   if (scheme === null) return true;
@@ -81,6 +100,10 @@ export function safeStyle(css: string): string | null {
     .replace(/\\/g, "");
   if (/expression\s*\(|javascript:|vbscript:|behavior\s*:|-moz-binding|@import/i.test(plain)) return null;
   for (const m of plain.matchAll(/url\s*\(\s*(['"]?)([^'")]*)\1\s*\)/gi)) {
+    if ((m[2] ?? "").includes("{{")) {
+      if (!safeVariableUrl((m[2] ?? "").trim(), "src")) return null;
+      continue;
+    }
     const scheme = schemeOf(m[2] ?? "");
     const ok = scheme === "http" || scheme === "https" || scheme === "cid" || (scheme === "data" && /^data:image\/(png|jpe?g|gif|webp)/i.test(m[2] ?? "")) || scheme === null;
     if (!ok) return null;
@@ -88,9 +111,29 @@ export function safeStyle(css: string): string | null {
   return css;
 }
 
+/** A CSS name with its escapes decoded: `\69mport` is `import`. */
+const cssUnescape = (s: string) => s.replace(/\\([0-9a-f]{1,6})\s?/gi, (_, hex: string) => String.fromCodePoint(Math.min(parseInt(hex, 16) || 0x20, 0x10ffff))).replace(/\\(.)/g, "$1");
+
+/** An at rule's name, escapes and all, and the rest of its statement. */
+const AT_RULE = /@((?:[a-z0-9_-]|\\[0-9a-f]{1,6}\s?|\\[^\n\r\f0-9a-f])+)[^;{}]*;?/gi;
+
 /** A <style> block's text with each @import and unsafe rule taken out. */
 function cleanStyleBlock(css: string, note: (what: string) => void): string {
-  let out = css.replace(/@import[^;]*;?/gi, () => {
+  // Escapes are decoded before the test, so `@\69mport` is seen as the
+  // @import it is. A real email never escapes an at rule's name, so any
+  // that does goes too.
+  let out = css.replace(AT_RULE, (whole, name: string) => {
+    if (cssUnescape(name).toLowerCase() === "import") {
+      note("an @import");
+      return "";
+    }
+    if (name.includes("\\")) {
+      note("an escaped at rule");
+      return "";
+    }
+    return whole;
+  });
+  out = out.replace(/@import[^;]*;?/gi, () => {
     note("an @import");
     return "";
   });

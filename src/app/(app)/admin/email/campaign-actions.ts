@@ -6,7 +6,7 @@ import { adminAction, done, refused, type AdminResult } from "@/lib/admin/action
 import { isUuid } from "@/lib/admin/http";
 import { checkAddress } from "@/lib/admin/email-view";
 import { emailSetup } from "@/lib/email/config";
-import { readAudience, confirmOk, CONFIRM_OVER, CONFIRM_WORD } from "@/lib/email/campaign/audience";
+import { pastedProblem, readAudience, startProblem } from "@/lib/email/campaign/audience";
 import { readTemplateInput } from "@/lib/email/campaign/input";
 import { renderFor } from "@/lib/email/campaign/render";
 import { sanitizeEmailHtml } from "@/lib/email/campaign/sanitize";
@@ -37,7 +37,8 @@ import { hitLimit, ipSubject } from "@/lib/security/limit";
  * an adminAction: the admin session is checked again, the admin write limit
  * counts, and a failure answers fixed words. Starting a campaign also
  * counts against its own limit (20 an hour), checks the typed confirm on the
- * server, builds the audience again rather than trust the page's count, and
+ * server, builds the audience again rather than trust the page's count
+ * (and refuses when it is larger than the count the admin confirmed), and
  * writes email_campaign_sent to the security log. The assistant calls the
  * same actions (src/admin/email/assistant-tools.ts).
  */
@@ -125,11 +126,14 @@ export async function savePostalAddress(text: unknown): Promise<AdminResult> {
  * is now. Nothing more goes out here; the page then sends it a chunk at a
  * time (sendCampaignChunk).
  */
-export async function startCampaign(o: { templateId: unknown; audience: unknown; confirm?: unknown }): Promise<AdminResult> {
+export async function startCampaign(o: { templateId: unknown; audience: unknown; confirm?: unknown; count?: unknown }): Promise<AdminResult> {
   return adminAction(
     "startCampaign",
     async () => {
       if (!isUuid(o.templateId)) return refused("Pick a template.");
+      const raw = o.audience as { kind?: unknown; text?: unknown } | null;
+      const tooMany = raw?.kind === "pasted" && typeof raw.text === "string" ? pastedProblem(raw.text) : null;
+      if (tooMany) return refused(tooMany);
       const spec = readAudience(o.audience);
       if (!spec) return refused("Pick an audience.");
       const setup = emailSetup();
@@ -140,8 +144,9 @@ export async function startCampaign(o: { templateId: unknown; audience: unknown;
         if (!template) return refused("That template is gone.");
         const audience = await buildAudience(spec);
         const count = audience.recipients.length;
-        if (count === 0) return refused("Nobody is left in that audience after the exclusions.");
-        if (!confirmOk(count, o.confirm)) return refused(`Type ${CONFIRM_WORD} to send to more than ${CONFIRM_OVER} addresses.`);
+        // Never more addresses than the admin confirmed, and SEND typed past 50.
+        const problem = startProblem(count, { shown: o.count, typed: o.confirm });
+        if (problem) return refused(problem);
         const postal = await readPostalAddress();
         const copy = campaignCopy({ subject: template.subject, preheader: template.preheader, html: template.html, text: template.text }, postal);
         const from = setup.mode === "resend" ? setup.from : "local-sink@coere.ai";

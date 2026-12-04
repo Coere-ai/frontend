@@ -155,6 +155,10 @@ test("the requests tools read the tabs, hide emails unless asked, and approve on
   const approve = await runTool("approve_access", { request_id: 4, months: 6 }, deps);
   assert.deepEqual(approve.kind === "proposal" && approve.proposal.run, { kind: "approve_access", requestId: 4, months: 6 });
   assert.ok(approve.kind === "proposal" && approve.proposal.lines.some((l) => /free for 6 months/.test(l)));
+  const shownLines = approve.kind === "proposal" ? approve.proposal.lines.join("\n") : "";
+  assert.ok(shownLines.includes("ma••@fernhill.example"), "the card shows the masked email");
+  assert.ok(shownLines.includes("Fernhill Creative"), "and the company");
+  assert.doesNotMatch(shownLines, /maya@fernhill\.example/, "never the whole address");
   const missing = await runTool("approve_access", { request_id: 99 }, standIns());
   assert.equal(missing.kind === "result" && missing.isError, true);
   assert.equal(isActTool("approve_access"), true);

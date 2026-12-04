@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { subKey } from "@/lib/auth/secret";
 
 /**
- * The one click unsubscribe link in every campaign email (docs/admin.md,
+ * The unsubscribe link in every campaign email (docs/admin.md,
  * Emails). The token holds the address and the campaign, signed with a key
  * made from the server secret for this one use, so nobody can unsubscribe
  * an address they did not get mail at, and it never expires: an old email's

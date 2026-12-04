@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { EmailPreview } from "../email/preview";
 import { jumpTo } from "../metrics/jump";
 import { ACTIONS } from "../tools/server";
 
@@ -73,8 +74,13 @@ function Answer({ item, onGo }: { item: Extract<ViewItem, { kind: "answer" }>; o
 function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposal" }>; onGo: (href: string) => void }) {
   const { proposal: p, state } = item;
   const waiting = state === "waiting";
-  // The admin's Allow is the confirm; the assistant never presses it.
-  const runIt = (x: typeof p) => runApproved(x, ACTIONS);
+  // A word the admin types here (SEND for a large send). It starts empty and
+  // only the admin fills it; Allow stays off until it matches.
+  const [typed, setTyped] = useState("");
+  const wordOk = !p.typeToConfirm || typed.trim() === p.typeToConfirm;
+  // The admin's Allow is the confirm; the assistant never presses it. The
+  // typed word, not anything in the proposal, is what goes to the action.
+  const runIt = (x: typeof p) => runApproved(x.run.kind === "start_email_campaign" ? { ...x, run: { ...x.run, confirm: typed.trim() } } : x, ACTIONS);
   return (
     <section
       aria-label={`Approval: ${p.title}`}
@@ -88,6 +94,12 @@ function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposa
           <li key={i}>{l}</li>
         ))}
       </ul>
+      {p.preview ? (
+        <div className="mt-3">
+          {/* The cleaned HTML in the Templates tab's own frame: sandboxed, no scripts, no same origin, under the panel's policy. */}
+          <EmailPreview subject={p.preview.subject} preheader={p.preview.preheader} html={p.preview.html} postal={p.preview.postal} height={480} controls={false} />
+        </div>
+      ) : null}
       {p.href ? (
         <div className="mt-2">
           <PanelLink href={p.href} onGo={onGo}>
@@ -95,10 +107,27 @@ function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposa
           </PanelLink>
         </div>
       ) : null}
+      {waiting && p.typeToConfirm ? (
+        <div className="mt-3">
+          <label htmlFor={`confirm-${p.toolUseId}`} className="block text-[12px] text-[color:var(--color-muted)]">
+            Type {p.typeToConfirm} to allow this
+          </label>
+          <input
+            id={`confirm-${p.toolUseId}`}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            className="mt-1 h-8 w-full rounded-lg border px-2 font-mono text-[13px] text-[color:var(--color-ink)]"
+            style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
+          />
+        </div>
+      ) : null}
       {waiting ? (
         <div className="mt-3 flex gap-2">
           <button
             type="button"
+            disabled={!wordOk}
             onClick={() => void decide(p.toolUseId, true, runIt)}
             className="h-8 rounded-lg px-3 text-[13px] font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             style={p.danger ? { background: "var(--color-negative)", color: "#fff" } : { background: "var(--color-ink)", color: "var(--color-canvas)" }}

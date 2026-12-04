@@ -1,6 +1,6 @@
 import { json } from "@/lib/admin/http";
 import { adminRoute } from "@/lib/admin/route";
-import { readAudience } from "@/lib/email/campaign/audience";
+import { pastedProblem, readAudience } from "@/lib/email/campaign/audience";
 import { MigrationMissing, NEEDS_MIGRATION, previewAudience } from "@/lib/email/campaign/server";
 import { readBody } from "@/lib/v1/body";
 
@@ -22,6 +22,9 @@ export async function POST(req: Request): Promise<Response> {
     } catch {
       return json(400, { error: "Pick an audience." });
     }
+    const pasted = (raw as { kind?: unknown; text?: unknown } | null)?.kind === "pasted" ? (raw as { text?: unknown }).text : null;
+    const tooMany = typeof pasted === "string" ? pastedProblem(pasted) : null;
+    if (tooMany) return json(400, { error: tooMany });
     const spec = readAudience(raw);
     if (!spec) return json(400, { error: "Pick an audience." });
     try {

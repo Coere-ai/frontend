@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { readDeliveryEvent } from "../webhook";
 import type { BatchAnswer, BatchEmail } from "../resend";
 
-import { assembleAudience, audienceLabel, confirmOk, maskEmail, parsePasted, readAudience, sampleOf, type Candidate } from "./audience";
+import { assembleAudience, audienceLabel, confirmOk, maskEmail, MAX_PASTED, MAX_PASTED_CHARS, parsePasted, pastedProblem, readAudience, sampleOf, startProblem, type Candidate } from "./audience";
 import { EMAIL_IMAGES, imageTag, localizeImages } from "./images";
 import { readTemplateInput } from "./input";
 import { eventsOf, readOutboundQuery } from "./outbound";
@@ -79,6 +79,29 @@ describe("the sanitizer", () => {
   it("drops svg, srcdoc and meta refresh", () => {
     assert.equal(clean('<svg onload="x"><script>y</script></svg><p>k</p>'), "<p>k</p>");
     assert.equal(clean('<meta http-equiv="refresh" content="0;url=https://x.example">'), '<meta content="0;url=https://x.example">');
+  });
+
+  it("lets a variable be a whole address only for the unsubscribe link and the site address", () => {
+    for (const href of ["{{unsubscribe_url}}", "{{ site_url }}", "{{site_url}}/install", "{{site_url}}/r/{{username}}", "https://www.coere.ai/?u={{username}}", "mailto:{{email}}"]) {
+      assert.equal(clean(`<a href="${href}">x</a>`), `<a href="${href}">x</a>`, href);
+    }
+    for (const href of ["{{first_name}}", "{{username}}", "{{email}}", "{{postal_address}}", "{{year}}", "{{first_name|https://x.example}}", "{{first_name}}:alert(1)", "java{{username}}script:x", "{{site_url|javascript:alert(1)}}", "{{unsubscribe_url|data:text/html,x}}", "x{{username}}"]) {
+      assert.equal(clean(`<a href="${href}">x</a>`), "<a>x</a>", href);
+      assert.equal(clean(`<img src="${href}">`), "<img>", href);
+    }
+    // Filled in, the kept ones stay on https.
+    const p = prepareTemplate({ subject: "S", preheader: null, html: '<a href="{{site_url}}/r/{{username}}">Join</a><a href="{{unsubscribe_url}}">Leave</a>', text: null });
+    for (const m of renderFor(p, { ...VALUES, username: "javascript:alert(1)" }).html.matchAll(/href="([^"]*)"/g)) assert.match(m[1]!, /^https:\/\//);
+  });
+
+  it("decodes CSS escapes before it looks for an @import", () => {
+    for (const css of ["@\\69mport url(https://x.example/a.css);", "@\\69 mport url(https://x.example/a.css);", "@\\000069mport url(https://x.example/a.css);", "@i\\mport url(https://x.example/a.css);", "@\\49MPORT 'https://x.example/a.css';"]) {
+      const out = clean(`<style>${css}</style>`);
+      assert.doesNotMatch(out, /x\.example/, css);
+    }
+    // An escaped at rule before a rule takes nothing else with it.
+    assert.match(clean("<style>@\\69mport url(https://x.example/a.css); .a{color:red}</style>"), /\.a\{color:red\}/);
+    assert.match(clean("<style>@media (max-width:620px){.card{width:100%}}</style>"), /@media \(max-width:620px\)/);
   });
 
   it("leaves every starter as it is", () => {
@@ -156,6 +179,29 @@ describe("audiences", () => {
     assert.equal(readAudience({ kind: "accounts", plan: "x'; drop" }), null);
     assert.equal(readAudience({ kind: "everyone" }), null);
     assert.equal(readAudience(null), null);
+  });
+
+  it("holds a pasted list to 5,000 addresses on the server, and its text to match", () => {
+    const list = (n: number) => Array.from({ length: n }, (_, i) => `p${i}@fernhill.example`).join("\n");
+    assert.equal(MAX_PASTED, 5000);
+    assert.ok(MAX_PASTED_CHARS < 400_000 && MAX_PASTED_CHARS >= MAX_PASTED * 40, "room for 5,000 ordinary lines and no more");
+    assert.deepEqual(readAudience({ kind: "pasted", text: list(5000) }), { kind: "pasted", text: list(5000) });
+    assert.equal(pastedProblem(list(5000)), null);
+    assert.equal(readAudience({ kind: "pasted", text: list(5001) }), null);
+    assert.equal(pastedProblem(list(5001)), "A pasted list holds at most 5,000 addresses.");
+    assert.equal(readAudience({ kind: "pasted", text: `a@b.co ${" ".repeat(MAX_PASTED_CHARS)}` }), null);
+    assert.match(pastedProblem(`a@b.co ${" ".repeat(MAX_PASTED_CHARS)}`) ?? "", /too long/);
+  });
+
+  it("refuses to start when the audience grew past the count the admin confirmed, or without SEND past 50", () => {
+    assert.equal(startProblem(120, { shown: 120, typed: "SEND" }), null);
+    assert.equal(startProblem(118, { shown: 120, typed: "SEND" }), null, "fewer than shown is fine");
+    assert.match(startProblem(121, { shown: 120, typed: "SEND" }) ?? "", /121 addresses now, more than the 120 you confirmed/);
+    assert.match(startProblem(60, { shown: 40 }) ?? "", /more than the 40/, "a small card cannot become a large send");
+    assert.match(startProblem(60, { typed: "" }) ?? "", /Type SEND/);
+    assert.equal(startProblem(30, {}), null, "the Send tab may start without a count");
+    assert.match(startProblem(0, {}) ?? "", /Nobody is left/);
+    assert.match(startProblem(10, { shown: "ten" }) ?? "", /count/);
   });
 
   it("parses a pasted list in any shape", () => {
@@ -481,6 +527,87 @@ describe("the prompt for your own AI", () => {
   it("states the rules, the colours and where the answer goes, and uses no dashes as punctuation", () => {
     for (const s of ["600 pixels", "inline", "No JavaScript", "#1b1e86", "#5267f7", "Geist", "alt text", "prefers-color-scheme", "Templates, New template", "An invite for the waitlist."]) assert.ok(p.includes(s), s);
     assert.doesNotMatch(p, /[—–]| - /);
+  });
+});
+
+describe("the unsubscribe route", () => {
+  const secret = "a long server secret for the tests";
+  const campaign = "30000000-0000-4000-8000-000000000001";
+  const token = unsubscribeToken(secret, "maya@fernhillcreative.co", campaign);
+  const url = `https://www.coere.ai/api/email/unsubscribe?t=${encodeURIComponent(token)}`;
+
+  function deps() {
+    const stored: { email: string; campaignId: string | null }[] = [];
+    return {
+      stored,
+      logged: [] as (string | null)[],
+      secret: () => secret,
+      allowed: async () => true,
+      async store(email: string, campaignId: string | null) {
+        const fresh = !stored.some((s) => s.email === email);
+        stored.push({ email, campaignId });
+        return fresh;
+      },
+      async log(campaignId: string | null) {
+        this.logged.push(campaignId);
+      },
+    };
+  }
+
+  it("GET shows a confirm page and records nothing, so a link scanner unsubscribes nobody", async () => {
+    const { unsubscribeGet } = await import("./unsubscribe-route");
+    const d = deps();
+    const res = await unsubscribeGet(new Request(url), d);
+    assert.equal(res.status, 200);
+    const page = await res.text();
+    assert.match(page, /Confirm unsubscribe/);
+    assert.match(page, /<form method="post" action="\/api\/email\/unsubscribe\?t=[^"]+"/);
+    assert.match(page, /name="confirm" value="1"/);
+    assert.doesNotMatch(page, /<script|maya@/);
+    assert.deepEqual(d.stored, [], "nothing recorded on GET");
+    assert.match(res.headers.get("content-security-policy") ?? "", /form-action 'self'/);
+    assert.match(res.headers.get("content-security-policy") ?? "", /default-src 'none'/);
+  });
+
+  it("GET with a token that is not Coere's says the link did not work", async () => {
+    const { unsubscribeGet } = await import("./unsubscribe-route");
+    const d = deps();
+    const res = await unsubscribeGet(new Request(`${url}x`), d);
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /This link did not work/);
+  });
+
+  it("the page's Confirm button posts, records it, and shows it is done", async () => {
+    const { unsubscribePost } = await import("./unsubscribe-route");
+    const d = deps();
+    const res = await unsubscribePost(new Request(url, { method: "POST", body: new URLSearchParams({ confirm: "1" }) }), d);
+    assert.equal(res.status, 200);
+    assert.match(await res.text(), /You are unsubscribed/);
+    assert.deepEqual(d.stored, [{ email: "maya@fernhillcreative.co", campaignId: campaign }]);
+    assert.deepEqual(d.logged, [campaign]);
+    const again = await unsubscribePost(new Request(url, { method: "POST", body: new URLSearchParams({ confirm: "1" }) }), d);
+    assert.match(await again.text(), /already unsubscribed/);
+  });
+
+  it("takes the RFC 8058 one click POST with no page", async () => {
+    const { unsubscribePost } = await import("./unsubscribe-route");
+    const d = deps();
+    const res = await unsubscribePost(new Request(url, { method: "POST", body: new URLSearchParams({ "List-Unsubscribe": "One-Click" }) }), d);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type") ?? "", /text\/plain/);
+    assert.equal(await res.text(), "Unsubscribed");
+    assert.equal(d.stored.length, 1);
+    const form = new FormData();
+    form.set("List-Unsubscribe", "One-Click");
+    assert.equal((await unsubscribePost(new Request(url, { method: "POST", body: form }), d)).status, 200, "multipart too");
+  });
+
+  it("a POST with a bad token changes nothing", async () => {
+    const { unsubscribePost } = await import("./unsubscribe-route");
+    const d = deps();
+    const res = await unsubscribePost(new Request(`${url}x`, { method: "POST", body: new URLSearchParams({ "List-Unsubscribe": "One-Click" }) }), d);
+    assert.equal(res.status, 400);
+    assert.deepEqual(d.stored, []);
   });
 });
 

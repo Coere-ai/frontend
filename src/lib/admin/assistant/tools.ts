@@ -30,6 +30,7 @@ import type { AccessPayload, HiringPayload, InboxPayload } from "@/lib/admin/req
 import { inviteLive } from "@/lib/admin/requests-rows";
 import type { ActivityPayload, CostPayload, InterestedPayload, LimitsPayload, OrgsPayload, SecurityPayload, StatisticsPayload, UsersPayload } from "@/lib/admin/types";
 import { parseIp, parseRange } from "@/lib/security/ip";
+import { maskEmail } from "@/lib/email/campaign/audience";
 
 import { EMAIL_ACT_TOOLS, EMAIL_READ_TOOLS, EMAIL_TOOLS, isEmailTool, runEmailTool, type EmailToolDeps } from "./email-tools";
 import type { Proposal } from "./protocol";
@@ -475,6 +476,7 @@ export async function runTool(name: string, rawInput: unknown, deps: AssistantDe
             title: `${row.status === "approved" ? "Send the invite again to" : "Approve"} ${name}`,
             lines: [
               `Approve the access request ${row.id} from ${name}.`,
+              `Email: ${maskEmail(row.email)}${row.company ? `. Company: ${redactText(row.company, { maxString: 120 })}` : ""}.`,
               live ? "Their invite still works, so the same link is emailed again." : `A personal invite is made (${plan}, the link works 30 days for one account) and emailed to them.`,
             ],
             danger: false,

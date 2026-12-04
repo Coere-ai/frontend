@@ -50,7 +50,8 @@ export async function runApproved(p: Proposal, actions: Actions): Promise<{ ok: 
       case "send_email_check":
         return sendSavedTemplateCheck(r.templateId, r.to).catch(() => OFFLINE);
       case "start_email_campaign": {
-        const started = await startCampaign({ templateId: r.templateId, audience: r.audience, confirm: r.confirm }).catch(() => OFFLINE);
+        // confirm is what the admin typed on the card; count is what the card showed.
+        const started = await startCampaign({ templateId: r.templateId, audience: r.audience, confirm: r.confirm, count: r.count }).catch(() => OFFLINE);
         // It sends while the Send tab is open: that tab carries on any campaign still sending.
         return started.ok ? { ...started, notice: `${started.notice} Open Email, Send to watch it go; it sends while that tab is open.` } : started;
       }

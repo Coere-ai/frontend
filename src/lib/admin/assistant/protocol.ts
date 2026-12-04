@@ -41,7 +41,13 @@ export type ProposalRun =
   // The email tools (email-tools.ts), run by the Email page's own actions.
   | { kind: "save_email_template"; fields: Record<string, string> }
   | { kind: "send_email_check"; templateId: string; to: string }
-  /** `confirm` is SEND past 50 addresses (typed on the card), else empty. */
+  /**
+   * `confirm` is always empty as the assistant proposes it. Past 50
+   * addresses the card asks the admin to type SEND (`typeToConfirm`), and
+   * only what the admin typed goes to the action; the model can never fill
+   * it in. `count` is the count the card showed: startCampaign refuses when
+   * the audience it builds again is larger.
+   */
   | { kind: "start_email_campaign"; templateId: string; audience: AudienceSpec; count: number; confirm: string; noun: "word" };
 
 export interface Proposal {
@@ -55,6 +61,13 @@ export interface Proposal {
   run: ProposalRun;
   /** Where the thing lives in the panel, for a link on the card. */
   href?: string;
+  /**
+   * A word the admin must type on the card before Allow works (SEND for a
+   * campaign past 50 addresses). The card starts it empty.
+   */
+  typeToConfirm?: string;
+  /** An email template as it would be saved: the cleaned HTML, shown in the sandboxed preview frame (no scripts, no same origin). */
+  preview?: { subject: string; preheader: string; html: string; postal: string };
 }
 
 export type StreamEvent =

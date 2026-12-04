@@ -16,8 +16,10 @@ export type AudienceSpec =
 
 export const AUDIENCE_KINDS = ["waitlist", "accounts", "invites", "pasted"] as const;
 
-/** Most addresses one pasted list may hold. */
+/** Most addresses one pasted list may hold, checked on the server. */
 export const MAX_PASTED = 5000;
+/** Most characters a pasted list may be: 5,000 lines of 64 on average, room for "Name <address>" lines. */
+export const MAX_PASTED_CHARS = MAX_PASTED * 64;
 /** Most addresses one campaign may hold. */
 export const MAX_RECIPIENTS = 100_000;
 
@@ -61,10 +63,18 @@ export function readAudience(raw: unknown): AudienceSpec | null {
     case "invites":
       return { kind: "invites" };
     case "pasted":
-      return typeof r.text === "string" && r.text.length <= 400_000 ? { kind: "pasted", text: r.text } : null;
+      return typeof r.text === "string" && pastedProblem(r.text) === null ? { kind: "pasted", text: r.text } : null;
     default:
       return null;
   }
+}
+
+/** Why a pasted list cannot be used, or null: too long, or more than MAX_PASTED addresses (every address counts, a repeat or one that is not whole too). */
+export function pastedProblem(text: string): string | null {
+  if (text.length > MAX_PASTED_CHARS) return `That list is too long. Paste at most ${MAX_PASTED.toLocaleString("en-US")} addresses.`;
+  const { emails, invalid } = parsePasted(text);
+  if (emails.length + invalid > MAX_PASTED) return `A pasted list holds at most ${MAX_PASTED.toLocaleString("en-US")} addresses.`;
+  return null;
 }
 
 const EMAIL = /^[^\s@<>,;"'()[\]\\]+@[^\s@<>,;"'()[\]\\]+\.[^\s@<>,;"'()[\]\\]{2,}$/;
@@ -184,4 +194,23 @@ export const CONFIRM_WORD = "SEND";
 export function confirmOk(count: number, typed: unknown): boolean {
   if (count <= CONFIRM_OVER) return true;
   return typeof typed === "string" && typed.trim() === CONFIRM_WORD;
+}
+
+/**
+ * Why a campaign may not start with `count` addresses, the audience as the
+ * server built it again just now, or null. `shown` is the count the admin
+ * confirmed (the assistant's card passes its own): a send never goes to
+ * more addresses than that. `typed` is the word typed for a large send.
+ */
+export function startProblem(count: number, o: { shown?: unknown; typed?: unknown }): string | null {
+  if (count === 0) return "Nobody is left in that audience after the exclusions.";
+  if (o.shown !== undefined && o.shown !== null) {
+    const shown = typeof o.shown === "number" ? o.shown : Number.NaN;
+    if (!Number.isInteger(shown) || shown < 1) return "The count to confirm is missing. Count the audience again.";
+    if (count > shown) {
+      return `The audience is ${count.toLocaleString("en-US")} addresses now, more than the ${shown.toLocaleString("en-US")} you confirmed. Nothing was sent. Count it again and confirm the new number.`;
+    }
+  }
+  if (!confirmOk(count, o.typed)) return `Type ${CONFIRM_WORD} to send to more than ${CONFIRM_OVER} addresses.`;
+  return null;
 }

@@ -41,6 +41,35 @@ describe("the assistant's email tools", () => {
     assert.throws(() => audienceFromTool({ kind: "everyone" }));
   });
 
+  it("show on the draft card what the email sends: the cleaned preview and every link and image host", async () => {
+    const html = '<!doctype html><html><body><img src="https://www.coere.ai/email/banner.png" alt=""><p>Hi</p><a href="https://www.coere.ai/install">Get</a> <a href="https://cal.com/coere">Talk</a> <a href="{{site_url}}/account">Account</a><a href="{{unsubscribe_url}}">Unsubscribe</a> {{postal_address}}<script>x()</script></body></html>';
+    const r = await runEmailTool("draft_email_template", { name: "Launch", subject: "Coere is live", html }, emailStandIns());
+    assert.equal(r.kind, "proposal");
+    if (r.kind !== "proposal") return;
+    assert.ok(r.proposal.preview, "the card carries a preview");
+    assert.doesNotMatch(r.proposal.preview!.html, /<script/i, "cleaned before it is shown");
+    assert.equal(r.proposal.preview!.subject, "Coere is live");
+    const text = r.proposal.lines.join("\n");
+    assert.match(text, /Links go to: cal\.com, www\.coere\.ai\./);
+    assert.match(text, /Images load from: www\.coere\.ai \(the email image bank\)\./);
+  });
+
+  it("refuse an assistant drafted template with an image from outside the image bank", async () => {
+    for (const html of [
+      '<p>Hi</p><img src="https://tracker.example/pixel.gif"> {{unsubscribe_url}}',
+      '<p>Hi</p><img src="https://www.coere.ai/elsewhere/x.png"> {{unsubscribe_url}}',
+      '<table background="https://x.example/bg.png"><tr><td>Hi</td></tr></table> {{unsubscribe_url}}',
+      '<div style="background:url(https://x.example/bg.png)">Hi</div> {{unsubscribe_url}}',
+      '<style>.a{background-image:url(https://x.example/a.png)}</style><p class="a">Hi</p> {{unsubscribe_url}}',
+      '<p>Hi</p><img src="data:image/png;base64,iVBORw0KGgo="> {{unsubscribe_url}}',
+      '<p>Hi</p><img src="{{site_url}}/email/banner.png"> {{unsubscribe_url}}',
+    ]) {
+      const r = await runEmailTool("draft_email_template", { name: "Launch", subject: "Coere is live", html }, emailStandIns());
+      assert.equal(r.kind === "result" && r.isError, true, html);
+      assert.match(r.kind === "result" ? r.content : "", /image bank/, html);
+    }
+  });
+
   it("draft a template only as a proposal, and say what the sanitizer takes out", async () => {
     const r = await runEmailTool("draft_email_template", { name: "Launch", subject: "Coere is live", html: HTML }, emailStandIns());
     assert.equal(r.kind, "proposal");
@@ -68,9 +97,24 @@ describe("the assistant's email tools", () => {
     assert.equal(r.proposal.danger, true);
     const text = r.proposal.lines.join("\n");
     for (const s of ["Subject: Coere is ready for you", "Everyone on the waitlist, 120 addresses", "Left out: 5 unsubscribed, bounced or marked as spam, 3 listed twice.", "From: hello@coere.ai", "Postal address:"]) assert.ok(text.includes(s), s);
-    assert.deepEqual(r.proposal.run, { kind: "start_email_campaign", templateId: TEMPLATE_ID, audience: { kind: "waitlist", list: "all" }, count: 120, confirm: "SEND", noun: "word" });
-    const small = await runEmailTool("send_email_campaign", { template_id: TEMPLATE_ID, audience: { kind: "pasted", addresses: ["a@b.co", "c@d.co"] } }, emailStandIns());
+    // The word is for the admin to type on the card: the proposal never fills it in.
+    assert.deepEqual(r.proposal.run, { kind: "start_email_campaign", templateId: TEMPLATE_ID, audience: { kind: "waitlist", list: "all" }, count: 120, confirm: "", noun: "word" });
+    assert.equal(r.proposal.typeToConfirm, "SEND");
+    const small = await runEmailTool("send_email_campaign", { template_id: TEMPLATE_ID, audience: { kind: "pasted", addresses: ["maya@fernhill.example", "sam@fernhill.example"] } }, emailStandIns());
     assert.equal(small.kind === "proposal" && small.proposal.run.kind === "start_email_campaign" ? small.proposal.run.confirm : "x", "");
+    assert.equal(small.kind === "proposal" ? small.proposal.typeToConfirm : "x", undefined, "50 or fewer need no word");
+  });
+
+  it("show the first addresses of a pasted list, masked, with the count and who is left out", async () => {
+    const r = await runEmailTool("send_email_campaign", { template_id: TEMPLATE_ID, audience: { kind: "pasted", addresses: ["maya@fernhill.example", "sam@fernhill.example"] } }, emailStandIns());
+    assert.equal(r.kind, "proposal");
+    if (r.kind !== "proposal") return;
+    const text = r.proposal.lines.join("\n");
+    assert.ok(text.includes("First addresses: ma••@fernhill.example, sa•@fernhill.example."), text);
+    assert.ok(text.includes("A pasted list, 2 addresses."), text);
+    assert.ok(text.includes("Left out: 5 unsubscribed"), text);
+    assert.doesNotMatch(text, /maya@fernhill\.example/, "never the whole address");
+    assert.equal(r.proposal.run.kind === "start_email_campaign" ? r.proposal.run.count : 0, 2);
   });
 
   it("refuse a campaign before the migration, without email set up, or to nobody", async () => {

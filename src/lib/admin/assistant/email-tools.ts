@@ -2,11 +2,19 @@
  * The assistant's email tools (docs/admin.md, Emails): read the templates,
  * read one, count an audience, and three that change something only through
  * an approval card: save a template, send a check copy, and send a
- * campaign. The card says exactly what would happen; nothing is saved or
+ * campaign. The card shows exactly what would happen; nothing is saved or
  * sent until the admin clicks Allow, and Allow runs the Email page's own
- * server actions with the admin's session. The admin's Allow is the
- * confirm, so a campaign card states the count, the audience and who is
- * left out, and carries the SEND a send past 50 addresses needs.
+ * server actions with the admin's session.
+ *
+ * - A draft card shows the cleaned HTML in the same sandboxed preview the
+ *   Templates tab uses, and lists every host its links go to and its images
+ *   load from. An assistant drafted template may load images only from the
+ *   email image bank (https://www.coere.ai/email/...); any other is refused.
+ * - A campaign card states the count, the audience, who is left out and,
+ *   for a pasted list, its first 5 addresses masked. A send past 50
+ *   addresses needs SEND typed on the card by the admin: the proposal never
+ *   fills it in. The card's count goes to startCampaign, which refuses if
+ *   the audience it builds again is larger.
  *
  * The readers are handed in (EmailToolDeps), so the tests drive every tool
  * with stand ins. No server import here.
@@ -14,8 +22,9 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 
+import { addressesIn, hostsOf, offBankImages, OWN_HOST } from "@/lib/email/campaign/addresses";
 import { audienceLabel, CONFIRM_OVER, CONFIRM_WORD, readAudience, type AudienceSpec } from "@/lib/email/campaign/audience";
-import { EMAIL_IMAGES } from "@/lib/email/campaign/images";
+import { EMAIL_IMAGE_BASE, EMAIL_IMAGES } from "@/lib/email/campaign/images";
 import { readTemplateInput } from "@/lib/email/campaign/input";
 import { sanitizeEmailHtml } from "@/lib/email/campaign/sanitize";
 import { VARIABLES } from "@/lib/email/campaign/variables";
@@ -42,6 +51,8 @@ export interface EmailAudienceCount {
   excluded: { suppressed: number; duplicate: number; noEmail: number; suspended: number };
   excludedTotal: number;
   capped: boolean;
+  /** The first recipients, each address already masked (sampleOf). */
+  sample?: { email: string; firstName: string | null }[];
 }
 
 export interface EmailToolDeps {
@@ -193,7 +204,14 @@ export async function runEmailTool(name: string, raw: unknown, deps: EmailToolDe
         const before = id ? await deps.template(id) : null;
         if (id && !before) return refuse("No template has that id. Leave template_id out to make a new one.");
         const cleaned = sanitizeEmailHtml(t.html);
+        const found = addressesIn(cleaned.html);
+        const off = offBankImages(found.images);
+        if (off.length) {
+          return refuse(`Images must come from the email image bank (${EMAIL_IMAGE_BASE}...). Use one of ${EMAIL_IMAGES.map((x) => x.url).join(", ")} in place of ${off.slice(0, 3).map((u) => redactText(u, { maxString: 80 })).join(", ")}.`);
+        }
         const kb = (new TextEncoder().encode(t.html).length / 1024).toFixed(1);
+        const linkHosts = hostsOf(found.links);
+        const setup = await deps.setup().catch(() => null);
         return {
           kind: "proposal",
           proposal: {
@@ -203,10 +221,13 @@ export async function runEmailTool(name: string, raw: unknown, deps: EmailToolDe
               `Subject: ${t.subject}`,
               ...(t.preheader ? [`Preheader: ${t.preheader}`] : []),
               `HTML: ${kb} KB${cleaned.removed.length ? `. Coere takes out ${cleaned.removed.join(", ")}.` : "."}`,
+              linkHosts.length ? `Links go to: ${linkHosts.join(", ")}.` : "No links.",
+              found.images.length ? `Images load from: ${OWN_HOST} (the email image bank).` : "No images.",
               t.text ? "With its own plain text." : "The plain text is made from the HTML.",
-              "Nothing is sent. Open it on the Templates tab to see the preview.",
+              "Nothing is sent. The preview below is the cleaned HTML, as the Templates tab shows it.",
             ],
             danger: false,
+            preview: { subject: t.subject, preheader: t.preheader ?? "", html: cleaned.html, postal: setup?.postalAddress ?? "" },
             run: { kind: "save_email_template", fields: { id: t.id ?? "", name: t.name, subject: t.subject, preheader: t.preheader ?? "", html: t.html, text: t.text ?? "" } },
             href: "/admin/email?tab=templates",
           },
@@ -242,6 +263,7 @@ export async function runEmailTool(name: string, raw: unknown, deps: EmailToolDe
         if (c.count === 0) return refuse(`${c.label} reaches nobody after the exclusions. ${left(c)}`);
         const plans = Object.fromEntries(setup.plans.map((p) => [p.id, p.name]));
         const word = c.count > CONFIRM_OVER;
+        const first = spec.kind === "pasted" && c.sample?.length ? [`First addresses: ${c.sample.slice(0, 5).map((x) => x.email).join(", ")}.`] : [];
         return {
           kind: "proposal",
           proposal: {
@@ -250,13 +272,16 @@ export async function runEmailTool(name: string, raw: unknown, deps: EmailToolDe
               `Template: ${t.name}`,
               `Subject: ${t.subject}`,
               `Audience: ${audienceLabel(spec, plans)}, ${c.count.toLocaleString("en-US")} ${c.count === 1 ? "address" : "addresses"}.`,
+              ...first,
               left(c),
               `From: ${setup.from ?? "the site"}`,
               setup.postalAddress ? `Postal address: ${setup.postalAddress}` : "No postal address is set. The law in the US and many other places asks for one; set it on the Setup tab first.",
               "It sends in batches while the Email page's Send tab is open. An email that went cannot be called back.",
+              ...(word ? [`More than ${CONFIRM_OVER} addresses: type ${CONFIRM_WORD} below to allow it.`] : []),
             ],
             danger: true,
-            run: { kind: "start_email_campaign", templateId: t.id, audience: spec, count: c.count, confirm: word ? CONFIRM_WORD : "", noun: "word" },
+            ...(word ? { typeToConfirm: CONFIRM_WORD } : {}),
+            run: { kind: "start_email_campaign", templateId: t.id, audience: spec, count: c.count, confirm: "", noun: "word" },
             href: "/admin/email?tab=send",
           },
         };

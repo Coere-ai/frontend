@@ -243,7 +243,7 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
         studio={studio}
         onStart={async (confirm) => {
           if (!picked) return { ok: false, error: "Pick a template." };
-          const r = await startCampaign({ templateId: picked.id, audience: spec, confirm }).catch(() => ({ ok: false as const, error: "That did not reach the server. Try again." }));
+          const r = await startCampaign({ templateId: picked.id, audience: spec, confirm, count: preview?.count }).catch(() => ({ ok: false as const, error: "That did not reach the server. Try again." }));
           if (r.ok && r.id) {
             dialog.current?.close();
             openCampaign(r.id);

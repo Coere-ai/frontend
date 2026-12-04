@@ -9,7 +9,7 @@ import { emailSetup, fromAddress, type EmailSetup } from "../config";
 import { sendBatchWithResend, sendWithResend, type BatchEmail } from "../resend";
 import { sinkEmail } from "../sink";
 
-import { assembleAudience, audienceLabel, parsePasted, sampleOf, type Audience, type AudienceSpec, type Candidate } from "./audience";
+import { assembleAudience, audienceLabel, parsePasted, pastedProblem, sampleOf, type Audience, type AudienceSpec, type Candidate } from "./audience";
 import { fillGlobals, prepareTemplate, type TemplateParts } from "./render";
 import { processChunk, type CampaignSender, type CampaignStore, type Claim, type ChunkReport } from "./sending";
 import { unsubscribeToken, unsubscribeUrl } from "./unsubscribe";
@@ -179,6 +179,9 @@ export async function planNames(): Promise<Record<string, string>> {
 }
 
 export async function buildAudience(spec: AudienceSpec): Promise<Audience & { label: string }> {
+  // Every way in reads the audience through readAudience, which holds a pasted list to MAX_PASTED; this holds the rest.
+  const tooMany = spec.kind === "pasted" ? pastedProblem(spec.text) : null;
+  if (tooMany) throw new Error(tooMany);
   const [{ list, invalid }, suppressed, plans] = await Promise.all([candidates(spec), suppressedSet(), planNames()]);
   return { ...assembleAudience(list, suppressed, invalid), label: audienceLabel(spec, plans) };
 }
