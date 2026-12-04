@@ -495,3 +495,21 @@ Where the code differs from the spec:
    12 months and says so.
 9. **"Export all" is the terminal's `export`**, so the shell's foot, which
    the spotlight work also changes, keeps its three buttons.
+10. **The export is the full record, made to hand to an AI** (owner, the
+    same day). Every figure every admin page shows for the range, every
+    chart as its full table, the definitions with every registry id. The
+    PDF is a document of text tables (no charts): a key: value summary,
+    captions naming page, section, period and units, plain numbers, ISO
+    dates, units in headers, wide tables split into parts that repeat the
+    first column. Per page exports are full for their page. A test reads
+    the PDF's text back (unpdf, a dev dependency) for known figures and
+    every metric id.
+11. **What stays out of the full export**: emails, invite codes, links,
+    names and notes, the security log's addresses (the blocks the page
+    lists are in), and uninstall notes. Interested is counts only.
+12. **Each page keeps the period its reader has.** Security and Email read
+    at most 90 days, Analytics at most 400, Spending's split by model the
+    page's nearest range; the report's notes say so rather than pretend.
+13. **Spotlight's Export everything downloads at once** (the last 30
+    days), through a `download` field on the registry entry; the page's
+    Export menu picks the range.

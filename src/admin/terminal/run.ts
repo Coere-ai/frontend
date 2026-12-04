@@ -765,10 +765,15 @@ async function whoami(io: Io): Promise<void> {
 
 /** export pdf|xlsx: every metric of the chosen pages and range, as a file the browser saves. */
 async function exportFile(io: Io, p: Parsed): Promise<void> {
-  const format = p.sub === "xlsx" ? "xlsx" : "pdf";
+  let format: "pdf" | "xlsx" = p.sub === "xlsx" ? "xlsx" : "pdf";
+  if (p.sub === "all") {
+    const f = (p.args[0] ?? "").toLowerCase();
+    if (f !== "pdf" && f !== "xlsx") return io.print("export all: pick pdf or xlsx. Try export all pdf --range 30d.", "error");
+    format = f;
+  }
   const range = textFlag(p.flags, "range") ?? "30d";
-  const page = textFlag(p.flags, "page") ?? "all";
-  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "every page" : page} for ${range}.`, "muted");
+  const page = p.sub === "all" ? "all" : (textFlag(p.flags, "page") ?? "all");
+  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "everything every admin page shows" : page} for ${range}.`, "muted");
   const got = await io.download(`/api/admin/export?format=${format}&page=${enc(page)}&range=${enc(range)}`);
   io.print(`Saved ${got.name}, ${bytes(got.bytes)}.`, "ok");
 }

@@ -76,6 +76,7 @@ function candidates(prior: readonly string[], word: string): string[] {
   const typedSub = sub && sub.name !== cmd.argSub ? sub : undefined;
   if (cmd.subs && !typedSub && positionals === 0) return cmd.subs.map((s) => s.name);
   if (cmd.name === "interested" && positionals === 0) return [...INTEREST_LISTS];
+  if (cmd.name === "export" && sub?.name === "all" && positionals === 0) return ["pdf", "xlsx"];
   return [];
 }
 

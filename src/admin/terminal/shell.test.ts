@@ -133,7 +133,9 @@ describe("tab completion", () => {
     assert.deepEqual(tab("users ").options, ["delete", "list", "plan", "revoke-devices", "search", "show"]);
     assert.equal(tab("users sh").line, "users show ");
     assert.equal(tab("users d").line, "users delete ");
-    assert.deepEqual(tab("export ").options, ["pdf", "xlsx"]);
+    assert.deepEqual(tab("export ").options, ["all", "pdf", "xlsx"]);
+    assert.deepEqual(tab("export all ").options, ["pdf", "xlsx"]);
+    assert.equal(tab("export all x").line, "export all xlsx ");
     assert.equal(tab("export x").line, "export xlsx ");
     assert.equal(tab("export pdf --pa").line, "export pdf --page ");
     assert.equal(tab("block e").line, "block email ");

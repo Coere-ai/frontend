@@ -110,6 +110,11 @@ export function Spotlight({ onClose, onTool }: { onClose: (opts?: { keepFocus?: 
     }
     const e = row.entry;
     if (e.tool) return onTool(e.tool);
+    if (e.download) {
+      onClose({ keepFocus: true });
+      window.location.assign(e.download);
+      return;
+    }
     onClose({ keepFocus: true });
     jumpTo(hrefFor(e), router);
   };

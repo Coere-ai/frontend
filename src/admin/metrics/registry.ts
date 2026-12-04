@@ -52,6 +52,8 @@ export interface RegistryEntry {
   definition: string;
   value?: LiveValue;
   tool?: EntryTool;
+  /** An action that downloads a file: the admin route to fetch. */
+  download?: string;
 }
 
 const PAGE_PATH = new Map(ADMIN_SECTIONS.map((s) => [s.id, s.href]));
@@ -345,6 +347,9 @@ export const REGISTRY: readonly RegistryEntry[] = [
   action("access", "Approve access", "Opens the access requests to approve.", "section-decide", { keywords: ["approve request", "let someone in", "grant access"] }),
   action("limits", "Change the monthly ceiling", "Opens the monthly ceiling on Limits.", "section-monthly-ceiling-for-every-account", { keywords: ["set ceiling", "spend cap"] }),
   action("growth", "Void a referral", "Opens the referral list on Growth.", "section-referrals", { keywords: ["void referral", "restore referral"] }),
+  { ...action("statistics", "Export everything as PDF", "Downloads every figure every admin page shows for the last 30 days, every table in full with the definitions, as a PDF of text. Export on Statistics picks another range; the terminal has export all pdf.", null, { keywords: ["export", "export everything", "export all", "pdf", "download", "report", "all metrics", "raw data"] }), download: "/api/admin/export?format=pdf&page=all&range=30d" },
+  { ...action("statistics", "Export everything as a spreadsheet", "Downloads every figure every admin page shows for the last 30 days as an .xlsx, one sheet a table, with the definitions. Export on Statistics picks another range; the terminal has export all xlsx.", null, { keywords: ["export", "export everything", "export all", "xlsx", "spreadsheet", "excel", "download", "raw data"] }), download: "/api/admin/export?format=xlsx&page=all&range=30d" },
+  action("statistics", "Export this page", "Downloads one page's figures in full for its range, from Export on Statistics, Growth or Retention.", null, { keywords: ["export page", "pdf", "spreadsheet", "download"] }),
   action("statistics", "Open terminal", "Opens the admin terminal (t).", null, { keywords: ["shell", "console", "command line"], tool: "terminal" }),
   action("statistics", "Quick security", "Finds an account or address to block (s).", null, { keywords: ["find and block", "lookup"], tool: "security" }),
   action("statistics", "Ask the assistant", "Opens the AI assistant (Cmd+U).", null, { keywords: ["ai", "chat", "help", "claude"], tool: "assistant" }),
