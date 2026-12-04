@@ -46,8 +46,9 @@ test("read_figures reads the page's reader at the range and writes money as doll
   const deps = standIns();
   const out = await result("read_figures", { source: "growth", range: "90d" }, deps);
   assert.deepEqual(deps.calls, ["growth:90d"]);
-  const body = JSON.parse(out.content) as { asOf: string; summary: { referrals: { creditPaidUsd: number } } };
+  const body = JSON.parse(out.content) as { asOf: string; summary: { referrals: { creditPaidUsd: number }; tokens: { saved: number } } };
   assert.equal(body.asOf, "2026-12-04");
+  assert.equal(body.summary.tokens.saved, 400);
   assert.equal(body.summary.referrals.creditPaidUsd, 5);
   assert.deepEqual(inDollars({ costMicros: 1_234_500, n: 1 }), { costUsd: 1.2345, n: 1 });
 });
