@@ -425,6 +425,17 @@ describe("export", () => {
     assert.deepEqual(r.printed.at(-1), { text: "Saved coere-metrics-30d-2026-12-04.pdf, 47 KB.", tone: "ok" });
   });
 
+  test("export all pdf|xlsx downloads everything for the range", async () => {
+    const r = rig();
+    await runLine(r.io, "export all xlsx --range 90d");
+    await runLine(r.io, "export all pdf");
+    assert.deepEqual(r.downloads, ["/api/admin/export?format=xlsx&page=all&range=90d", "/api/admin/export?format=pdf&page=all&range=30d"]);
+    const bad = rig();
+    await runLine(bad.io, "export all csv");
+    assert.deepEqual(bad.downloads, []);
+    assert.equal(bad.printed.at(-1)?.tone, "error");
+  });
+
   test("export xlsx takes a range and a page; a bad one is refused before anything is fetched", async () => {
     const r = rig();
     await runLine(r.io, "export xlsx --range 90d --page retention");

@@ -18,6 +18,8 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 
+import type { AudienceSpec } from "@/lib/email/campaign/audience";
+
 export type AssistantMessage = Anthropic.Beta.BetaMessageParam;
 export type ToolResult = Anthropic.Beta.BetaToolResultBlockParam;
 
@@ -35,7 +37,12 @@ export type ProposalRun =
   | {
       kind: "create_invite";
       fields: Record<string, string>;
-    };
+    }
+  // The email tools (email-tools.ts), run by the Email page's own actions.
+  | { kind: "save_email_template"; fields: Record<string, string> }
+  | { kind: "send_email_check"; templateId: string; to: string }
+  /** `confirm` is SEND past 50 addresses (typed on the card), else empty. */
+  | { kind: "start_email_campaign"; templateId: string; audience: AudienceSpec; count: number; confirm: string; noun: "word" };
 
 export interface Proposal {
   toolUseId: string;

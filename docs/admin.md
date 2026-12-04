@@ -37,10 +37,19 @@ it, as web editors do with Cmd+S. Where a browser keeps a combination for
 itself all the same, the fallbacks are the single keys `/` and `a`, and
 the **Search** and **Assistant** buttons.
 
-By mouse, the sidebar's foot has **Search** and **Assistant**, then
-**Terminal**, **Security** and **Keys**, each with its key beside it,
-above Sign out. On a phone the top bar has Search, Ask (the assistant),
-Terminal and Security.
+By mouse, the sidebar's foot has **Search**, **Assistant**, **Terminal**,
+**Security**, **Keys** and **Sign out** as six even outlined buttons in two
+columns, each with its line icon on the left (a magnifier, a sparkle, a
+terminal prompt, a shield, a keyboard and the way out). Each button's
+tooltip names its shortcut, and its label names it for a screen reader. On
+a phone the top bar's second row has the section menu, then Search,
+Assistant, Terminal and Security as icon buttons with their names.
+
+The frame (the sidebar, the phone's top bar and the tools) is drawn once
+by the admin layout, not by each page, so moving between admin pages keeps
+the sidebar's scroll, the open assistant and every tool's state. On a
+fresh load the page's row is scrolled into view when it sits outside the
+sidebar's visible part.
 
 Every tool loads on first use (`next/dynamic`), so no admin page grows
 until a key opens one. Spotlight, the terminal, the quick security panel
@@ -136,7 +145,8 @@ gives its usage and flags, and marks what asks first.
 | `lock` | Whether invite only is on (new accounts need a personal invite link), and since when. | `GET /api/admin/invite-lock` |
 | `lock on`, `lock off` | Turns invite only on or off. Existing accounts are never affected. Asks first. | `setInviteLock` |
 | `stats` | The product's running totals. | `GET /api/admin/statistics` |
-| `export pdf\|xlsx [--range ...] [--page all\|growth\|retention\|statistics]` | Downloads every metric of those pages as a PDF or a spreadsheet (section 7). | `GET /api/admin/export` |
+| `export all pdf\|xlsx [--range ...]` | Downloads everything every admin page shows for the range, every table in full, as a PDF or a spreadsheet (section 7). | `GET /api/admin/export` |
+| `export pdf\|xlsx [--range ...] [--page <page>]` | The same for one page, or every page. | `GET /api/admin/export` |
 | `growth [--range 7d\|30d\|90d\|12m\|all]` | The Growth page's headline figures. | `GET /api/admin/growth` |
 | `retention [--range ...]` | The Retention page's headline figures. | `GET /api/admin/retention` |
 | `database` | Tables by size, with Row Level Security and policies. | `GET /api/admin/database` |
@@ -298,41 +308,73 @@ page, the exports and Spotlight follow.
 
 ## 7. Exporting the metrics
 
-Growth, Retention and Statistics each have **Export PDF** and **Export
-spreadsheet** beside the range, for that page and that range. The
-terminal's `export pdf|xlsx [--range 7d|30d|90d|12m|all] [--page
-all|growth|retention|statistics]` makes the same files, every page unless
-told; it prints the file's name and size once the browser has it.
+**Export everything** is the full record of the admin panel for a range:
+every figure every admin page shows, every chart as its full table (all
+rows, never a sample), and every definition, as a PDF or a spreadsheet. It
+is made to be read by a person or handed to an AI. Reach it from:
 
-Both come from `GET /api/admin/export?format=pdf|xlsx&page=...&range=...`
-(`adminRoute`: a bare 404 without the session, `no-store`, never
-indexed). It reads with the pages' own readers and builds one report
-(`src/lib/admin/export/report.ts`, pure and tested), which two writers
-draw:
+- **Export** on Statistics' header (also on Growth and Retention): a short
+  menu with this page as PDF or as a spreadsheet, and Export everything as
+  PDF or as a spreadsheet, all for the page's range;
+- the terminal: `export all pdf|xlsx [--range 7d|30d|90d|12m|all]`, or
+  `export pdf|xlsx [--range ...] [--page <page>]` for one page (every page
+  unless told); it prints the file's name and size once the browser has
+  it;
+- Spotlight: Export everything as PDF or as a spreadsheet (the last 30
+  days).
 
-- **The spreadsheet** (`xlsx.ts`, exceljs, MIT). An About sheet first: the
-  range, when it was made (UTC), notes, then every definition of the pages
-  in it. Then one sheet a table: each page's headline figures, the series
-  behind each chart, sign ups by utm source, the funnel, timings, by AI
-  site, cohorts, joins and leaves, uninstall reasons, activity by day,
-  what moved where, and the top lists. Each sheet has a bold, frozen,
-  filterable header row, real dates and number formats (counts, dollars,
-  shares as percent).
-- **The PDF** (`pdf.ts`, pdfkit, MIT), drawn on the server in the PDF's
-  own Helvetica, so nothing is fetched: the Coere wordmark, the range and
-  the time, each page's headline figures as tiles, every chart as a static
-  chart on a light ground with a line that states its figures, the other
-  tables as tables (40 rows and the columns that fit; the spreadsheet has
-  all), and the definitions at the end. A4, with page numbers.
+What is in it, page by page: Statistics (headline figures, trends by day,
+the last year by day, peak times, what moved where, top accounts and
+organizations), Analytics (headline, traffic by day and by hour today,
+every page, referrers, devices, browsers, operating systems, countries,
+clicks, links off the site), Users (counts, plans with how many accounts
+each, sign ups by day, top accounts by AI spend by username), Organizations,
+Interested (counts and joins by day only), Growth (every tile, every series
+a row a bucket, sources and utm, the funnel, timings and their 12 buckets,
+by AI site), Retention (every tile, the cohort grid as shares and as
+counts, joins and leaves by week, the reasons people gave), Spending (the
+month, cost per day, per model per day, by model, by kind, top accounts by
+username), Limits (the settings and each plan's limits), Security (events
+by kind, sign ins by day, the blocks the page lists), Email (counts, by
+kind, by day) and Custom (invites by status and by plan).
 
-Both libraries load only in this route, on demand, as server external
-packages (`next.config.ts`), so no page's bundle grows.
+How it reads, for an AI as much as a person:
 
-Aggregates only. No email is ever in an export; the top accounts are
-named by username, as Statistics shows them. The goodbye page's free text
-notes stay on Retention and are left out of the files. Statistics has no
-all time range, so all time reads its last 12 months, and the report says
-so. Cohorts cover 26 weeks.
+- real, selectable text, never a picture of a table;
+- a short machine readable summary first, one `key: value` a line, the
+  unit in the key (`d1_retention_pct: 25.0`, `ai_spend_usd: 61.25`);
+- the same headings throughout: `Page: Growth`, then each table as
+  `Growth / Every series by day`, with a caption naming the page, the
+  section, the period, the row count and the units;
+- plain numbers (no thousands separators), units in the headers (`AI
+  spend (USD)`, `D1 (%)`, `p50 (ms)`), ISO dates;
+- a table wider than the page is split into parts that each repeat its
+  first column;
+- the definitions last, with every metric id of the admin registry.
+
+The spreadsheet has the same content: an About sheet first (the summary
+as key and value, the notes, and a contents list with each sheet's
+caption), one sheet a table with a bold, frozen, filterable header row,
+real dates and number formats, and a Definitions sheet last.
+
+Both come from `GET /api/admin/export?format=pdf|xlsx&page=all|<page>&range=...`
+(`adminRoute`: a bare 404 without the session, `no-store`, never indexed).
+It reads with the pages' own readers (`src/lib/admin/export/load.ts`); a
+page whose reader fails is left out with a note. The tables are built in
+`tables.ts` and the model in `report.ts`, both pure and tested; `pdf.ts`
+(pdfkit, MIT) and `xlsx.ts` (exceljs, MIT) draw them, loaded only in this
+route as server external packages.
+
+Each page keeps the period it can read: Growth, Retention, Statistics and
+Spending's day tables the range; Analytics the range's days (at most 400);
+Security and Email at most the last 90 days; Users, Organizations,
+Interested, Limits and Custom as of now. Statistics has no all time range,
+so all time reads its last 12 months. Spending's split by model covers the
+page's nearest range (the last 30 days, or all time). The notes say each.
+
+Never in a file: an email, an invite code, link or name, an IP address
+beyond the blocks the Security page lists, or anything a person typed
+(uninstall notes, invite notes). Accounts are named by username.
 
 ## 8. Files
 
@@ -357,9 +399,9 @@ so. Cohorts cover 26 weeks.
 | `src/lib/admin/deletion-preview.ts`, `src/app/api/admin/users/[id]/deletion/route.ts` | What deleting one account would remove. |
 | `src/admin/users/delete-account.tsx` | The Delete account card on an account's page. |
 | `src/admin/metrics/registry.ts`, `metric-label.tsx` | Every figure's definition, and the label that shows it on hover or focus. |
-| `src/lib/admin/export/report.ts` | The export's tables, built from the readers' answers. Pure and tested. |
+| `src/lib/admin/export/report.ts`, `tables.ts` | The export's model and every page's tables, built from the readers' answers. Pure and tested (`fixtures.ts`). |
 | `src/lib/admin/export/xlsx.ts`, `pdf.ts`, `load.ts`, `src/app/api/admin/export/route.ts` | The two files, what they read, and the route. |
-| `src/admin/export-links.tsx` | Export PDF and Export spreadsheet on a page. |
+| `src/admin/export-links.tsx` | The Export menu on a page: this page or everything, PDF or spreadsheet. |
 
 ## 9. Spotlight
 
@@ -378,7 +420,9 @@ matches exactly, by its start, inside a word, with one typo (two for a
 word of seven letters or more), or by its letters in order. It also finds
 accounts by username, name, email, id or address through
 `GET /api/admin/lookup`, 250 ms after typing stops, and actions such as
-"block an address", "make an invite" and "open terminal".
+"block an address", "make an invite" and "open terminal". An action with a
+`download` (Export everything as PDF or as a spreadsheet) downloads the
+file at once.
 
 Going to a result opens its page with a client navigation, waits for the
 spot to render (the pages load their data first, up to 12 seconds),
@@ -453,6 +497,8 @@ tools cache, and so does the conversation.
 | `list_contact_requests`, `list_access_requests`, `list_applications` | The Inbox, Access and Hiring lists (section 11). A message is what a stranger typed, cut to 300 characters and read as data. Never a resume. |
 | `open` | A link to a registry entry, a page or an account. |
 | `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite`, `approve_access` | Changes. Each only makes a proposal (10.3). |
+| `list_email_templates`, `read_email_template`, `preview_email_audience` | The Email page's templates, one template whole with the image bank and the variables, and an audience's count after its exclusions (section 12.8). |
+| `draft_email_template`, `send_email_check`, `send_email_campaign` | Email changes. Each only makes a proposal (section 12.8). |
 
 Each answer is compact JSON, capped in size and in list length, after
 redaction (`redact.ts`): keys named like a secret, code or link are
@@ -468,8 +514,9 @@ An act tool changes nothing. The route works out exactly what would happen
 (for a delete, from the deletion preview; for a block, the parsed address
 and its length) and stops the turn with a proposal. The sidebar shows it
 as a card with the account's username, the address or the invite, every
-effect, and Allow and Deny. A delete asks the admin to type the account's
-username first, as the account page does; the assistant never fills it in.
+effect, and Allow and Deny. For a delete, Allow is the confirm, as the
+plain yes is on the account page (section 5); the assistant never presses
+it.
 
 Only Allow runs the change, and it runs the panel's own server action from
 the browser with the admin's session (`run-approved.ts`): `deleteAccount`,
@@ -568,4 +615,202 @@ assistant three read tools and `approve_access` (section 10.2).
 | `src/admin/terminal/requests.ts` | The terminal commands. |
 | `src/lib/requests/` | The public forms: fields and caps, the spam guards, the resume checks, the submit paths and their actions. |
 | `src/lib/email/classic.ts` | The classic emails: approval, the two thank yous, the decline and the admin notice. |
+
+## 12. Emails
+
+`/admin/email` (Trust, Email) is where every email the site sends is seen,
+and where the admin writes HTML emails and sends them to a list. Four tabs,
+kept in the address as `?tab=`:
+
+| Tab | What it holds |
+|---|---|
+| Outbound | The headline figures and emails by day; each campaign's totals and rates; then every email the site sent, codes and campaigns, newest first. |
+| Templates | The admin's templates, the starters and the site's own emails (read only), and the editor. |
+| Send | A template to an audience, its count and exclusions, the confirmation, and the progress of a send. |
+| Setup | How the site sends, the postal address, the Resend settings for opens and clicks, the sending domains and the check email. |
+
+### 12.1 Outbound
+
+One row per email in `email_log`: when, to whom, the subject, the kind or
+the campaign, the status and opens and clicks. The address is masked
+(`ma••@fernhillcreative.co`) until clicked. A row opens to show each event
+and its time: made, sent, delivery delayed, delivered, opened, clicked,
+bounced, marked as spam or not sent, and why. Filters: All, Campaigns or
+Account email; a status (or "bounced, spam or not sent"); a campaign; and a
+search over the address and the subject. 50 rows a page, over the window
+picked at the top (7, 30 or 90 days; the log keeps 90).
+
+Each campaign has a card: sent of its recipients, and a bar each for
+delivered, opened, clicked, bounced, marked as spam and unsubscribed, as
+shares of the emails sent on one 0 to 100% scale, with the count and rate
+written beside each bar. Opens are approximate: Apple Mail opens every
+image for privacy, which counts as an open, and apps that block images
+count none. Clicks are firmer.
+
+### 12.2 Templates and the editor
+
+A template is a name, a subject, a preheader, the HTML and an optional
+plain text part (`email_templates`). The editor:
+
+- The HTML in CodeMirror 6 (HTML highlighting, line numbers, folding,
+  history, Tab to indent), loaded with `next/dynamic` on this tab only.
+- Beside it a live preview: the template cleaned (11.3), with the
+  preheader and the footer in and the variables filled for Maya Collins, a
+  sample recipient, in an `<iframe sandbox="">` (no scripts, no same
+  origin). Desktop or phone (375 px) width; Light or Dark, which sets the
+  frame's `color-scheme` so the email's own dark mode media query shows. The
+  inbox line above shows the subject and the preheader as a mail app lists
+  them. The bank's images load from this site, so the preview works before
+  they are live at www.coere.ai.
+- Under it: Images (11.4), Variables (each with Copy and Insert), Prompt
+  for your AI (11.5) and Plain text (blank means made from the HTML; the
+  made text shows as the field's placeholder).
+- Save cleans the HTML on the server and says what it took out. Send a
+  check to me sends one copy to the address typed (`campaign_check`, 30 an
+  hour), with its subject marked `[Check]` and a working unsubscribe link.
+  Send to a list opens Send with the template picked.
+
+Variables, written `{{name}}` or `{{name|fallback}}`: `first_name`,
+`username`, `email`, `unsubscribe_url`, `postal_address`, `site_url` and
+`year`. An unknown variable is refused on save. A value is escaped for HTML
+where it goes into the HTML. A template without `{{unsubscribe_url}}` gets
+Coere's footer with the unsubscribe link and the postal address.
+
+The starters, Early users invite and Plain update, are email safe in
+Coere's look: one 600 px table, inline styles, a bulletproof button, a
+footer, and dark mode rules for the apps that know them.
+
+### 12.3 What the sanitizer takes out
+
+`src/lib/email/campaign/sanitize.ts`, on save and again on every send:
+script, iframe, frame, object, embed, applet, noscript, template, svg and
+math with what is inside them; form controls; a form tag (its words stay);
+`<link>` (external CSS) and `<base>`; every `on*` attribute, `srcdoc`,
+`formaction`, `action`, `srcset` and `http-equiv` (but Content-Type); a
+link or source that is not http, https, mailto, tel, cid, an anchor, a
+variable or a `data:` image, with entities and hidden characters decoded
+first (`jav&#x61;script:` is caught); and from styles `@import`,
+`expression()`, `behavior`, `-moz-binding` and `url()` to anything else.
+Kept: tables, inline styles, `<style>` media queries, images, colours, the
+doctype and Outlook's conditional comments, whose insides are cleaned too.
+It is a tokenizer, not a DOM, so it runs the same on the server and in the
+preview.
+
+### 12.4 The image bank
+
+Served from `public/email` at `https://www.coere.ai/email/<name>`, each a
+PNG drawn at twice its size and squeezed to a small palette
+(`scripts/email-images/make.mjs`, from the site's wordmark and mark, Cori
+and Geist). The list, with sizes, alt text and uses, is
+`src/lib/email/campaign/images.ts`.
+
+| Image | Show at | Use |
+|---|---|---|
+| `banner.png` | 600 × 200 | Header: Cori and the wordmark on Coere blue with a memory graph |
+| `banner-premium.png` | 600 × 240 | Header for the early users program and Coere Premium |
+| `banner-light.png` | 600 × 160 | A light header on pale blue |
+| `logo.png` | 64 × 64 | The mark, transparent |
+| `icon-128.png` | 64 × 64 | The app icon, white mark on Coere blue |
+| `wordmark-dark.png`, `wordmark-white.png` | 144 × 36 | The wordmark for light and dark grounds |
+| `cori.png` | 160 × 160 | Cori, transparent |
+| `divider.png` | 600 × 16 | A thin rule with a short Coere blue mark |
+
+The grid shows each on the ground it is drawn for, with its size, file
+size and use, Copy URL and Insert (an `<img>` with its size, alt text and
+the styles mail apps need, at the editor's cursor). Uploading more images
+is left out for now (docs/decisions.md).
+
+### 12.5 Copy prompt for your AI
+
+A full prompt (`src/lib/email/campaign/prompt.ts`) to paste into any AI:
+what to answer (subject, preheader, the HTML), what the email is for (typed
+in the box above it, or a line to fill), what Coere is, the voice, every
+email safe HTML rule (tables, inline CSS, 600 px, the phone media query,
+dark mode, fonts, alt text, buttons, no scripts or forms or external CSS),
+the variables, the colours, every image with its address, size and use,
+and where to paste the answer. It shows read only under the button.
+
+### 12.6 Audiences and sending
+
+Audiences (`src/lib/email/campaign/audience.ts`, read by
+`server.ts`): the waitlist (everyone, developers, Coere Connect or Coere for
+Teams), accounts (any plan or one, verified email only by default), people
+who used a personal invite, or a pasted list (up to 5,000; `Name <a@b.c>`
+reads as `a@b.c`, and a pasted address with an account gets its name). Each
+address once, lowercase. Left out, and counted by reason: unsubscribed,
+hard bounced or marked as spam (`email_suppressions`), listed twice, no
+real address (placeholder addresses at users.coere.ai), and suspended
+accounts. Send shows the count, the reasons and five masked addresses,
+and counts again on the server when the send starts.
+
+The confirmation shows the template, the subject, the sender (EMAIL_FROM),
+the audience, the count, who is left out and the postal address (in red
+when unset). Past 50 addresses it asks for SEND typed. Send starts now:
+there is no scheduling (docs/decisions.md).
+
+Starting (`startCampaign`, 20 an hour, logs `email_campaign_sent`) copies
+the template into `email_campaigns` (cleaned, the preheader and footer in,
+the postal address, site address and year filled) and writes one
+`email_campaign_recipients` row per address, then marks it sending. Then
+the Send tab sends it a chunk at a time (`sendCampaignChunk`): each call
+takes up to three batches of 100 (`email_campaign_claim`), sends each
+through Resend's batch endpoint with the Idempotency-Key
+`coere-campaign/<campaign>/<batch>`, 600 ms apart (inside Resend's 2 a
+second), marks the rows sent with Resend's ids and writes their
+`email_log` rows (`email_campaign_mark`), and stops after about 7 seconds,
+well inside a Vercel function's time. The page calls again while the
+campaign is sending, and shows the progress, Pause, Resume and Stop.
+
+Why nothing is sent twice: a batch is given out once, under a lock per
+campaign; a batch whose request died comes back after 60 seconds with the
+same key and the same rows, rendered from the same copy, so Resend answers
+the first ids without sending; marking moves only rows still in that batch.
+A failure that may pass (429, 5xx, a timeout) gives the batch back
+(`email_campaign_release`) and the page waits 5 seconds; after 5 tries the
+rows fail. When Resend refuses a batch as it is (one bad address), each
+email goes alone with a key of its own, so the bad one fails alone. With
+the page closed the send waits; opening Send carries on any campaign still
+sending. Every email gets its own unsubscribe link and the
+List-Unsubscribe and List-Unsubscribe-Post headers.
+
+### 12.7 Unsubscribe and opens
+
+`GET /api/email/unsubscribe?t=<token>` records the unsubscribe and shows a
+small page; `POST` is the one click a mail app sends (RFC 8058). The token
+is the address and the campaign, signed with a key made from SECURITY_SALT
+for this use (`unsubscribe.ts`); it never expires. An unsubscribed address
+gets no campaign mail again; sign in codes and other account email still
+go. A hard bounce (Resend's Permanent) or a spam report on a campaign
+email suppresses the address too.
+
+The Resend webhook (`/api/email/resend`, signature checked as before)
+records every event's time on the `email_log` row and the campaign
+recipient row, counts opens and clicks, and moves the status forward
+(`email_log_event`): sent, delayed, delivered, opened, clicked, then
+bounced, spam or failed. Opens and clicks need Resend's open and click
+tracking on for the domain and the two events added to the webhook
+(docs/launch.md 3).
+
+### 12.8 For the assistant
+
+The tools are in `src/lib/admin/assistant/email-tools.ts`. Reads: the
+templates, one template whole (HTML capped, addresses hidden), an
+audience's count. Changes, each a card: save a template (the card says
+what the sanitizer will take out), send a check copy to an address the
+admin gave, and send a campaign (template, subject, audience, count, who
+is left out, sender, postal address). Allow runs
+`saveTemplate`, `sendSavedTemplateCheck` or `startCampaign` from
+`src/app/(app)/admin/email/campaign-actions.ts`, with the admin's session.
+A campaign started from a card sends once the Send tab is open.
+
+### 12.9 Files
+
+| File | Holds |
+|---|---|
+| `src/admin/email/*` | The page: tabs, Outbound, Templates and the editor, the preview, the image bank, the prompt box, Send and the progress. |
+| `src/lib/email/campaign/*` | Sanitizer, variables and rendering, plain text, audiences, the chunked sender, unsubscribe tokens and page, images, starters, the prompt, and the server side (`server.ts`, `outbound-load.ts`, `studio.ts`). |
+| `src/app/(app)/admin/email/campaign-actions.ts` | The server actions. |
+| `src/app/api/admin/email/{outbound,templates,campaigns,audience,studio}` | The data routes, each behind `adminRoute`. |
+| `src/app/api/email/unsubscribe/route.ts` | The unsubscribe link. |
+| `supabase/migrations/20261211000000_admin_round.sql`, section A | The tables and functions. |
 

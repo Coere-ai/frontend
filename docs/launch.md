@@ -74,15 +74,29 @@ Set it up:
    `RESEND_API_KEY` (section 7.2).
 4. Pick the sender: `EMAIL_FROM`, such as `Coere <no-reply@coere.ai>`, on
    the domain you verified.
-5. Optional, for deliveries, bounces and spam reports on the admin Email
-   page: **Webhooks**, then **Add Webhook**, the endpoint
+5. For deliveries, opens, clicks, bounces and spam reports on the admin
+   Email page: **Webhooks**, then **Add Webhook**, the endpoint
    `https://www.coere.ai/api/email/resend`, the events `email.sent`,
-   `email.delivered`, `email.delivery_delayed`, `email.bounced`,
-   `email.complained` and `email.failed`. Copy its signing secret (it starts
-   with `whsec_`): it is `RESEND_WEBHOOK_SECRET`. Without it the route
-   answers 404.
-6. After the deploy, open `/admin/email`, type your own address under
-   **Send a check email** and press Send. It should arrive within a minute,
+   `email.delivered`, `email.delivery_delayed`, `email.opened`,
+   `email.clicked`, `email.bounced`, `email.complained` and `email.failed`.
+   Copy its signing secret (it starts with `whsec_`): it is
+   `RESEND_WEBHOOK_SECRET`. Without it the route answers 404. If the webhook
+   already exists, edit it and tick `email.opened` and `email.clicked`.
+   Campaigns also need it: a hard bounce or a spam report is what stops
+   campaign mail to an address.
+6. For opens and clicks: **Domains**, the sending domain, then turn on
+   **Open tracking** and **Click tracking** (under Configuration, or the
+   domain's tracking settings). Resend then adds a small image to each
+   email and passes each link through its own address first. Opens are
+   approximate: Apple Mail opens every image for privacy, which counts as
+   an open, and apps that block images count none. Clicks are firmer.
+7. On `/admin/email`, **Setup**, **Postal address**: type Coere's postal
+   address on one line and Save. Every campaign email ends with it, as the
+   US CAN-SPAM Act and similar laws ask; Send warns while it is empty.
+   `SECURITY_SALT` (section 5) must be set too: it signs each email's
+   unsubscribe link.
+8. After the deploy, open `/admin/email`, **Setup**, type your own address
+   under **Send a check email** and press Send. It should arrive within a minute,
    and with the webhook set its row turns Delivered.
 
 Accounts made before email codes hold a placeholder address,
@@ -286,7 +300,9 @@ make it private and set its limits by hand.
   the hashes that group failed sign ins from one address in the security log
   and the keys of every rate limit. Changing it starts every limit from zero.
   It also keys the `/admin` session cookie, so changing it signs you out of
-  `/admin`.
+  `/admin`. It signs the unsubscribe link in every campaign email as well, so
+  changing it breaks the links in emails already sent (an old link then
+  shows "This link did not work").
 - **`SECURITY_ALLOW_IPS`** (optional): your own network's address, or a few
   addresses or ranges, comma separated, for example `203.0.113.7` or
   `203.0.113.0/24`. These are never blocked, so a mistyped admin password
@@ -667,4 +683,29 @@ Then check it by hand:
    - Apply to a role on `/careers` with a small PDF; it shows on
      `/admin/hiring`, and Download fetches the resume.
    - Each email shows on `/admin/email`.
+
+## 14. Email campaigns
+
+Do these once, after the code with the email campaigns is merged:
+
+1. **Supabase, SQL Editor**: run `20261211000000_admin_round.sql` (file 15
+   of section 4.2). It should end with "Success. No rows returned". **Table
+   Editor** then lists `email_templates`, `email_campaigns`,
+   `email_campaign_recipients` and `email_suppressions`.
+2. **Resend**, the sending domain: turn on **Open tracking** and **Click
+   tracking** (section 3, step 6).
+3. **Resend**, **Webhooks**, the endpoint `https://www.coere.ai/api/email/resend`:
+   add the events `email.opened` and `email.clicked` beside the six there
+   already (section 3, step 5). Without the webhook nothing on Outbound
+   moves past Sent, and bounces and spam reports do not stop campaign mail.
+4. **Vercel**: check that `EMAIL_FROM` is the address campaigns should come
+   from (it is the one sign in codes use), and that `SECURITY_SALT` is set.
+5. `/admin/email`, **Setup**: save the postal address (section 3, step 7).
+6. **Templates**: open Early users invite, edit it, **Send a check to me**
+   with your own address, and read it on a phone and a computer, in light
+   and dark mode.
+7. **Send**: pick the template and **Waitlist**, read the count and who is
+   left out, **Review and send**, type SEND, and keep the tab open while it
+   sends (a few hundred emails every few seconds). Watch **Outbound**: rows turn
+   Delivered within a minute, and opens come in over the next hours.
 

@@ -119,9 +119,9 @@ here. Newest first.
    runner would not.
 6. **Act tools only propose.** The model's call becomes a card with exactly
    what will happen; only the admin's Allow runs the panel's own server
-   action, from the browser with the admin's session. A delete also asks
-   the admin to type the username, as docs/admin.md 5.1 asks. One card per
-   change, and Deny tells the model it was refused.
+   action, from the browser with the admin's session. For a delete, Allow
+   is the confirm, as the plain yes is everywhere else (docs/admin.md 5).
+   One card per change, and Deny tells the model it was refused.
 7. **The conversation lives in the browser's memory only,** posted whole
    each turn, so the server keeps nothing. Thinking blocks go back as the
    API sent them. The route checks the shape and size of what it is sent.
@@ -139,6 +139,17 @@ here. Newest first.
 10. **`@anthropic-ai/sdk` 1.11.0, pinned,** the newest release at least two
     weeks old. It is the site's first use of the SDK; the extension's
     proxy keeps its own forwarding.
+11. **The admin frame moved into the admin layout.** Each page drew its
+    own frame, so every navigation remounted the sidebar and reset its
+    scroll. The layout now draws it when the admin is signed in; signing in
+    or out sets a cookie in a server action, which renders the layout
+    again. `AdminShell`, which the pages still wrap themselves in, now only
+    passes the page through, so a page from another branch never draws a
+    second frame.
+12. **The sidebar's foot is six even buttons in two columns** with line
+    icons and no key labels, the shortcut in each tooltip, and no divider
+    above them, as the owner asked.
+
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every
@@ -540,3 +551,68 @@ Where the code differs from the spec:
    12 months and says so.
 9. **"Export all" is the terminal's `export`**, so the shell's foot, which
    the spotlight work also changes, keeps its three buttons.
+10. **The export is the full record, made to hand to an AI** (owner, the
+    same day). Every figure every admin page shows for the range, every
+    chart as its full table, the definitions with every registry id. The
+    PDF is a document of text tables (no charts): a key: value summary,
+    captions naming page, section, period and units, plain numbers, ISO
+    dates, units in headers, wide tables split into parts that repeat the
+    first column. Per page exports are full for their page. A test reads
+    the PDF's text back (unpdf, a dev dependency) for known figures and
+    every metric id.
+11. **What stays out of the full export**: emails, invite codes, links,
+    names and notes, the security log's addresses (the blocks the page
+    lists are in), and uninstall notes. Interested is counts only.
+12. **Each page keeps the period its reader has.** Security and Email read
+    at most 90 days, Analytics at most 400, Spending's split by model the
+    page's nearest range; the report's notes say so rather than pretend.
+13. **Spotlight's Export everything downloads at once** (the last 30
+    days), through a `download` field on the registry entry; the page's
+    Export menu picks the range.
+
+## 2026-12-04: email campaigns from the admin Email page
+
+1. **The Email page grew tabs instead of a new section.** Outbound,
+   Templates, Send and Setup sit under Trust, Email, so the sidebar keeps
+   its groups. The old Messages list is Outbound now, with campaigns,
+   opens, clicks and the time of each event.
+2. **One SQL section, A, in the round's one file**,
+   `20261211000000_admin_round.sql`. It widens `email_log`'s kind and status
+   checks and adds columns there, so Outbound is one table for codes and
+   campaigns, and adds four server only tables. It replaces no existing
+   function: opens and clicks are ordered by a new `email_event_rank`, and
+   `email_log_status` stays for a site that has not run the file.
+3. **Send now only, no scheduling.** pg_cron is optional and Vercel's Hobby
+   crons run once a day, so neither is a reliable runner. The admin's open
+   Send tab drives the chunks. A closed tab leaves the campaign waiting,
+   and opening Send carries it on.
+4. **Batches of 100 through Resend's batch endpoint, three per request,
+   600 ms apart**, under Resend's default 2 requests a second, stopping
+   after about 7 seconds so a request stays inside Vercel's time. The
+   Idempotency-Key is per batch, not per address: the batch endpoint takes
+   one key per call. Retries resend the identical batch (same rows, same
+   copy, the site wide values filled when the send starts), so the key
+   holds. A batch Resend refuses as it is goes one email at a time with a
+   key per address.
+5. **Unsubscribe on GET.** The link records the unsubscribe when opened,
+   as asked, and the one click POST does the same. A mail scanner that opens
+   links can unsubscribe someone; asking for a second click would break
+   one click unsubscribe.
+6. **Suppressions are campaign only.** A hard bounce (Resend's Permanent)
+   or a spam report on a campaign email stops campaign mail to the address;
+   sign in codes always go. A soft bounce suppresses nothing.
+7. **The postal address is a setting** (`site_settings`
+   `email.postal_address`), not an env value, so the owner can change it
+   without a deploy. Send warns while it is empty and does not block.
+8. **No image uploads yet.** A public storage bucket for uploads would need
+   its own bucket policy, a type check on the bytes (not the name), a size
+   cap and a change to the admin pages' image policy to show them. The nine
+   bank images cover the first campaigns; uploads can come with that work.
+9. **CodeMirror 6, loaded only on the Templates tab** through
+   `next/dynamic`: the state, view, commands, language, HTML and highlight
+   packages, no basic setup bundle.
+10. **The assistant's campaign card needs no typed word.** The assistant's
+    cards take the admin's Allow as the confirm (the panel's rule since the
+    delete card stopped asking for a typed name), so the card carries SEND
+    for a send past 50 addresses and states the count, the audience and who
+    is left out. Allow starts the campaign; the Send tab sends it.

@@ -157,7 +157,7 @@ export const privacySections: PrivacySection[] = [
     title: "Your account",
     paragraphs: [
       "Your account is a username, your email and a password. Your account holds your username, your email, a display name if you set one, your plan and limits, your backup and usage statistics choices, when you joined and when you were last seen. Sign in runs through Supabase Auth: coere.ai passes your password to it, and it keeps the password hashed. The extension never sees your password. An account made before coere.ai asked for an email has a made up address at users.coere.ai that receives no mail, until you add your own at your next sign in.",
-      "coere.ai uses your email only to send you a 6 digit code: when you sign up, when you sign in on a device your account has not used in the last 30 days, when you set a new password, and when you add an email. It sends no other mail. Each email is sent through Resend. coere.ai keeps a short record of each one it sends (the address, the kind of email, when and whether it was delivered) for 90 days, never the code itself, and stores only a keyed hash of each code, deleted a day later. A browser you confirm with a code is remembered as trusted for 30 days of use, by a random id in a cookie; a new password forgets every trusted browser. Each browser may make one account, and one network may make 3 accounts a day; this keeps one person from making many accounts, and the person who runs Coere can make an exception.",
+      "coere.ai uses your email to send you a 6 digit code: when you sign up, when you sign in on a device your account has not used in the last 30 days, when you set a new password, and when you add an email. Beyond these it sends only the emails under Emails from Coere below. Each email is sent through Resend. coere.ai keeps a short record of each one it sends (the address, the kind of email, when and whether it was delivered) for 90 days, never the code itself, and stores only a keyed hash of each code, deleted a day later. A browser you confirm with a code is remembered as trusted for 30 days of use, by a random id in a cookie; a new password forgets every trusted browser. Each browser may make one account, and one network may make 3 accounts a day; this keeps one person from making many accounts, and the person who runs Coere can make an exception.",
       "For each browser you connect, coere.ai keeps a name such as Chrome on macOS, the extension's id and version, and when it was last used.",
       "For security, coere.ai records sign ins, failed tries, connected and revoked browsers, requests it refused and similar events, each with your network address, a keyed hash of it, your country and the page asked for. The address itself is kept 30 days so abuse can be seen and blocked, then deleted; the keyed hash stays with the record. If an address is blocked, or let past a limit by the person who runs Coere, that address is kept while the block or exception lasts and 30 days after. It does not record every request, only these events.",
       "coere.ai sets these cookies without asking, because the site needs them. The list under Cookies and storage, at the end of this page, gives each one's purpose and how long it lasts:",
@@ -218,7 +218,16 @@ export const privacySections: PrivacySection[] = [
     id: "lists",
     title: "The waitlist and interest emails",
     paragraphs: [
-      "If you join the developer waitlist, or say you are interested in Coere Connect or Coere for Teams, coere.ai stores your email, which list you joined, the page, the time and a keyed hash of your network address. Coere uses your email only to tell you when that product opens, and sends no mail today. To be taken off a list, write to {email}.",
+      "If you join the developer waitlist, or say you are interested in Coere Connect or Coere for Teams, coere.ai stores your email, which list you joined, the page, the time and a keyed hash of your network address. Coere uses your email to tell you about that product: when it opens, and news about it, as the next section says. To be taken off a list, use the unsubscribe link in any of those emails, or write to {email}.",
+    ],
+  },
+  {
+    id: "campaign-email",
+    title: "Emails from Coere",
+    paragraphs: [
+      "Now and then the person who runs Coere sends an email to people on the waitlist or the interest lists, to people who have an account, or to people who used a personal invite: news about Coere, an invite to try it, or a product update. Each is sent through Resend, from Coere's own address.",
+      "Every one of these emails has an unsubscribe link at its foot, and mail apps that support it show an Unsubscribe button beside it. One click is enough: coere.ai records your address as unsubscribed and never sends you this kind of email again. Emails about your account, such as sign in codes, still come, since the account needs them. An address that bounces for good, or that marks one of these emails as spam, gets none again either.",
+      "For each of these emails coere.ai keeps the address, your first name and username when you have an account, which email it was, and when it was sent, delivered, opened and clicked, so the person who runs Coere can see whether it arrived and how many people read it. Resend learns of an open from a small image in the email and of a click from a link that passes through it first; coere.ai keeps only the time and the count, never which link you clicked. Opens are approximate: some mail apps load every image, and others load none. The record of each email is kept 90 days. The list of who got a campaign is kept 400 days, then deleted. The list of unsubscribed addresses is kept for as long as Coere sends email, so the choice holds.",
     ],
   },
   {
@@ -243,7 +252,7 @@ export const privacySections: PrivacySection[] = [
       "Supabase holds the database, sign in and file storage. Memory copies sit in a private storage bucket, each person's in their own folder.",
       "Vercel hosts coere.ai and runs its server, including the step that forwards model requests. It reads your network address to place a visit and to deliver each page.",
       "Anthropic answers the model requests, and TypeSafe answers the Jev requests, as described above.",
-      "Resend sends the emails with your codes. It receives your email address and the email itself.",
+      "Resend sends the emails with your codes and the emails from Coere. It receives your email address and the email itself, and tells coere.ai whether each email was delivered, opened or clicked.",
       "Cal.com runs the booking calendar, only after you allow it or press Load Cal.com. It then sets its own cookies and receives your network address.",
       "Hugging Face serves the speech models voice mode downloads once. It sees your network address, as any download does, and receives no audio.",
     ],
@@ -260,7 +269,8 @@ export const privacySections: PrivacySection[] = [
       "Coere's legitimate interest in keeping accounts safe: the security records, the email codes, trusted devices, and the limits on sign in and sign up.",
       "Coere's legitimate interest in knowing how Coere is used, so it can be made better: usage statistics. They are counts only, the sign up page says they are on, and you can turn them off in one click.",
       "Your consent: site statistics and the Cal.com booking calendar, which run only after you allow them and stop when you withdraw.",
-      "Your request: the waitlist and interest lists, the contact form, Request access, and anything you write to us about.",
+      "Your request: the waitlist and interest lists, the emails about them, the contact form, Request access, and anything you write to us about.",
+      "Coere's legitimate interest in telling the people who have an account about Coere: the emails from Coere to account holders, each with a one click unsubscribe.",
       "Your consent, given on the form, and the steps toward a job you ask for: a job application and its resume.",
     ],
   },
@@ -270,7 +280,7 @@ export const privacySections: PrivacySection[] = [
     paragraphs: [
       "Your account and what it holds stay until you delete them. The memory copy stays until you turn the backup off, delete the copy or delete your account. You can download the stored .coere file at any time with Download memory file on your account page.",
       "To delete your account, sign in at coere.ai/account, choose Delete account and type your username. coere.ai then removes your part of your organization's shared memory, your memory copy and every other file in your folder, revokes your browsers, and deletes your profile, settings, devices, totals and the usage statistics kept for you. If you are your organization's only admin, make another member an admin first.",
-      "Some records stay after you delete your account, with your account removed from them: the usage records of each model request (model, tokens, cost, status, duration and Anthropic's id for the request), the feature counts and the security records. They no longer carry your account, but they are pseudonymous, not anonymous: a security record keeps the keyed hash of a network address, and a usage record keeps Anthropic's request id, so someone with access to coere.ai's systems could in some cases link them back to you. The product's totals and your organization's past totals keep your numbers too, in sums that name nobody. The record of emails sent to you keeps your address until it is 90 days old, then it is deleted.",
+      "Some records stay after you delete your account, with your account removed from them: the usage records of each model request (model, tokens, cost, status, duration and Anthropic's id for the request), the feature counts and the security records. They no longer carry your account, but they are pseudonymous, not anonymous: a security record keeps the keyed hash of a network address, and a usage record keeps Anthropic's request id, so someone with access to coere.ai's systems could in some cases link them back to you. The product's totals and your organization's past totals keep your numbers too, in sums that name nobody. The record of emails sent to you keeps your address until it is 90 days old, then it is deleted. The list of who got a campaign keeps your address for 400 days. If you unsubscribed, your address stays on the unsubscribed list, so no campaign email reaches you again.",
     ],
     list: [
       "Site statistics, feature counts and security records are deleted 25 months after they were made. The network address in a security record is deleted after 30 days. A blocked or excepted address is deleted 30 days after the block or exception ends.",
