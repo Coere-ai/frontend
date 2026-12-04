@@ -5,7 +5,7 @@ import { BrandLockup } from "@/site/nav/brand-lockup";
 import { AdminMenu, AdminNav } from "./admin-nav";
 import { AssistantSpace } from "./assistant/assistant-space";
 import { Icon } from "./nav-icons";
-import { AdminTools, ToolButtons } from "./tools/admin-tools";
+import { AdminTools, TOOL_TILE_CLASS, TOOL_TILE_STYLE, ToolButtons } from "./tools/admin-tools";
 
 /** The site navbar's text logo, white since the panel is always dark. */
 function Brand() {
@@ -16,15 +16,12 @@ function Brand() {
   );
 }
 
-function SignOut() {
+function SignOut({ tile = false }: { tile?: boolean }) {
   return (
     <form action={signOut}>
-      <button
-        type="submit"
-        className="flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[14px] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"
-      >
+      <button type="submit" title="Sign out of the admin panel" className={tile ? TOOL_TILE_CLASS : "flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-[14px] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"} style={tile ? TOOL_TILE_STYLE : undefined}>
         <Icon name="signOut" />
-        Sign out
+        <span className="truncate">Sign out</span>
       </button>
     </form>
   );
@@ -32,11 +29,13 @@ function SignOut() {
 
 /**
  * The frame of every signed in admin page: a sidebar with the product name,
- * the grouped sections, the keyboard tools and the way out, and the page beside it. On a phone
- * the sidebar folds into a top bar with one menu button. Server rendered;
- * each page checks the admin session itself before it renders this.
+ * the grouped sections, the tools and the way out, and the page beside it. On
+ * a phone the sidebar folds into a top bar with one menu button. It is
+ * rendered once by the admin layout (app/(app)/admin/layout.tsx), so moving
+ * between admin pages keeps the sidebar, its scroll and the assistant as
+ * they are; each page still checks the admin session itself.
  */
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="lg:flex">
       {/* The column runs the page's full height; the sidebar inside it stays in view as the page scrolls. */}
@@ -48,9 +47,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6">
             <AdminNav />
           </div>
-          <div className="border-t p-3" style={{ borderColor: "var(--color-border)" }}>
+          <div className="grid grid-cols-2 gap-1.5 px-3 pt-2 pb-3">
             <ToolButtons />
-            <SignOut />
+            <SignOut tile />
           </div>
         </aside>
       </div>
@@ -59,12 +58,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex h-10 items-center justify-between gap-3">
           <Brand />
           <div className="flex w-auto items-center gap-1">
-            <ToolButtons compact />
             <SignOut />
           </div>
         </div>
-        <div className="mt-2">
+        {/* The menu and the tools share the second row, so the first keeps room for Sign out on a phone. */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 [&>div:first-child:has(#admin-menu)]:basis-full">
           <AdminMenu />
+          <ToolButtons compact />
         </div>
       </header>
 
@@ -74,4 +74,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <AdminTools />
     </div>
   );
+}
+
+/**
+ * What the pages wrap themselves in. The frame now comes from the admin
+ * layout, so this only passes the page through: a page that still wraps
+ * itself, including one added on another branch, never draws a second frame.
+ */
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  return <>{children}</>;
 }

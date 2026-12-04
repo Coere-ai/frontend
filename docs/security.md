@@ -606,8 +606,115 @@ one /24 is a likely false block; admins restore it.
 Admin writes on `/admin/custom` and the referral review go through
 `adminAction` (`admin_action.ip`).
 
+## 13. The request forms (admin round)
 
-## 13. Connect with no press (2026-12-04)
+Three public forms write to the database without an account: Contact (the
+pop up and `/contact`), Request access (`/request-access`) and a job
+application (`/careers/<role>`). Each is a server action
+(`src/lib/requests/actions.ts`) with the same guards, in this order
+(`src/lib/requests/submit.ts`):
+
+1. **A honeypot**, the field `website`, off screen, out of the tab order
+   and hidden from screen readers. Any value in it is answered as if sent;
+   nothing is stored, counted or emailed, so a bot learns nothing.
+2. **The fields**: caps on every field (as the tables check again), an
+   email check, a known topic or role, consent for an application. A field
+   error costs no limit.
+3. **A minimum fill time.** When a form opens it asks the server for a
+   token: the time, signed with HMAC-SHA256 under the server secret. A
+   send under 3 seconds after it, or with no token, a forged one or one
+   over 6 hours old, is refused with a line to try again. A bot must ask
+   for a token and wait.
+4. **The shared limiter**: `contact.ip` 5 each 10 minutes, `access.ip` and
+   `apply.ip` 5 an hour, and `request.email` 3 an hour for one address
+   across all three, so nobody fills someone else's inbox with thank you
+   emails.
+
+No CAPTCHA. Each row keeps the keyed hash of the address (`ipHash`), never
+the address.
+
+**Emails to strangers carry fixed words.** The thank you for Request
+access and for an application, the approval and the optional decline
+(`src/lib/email/classic.ts`) put nothing a person typed into the email, so
+the forms cannot send someone else a message of an attacker's choosing.
+Request access sends its thank you once per address: a second request from
+the same address stores nothing and sends nothing. The approval's button
+takes only an invite link the server made. The notice to
+`ADMIN_NOTIFY_EMAIL`, off when unset, does carry what was typed, every
+value escaped.
+
+**Resumes** go through the server only. The action reads the size first
+and never reads a file over 4 MB, then checks the first bytes: `%PDF-`, the
+Word 97 to 2003 header, or a ZIP holding `[Content_Types].xml` and
+`word/document.xml`. A declared type that the bytes contradict is refused.
+The file is stored as `<32 random hex>.<pdf|doc|docx>` with the type found,
+never the name the browser sent, in the private bucket `resumes`, which has
+no storage policy (4 MB and the three types set on the bucket too). Admins
+download through `GET /api/admin/hiring/<id>/resume`, which checks the
+admin session and redirects to a signed address that works for 60 seconds
+and downloads under the applicant's name, made safe. A row that fails to
+save removes its upload, and the hourly `requests_upkeep` lists any file
+no row points to, which the proxy's upkeep removes.
+
+4 MB, not the 5 asked for: a Vercel function takes at most 4.5 MB in one
+request, so `serverActions.bodySizeLimit` is 4.4 MB.
+
+**Kept**: contact requests 12 months after they arrive, access requests 12
+months after the decision (or after they arrive while they wait),
+applications and their resumes 12 months after they arrive
+(`delete_after`). `requests_upkeep()` keeps these at most once an hour.
+
+**Admin side**: `/admin/inbox`, `/admin/access` and `/admin/hiring` read
+through `adminRoute`; every change goes through `adminAction`
+(`admin_action.ip`), the admin route test walks the new routes, and
+`src/lib/admin/request-actions.test.ts` holds every action to the session.
+Approving goes through the Custom page's `createInvite`, which checks the
+session again.
+
+
+## 14. Email campaigns (2026-12-04)
+
+The admin Email page sends HTML email to lists (`docs/admin.md` 12). What
+holds it:
+
+- **Admin only.** Every data route under `/api/admin/email` goes through
+  `adminRoute` (a bare 404 without the session; the admin route test walks
+  them all), and every change is an `adminAction`: the session again, the
+  admin write limit, and for a campaign `email_campaign.ip` (20 an hour) and
+  for a check copy `email_campaign_check.ip` (30 an hour). Starting a
+  campaign writes `email_campaign_sent` with the campaign id, the count
+  and the audience, never an address. The server counts the audience again
+  and checks the typed SEND itself; the page's count is never trusted.
+- **The HTML is cleaned** on save and again on every send (scripts, event
+  attributes, `javascript:` and other links, frames, forms, external CSS,
+  unsafe styles). The preview is an `<iframe sandbox="">` with no scripts
+  and no same origin, under the admin pages' nonce policy, so a pasted
+  template cannot act in the panel even before it is cleaned. Values put
+  into a template are escaped for HTML.
+- **Unsubscribe tokens** are the address and the campaign signed with
+  HMAC-SHA256 under a key made from the server secret for this one use
+  (`email-unsubscribe`), compared in constant time. A token cannot be made
+  for an address without the secret, so nobody can unsubscribe someone else
+  in bulk. The route is held to `email_unsubscribe.ip` (60 a minute), answers
+  the same page shape for a bad token, and logs `email_unsubscribed` with the
+  campaign, never the address. A link scanner that opens the link does
+  unsubscribe the person; that is the accepted cost of one click
+  (docs/decisions.md).
+- **No double send.** Each batch goes to Resend with an Idempotency-Key per
+  campaign and batch; a retried batch is the same rows rendered from the
+  campaign's own copy, so Resend answers the first ids for 24 hours. A batch
+  is claimed under an advisory lock per campaign.
+- **The webhook** keeps its Svix signature check, 5 minute window and the
+  64 KB body cap; opens and clicks only set times and counts. Its limit is
+  raised to 3,000 a minute per address, since a campaign's opens arrive in
+  bursts and Resend retries a 429. A click's address is never stored.
+- **Addresses** live in `email_log` (90 days), the campaign recipients
+  (400 days) and the suppressions (kept, so an unsubscribe holds). All are
+  server only tables with Row Level Security on and no policy. The Outbound
+  view masks each address until the admin clicks it, and the assistant's
+  email tools hide addresses in what they read.
+
+## 15. Connect with no press (2026-12-04)
 
 `/connect` used to make a connect code only after the person pressed
 Connect Coere, so a link someone else made could not connect this

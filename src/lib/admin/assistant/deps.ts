@@ -10,12 +10,35 @@ import { loadInvites } from "@/lib/admin/invites";
 import { loadLimits } from "@/lib/admin/limits-load";
 import { lookupAccounts } from "@/lib/admin/lookup";
 import { loadOrgs } from "@/lib/admin/orgs";
+import { loadAccess, loadHiring, loadInbox } from "@/lib/admin/requests";
 import { loadRetention } from "@/lib/admin/retention";
 import { loadSecurity } from "@/lib/admin/security";
 import { loadActivity, loadStatistics } from "@/lib/admin/statistics";
 import { loadUsers } from "@/lib/admin/users";
 
+import { getTemplate, listTemplates, MigrationMissing, previewAudience } from "@/lib/email/campaign/server";
+import { loadStudio } from "@/lib/email/campaign/studio";
+
+import type { EmailToolDeps } from "./email-tools";
 import type { AssistantDeps } from "./tools";
+
+/** The Email page's readers, for the email tools. Null templates before the campaign migration. */
+const EMAIL_DEPS: EmailToolDeps = {
+  templates: () =>
+    listTemplates().catch((e) => {
+      if (e instanceof MigrationMissing) return null;
+      throw e;
+    }),
+  template: async (id) => {
+    const t = await getTemplate(id).catch((e) => {
+      if (e instanceof MigrationMissing) return null;
+      throw e;
+    });
+    return t ? { id: t.id, name: t.name, subject: t.subject, preheader: t.preheader, updatedAt: t.updatedAt, html: t.html, text: t.text } : null;
+  },
+  audience: (spec) => previewAudience(spec),
+  setup: () => loadStudio(),
+};
 
 /**
  * The assistant's tools read through the same loaders as the admin data
@@ -37,5 +60,9 @@ export const SERVER_DEPS: AssistantDeps = {
   invites: () => loadInvites(),
   referrals: (status) => loadReferrals(readReferralStatus(status), null),
   deletionPreview: (id) => loadDeletionPreview(id),
+  inbox: loadInbox,
+  access: loadAccess,
+  hiring: loadHiring,
   today: () => new Date().toISOString().slice(0, 10),
+  emailTools: EMAIL_DEPS,
 };

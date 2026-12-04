@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { inviteToOrg, makeAdmin, type FormState } from "@/app/[lang]/(site)/account/actions";
+import { Select } from "@/components/ui/select";
 import { FormStatus } from "@/site/account/auth-shell";
 import { buttonClass } from "@/site/ui/button";
 
@@ -10,6 +11,11 @@ import { ConfirmButton } from "./confirm-button";
 import { Part, Row, rowButtonClass } from "./rows";
 
 const initial: FormState = { error: null, notice: null };
+
+const ROLES = [
+  { value: "member", label: "Member" },
+  { value: "admin", label: "Admin" },
+];
 
 const inputClass =
   "h-11 min-w-0 flex-1 rounded-full border border-neutral-200 bg-white px-4 text-[15px] text-neutral-950 placeholder:text-neutral-400 focus-visible:border-neutral-950 focus-visible:outline-none dark:border-white/15 dark:bg-white/[0.05] dark:text-white dark:placeholder:text-white/50 dark:focus-visible:border-brand-400 dark:focus-visible:ring-4 dark:focus-visible:ring-brand-500/25";
@@ -28,10 +34,7 @@ export function Organization({ name, members }: { name: string; members: Array<{
     <Part title={`Organization: ${name}`} line="Invite a coworker by the username of their Coere account, and make a member an admin. The rest is in Coere.">
       <form action={inviteAction} className="flex flex-wrap gap-3">
         <input name="login" required maxLength={64} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Username" aria-label="Username" className={inputClass} />
-        <select name="role" aria-label="Role" defaultValue="member" className="h-11 rounded-full border border-neutral-200 bg-white px-4 text-[15px] text-neutral-950 dark:border-white/15 dark:bg-white/[0.05] dark:text-white">
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-        </select>
+        <Select name="role" aria-label="Role" defaultValue="member" options={ROLES} className="w-36 shrink-0" fieldClassName="h-11 gap-3 rounded-full pr-3.5 pl-4 text-[15px]" />
         <button type="submit" disabled={inviting} className={buttonClass("primary", "disabled:opacity-60")}>
           Invite
         </button>

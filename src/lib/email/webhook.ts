@@ -40,12 +40,14 @@ export function verifyWebhook(secret: string, h: SvixHeaders, body: string, nowS
   return ok;
 }
 
-export type DeliveryStatus = "sent" | "delayed" | "delivered" | "bounced" | "complained" | "failed";
+export type DeliveryStatus = "sent" | "delayed" | "delivered" | "opened" | "clicked" | "bounced" | "complained" | "failed";
 
 const STATUS: Record<string, DeliveryStatus> = {
   "email.sent": "sent",
   "email.delivery_delayed": "delayed",
   "email.delivered": "delivered",
+  "email.opened": "opened",
+  "email.clicked": "clicked",
   "email.bounced": "bounced",
   "email.complained": "complained",
   "email.failed": "failed",
@@ -56,9 +58,20 @@ export interface DeliveryEvent {
   status: DeliveryStatus;
   /** A short plain line for a bounce or failure, or null. */
   detail: string | null;
+  /**
+   * A bounce Resend calls Permanent: the address does not take mail, so it
+   * gets no campaign mail again. A Transient one (a full mailbox) may pass.
+   */
+  hardBounce: boolean;
 }
 
-/** The event's message id and status, or null for an event Coere does not track (opens, clicks) or a malformed body. */
+/**
+ * The event's message id and status, or null for an event Coere does not
+ * track or a malformed body. Opens and clicks are tracked once Resend's open
+ * and click tracking is on for the domain (docs/launch.md 3); an open is
+ * approximate, since Apple Mail opens every image for privacy and other
+ * apps block images. A click's address is never stored.
+ */
 export function readDeliveryEvent(body: unknown): DeliveryEvent | null {
   if (typeof body !== "object" || body === null) return null;
   const { type, data } = body as { type?: unknown; data?: unknown };
@@ -69,5 +82,6 @@ export function readDeliveryEvent(body: unknown): DeliveryEvent | null {
   const raw = d.bounce?.message ?? d.bounce?.type ?? d.failed?.reason ?? null;
   // Printable characters only, and short: the reason is shown on the admin page.
   const detail = typeof raw === "string" ? raw.replace(/[^\x20-\x7e]/g, " ").trim().slice(0, 200) || null : null;
-  return { providerId: d.email_id, status: STATUS[type], detail };
+  const bounceType = typeof d.bounce?.type === "string" ? d.bounce.type : "";
+  return { providerId: d.email_id, status: STATUS[type], detail, hardBounce: STATUS[type] === "bounced" && /^permanent$/i.test(bounceType) };
 }

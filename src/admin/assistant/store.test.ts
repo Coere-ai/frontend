@@ -14,7 +14,7 @@ const deleteCard: Proposal = {
   title: "Delete the account maya",
   lines: ["Account maya.", "This cannot be undone."],
   danger: true,
-  run: { kind: "delete_account", userId: "0b6f7c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f", confirm: "maya" },
+  run: { kind: "delete_account", userId: "0b6f7c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f" },
 };
 
 /** A stand in route: each post answers the next scripted events, and the bodies are kept. */

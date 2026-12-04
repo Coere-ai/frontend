@@ -11,7 +11,7 @@
  */
 
 import type { AdminResult } from "@/lib/admin/action";
-import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
+import { deleteQuestion, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { EmailPayload, EmailMessageRow } from "@/lib/admin/email";
 import type { GrowthPayload, ReferralsPage } from "@/lib/admin/growth";
 import { claimedCell, type InviteRow } from "@/lib/admin/invite-rows";
@@ -24,9 +24,10 @@ import type { ReferralRow } from "@/lib/admin/growth-rows";
 import { bytes, compact, dollars, whole } from "@/lib/dashboard/format";
 import { parseIp, parseRange } from "@/lib/security/ip";
 
-import { NO_MATCH, typeToConfirm } from "./confirm";
+import { CANCELLED, isYes } from "./confirm";
 import { BLOCK_FOR_FORM, helpFor, listing, type BLOCK_FOR } from "./commands";
 import { intFlag, parse, textFlag, type Parsed } from "./parse";
+import { access, hiring, inbox } from "./requests";
 import { columns, dayOf, paginate, pairs, pct, table, when, type Column } from "./table";
 
 /** How a line is drawn. "table" keeps its lines and scrolls sideways; the rest wrap at the edge. */
@@ -41,13 +42,15 @@ export interface Actions {
   setStatus(userId: string, status: string): Promise<AdminResult>;
   setPlan(userId: string, form: FormData): Promise<AdminResult>;
   revokeAllDevices(userId: string): Promise<AdminResult>;
-  deleteAccount(input: { userId: string; confirm: string }): Promise<AdminResult>;
+  deleteAccount(input: { userId: string; confirm: true }): Promise<AdminResult>;
   createInvite(form: FormData): Promise<InviteMade>;
   revokeInvite(id: number): Promise<AdminResult>;
   voidReferral(id: number, form: FormData): Promise<AdminResult>;
   restoreReferral(id: number): Promise<AdminResult>;
   setSpendCeiling(form: FormData): Promise<AdminResult>;
   setInviteLock(on: boolean, confirmed: boolean): Promise<AdminResult>;
+  approveAccess(ids: number[], o: { months?: number | null; via?: string }): Promise<AdminResult>;
+  declineAccess(ids: number[], o: { email?: boolean; via?: string }): Promise<AdminResult>;
 }
 
 export interface Io {
@@ -240,19 +243,18 @@ async function usersRevoke(io: Io, p: Parsed): Promise<void> {
 }
 
 /**
- * users delete: prints what goes, then asks for the username (else the
- * email, else the id) typed out, and runs only on an exact match. The
- * server checks the match again.
+ * users delete: prints what goes, then asks `Delete <username>? [y/N]` as
+ * every other change asks. Only y or yes runs it; the action is sent an
+ * explicit confirm.
  */
 async function usersDelete(io: Io, p: Parsed): Promise<void> {
   const a = await resolveAccount(io, p.args[0]);
   const d = await io.get<DeletionPreview>(`/api/admin/users/${enc(a.id)}/deletion`);
   if (d.refusal) return io.print(d.refusal, "error");
-  const noun = confirmNoun(d);
-  const typed = await io.ask(d.lines, typeToConfirm(noun));
-  if (typed === null) return;
-  if (!confirmMatches(typed, d)) return io.print(NO_MATCH, "error");
-  report(io, await io.actions.deleteAccount({ userId: d.id, confirm: typed }));
+  const answer = await io.ask(d.lines, deleteQuestion(d));
+  if (answer === null) return;
+  if (!isYes(answer)) return io.print(CANCELLED, "muted");
+  report(io, await io.actions.deleteAccount({ userId: d.id, confirm: true }));
 }
 
 // Blocks ---------------------------------------------------------------------------------------
@@ -766,10 +768,15 @@ async function whoami(io: Io): Promise<void> {
 
 /** export pdf|xlsx: every metric of the chosen pages and range, as a file the browser saves. */
 async function exportFile(io: Io, p: Parsed): Promise<void> {
-  const format = p.sub === "xlsx" ? "xlsx" : "pdf";
+  let format: "pdf" | "xlsx" = p.sub === "xlsx" ? "xlsx" : "pdf";
+  if (p.sub === "all") {
+    const f = (p.args[0] ?? "").toLowerCase();
+    if (f !== "pdf" && f !== "xlsx") return io.print("export all: pick pdf or xlsx. Try export all pdf --range 30d.", "error");
+    format = f;
+  }
   const range = textFlag(p.flags, "range") ?? "30d";
-  const page = textFlag(p.flags, "page") ?? "all";
-  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "every page" : page} for ${range}.`, "muted");
+  const page = p.sub === "all" ? "all" : (textFlag(p.flags, "page") ?? "all");
+  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "everything every admin page shows" : page} for ${range}.`, "muted");
   const got = await io.download(`/api/admin/export?format=${format}&page=${enc(page)}&range=${enc(range)}`);
   io.print(`Saved ${got.name}, ${bytes(got.bytes)}.`, "ok");
 }
@@ -815,6 +822,12 @@ export async function runLine(io: Io, line: string): Promise<void> {
         return await interested(io, p);
       case "invites":
         return await invites(io, p);
+      case "inbox":
+        return await inbox(io, p);
+      case "access":
+        return await access(io, p);
+      case "hiring":
+        return await hiring(io, p);
       case "referrals":
         return await referrals(io, p);
       case "security":
