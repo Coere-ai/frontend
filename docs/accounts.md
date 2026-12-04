@@ -2506,17 +2506,32 @@ admin note (600, admins only) and the page's language (en, es, fr, nl, ja).
 
 1. **The page.** `/welcome/<code>` reads `growth_invite_status`. The
    English address goes to the invite's own language unless `?stay=1`; a
-   prefixed address renders in its own language. A live invite shows
-   "Welcome {name}!", the note, Coere Premium at $0 a month and how long it
-   is free, what Premium includes, three setup steps, **Get started**, and
-   the code to type on another computer. An unknown, expired, used or
-   revoked invite says so. A script posts the open once
-   (`POST /api/growth/open`), counted only by script and never for a known
-   bot, so link previews do not count; a live invite goes into the growth
-   cookie. Get started goes through `GET /api/growth/start?invite=<code>`,
-   which counts the press, sets the cookie again and sends the person to
-   `COERE_STORE_URL`, else `/install`. Both answer the same whatever the
-   code, and hold 60 a minute from one address (`growth_open.ip`).
+   prefixed address renders in its own language. A live invite is one
+   screen with no scrolling at any size (the site footer stays off it):
+   the eyebrow "Exclusive early user program", "Welcome {name}!", "Coere
+   Premium is yours for free.", the price ($10 a month struck through,
+   then $0, in US dollars written the way the language writes them, with
+   the whole price said once for screen readers), and **Install from the
+   Chrome Web Store**, beside the flower of letters (above it on a phone).
+   The note, when there is one, is one small line under the button, cut
+   at two lines; the code to type on another computer waits behind **Use
+   a code instead**. A long name shrinks or takes two lines, never more.
+   The opening plays once a session: the flower blooms alone in the
+   middle, the name types out under it, the two glide to their columns,
+   then the line, the price and the button fade in (on a phone, without
+   the glide). With reduced motion, without script or WebGL, or on a
+   second visit in the same session, the final screen shows at once. The
+   button is hidden from the keyboard until it shows; the whole welcome
+   is in the page for screen readers from the start. An unknown, expired,
+   used or revoked invite says so, on one screen too. A script posts the
+   open once (`POST /api/growth/open`), counted only by script and never
+   for a known bot, so link previews do not count; a live invite goes into
+   the growth cookie. Once `COERE_STORE_URL` is set, the button goes
+   through `GET /api/growth/start?invite=<code>`, which counts the press,
+   sets the cookie again and sends the person to the listing; until then
+   it is a button that does nothing. The route answers the same whatever
+   the code, and both routes hold 60 a minute from one address
+   (`growth_open.ip`).
 2. **Redeeming.** Right after the account is made, before the browser is
    signed in, `growth_on_sign_up` runs in one transaction (tried twice; a
    second failure is logged with its code and the account stands, and the

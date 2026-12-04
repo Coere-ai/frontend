@@ -361,7 +361,7 @@ Optional:
 
 | Name | When | Value |
 | --- | --- | --- |
-| `COERE_STORE_URL` | once the store listing is live | the listing's address. Add to Chrome on `/install` goes there (unset, it opens a store search for Coere), and so do an invite's Get started, sign up's Add to Chrome and the goodbye page's Install Coere again (unset, they go to `/install`) |
+| `COERE_STORE_URL` | once the store listing is live | the listing's address. Add to Chrome on `/install` goes there (unset, it opens a store search for Coere), and so do an invite's install button (unset, it does nothing), sign up's Add to Chrome and the goodbye page's Install Coere again (unset, they go to `/install`) |
 | `JEV_API_KEY` | only with a TypeSafe key | the key |
 | `NEXT_PUBLIC_SITE_URL` | only if the site is not at www.coere.ai | the site's address; defaults to `https://www.coere.ai` |
 | `SECURITY_ALLOW_IPS` | to keep your own address from ever being blocked | section 5 |
@@ -619,7 +619,7 @@ Do these once, in order, after the code with the growth round is merged:
    domain, such as `Coere <no-reply@coere.ai>`. Redeploy. `/admin/email`
    should say it is sending through Resend.
 4. When the store listing is live, set `COERE_STORE_URL` to it and
-   redeploy, so Get started, Add to Chrome and the goodbye page go there.
+   redeploy, so the invite's install button, Add to Chrome and the goodbye page go there.
 5. Update the store listing's privacy practices for the install id
    (section 8): Coere sends a random install id, its version and the
    browser's language once on install.

@@ -49,6 +49,43 @@ here. Newest first.
    an admin. Not claimed counts only invites whose link still works;
    Expired or revoked shows those invites, claimed or not.
 
+## 2026-12-04: the invite page on one screen, and the auth pages' image
+
+1. **One screen, drawn final on the server.** The page is as tall as the
+   window under the glass navbar, with the footer hidden on it alone. The
+   opening is an inline script that marks the stage before the first
+   paint (the site's public pages carry no script policy), then a client
+   effect that walks the phases on the DOM. Without script, with reduced
+   motion, without WebGL, if the flower has not drawn in 4.5 seconds, or
+   on a second visit in the same tab session, the final screen shows at
+   once and nothing flashes.
+2. **The sequence moves only transforms and opacity.** The flower and the
+   welcome are measured in their final places and offset to the middle,
+   then glide home, so nothing reflows. The flower plays at twice its
+   speed while it opens alone, so the whole opening takes about 7 seconds
+   from its first frame instead of its own 8.4 for the bloom alone.
+3. **A site styled button, not Google's badge.** The official "Available
+   in the Chrome Web Store" badge may only link to the listing, and the
+   button must go nowhere until the listing exists, so it is "Install
+   from the Chrome Web Store" in the site's primary button with the Chrome
+   mark the site already uses. Without `COERE_STORE_URL` it is a real
+   button with no action; with it, it goes through Get started, which
+   counts the press.
+4. **Removed from the page**: the price card, What Premium includes, the
+   three steps, the company line, the "This invite is for" line and the
+   long footer area, as the owner asked. How long Premium is free is no
+   longer said on the page; the grant itself is unchanged and shows on
+   `/account`. The code to type waits behind Use a code instead.
+5. **The price is $10 a month, struck, then $0**, as the owner set it, in
+   US dollars formatted per language (`Intl.NumberFormat`, no cents). The
+   visible price is hidden from screen readers and said once in words.
+6. **The eyebrow is "Exclusive early user program"** in every language
+   and on the ended states; the admin page says the same.
+7. **The auth pages' image runs up under the navbar.** The second
+   wordmark on it went, since the navbar shows the logo right above, and
+   on a wide screen the words and Cori sit at the bottom of the first
+   screen, so Cori is never cut off at 1280x720.
+
 ## 2026-12-04: the admin terminal and the quick security panel
 
 1. **Both tools reach the server only through what the pages already
