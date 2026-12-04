@@ -403,3 +403,35 @@ Where the code differs from the spec:
    12 months and says so.
 9. **"Export all" is the terminal's `export`**, so the shell's foot, which
    the spotlight work also changes, keeps its three buttons.
+
+## 2026-12-04: the email code as six boxes
+
+1. **One input for every code step**, `CodeInput` in
+   src/site/account/code-input.tsx, with its rules in
+   code-input-state.ts so the tests drive them without a browser. Sign up,
+   sign in on a new device, adding an email at sign in and the password
+   reset use it. The old single field and its lock icon are gone.
+2. **The boxes send nothing themselves.** One hidden input carries the
+   joined code as `code`, so the server actions read the same field as
+   before and did not change.
+3. **The sixth digit sends the form once**, through the form's first
+   submit button, so the intent and the button's Checking state are the
+   ones a press gives. Only a code that just became whole is sent, and
+   the boxes hold while the form is pending, so it cannot go twice. The
+   button stays for people who press it.
+4. **The password reset does not send itself.** Its code step also asks
+   for the new password twice, and the server checks the password before
+   the code, so a code sent alone would only be refused for the empty
+   password. When its sixth digit lands the focus moves to the new
+   password instead.
+5. **A refused code clears the boxes** and puts the focus on the first,
+   with the error under them in a polite live region; the error hides as
+   soon as the person edits. A small shake marks it, drawn with the Web
+   Animations API and skipped under reduced motion, since the site's
+   reduced motion CSS does not reach script animations.
+6. **The site's tabular numerals, not Geist Mono.** The public pages load
+   only Geist, and its tabular figures keep the digits even in each box,
+   so no second font is fetched for one field.
+7. **The first box keeps the id `code`**, so the screenshot tool and the
+   walkthroughs still find the step; they now type the code into the boxes
+   and let the sixth digit send it.

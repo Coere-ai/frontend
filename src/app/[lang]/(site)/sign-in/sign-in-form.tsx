@@ -5,7 +5,8 @@ import { useActionState } from "react";
 import { signInState, type SignInState } from "@/lib/auth/sign-in-state";
 import { IconInput } from "@/site/account/auth-fields";
 import { authCardClass, FormStatus } from "@/site/account/auth-shell";
-import { CodeField, CodeStepLinks } from "@/site/account/code-step";
+import { CodeInput } from "@/site/account/code-input";
+import { CodeStepLinks } from "@/site/account/code-step";
 import { buttonClass } from "@/site/ui/button";
 import { FormField } from "@/site/ui/form-field";
 import { LockIcon, MailIcon, UserIcon } from "@/site/ui/icons/interface-icons";
@@ -37,7 +38,7 @@ export function SignInForm({ next }: { next: string }) {
         <p className={lead}>
           {adding ? "To add this email, enter" : "This is a new device for your account. Enter"} the 6 digit code we sent to <span className={strong}>{state.sentTo}</span>.
         </p>
-        <CodeField error={errorFor(state, "code")} />
+        <CodeInput error={errorFor(state, "code")} pending={pending} />
         <button type="submit" name="intent" value={adding ? "add_email_code" : "code"} disabled={pending} className={buttonClass("primary", "w-full disabled:opacity-60")}>
           {pending ? "Checking" : "Sign in"}
         </button>

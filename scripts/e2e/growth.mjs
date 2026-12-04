@@ -3,8 +3,9 @@
 // (scripts/screenshots). It makes invites on /admin/custom, opens one in its
 // own language, presses Get started, sends an install ping as the extension
 // does, follows /connect with the install id to sign up, makes the account
-// with the email code from the local sink, and checks the invite gave Coere
-// Premium with its raised ceiling. The new account also came through Maya
+// with the email code from the local sink (a wrong one first, which the six
+// boxes clear), and checks the invite gave Coere Premium with its raised
+// ceiling. The new account also came through Maya
 // Collins's referral link: a device and a finished first build qualify it,
 // and Maya's Refer a friend shows the $5. On the way, the sign up gate
 // meets a stale id and a removed install's id (a clear line, never a
@@ -34,7 +35,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PUBLISHABLE_KEY, SECRET_KEY, startFakeSupabase } from "../screenshots/fake-supabase/server.mjs";
-import { codeFor, passSignInCode } from "../screenshots/lib/email-code.mjs";
+import { codeFor, passSignInCode, typeCode } from "../screenshots/lib/email-code.mjs";
 import { startNext } from "../screenshots/lib/next.mjs";
 import { loadPlaywright } from "../screenshots/lib/playwright.mjs";
 import { MAYA } from "../screenshots/seed/people.mjs";
@@ -457,8 +458,19 @@ try {
     const since = Date.now();
     await sp.getByRole("button", { name: "Continue" }).click();
     await sp.locator("#code").waitFor({ timeout: 60_000 });
-    await sp.locator("#code").fill(await codeFor(sinkDir, SAM.email, since));
-    await sp.getByRole("button", { name: "Create account" }).click();
+    const code = await codeFor(sinkDir, SAM.email, since);
+    // A wrong code first, pasted with a dash: the six boxes send it themselves, it is refused, and the boxes clear with the focus back on the first.
+    const wrong = `${(Number(code[0]) + 1) % 10}${code.slice(1)}`;
+    await sp.evaluate((text) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", text);
+      document.getElementById("code").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, `${wrong.slice(0, 3)}-${wrong.slice(3)}`);
+    await sp.getByText("That code is wrong. Check the email and try again.").waitFor({ timeout: 60_000 });
+    assert.equal(await sp.locator('input[type="hidden"][name="code"]').inputValue(), "", "a refused code clears the boxes");
+    assert.equal(await sp.evaluate(() => document.activeElement?.id), "code", "and focuses the first box");
+    // The right code typed digit by digit: the sixth sends the form, with no press of Create account.
+    await typeCode(sp, code);
     await sp.waitForURL(/\/connect\?/, { timeout: 60_000 });
     await sp.getByRole("heading", { name: "Connect Coere to your account" }).waitFor();
   });
