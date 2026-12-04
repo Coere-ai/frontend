@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
 import { sendContactRequest } from "@/lib/requests/actions";
 import type { FieldError, FormProblem } from "@/lib/requests/fields";
 import { CONTACT_CAPS, CONTACT_TOPICS, type ContactField, type ContactTopic } from "@/lib/requests/forms";
-import { Select } from "@/components/ui/select";
 import { useMessages } from "@/site/i18n/client";
 import type { Messages } from "@/site/i18n/messages/types";
 import { FormGuards, useFormToken } from "@/site/requests/form-guards";
@@ -86,18 +86,18 @@ export function ContactForm({ idPrefix = "contact-", subject = "", onDone }: { i
         </FormField>
         <FormField id={id("topic")} label={c.topic} error={err("topic")}>
           <Select
-            tone="site"
             id={id("topic")}
             name="topic"
             value={topic}
-            onChange={(v) => {
-              setTopic(v as ContactTopic);
+            onChange={(picked) => {
+              setTopic(picked as ContactTopic);
               form.touch("topic");
             }}
-            invalid={Boolean(err("topic"))}
-            className="mt-2"
-            fieldClassName="h-11 rounded-xl px-4 text-[15px]"
             options={CONTACT_TOPICS.map((t) => ({ value: t, label: c.topics[t] }))}
+            invalid={Boolean(err("topic"))}
+            aria-describedby={described("topic")}
+            className="mt-2 w-full"
+            fieldClassName="h-11 gap-3 rounded-xl pr-3.5 pl-4 text-[15px]"
           />
         </FormField>
       </div>

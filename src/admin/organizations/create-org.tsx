@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { createOrganization } from "@/app/(app)/admin/organizations/actions";
+import { Select } from "@/components/ui/select";
 import type { PlanRow } from "@/lib/admin/types";
 
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
@@ -34,13 +35,7 @@ export function CreateOrg({ plans }: { plans: PlanRow[] }) {
         </div>
         <div>
           <Label htmlFor="org-plan">Plan</Label>
-          <select id="org-plan" name="plan" defaultValue="team" className={fieldClass} style={fieldStyle}>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <Select tone="panel" id="org-plan" name="plan" defaultValue="team" options={plans.map((p) => ({ value: p.id, label: p.name }))} />
         </div>
         <div>
           <Label htmlFor="org-admin">First admin</Label>
