@@ -17,7 +17,7 @@ import { loadUsers } from "@/lib/admin/users";
 import { loadSiteAnalytics } from "@/lib/analytics/query";
 import { supabase } from "@/lib/supabase";
 
-import { buildReport, exportPageLabel, scopePages, type ExportPage, type ExportScope, type PageBlock, type Report } from "./report";
+import { buildReport, exportPageLabel, scopePages, type ExportPage, type ExportScope, type PageBlock, type Report, type ReportTable } from "./report";
 import { analyticsTables, customTables, emailTables, growthTables, interestedTables, limitsTables, organizationsTables, retentionTables, securityTables, spendingTables, statisticsTables, usersTables } from "./tables";
 
 /**
@@ -26,6 +26,9 @@ import { analyticsTables, customTables, emailTables, growthTables, interestedTab
  * so one broken reader never costs the rest. Each page keeps the period it
  * can read: the range where it has one, else as of now.
  */
+
+/** A page read as of now still has its by day tables follow the range. */
+const byDaySpan = (tables: ReportTable[], span: string) => tables.map((t) => (/by day$/.test(t.section) ? { ...t, period: span } : t));
 
 const DAYS: Record<GrowthRange, number> = { "7d": 7, "30d": 30, "90d": 90, "12m": 365, all: 400 };
 
@@ -62,13 +65,13 @@ export async function loadReport(scope: ExportScope, range: GrowthRange, now = D
     }),
     users: async () => {
       const u = await loadUsers({ sort: "spend", window: range === "all" ? "all" : "30d", query: "", after: null });
-      return { page: "users", tables: usersTables(u, await planCounts(u.plans.map((p) => p.id))), period: asOf };
+      return { page: "users", tables: byDaySpan(usersTables(u, await planCounts(u.plans.map((p) => p.id)), d.from), span), period: asOf, notes: ["Users' counts and plans are as of now; sign ups by day follow the range."] };
     },
     organizations: async () => ({ page: "organizations", tables: organizationsTables(await loadOrgs()), period: asOf }),
     interested: async () => {
       const lists = await Promise.all(INTEREST_LISTS.map((l) => loadInterested(l)));
       const byDay = Object.fromEntries(lists.map((x) => [x.list, x.byDay]));
-      return { page: "interested", tables: interestedTables({ ...lists[0]!.counts }, byDay), period: asOf };
+      return { page: "interested", tables: byDaySpan(interestedTables({ ...lists[0]!.counts }, byDay, d.from), span), period: asOf };
     },
     growth: async () => {
       const g = await loadGrowth(range, undefined, now);

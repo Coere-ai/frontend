@@ -84,7 +84,7 @@ function summary(w: Writer, r: Report): void {
   heading(w, "Contents", 10, 3);
   for (const p of r.pages) {
     const tables = r.tables.filter((t) => t.page === p);
-    if (tables.length) w.text(`${exportPageLabel(p)}: ${tables.map((t) => `${t.section} (${t.rows.length} rows)`).join("; ")}.`, { size: 8, gap: 2 });
+    if (tables.length) w.text(`${exportPageLabel(p)}: ${tables.map((t) => `${t.section} (${t.rows.length} ${t.rows.length === 1 ? "row" : "rows"})`).join("; ")}.`, { size: 8, gap: 2 });
   }
   w.text(`Definitions: every metric id with its definition (${r.definitions.length} rows).`, { size: 8, gap: 2 });
 }
@@ -125,8 +125,10 @@ function drawTable(w: Writer, heads: string[], rows: string[][], numeric: boolea
   const split = parts(all);
   split.forEach((cols, pi) => {
     const sum = cols.reduce((a, i) => a + all[i]!, 0);
-    // The last column takes the room left, so wrapped text has space.
-    const ws = cols.map((i, k) => all[i]! + (k === cols.length - 1 ? Math.max(0, W - sum) : 0));
+    // A text column at the end takes the room left, so wrapped text has space; numbers keep their width.
+    const stretch = !numeric[cols.at(-1)!];
+    const ws = cols.map((i, k) => all[i]! + (stretch && k === cols.length - 1 ? Math.max(0, W - sum) : 0));
+    const tableW = ws.reduce((a, b) => a + b, 0);
     heading(w, split.length > 1 ? `${title} (part ${pi + 1} of ${split.length})` : title, 10, 2);
     w.text(split.length > 1 ? `${caption} This part: ${cols.map((i) => heads[i]).join(", ")}.` : caption, { size: 7.5, color: MUTED, gap: 4 });
     const headH = () => {
@@ -137,13 +139,13 @@ function drawTable(w: Writer, heads: string[], rows: string[][], numeric: boolea
       const h = headH();
       w.room(h + 14);
       let x = M;
-      d.rect(M, w.y, W, h).fillColor(BAND).fill();
+      d.rect(M, w.y, tableW, h).fillColor(BAND).fill();
       cols.forEach((i, k) => {
         d.font("Helvetica-Bold").fontSize(SIZE).fillColor(INK).text(heads[i]!, x + PAD, w.y + PAD, { width: ws[k]! - PAD * 2, align: numeric[i] ? "right" : "left" });
         x += ws[k]!;
       });
       w.y += h;
-      d.moveTo(M, w.y).lineTo(M + W, w.y).lineWidth(0.6).strokeColor(SOFT).stroke();
+      d.moveTo(M, w.y).lineTo(M + tableW, w.y).lineWidth(0.6).strokeColor(SOFT).stroke();
     };
     drawHead();
     if (!rows.length) {
@@ -163,7 +165,7 @@ function drawTable(w: Writer, heads: string[], rows: string[][], numeric: boolea
         x += ws[k]!;
       });
       w.y += h;
-      d.moveTo(M, w.y).lineTo(M + W, w.y).lineWidth(0.3).strokeColor(RULE).stroke();
+      d.moveTo(M, w.y).lineTo(M + tableW, w.y).lineWidth(0.3).strokeColor(RULE).stroke();
     }
     w.y += 12;
   });

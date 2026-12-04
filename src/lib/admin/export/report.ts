@@ -126,7 +126,8 @@ export const cellOf = (c: Cell | undefined, column: Column): TypedCell => (c !==
  */
 export function plainCell(c: TypedCell): string {
   const v = c.value;
-  if (v === null || v === undefined || v === "") return "n/a";
+  if (v === "") return "";
+  if (v === null || v === undefined) return "n/a";
   if (typeof v === "string") return c.format === "date" ? v.slice(0, 10) : v;
   if (!Number.isFinite(v)) return "n/a";
   switch (c.format) {

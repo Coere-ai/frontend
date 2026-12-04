@@ -133,7 +133,7 @@ export function analyticsTables(a: SiteAnalytics): ReportTable[] {
 
 // Users and organizations ------------------------------------------------------------------------
 
-export function usersTables(u: UsersPayload, planCounts: Record<string, number>): ReportTable[] {
+export function usersTables(u: UsersPayload, planCounts: Record<string, number>, from: string | null = null): ReportTable[] {
   return [
     headline("users", "Headline figures", [
       fig("Accounts", u.counts.accounts, "count"),
@@ -150,7 +150,7 @@ export function usersTables(u: UsersPayload, planCounts: Record<string, number>)
       ),
       period: "as of now",
     },
-    table("users", "Confirmed sign ups by day", [c("Day", "date"), c("Confirmed sign ups")], u.signups.map((d) => [d.date, d.count]), "Users sign ups by day"),
+    table("users", "Confirmed sign ups by day", [c("Day", "date"), c("Confirmed sign ups")], u.signups.filter((d) => !from || d.date >= from).map((d) => [d.date, d.count]), "Users sign ups by day"),
     table(
       "users",
       `Top accounts by AI spend, ${u.window === "30d" ? "last 30 days" : "all time"}`,
@@ -180,9 +180,9 @@ export function organizationsTables(o: OrgsPayload): ReportTable[] {
 }
 
 /** Counts only: how many joined each list, and by day. Never an address. */
-export function interestedTables(counts: Record<string, number>, byDay: Record<string, { date: string; count: number }[]>): ReportTable[] {
+export function interestedTables(counts: Record<string, number>, byDay: Record<string, { date: string; count: number }[]>, from: string | null = null): ReportTable[] {
   const lists = Object.keys(counts);
-  const days = [...new Set(lists.flatMap((l) => (byDay[l] ?? []).map((d) => d.date)))].sort();
+  const days = [...new Set(lists.flatMap((l) => (byDay[l] ?? []).map((d) => d.date)))].filter((d) => !from || d >= from).sort();
   const at = (l: string, d: string) => byDay[l]?.find((x) => x.date === d)?.count ?? 0;
   return [
     headline("interested", "Headline figures", lists.map((l) => fig(`${l[0]!.toUpperCase()}${l.slice(1)} list`, counts[l] ?? 0, "count", "People on the list"))),
