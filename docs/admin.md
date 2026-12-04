@@ -37,10 +37,19 @@ it, as web editors do with Cmd+S. Where a browser keeps a combination for
 itself all the same, the fallbacks are the single keys `/` and `a`, and
 the **Search** and **Assistant** buttons.
 
-By mouse, the sidebar's foot has **Search** and **Assistant**, then
-**Terminal**, **Security** and **Keys**, each with its key beside it,
-above Sign out. On a phone the top bar has Search, Ask (the assistant),
-Terminal and Security.
+By mouse, the sidebar's foot has **Search**, **Assistant**, **Terminal**,
+**Security**, **Keys** and **Sign out** as six even outlined buttons in two
+columns, each with its line icon on the left (a magnifier, a sparkle, a
+terminal prompt, a shield, a keyboard and the way out). Each button's
+tooltip names its shortcut, and its label names it for a screen reader. On
+a phone the top bar's second row has the section menu, then Search,
+Assistant, Terminal and Security as icon buttons with their names.
+
+The frame (the sidebar, the phone's top bar and the tools) is drawn once
+by the admin layout, not by each page, so moving between admin pages keeps
+the sidebar's scroll, the open assistant and every tool's state. On a
+fresh load the page's row is scrolled into view when it sits outside the
+sidebar's visible part.
 
 Every tool loads on first use (`next/dynamic`), so no admin page grows
 until a key opens one. Spotlight, the terminal, the quick security panel

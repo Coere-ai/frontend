@@ -52,6 +52,17 @@ here. Newest first.
 10. **`@anthropic-ai/sdk` 1.11.0, pinned,** the newest release at least two
     weeks old. It is the site's first use of the SDK; the extension's
     proxy keeps its own forwarding.
+11. **The admin frame moved into the admin layout.** Each page drew its
+    own frame, so every navigation remounted the sidebar and reset its
+    scroll. The layout now draws it when the admin is signed in; signing in
+    or out sets a cookie in a server action, which renders the layout
+    again. `AdminShell`, which the pages still wrap themselves in, now only
+    passes the page through, so a page from another branch never draws a
+    second frame.
+12. **The sidebar's foot is six even buttons in two columns** with line
+    icons and no key labels, the shortcut in each tooltip, and no divider
+    above them, as the owner asked.
+
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every
