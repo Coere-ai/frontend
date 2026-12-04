@@ -14,7 +14,7 @@ import type { AdminResult } from "@/lib/admin/action";
 import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { EmailPayload, EmailMessageRow } from "@/lib/admin/email";
 import type { GrowthPayload, ReferralsPage } from "@/lib/admin/growth";
-import type { InviteRow } from "@/lib/admin/invite-rows";
+import { claimedCell, type InviteRow } from "@/lib/admin/invite-rows";
 import type { InvitesPayload } from "@/lib/admin/invites";
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
 import type { RetentionPayload } from "@/lib/admin/retention";
@@ -440,6 +440,7 @@ async function invites(io: Io, p: Parsed): Promise<void> {
     { label: "ID", cell: (i) => String(i.id), right: true },
     { label: "NAME", cell: (i) => i.name, max: 24 },
     { label: "STATUS", cell: (i) => i.status },
+    { label: "CLAIMED", cell: (i) => claimedCell(i, dayOf), max: 34 },
     { label: "PLAN", cell: (i) => planWords(i), max: 34 },
     { label: "USES", cell: (i) => `${i.uses}/${i.maxUses}`, right: true },
     { label: "OPENS", cell: (i) => whole(i.opens), right: true },

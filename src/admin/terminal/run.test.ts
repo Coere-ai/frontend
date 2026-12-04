@@ -294,6 +294,20 @@ describe("reads", () => {
     assert.match(all, /Coere Premium, free for good/);
   });
 
+  test("the invite list shows who claimed each invite, or no", async () => {
+    const base = { uses: 0, maxUses: 1, opens: 1, planId: "premium", grantMonths: null, grantUntil: null, expiresAt: "2027-01-01T00:00:00Z", createdAt: "2026-12-01T00:00:00Z", code: "X", link: "" };
+    const invites = [
+      { ...base, id: 8, name: "Maya", status: "redeemed", uses: 1, redemptions: [{ userId: "u1", username: "maya", at: "2026-12-02T12:00:00Z", via: "sign_up" }] },
+      { ...base, id: 7, name: "Julie", status: "opened", redemptions: [] },
+    ];
+    const r = rig({ routes: { "/api/admin/custom": { invites, site: "", needsMigration: false } } });
+    await runLine(r.io, "invites");
+    const [head, , maya, julie] = r.printed[0].text.split("\n");
+    assert.match(head, /^ID\s+NAME\s+STATUS\s+CLAIMED\s+PLAN/);
+    assert.match(maya, /redeemed\s+maya 2026-12-0[23]\s+Coere Premium/);
+    assert.match(julie, /opened\s+no\s+Coere Premium/);
+  });
+
   test("ls and help need no server", async () => {
     const r = rig();
     await runLine(r.io, "ls");
