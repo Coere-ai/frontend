@@ -94,6 +94,12 @@ export interface World {
   inviteOnly: boolean;
   /** What growth_invite_status answers for a code; absent is no invite. */
   inviteStates: Map<string, string>;
+  /** An invite's uses and most uses, as growth_invites keeps them; a code here reads live until it is used up. */
+  inviteSeats: Map<string, { uses: number; max: number }>;
+  /** The uses sign ups hold while their account is made (growth_invite_holds): hold key to code. */
+  inviteHolds: Map<string, string>;
+  /** True before file 15 has section I: growth_invite_claim and its friends answer PGRST202. */
+  noInviteHolds: boolean;
   /** The request headers next/headers' headers() answers, for the server action. */
   head: Headers;
 }
@@ -127,6 +133,9 @@ export const world: World = {
   growthFails: 0,
   inviteOnly: false,
   inviteStates: new Map(),
+  inviteSeats: new Map(),
+  inviteHolds: new Map(),
+  noInviteHolds: false,
   head: new Headers({ "x-forwarded-for": "203.0.113.10" }),
 };
 
@@ -156,6 +165,9 @@ export function reset(): void {
   world.growthFails = 0;
   world.inviteOnly = false;
   world.inviteStates = new Map();
+  world.inviteSeats = new Map();
+  world.inviteHolds = new Map();
+  world.noInviteHolds = false;
   world.head = new Headers({ "x-forwarded-for": "203.0.113.10" });
 }
 
@@ -198,6 +210,37 @@ export function lastCode(to: string): string | null {
 
 const missing = { data: null, error: { code: "PGRST202" } };
 const ok = (data: unknown) => ({ data, error: null });
+
+/** Where an invite stands: its seats when the test set them, else what inviteStates says. */
+function inviteStatus(code: string): string | undefined {
+  const seats = world.inviteSeats.get(code);
+  if (seats) return seats.uses >= seats.max ? "used_up" : "live";
+  return world.inviteStates.get(code);
+}
+
+/** growth_redeem_invite's count: one more use while one is left. */
+function redeem(code: string): string {
+  const seats = world.inviteSeats.get(code);
+  if (!seats) return inviteStatus(code) === "live" || inviteStatus(code) === undefined ? "redeemed" : String(inviteStatus(code));
+  if (seats.uses >= seats.max) return "used_up";
+  seats.uses += 1;
+  return "redeemed";
+}
+
+function giveBack(hold: string): boolean {
+  const code = world.inviteHolds.get(hold);
+  if (code === undefined) return false;
+  world.inviteHolds.delete(hold);
+  const seats = world.inviteSeats.get(code);
+  if (seats) seats.uses = Math.max(0, seats.uses - 1);
+  return true;
+}
+
+function onSignUp(a: Record<string, unknown>) {
+  world.growthSignUps.push(a);
+  const invite = a.p_invite ? redeem(String(a.p_invite)) : null;
+  return ok({ source: invite === "redeemed" ? "invite" : a.p_referral ? "referral" : "organic", invite, referral: a.p_referral ? "pending" : null });
+}
 
 const rpcs: Record<string, (a: Record<string, unknown>) => unknown> = {
   auth_code_start(a) {
@@ -250,8 +293,35 @@ const rpcs: Record<string, (a: Record<string, unknown>) => unknown> = {
   growth_install_state: (a) => ok(world.installs.get(String(a.p_install)) ?? "unknown"),
   growth_code_kind: (a) => ok(world.codeKinds.get(String(a.p_code)) ?? "unknown"),
   growth_invite_status(a) {
-    const status = world.inviteStates.get(String(a.p_code));
+    const status = inviteStatus(String(a.p_code));
     return ok(status ? [{ id: 1, name: "Cara", status }] : []);
+  },
+  growth_invite_claim(a) {
+    if (world.noInviteHolds) return missing;
+    const code = String(a.p_code);
+    const hold = String(a.p_hold);
+    if (world.inviteHolds.get(hold) === code) return ok("claimed");
+    const status = inviteStatus(code);
+    if (status !== "live") return ok(status ?? "unknown");
+    const seats = world.inviteSeats.get(code);
+    if (seats) seats.uses += 1;
+    world.inviteHolds.set(hold, code);
+    return ok("claimed");
+  },
+  growth_invite_release(a) {
+    if (world.noInviteHolds) return missing;
+    return ok(giveBack(String(a.p_hold)));
+  },
+  growth_sign_up_settle(a) {
+    if (world.noInviteHolds) return missing;
+    if (world.growthFails > 0) {
+      world.growthFails -= 1;
+      return { data: null, error: { code: "57014" } };
+    }
+    giveBack(String(a.p_hold));
+    const rest = { ...a };
+    delete rest.p_hold;
+    return onSignUp(rest);
   },
   growth_event(a) {
     world.growthEvents.push({ kind: String(a.p_kind), reason: (a.p_reason as string | null) ?? null });
@@ -262,8 +332,7 @@ const rpcs: Record<string, (a: Record<string, unknown>) => unknown> = {
       world.growthFails -= 1;
       return { data: null, error: { code: "57014" } };
     }
-    world.growthSignUps.push(a);
-    return ok({ source: a.p_invite ? "invite" : a.p_referral ? "referral" : "organic", invite: a.p_invite ? "redeemed" : null, referral: a.p_referral ? "pending" : null });
+    return onSignUp(a);
   },
   device_sign_up_taken: (a) => ok(world.deviceSignUps.has(String(a.p_device_key))),
   device_sign_up_claim(a) {

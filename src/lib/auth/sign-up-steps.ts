@@ -1,5 +1,7 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { newPasswordProblem } from "@/lib/account/password-change";
 import { shareUsageAtSignUp } from "@/lib/account/usage-choice";
 import { siteConfig } from "@/lib/site";
@@ -13,7 +15,7 @@ import { clearGrowth, readGrowth } from "@/lib/growth/cookie";
 import { codeKind, installState, inviteState, noteGrowthEvent } from "@/lib/growth/growth-db";
 import { INVITE_ONLY, inviteLockAnswer } from "@/lib/growth/invite-lock";
 import { inviteLockOn } from "@/lib/growth/invite-lock-store";
-import { applyGrowth } from "@/lib/growth/redeem";
+import { applyGrowth, claimInvite, releaseInvite } from "@/lib/growth/redeem";
 import { resolveInstall } from "@/lib/growth/sign-up-gate";
 import type { Utm } from "@/lib/growth/utm";
 
@@ -188,7 +190,8 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
 
     // Invite only again, right before the account is made: the switch may
     // have been turned on, or the invite used up, since the code was sent.
-    if (await inviteLockOn()) {
+    const locked = await inviteLockOn();
+    if (locked) {
       const lock = inviteLockAnswer({ locked: true, invite: await inviteState(pending.invite ?? null), referral: pending.ref ?? null });
       if (!lock.ok) {
         await clearPending();
@@ -210,15 +213,37 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
       await clearPending();
       return { ...base, step: "form", sentTo: null, error: await refuseGate({ ok: false, reason: "address_day" }, deviceId, headers) };
     }
+    // While invite only is on, the invite's use is taken now, before the
+    // account is made, in one conditional step in the database: of sign ups
+    // sharing a one use link, exactly one gets it. The rest are refused here
+    // and no account is made for them. The use goes back if the account is
+    // not made, and the redeem below turns it into the redemption.
+    let hold: string | null = null;
+    if (locked && pending.invite) {
+      const key = randomUUID();
+      const claim = await claimInvite(pending.invite, key);
+      if (claim === "claimed") hold = key;
+      else if (claim !== "missing") {
+        // Before file 15 has its section I ("missing"), the redeem after the account is made decides instead.
+        await releaseSignUp(gateDeps, addressOf(headers));
+        await clearPending();
+        return { ...base, step: "form", sentTo: null, error: claim === "error" ? UNAVAILABLE : INVITE_ONLY };
+      }
+    }
+    const giveBack = async () => {
+      if (hold) await releaseInvite(hold);
+    };
     let made: Awaited<ReturnType<typeof createAccount>>;
     try {
       made = await createAccount(pending.username, pending.email, pending.password, { shareUsage: pending.shareUsage });
     } catch (error) {
       await releaseSignUp(gateDeps, addressOf(headers));
+      await giveBack();
       throw error;
     }
     if (!made.ok) {
       await releaseSignUp(gateDeps, addressOf(headers));
+      await giveBack();
       await clearPending();
       if (made.reason === "taken") return { ...base, step: "form", sentTo: null, errors: { username: "That username is taken." } };
       if (made.reason === "email_taken") return { ...base, step: "form", sentTo: null, errors: { email: "That email already has an account. Sign in instead." } };
@@ -229,12 +254,27 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
     if (!claimed) {
       await removeAccount(made.userId);
       await releaseSignUp(gateDeps, addressOf(headers));
+      await giveBack();
       await clearPending();
       return { ...base, step: "form", sentTo: null, error: gateRefusal({ ok: false, reason: "device" }, deviceId) };
     }
+    // The install, invite and referral, before the browser is signed in.
+    // With invite only off it never stops the sign up.
+    const outcome = await applyGrowth(made.userId, { installId: pending.installId ?? null, invite: pending.invite ?? null, ref: pending.ref ?? null, utm: pending.utm ?? null, hold }, deviceId, headers);
+    // With invite only on, an account stands only with its invite redeemed.
+    // The hold makes that the normal case; this catches the rest: the
+    // invite revoked or expired in the seconds since the claim, the redeem
+    // failing twice, or a database without the hold functions yet, where
+    // two sign ups on one use can both reach here and the second finds it
+    // used up. The new account goes, as when the device claim fails.
+    if (locked && pending.invite && outcome?.invite !== "redeemed") {
+      await removeAccount(made.userId);
+      await releaseSignUp(gateDeps, addressOf(headers));
+      await giveBack();
+      await clearPending();
+      return { ...base, step: "form", sentTo: null, error: outcome ? INVITE_ONLY : UNAVAILABLE };
+    }
     await logSecurityEvent("sign_up", { userId: made.userId, headers, route: ROUTE });
-    // The install, invite and referral, before the browser is signed in. It never stops the sign up.
-    await applyGrowth(made.userId, { installId: pending.installId ?? null, invite: pending.invite ?? null, ref: pending.ref ?? null, utm: pending.utm ?? null }, deviceId, headers);
     if (pending.invite || pending.ref) await clearGrowth().catch(() => undefined);
     await trustDevice(made.userId, deviceId as string);
     await clearPending();

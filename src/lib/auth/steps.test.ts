@@ -384,6 +384,80 @@ describe("sign up: invite only", () => {
     assert.deepEqual(world.made, []);
   });
 
+  /** Starts a sign up with the invite typed, in a browser of its own, ready for its code. */
+  async function startIn(n: number): Promise<{ jar: Map<string, string>; state: SignUpState; email: string }> {
+    const { startSignUp } = await signUpSteps;
+    const jar = new Map<string, string>();
+    const email = `p${n}@fernhill.co`;
+    const state = await inBrowser(jar, () =>
+      startSignUp(signUpState("/"), form({ username: `person${n}`, email, password: "green paper kite", confirm: "green paper kite", installId: freshInstallId(), growthCode: INVITE }), from(HOME)),
+    );
+    assert.equal(state.step, "code", state.error ?? "");
+    return { jar, state, email };
+  }
+
+  it("two people finishing at once on a one use invite make exactly one account", async () => {
+    world.inviteOnly = true;
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteSeats.set(INVITE, { uses: 0, max: 1 });
+    const both = [await startIn(1), await startIn(2)];
+    const { finishSignUp } = await signUpSteps;
+    const answers = await Promise.all(both.map((b) => inBrowser(b.jar, () => finishSignUp(b.state, form({ code: lastCode(b.email) ?? "" }), from(HOME)))));
+    assert.equal(world.made.length, 1, `${world.made.length} accounts were made`);
+    assert.equal(answers.filter((a) => a === null).length, 1, "one is signed in");
+    assert.ok(answers.some((a) => a?.error === "Coere is invite only for now. Ask for an invite."), "the other is told the invite is gone");
+    assert.deepEqual(world.inviteSeats.get(INVITE), { uses: 1, max: 1 }, "the invite counts one use");
+    assert.equal(world.inviteHolds.size, 0, "no use is left held");
+  });
+
+  it("a held use goes back when the account cannot be made", async () => {
+    world.inviteOnly = true;
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteSeats.set(INVITE, { uses: 0, max: 1 });
+    const one = await startIn(1);
+    // Someone took the username between the email and the code.
+    world.accounts.push({ id: "00000000-0000-4000-8000-0000000000c9", email: "other@fernhill.co", username: "person1", password: "x" });
+    const { finishSignUp } = await signUpSteps;
+    const after = await inBrowser(one.jar, () => finishSignUp(one.state, form({ code: lastCode(one.email) ?? "" }), from(HOME)));
+    assert.equal(after?.errors.username, "That username is taken.");
+    assert.deepEqual(world.inviteSeats.get(INVITE), { uses: 0, max: 1 }, "the use is back");
+    assert.equal(world.inviteHolds.size, 0);
+  });
+
+  it("before the hold functions exist, a redeem that finds the invite used up removes the new account", async () => {
+    world.inviteOnly = true;
+    world.noInviteHolds = true;
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteSeats.set(INVITE, { uses: 0, max: 1 });
+    const both = [await startIn(1), await startIn(2)];
+    const { finishSignUp } = await signUpSteps;
+    const answers = await Promise.all(both.map((b) => inBrowser(b.jar, () => finishSignUp(b.state, form({ code: lastCode(b.email) ?? "" }), from(HOME)))));
+    assert.equal(world.made.length, 1, `${world.made.length} accounts stand`);
+    assert.equal(answers.filter((a) => a === null).length, 1);
+    assert.ok(answers.some((a) => a?.error === "Coere is invite only for now. Ask for an invite."));
+  });
+
+  it("with the lock on, a redeem that fails for good removes the new account and gives the use back", async () => {
+    world.inviteOnly = true;
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteSeats.set(INVITE, { uses: 0, max: 1 });
+    world.growthFails = 2;
+    const one = await startIn(1);
+    const { finishSignUp } = await signUpSteps;
+    const quiet = console.error;
+    console.error = () => undefined;
+    let after: SignUpState | null;
+    try {
+      after = await inBrowser(one.jar, () => finishSignUp(one.state, form({ code: lastCode(one.email) ?? "" }), from(HOME)));
+    } finally {
+      console.error = quiet;
+    }
+    assert.notEqual(after, null);
+    assert.deepEqual(world.made, [], "no account stands without its invite");
+    assert.deepEqual(world.signedIn, []);
+    assert.deepEqual(world.inviteSeats.get(INVITE), { uses: 0, max: 1 });
+  });
+
   it("the server action itself refuses, with no page in front of it", async () => {
     world.inviteOnly = true;
     const { signUp } = await import("../../app/[lang]/(site)/sign-up/actions");
