@@ -72,17 +72,20 @@ export function MultiLineChart({
 
   const n = labels.length;
   const w = width || 680;
-  const padLeft = 46;
+  const allMoney = series.length > 0 && series.every((s) => s.format);
+  // One scale for every series, the axis spans the max value across all of them,
+  // rounded up so each tick is a round number (whole for counts, cents for money).
+  const max = niceScale(Math.max(0, ...series.flatMap((s) => s.values)), { whole: !allMoney }).top;
+  const moneyFmt = allMoney ? series[0]!.format : undefined;
+  const axisFmt = (v: number) => (moneyFmt ? moneyFmt(v) : fmtCompact(v));
+  // Room for the widest axis label ("$200.00" in the 10px mono), never less than before.
+  const padLeft = Math.max(46, Math.ceil(axisFmt(max).length * 6.2) + 8);
   const padRight = 14;
   const padTop = switchable ? 20 : 14;
   const padBottom = 26;
   const innerW = Math.max(1, w - padLeft - padRight);
   const innerH = Math.max(1, height - padTop - padBottom);
 
-  const allMoney = series.length > 0 && series.every((s) => s.format);
-  // One scale for every series, the axis spans the max value across all of them,
-  // rounded up so each tick is a round number (whole for counts, cents for money).
-  const max = niceScale(Math.max(0, ...series.flatMap((s) => s.values)), { whole: !allMoney }).top;
   const baseY = padTop + innerH;
 
   const slot = innerW / Math.max(1, n);
@@ -105,8 +108,6 @@ export function MultiLineChart({
   const k = Math.max(1, series.length);
   const barW = Math.max(1, groupW / k);
 
-  const moneyFmt = allMoney ? series[0]!.format : undefined;
-  const axisFmt = (v: number) => (moneyFmt ? moneyFmt(v) : fmtCompact(v));
   const yTicks = [0, 0.25, 0.5, 0.75, 1];
 
   const tickText = (i: number) => ticks?.[i] ?? labels[i] ?? "";
