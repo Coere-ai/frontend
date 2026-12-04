@@ -9163,3 +9163,41 @@ notify pgrst, 'reload schema';
 -- ===========================================================================
 -- END migration 20261211000000_admin_round
 -- ===========================================================================
+
+
+-- ===========================================================================
+-- BEGIN migration 20261212000000_dev_round (dev round)
+-- The same statements as migrations/20261212000000_dev_round.sql, one
+-- marked section for each part of the dev round. Section V: developer
+-- accounts. profiles.developer, written only by the server, and the
+-- security kind the admin's change writes.
+-- ===========================================================================
+
+-- ===========================================================================
+-- V. Developer accounts
+-- ===========================================================================
+
+-- V1. The flag. GET /api/v1/account answers it as `developer`, and the
+-- extension shows its developer views only while it is true. No grant to
+-- authenticated: the column grants on profiles name the columns a person
+-- may read and the one they may change (display_name), so this one stays
+-- with the server's secret key.
+alter table public.profiles add column if not exists developer boolean not null default false;
+
+-- V2. The admin's switch on a user's page and the terminal's `dev on` and
+-- `dev off` write one row each, naming the account, with the reason
+-- "on" or "off".
+insert into public.security_event_kinds (kind, suspicious) values
+  ('admin_set_developer', false)
+on conflict (kind) do update set suspicious = excluded.suspicious;
+
+-- ===========================================================================
+-- END of section V
+-- ===========================================================================
+
+
+notify pgrst, 'reload schema';
+
+-- ===========================================================================
+-- END migration 20261212000000_dev_round
+-- ===========================================================================
