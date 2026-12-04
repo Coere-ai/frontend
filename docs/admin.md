@@ -471,8 +471,9 @@ An act tool changes nothing. The route works out exactly what would happen
 (for a delete, from the deletion preview; for a block, the parsed address
 and its length) and stops the turn with a proposal. The sidebar shows it
 as a card with the account's username, the address or the invite, every
-effect, and Allow and Deny. A delete asks the admin to type the account's
-username first, as the account page does; the assistant never fills it in.
+effect, and Allow and Deny. For a delete, Allow is the confirm, as the
+plain yes is on the account page (section 5); the assistant never presses
+it.
 
 Only Allow runs the change, and it runs the panel's own server action from
 the browser with the admin's session (`run-approved.ts`): `deleteAccount`,

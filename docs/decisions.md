@@ -74,9 +74,9 @@ here. Newest first.
    runner would not.
 6. **Act tools only propose.** The model's call becomes a card with exactly
    what will happen; only the admin's Allow runs the panel's own server
-   action, from the browser with the admin's session. A delete also asks
-   the admin to type the username, as docs/admin.md 5.1 asks. One card per
-   change, and Deny tells the model it was refused.
+   action, from the browser with the admin's session. For a delete, Allow
+   is the confirm, as the plain yes is everywhere else (docs/admin.md 5).
+   One card per change, and Deny tells the model it was refused.
 7. **The conversation lives in the browser's memory only,** posted whole
    each turn, so the server keeps nothing. Thinking blocks go back as the
    API sent them. The route checks the shape and size of what it is sent.
