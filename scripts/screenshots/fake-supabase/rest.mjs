@@ -112,7 +112,8 @@ export async function createRest(db) {
       source = null;
     } else if (method === "POST") {
       const rows = Array.isArray(body) ? body : [body];
-      const keys = url.searchParams.get("columns")?.split(",") ?? [...new Set(rows.flatMap((r) => Object.keys(r)))];
+      // supabase-js names the columns of a many row insert as "a","b", quoted, as PostgREST takes them.
+      const keys = url.searchParams.get("columns")?.split(",").map((c) => c.trim().replace(/^"(.*)"$/, "$1")) ?? [...new Set(rows.flatMap((r) => Object.keys(r)))];
       params.push(JSON.stringify(rows));
       const cols = keys.map(ident).join(", ");
       let conflict = "";
