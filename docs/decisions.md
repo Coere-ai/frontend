@@ -4,6 +4,59 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: /connect connects with no press when Coere vouches for it
+
+The owner: "this step can be skipped, there is no need for the user to
+press connect when obviously that is the goal."
+
+1. **Why the press existed.** coere-v2's decision of 2026-11-03: "The
+   person presses Connect on the site before a code is made, and the site
+   only hands codes to extension ids it lists, so a link made by someone
+   else cannot tie their extension to this account." The page's line said
+   so too: "Only connect if you opened this page from Coere." The press
+   was the only thing telling a link from Coere apart from a link from
+   anyone else.
+2. **Coere now tells them apart, with no extension change.** The page asks
+   `coere.connect` with an empty code and the address's state. The
+   extension checks the state against its one pending request before it
+   reads the code, so `exchange` means "this is my request, still
+   waiting" and `state` means it is not; the empty code makes no trade.
+   `coere.hello` says which account Coere uses. Both answers come within
+   4 seconds or the page shows the button with "Coere did not answer in
+   time."
+3. **The rule** (`src/lib/connect/auto.ts`, `decide`): connect with no
+   press only for Coere's own waiting request, when Coere is signed out or
+   already uses this account, or the person signed in or made the account
+   on the way here. Everything else keeps today's button and warning. A
+   probe that answers anything but the exact `exchange` answer is not
+   Coere's request. `docs/security.md` 13 says why this opens no hole.
+4. **Signed in on the way here is a cookie, not a query part.** The sign
+   in and sign up actions set `coere_connect` (HttpOnly, 15 minutes) to
+   the state of a `/connect` `next`, so a link cannot claim it. It only
+   matters when Coere names another account; Coere's own answer is needed
+   in every case.
+5. **At most one try without a press per request and tab.** The page
+   writes the request's state to `coere.connect.auto` in session storage
+   before it tries, and a reload that finds it shows the button. A reload
+   after success finds Coere no longer holds the request and already uses
+   this account, and says Coere is connected. A browser that keeps no
+   session storage gets the button.
+6. **The server action is unchanged** apart from clearing the cookie: the
+   page calls the same `connectExtension` a press calls, with every check.
+7. **A signed out `/connect` goes to sign up, with or without `i`**
+   (the coordinator, for the owner's first run flow). Sign in is the
+   page's "Already have an account? Sign in" link, which keeps `next`. A
+   browser whose device cookie already made an account still goes to sign
+   in, since sign up would refuse it. Without `i`, sign up's install gate
+   finds the id through `coere.hello` as before.
+8. **The connected state is short and needs the tab to stay for nothing**:
+   "Coere is connected. Your setup opens in Coere." The extension may open
+   its onboarding and close the connect tab as soon as it answers.
+9. **The extension's tests are not touched.** Its fake site e2e drives its
+   own fake connect page, not this one, so nothing there expects or
+   misses the press. The contract it must keep is in `docs/accounts.md`
+   4, step 4.
+
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every

@@ -606,3 +606,53 @@ one /24 is a likely false block; admins restore it.
 Admin writes on `/admin/custom` and the referral review go through
 `adminAction` (`admin_action.ip`).
 
+
+## 13. Connect with no press (2026-12-04)
+
+`/connect` used to make a connect code only after the person pressed
+Connect Coere, so a link someone else made could not connect this
+browser's Coere by itself (`docs/accounts.md` 4, step 4). It now connects
+by itself only when Coere in this browser vouches for the request, and
+keeps the press for everything else.
+
+**The rule.** The page sends Coere two messages through the bridge it
+already had, and waits at most 4 seconds: `coere.hello`, and a probe,
+`coere.connect` with an empty code and the address's `state`. It connects
+with no press only when all of these hold:
+
+- the probe answered exactly `{ ok: false, reason: 'exchange' }`, which
+  the extension gives only when the state matches its one pending, fresh
+  request (it checks the state before the code, and an empty code makes
+  no trade);
+- Coere is signed out or already uses this account, or the `coere_connect`
+  cookie holds this state because the person signed in or made the
+  account on the way here;
+- this tab has not already connected this request on its own
+  (`coere.connect.auto` in session storage, written before the try; a
+  browser that keeps none gets the button).
+
+**Why it opens no hole.** The state is 16 random bytes that only this
+browser's Coere holds, in `chrome.storage.session`, where pages and
+content scripts cannot read it. A link from anyone else carries a state
+Coere does not hold, so the probe answers `state`, the page shows the
+button and the warning, and nothing is made. A forged or replayed probe
+answer gains nothing either: the real `coere.connect` is checked by Coere
+against the same state before any trade, the code is bound to the
+address's PKCE challenge, which only Coere's verifier meets, and the code
+never leaves the page. The connect action runs every check it ran after
+a press: the session, the address, the extension id list, the per account
+code limit. If a later extension ever answered the probe differently, the
+page falls back to the button, or at worst sends a code Coere then
+refuses.
+
+**What still needs the press.** A link Coere did not open, a request Coere
+no longer holds, Coere signed in as another account (unless the person
+just signed in for this request), a reload after an unfinished try, a
+browser with no bridge, and no answer in 4 seconds, which also says
+"Coere did not answer in time."
+
+**The cookie.** `coere_connect` is HttpOnly, SameSite=Lax, Secure in
+production and 15 minutes, set only by the sign in and sign up actions
+when their `next` is a `/connect` address, and cleared once a code is
+made. A page script can neither set nor read it. It holds the request's
+state and nothing about the person.
