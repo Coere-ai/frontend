@@ -43,20 +43,50 @@ export function Kpi({
   const color = tone === "up" ? "var(--color-positive)" : tone === "down" ? "var(--color-negative)" : "var(--color-muted)";
   const anchor = id ?? anchorId("tile", label);
   const found = useDefinition(anchor);
+  // A tile shows its figure and, when there is one, its change. A plain note
+  // waits in the label's popover with the definition, so no tile carries a
+  // line of small print under its number.
+  const words = [def ?? found, line].filter(Boolean).join("\n\n") || undefined;
   return (
-    <div id={anchor} className={`admin-anchor rounded-2xl border p-5 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <div className="text-[13px] text-[color:var(--color-muted)]">
-        <MetricLabel label={label} def={def ?? found} />
+    <div id={anchor} className={`admin-anchor rounded-xl border px-4 py-4 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <div className="truncate text-[13px] text-[color:var(--color-muted)]">
+        <MetricLabel label={label} def={words} />
       </div>
-      <div className="mt-3 text-[28px] leading-none font-medium text-[color:var(--color-ink)] tabular-nums">{value}</div>
+      <div className="mt-2 text-[26px] leading-none font-medium text-[color:var(--color-ink)] tabular-nums">{value}</div>
       {change || against ? (
-        <div className="mt-3 font-mono text-[12px] tabular-nums">
+        <div className="mt-2 truncate text-[12px] tabular-nums">
           {change ? <span style={{ color }}>{change}</span> : null}
           {against ? <span className="text-[color:var(--color-muted-soft)]">{change ? " " : ""}{against}</span> : null}
         </div>
-      ) : line ? (
-        <div className="mt-3 text-[12px] text-[color:var(--color-muted-soft)]">{line}</div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Figures without a box each: a label over a value, in a quiet grid. For
+ * the secondary figures a page keeps one click away or below its tiles.
+ */
+export function StatList({ items, columns = 5 }: { items: { label: string; value: string; id?: string; line?: string }[]; columns?: 4 | 5 }) {
+  return (
+    <dl className={`grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 ${columns === 4 ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}>
+      {items.map((i) => (
+        <StatItem key={i.label} {...i} />
+      ))}
+    </dl>
+  );
+}
+
+function StatItem({ label, value, id, line }: { label: string; value: string; id?: string; line?: string }) {
+  const anchor = id ?? anchorId("tile", label);
+  const found = useDefinition(anchor);
+  const words = [found, line].filter(Boolean).join("\n\n") || undefined;
+  return (
+    <div id={anchor} className="admin-anchor min-w-0">
+      <dt className="truncate text-[13px] text-[color:var(--color-muted)]">
+        <MetricLabel label={label} def={words} />
+      </dt>
+      <dd className="mt-1 text-[18px] font-medium text-[color:var(--color-ink)] tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -64,7 +94,7 @@ export function Kpi({
 /** The card every chart sits in. */
 export function Framed({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border px-4 py-3" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <div className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       {children}
     </div>
   );
@@ -77,7 +107,7 @@ export function Section({ title, children, control, id, def }: { title: string; 
   return (
     <section id={anchor} className="admin-anchor">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">
+        <h3 className="text-[14px] font-medium text-[color:var(--color-ink)]">
           <MetricLabel label={title} def={def ?? found} />
         </h3>
         {/* Kept to the width of the screen, so a long switch scrolls inside itself on a phone. */}
@@ -121,34 +151,41 @@ export function Segmented({ value, onChange, options }: { value: string; onChang
 }
 
 /** The head cell look every admin table shares. */
-export const headCellClass = "px-3 py-2.5 text-[12px] font-normal text-[color:var(--color-muted)]";
+export const headCellClass = "px-4 py-2.5 text-[12px] font-normal text-[color:var(--color-muted)]";
+
+/** The body cell every admin table shares: one line, a generous height. */
+export const bodyCellClass = "px-4 py-3";
 
 /** A plain table, first column left, numbers right. `onRowClick` makes each
  *  row a way into something (the page table uses it to pick a page).
- *  `nowrap` keeps each cell on one line, so a wide table scrolls sideways
- *  on a phone rather than break its figures over lines. */
+ *  Each cell stays on one line (`nowrap`, on unless turned off), so a wide
+ *  table scrolls sideways inside its box on a phone rather than break its
+ *  figures and dates over lines. */
 export function Table({
   head,
   rows,
   empty,
   onRowClick,
-  nowrap = false,
+  nowrap = true,
+  left = 1,
 }: {
   head: string[];
   rows: React.ReactNode[][];
   empty: string;
   onRowClick?: (index: number) => void;
   nowrap?: boolean;
+  /** How many columns from the start hold words and sit left; the rest are figures, right. */
+  left?: number;
 }) {
   if (!rows.length) return <EmptyCard>{empty}</EmptyCard>;
   return (
     // Scrolls sideways rather than cut a wide table's last columns off.
-    <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <table className="w-full text-[13px]">
         <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={`${h}-${i}`} className={`${headCellClass} ${i === 0 ? "text-left" : "text-right"} ${nowrap ? "whitespace-nowrap" : ""}`}>
+              <th key={`${h}-${i}`} className={`${headCellClass} ${i < left ? "text-left" : "text-right"} ${nowrap ? "whitespace-nowrap" : ""}`}>
                 {h}
               </th>
             ))}
@@ -161,9 +198,20 @@ export function Table({
               className={`border-t ${onRowClick ? "cursor-pointer transition-colors hover:bg-[color:var(--color-canvas-soft)]" : ""}`}
               style={{ borderColor: "var(--color-rule-subtle)" }}
               onClick={onRowClick ? () => onRowClick(ri) : undefined}
+              // A row that opens something is reachable from the keyboard too.
+              tabIndex={onRowClick ? 0 : undefined}
+              onKeyDown={
+                onRowClick
+                  ? (e) => {
+                      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                      e.preventDefault();
+                      onRowClick(ri);
+                    }
+                  : undefined
+              }
             >
               {r.map((cell, ci) => (
-                <td key={ci} className={`px-3 py-2.5 ${ci === 0 ? "text-left" : "text-right tabular-nums"} ${nowrap ? "whitespace-nowrap" : ""}`} style={{ color: "var(--color-ink)" }}>
+                <td key={ci} className={`${bodyCellClass} ${ci < left ? "text-left" : "text-right tabular-nums"} ${nowrap ? "whitespace-nowrap" : ""}`} style={{ color: "var(--color-ink)" }}>
                   {cell}
                 </td>
               ))}
@@ -175,10 +223,10 @@ export function Table({
   );
 }
 
-/** The bordered note shown where a chart or table has nothing to draw yet. */
+/** The one empty state every page shares: a quiet centred line in a hairline box. */
 export function EmptyCard({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border p-5 text-[13px]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)", color: "var(--color-muted)" }}>
+    <div className="rounded-xl border px-4 py-8 text-center text-[13px]" style={{ borderColor: "var(--color-border)", color: "var(--color-muted)" }}>
       {children}
     </div>
   );

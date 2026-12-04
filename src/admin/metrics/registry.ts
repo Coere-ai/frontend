@@ -117,7 +117,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   chart("statistics", "Peak times", "An average hour over the range in the chosen zone. An account counts once in each hour it was active.", { keywords: ["busy hours", "heat"] }),
   chart("statistics", "What moved where", "Chats saved from each AI and memory sent into each AI.", { keywords: ["ai breakdown", "chatgpt", "claude", "gemini"] }),
   chart("statistics", "Trends by day", "One line by day for a picked figure over the range.", { keywords: ["trend", "line chart"] }),
-  section("statistics", "Download CSV", "The page's aggregates as files to save, never a row per person.", { keywords: ["export", "csv", "download"] }),
+  section("statistics", "Download CSV", "The page's aggregates as files to save, never a row per person. They sit in the Export menu.", { keywords: ["export", "csv", "download"], anchor: "export-menu", id: "statistics.section-download-csv" }),
   section("statistics", "What the product holds", "Memories, chats and storage held now, and lifetime flows.", { keywords: ["holdings", "lifetime"] }),
   tile("statistics", "Organizations", "Organizations that exist now.", { keywords: ["orgs", "teams"], value: v("statistics", "totals.organizations", "count") }),
   tile("statistics", "Memories", "Memories the product holds now, across every backup.", { value: v("statistics", "totals.memories", "count") }),

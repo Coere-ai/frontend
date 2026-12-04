@@ -21,8 +21,8 @@ function files(dir: string): string[] {
 /** Every string the admin pages and the shared panel parts could build an anchor from. */
 const SOURCE = [...files(join(ROOT, "admin")), ...files(join(ROOT, "stats", "panel"))].map((f) => readFileSync(f, "utf8")).join("\n");
 const QUOTED = new Set([...SOURCE.matchAll(/"([^"\n]{1,120})"/g)].map((m) => m[1]!));
-/** Templates given as a label, a title or an id, the only places an anchor is built from. */
-const TEMPLATES = [...SOURCE.matchAll(/\b(?:label|title|id)=\{`([^`\n]{1,160})`\}/g)].map((m) => m[1]!).filter((t) => t.includes("${"));
+/** Templates given as a label, a title or an id (a prop, or a field of a StatList item), the only places an anchor is built from. */
+const TEMPLATES = [...SOURCE.matchAll(/\b(?:label|title|id)(?:=\{|: )`([^`\n]{1,160})`/g)].map((m) => m[1]!).filter((t) => t.includes("${"));
 
 /** A template as a pattern: its fixed words slugged, each ${...} anything. */
 function templatePattern(t: string, prefix: string): RegExp | null {

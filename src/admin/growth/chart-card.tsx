@@ -9,6 +9,7 @@ import { bucketLabel, bucketTick } from "@/lib/admin/growth-view";
 import { compact } from "@/lib/dashboard/format";
 import type { ChartType } from "@/stats/charts/chart-type-toggle";
 import { MultiLineChart } from "@/stats/charts/multi-line-chart";
+import { MoreMenu, type MenuItem } from "@/stats/panel/parts";
 import { EmptyCard, Framed, Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { SERIES_COLORS } from "../day-chart";
@@ -60,15 +61,11 @@ export interface TableView {
   rows: ReactNode[][];
 }
 
-const VIEWS = [
-  { value: "chart", label: "Chart" },
-  { value: "table", label: "Table" },
-];
-
 /**
- * A titled chart with a Chart or Table switch, an optional CSV link and a
- * summary line under it, so no figure is told by the chart alone. With
- * `empty` set the card says that in place of the chart.
+ * A titled chart with a summary line under it, so no figure is told by the
+ * chart alone. Its table view and its CSV wait in one "..." menu beside the
+ * title, so a chart carries one quiet control, not three. With `empty` set
+ * the card says that in place of the chart.
  */
 export function ChartCard({
   title,
@@ -95,6 +92,10 @@ export function ChartCard({
 }) {
   const [view, setView] = useState("chart");
   const showTable = !empty && table && view === "table";
+  const items: MenuItem[] = [
+    ...(table ? [{ label: view === "table" ? "Show the chart" : "Show as a table", onSelect: () => setView(view === "table" ? "chart" : "table") }] : []),
+    ...(csv ? [{ label: "Download CSV", href: csv, download: true }] : []),
+  ];
   return (
     <Section
       title={title}
@@ -104,12 +105,7 @@ export function ChartCard({
         empty ? undefined : (
           <div className="flex flex-wrap items-center gap-2">
             {extra}
-            {table ? (
-              <div role="group" aria-label={`${title}: chart or table`}>
-                <Segmented value={view} onChange={setView} options={VIEWS} />
-              </div>
-            ) : null}
-            {csv ? <CsvLink href={csv} /> : null}
+            {items.length ? <MoreMenu label={`${title}: more`} items={items} /> : null}
           </div>
         )
       }
@@ -117,7 +113,7 @@ export function ChartCard({
       {empty ? (
         <EmptyCard>{empty}</EmptyCard>
       ) : showTable ? (
-        <div className="max-h-[440px] overflow-y-auto rounded-2xl">
+        <div className="max-h-[440px] overflow-y-auto rounded-xl">
           <Table head={table.head} rows={table.rows} empty="Nothing in this range." nowrap />
         </div>
       ) : (
