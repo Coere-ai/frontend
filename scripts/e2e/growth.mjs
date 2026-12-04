@@ -6,8 +6,11 @@
 // with the email code from the local sink, and checks the invite gave Coere
 // Premium with its raised ceiling. The new account also came through Maya
 // Collins's referral link: a device and a finished first build qualify it,
-// and Maya's Refer a friend shows the $5. Last, the goodbye page records a
-// removal and its reason. With --shots it takes the pictures of the welcome
+// and Maya's Refer a friend shows the $5. On the way, the sign up gate
+// meets a stale id and a removed install's id (a clear line, never a
+// reload loop), takes the id an installed Coere names once, and a malformed
+// /r/ link goes home. Last, the goodbye page records a removal and its
+// reason. With --shots it takes the pictures of the welcome
 // page, the goodbye page, the sign up gate, Refer a friend and Custom, at
 // 1440 and 390 wide. No code or link is readable in any picture.
 //
@@ -63,9 +66,9 @@ const step = async (name, fn) => {
   console.log(`ok ${results.length} ${name} (${Date.now() - started} ms)`);
 };
 
-/** A fresh install id: a UUIDv7 made now, as the v4 extension makes one. */
-function installId() {
-  const hex = Date.now().toString(16).padStart(12, "0");
+/** A fresh install id: a UUIDv7 made now (or at `at`), as the v4 extension makes one. */
+function installId(at = Date.now()) {
+  const hex = at.toString(16).padStart(12, "0");
   const r = randomBytes(10).toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7${r.slice(0, 3)}-${"89ab"[parseInt(r[3], 16) % 4]}${r.slice(4, 7)}-${r.slice(7, 19)}`;
 }
@@ -87,7 +90,10 @@ async function openTo(page, url, what) {
   for (let tries = 0; ; tries++) {
     // The same address with only a #part changed would not load the page again.
     if (page.url().split("#")[0] === url.split("#")[0]) await page.goto("about:blank");
-    await page.goto(url);
+    // A load next dev starts on its own (after it compiled something) aborts this one; the page is opened again below.
+    await page.goto(url).catch((error) => {
+      if (!/ERR_ABORTED|frame was detached/.test(error.message)) throw error;
+    });
     await page.waitForLoadState("networkidle").catch(() => {});
     try {
       await what(page).waitFor({ timeout: 15_000 });
@@ -115,6 +121,34 @@ async function pressUntil(press, done, reopen) {
     await reopen();
   }
   assert.fail("the press never took");
+}
+
+/**
+ * Watches a page for next dev's own work: it compiles a route the first time
+ * it is asked for, then rebuilds and may load the open page again. A click
+ * whose navigation meets that load is dropped and the page stays where it
+ * was. Start the watch, ask for what will compile, then wait until no
+ * rebuild is in flight and the page has not loaded for a second.
+ */
+function devQuiet(page) {
+  let busy = false;
+  let last = Date.now();
+  const onConsole = (m) => {
+    const t = m.text();
+    if (t.includes("[Fast Refresh] rebuilding")) busy = true;
+    if (t.includes("[Fast Refresh] done")) busy = false;
+    last = Date.now();
+  };
+  const onLoad = (f) => {
+    if (f === page.mainFrame()) last = Date.now();
+  };
+  page.on("console", onConsole);
+  page.on("framenavigated", onLoad);
+  return async () => {
+    for (let i = 0; i < 300 && (busy || Date.now() - last < 1000); i++) await page.waitForTimeout(100);
+    page.off("console", onConsole);
+    page.off("framenavigated", onLoad);
+  };
 }
 
 /** Answers the cookie banner (Reject all), so it covers nothing in a picture. */
@@ -282,6 +316,11 @@ try {
   });
 
   await step("Get started keeps the invite and lands on /install", async () => {
+    // Both ends of Get started compile before the click (a malformed code writes nothing and sets no cookie),
+    // so next dev's reload after compiling them cannot drop the click's navigation and leave Sam on the welcome page.
+    const quiet = devQuiet(sp);
+    for (const path of ["/api/growth/start?invite=nope", "/install"]) await fetch(`${base}${path}`, { redirect: "manual", headers: { "user-agent": CHROME_UA } });
+    await quiet();
     await sp.getByRole("link", { name: "Empezar" }).click();
     await sp.waitForURL(/\/install$/, { timeout: 60_000 });
     assert.equal((await sql("select count(*)::int as n from public.growth_events where kind = 'invite_started'"))[0].n, 1);
@@ -291,6 +330,84 @@ try {
     await sp.goto(`${base}/sign-up`);
     await sp.getByRole("heading", { name: "Install Coere first" }).waitFor();
     await sp.getByText("Your invite is saved in this browser.").waitFor();
+  });
+
+  // The gate never loops. A stale id: made 3 days ago, its ping never landed.
+  const watchLoads = (page) => {
+    const loads = [];
+    page.on("framenavigated", (f) => f === page.mainFrame() && loads.push(f.url()));
+    return loads;
+  };
+  /** Coere in this browser, as far as the page can tell: coere.hello answers with `id`. */
+  const withCoere = async (c, id) => {
+    await c.addCookies([{ name: "coere_ext", value: EXT, url: base }]);
+    await c.addInitScript(([ext, answerId]) => {
+      window.chrome = window.chrome ?? {};
+      window.chrome.runtime = {
+        sendMessage(to, msg, cb) {
+          setTimeout(() => cb(to === ext && msg?.type === "coere.hello" ? { ok: true, version: "4.0.3", build: 4, signedIn: false, userId: null, installId: answerId } : undefined), 50);
+        },
+      };
+    }, [EXT, id]);
+  };
+  const stale = installId(Date.now() - 3 * 86_400_000);
+  await step("a stale install id gets a clear line and a way forward, and the page never reloads itself", async () => {
+    const c = await context({ ip: "198.51.100.71" });
+    const p = await c.newPage();
+    const loads = watchLoads(p);
+    await openTo(p, `${base}/sign-up?i=${stale}`, (x) => x.getByRole("heading", { name: "Open Coere to make your account" }));
+    await p.getByText("press Sign in", { exact: false }).waitFor();
+    // next dev may load a page again once it compiled it (the same address); a loop would load new ones, with h=1.
+    const shown = loads.length;
+    await p.waitForTimeout(5_000);
+    assert.ok(loads.slice(shown).every((u) => u === loads[shown - 1]), `nothing new after the page showed: ${loads.join(" ")}`);
+    assert.ok(!loads.some((u) => u.includes("h=1")), "and none it made itself");
+    assert.equal((await sql("select count(*)::int as n from public.growth_installs where install_id = $1", [stale]))[0].n, 0);
+    await c.close();
+  });
+
+  await step("with Coere installed, the id its coere.hello names is taken once, and the form shows", async () => {
+    const c = await context({ ip: "198.51.100.72" });
+    await withCoere(c, stale);
+    const p = await c.newPage();
+    const loads = watchLoads(p);
+    await p.goto(`${base}/sign-up?i=${stale}`);
+    await p.waitForURL(/[?&]h=1/, { timeout: 60_000 });
+    await p.getByRole("heading", { name: "Create your account" }).waitFor({ timeout: 60_000 });
+    const shown = loads.length;
+    await p.waitForTimeout(4_000);
+    // next dev may load the new page once more after compiling the form; that is the same address, never a new one.
+    assert.ok(loads.slice(shown).every((u) => u === loads[shown - 1]), `nothing new after the form showed: ${loads.join(" ")}`);
+    assert.deepEqual([...new Set(loads)].map((u) => new URL(u).search.includes("h=1")), [false, true], `one reload of its own, once the id was taken: ${loads.join(" ")}`);
+    assert.deepEqual((await sql("select first_seen, version, pinged_at from public.growth_installs where install_id = $1", [stale]))[0], { first_seen: "hello", version: "4.0.3", pinged_at: null });
+    await c.close();
+  });
+
+  await step("a removed install's id gets its own line, and Coere naming it again changes nothing", async () => {
+    const gone = installId(Date.now() - 2 * 86_400_000);
+    await rest("POST", "/rest/v1/growth_installs", { install_id: gone, first_seen: "install", uninstalled_at: new Date().toISOString() });
+    const c = await context({ ip: "198.51.100.73" });
+    await withCoere(c, gone);
+    const p = await c.newPage();
+    const loads = watchLoads(p);
+    await openTo(p, `${base}/sign-up?i=${gone}`, (x) => x.getByRole("heading", { name: "Add Coere to Chrome again" }));
+    const shown = loads.length;
+    await p.waitForTimeout(5_000);
+    assert.ok(loads.slice(shown).every((u) => u === loads[shown - 1]), `nothing new after the page showed: ${loads.join(" ")}`);
+    assert.ok(!loads.some((u) => u.includes("h=1")), "the server refused the removed install's id, so the page never reloaded");
+    await c.close();
+  });
+
+  await step("a malformed referral link never fails: Next refuses the address, or the route goes home", async () => {
+    // Next answers 400 itself for an escape it cannot decode; one that reaches the route reads as an unknown code.
+    // %25 is a %: Next decodes it once, and the route's own decode used to throw on what was left (a 500).
+    for (const path of ["/r/%", "/r/%E0%A4%A", "/r/%25", "/r/abcd%2525", "/r/%25E0%25A4%25A"]) {
+      const res = await fetch(`${base}${path}`, { redirect: "manual", headers: { "user-agent": CHROME_UA } });
+      assert.ok(res.status === 400 || res.status === 307, `${path} answered ${res.status}`);
+      if (path.includes("%25")) assert.equal(res.status, 307, `${path} reaches the route, which goes home`);
+      if (res.status === 307) assert.equal(new URL(res.headers.get("location"), base).pathname, "/", path);
+      console.log(`   ${path} answered ${res.status}`);
+    }
   });
 
   await step("Coere's install ping is stored, and /connect with the id leads to sign up", async () => {
@@ -337,8 +454,7 @@ try {
   });
 
   await step("the invite reads Redeemed by Sam on Custom", async () => {
-    await ap.reload();
-    await ap.getByRole("link", { name: SAM.username }).waitFor({ timeout: 30_000 });
+    await openTo(ap, `${base}/admin/custom`, (p) => p.getByRole("link", { name: SAM.username }));
     await ap.getByRole("cell", { name: "Redeemed", exact: true }).waitFor();
   });
 
@@ -382,8 +498,7 @@ try {
   });
 
   await step("the referral review lists it, and void and restore move the credit", async () => {
-    await ap.reload();
-    await ap.getByRole("cell", { name: SAM.username }).waitFor({ timeout: 30_000 });
+    await openTo(ap, `${base}/admin/growth`, (p) => p.getByRole("cell", { name: SAM.username }));
     await ap.getByText(/^Paid /).waitFor({ timeout: 30_000 });
     const mayaId = (await sql("select id from public.profiles where username = $1", [MAYA.username]))[0].id;
     const balance = async () => Number((await sql("select coalesce(sum(amount_micros), 0) as b from public.growth_credit_ledger where user_id = $1", [mayaId]))[0].b);
