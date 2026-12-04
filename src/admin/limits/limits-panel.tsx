@@ -46,7 +46,7 @@ export function LimitsPanel() {
             <EveryPlanCard data={data} reload={reload} />
             <OverridesCard data={data} reload={reload} />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div id="section-plan-limits" className="admin-anchor grid gap-4 lg:grid-cols-3">
             {data.plans.map((plan) => (
               <PlanLimitsCard key={plan.id} plan={plan} reload={reload} />
             ))}

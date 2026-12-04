@@ -1,0 +1,407 @@
+/**
+ * Every admin page, section, tile, chart, table, setting and action in one
+ * list: what it is called, the page it is on, the DOM id it carries there,
+ * what kind of thing it is, the words people search it by, a short
+ * definition, and where its live figure comes from when it has one.
+ *
+ * Spotlight (Cmd+I) searches it, the assistant (Cmd+U) is told about it in
+ * its system prompt and searches it with a tool, and both jump to an
+ * entry's anchor. The tiles and sections set their anchors from their own
+ * labels (anchor.ts), so the anchors below are built the same way, and the
+ * registry test checks each one is unique and found in the pages' source.
+ *
+ * Pure and client safe: no server import, no network.
+ */
+
+import { ADMIN_SECTIONS, type NavIcon } from "../nav-sections";
+
+import { anchorId, slug } from "./anchor";
+
+export type AdminPageId = NavIcon;
+
+export type EntryKind = "page" | "section" | "tile" | "chart" | "table" | "action" | "setting";
+
+/** The admin data routes a live figure can come from (readers.ts builds each address). */
+export type ReaderId = "statistics" | "activity" | "growth" | "retention" | "cost" | "users" | "email" | "security" | "limits" | "organizations" | "interested";
+
+/** How a figure is written: counts, micro dollars, a share, a signed change, bytes, seconds, hours, days or a ratio. */
+export type ValueFormat = "count" | "money" | "percent" | "signed" | "bytes" | "seconds" | "hours" | "days" | "ratio";
+
+export interface LiveValue {
+  reader: ReaderId;
+  /** A dotted path into the reader's answer; `.length` counts a list. */
+  path: string;
+  format: ValueFormat;
+}
+
+/** What an action entry does when picked, besides going to its anchor. */
+export type EntryTool = "terminal" | "security" | "keys" | "assistant";
+
+export interface RegistryEntry {
+  /** `page.slug`, stable, used by the assistant's links and the tests. */
+  id: string;
+  label: string;
+  page: AdminPageId;
+  /** The page's path, such as /admin/growth. */
+  path: string;
+  /** The DOM id on that page, or null for the page itself and for tools. */
+  anchor: string | null;
+  kind: EntryKind;
+  keywords: readonly string[];
+  /** One or two short plain sentences. */
+  definition: string;
+  value?: LiveValue;
+  tool?: EntryTool;
+}
+
+const PAGE_PATH = new Map(ADMIN_SECTIONS.map((s) => [s.id, s.href]));
+const PAGE_LABEL = new Map(ADMIN_SECTIONS.map((s) => [s.id, s.label]));
+
+export const pagePath = (page: AdminPageId): string => PAGE_PATH.get(page) ?? "/admin";
+export const pageLabel = (page: AdminPageId): string => PAGE_LABEL.get(page) ?? "Admin";
+
+type Opts = { keywords?: readonly string[]; value?: LiveValue; anchor?: string; id?: string };
+
+const v = (reader: ReaderId, path: string, format: ValueFormat): LiveValue => ({ reader, path, format });
+
+function entry(page: AdminPageId, kind: EntryKind, label: string, definition: string, anchor: string | null, o: Opts = {}): RegistryEntry {
+  return {
+    id: o.id ?? `${page}.${kind === "page" ? "page" : slug(o.anchor ?? label) || kind}`,
+    label,
+    page,
+    path: pagePath(page),
+    anchor,
+    kind,
+    keywords: o.keywords ?? [],
+    definition,
+    value: o.value,
+  };
+}
+
+const page = (p: AdminPageId, definition: string, keywords: readonly string[] = []) => entry(p, "page", pageLabel(p), definition, null, { keywords, id: `${p}.page` });
+const tile = (p: AdminPageId, label: string, definition: string, o: Opts = {}) => {
+  const anchor = o.anchor ?? anchorId("tile", label);
+  return entry(p, "tile", label, definition, anchor, { ...o, id: o.id ?? `${p}.${anchor}` });
+};
+const block = (kind: "section" | "chart" | "table" | "setting") => (p: AdminPageId, title: string, definition: string, o: Opts = {}) => {
+  const anchor = o.anchor ?? anchorId("section", title);
+  return entry(p, kind, title, definition, anchor, { ...o, id: o.id ?? `${p}.${anchor}` });
+};
+const section = block("section");
+const chart = block("chart");
+const table = block("table");
+const setting = block("setting");
+const action = (p: AdminPageId, label: string, definition: string, anchor: string | null, o: Opts & { tool?: EntryTool } = {}): RegistryEntry => ({
+  ...entry(p, "action", label, definition, anchor, { ...o, id: o.id ?? `${p}.action-${slug(label)}` }),
+  tool: o.tool,
+});
+
+const SAVINGS = "Tokens saved are the original context tokens less the tokens injected, floored at 0.";
+
+export const REGISTRY: readonly RegistryEntry[] = [
+  // Statistics, /admin
+  page("statistics", "The product's running totals, activity over a range, the year graph, peak times and top lists.", ["overview", "home", "dashboard", "totals"]),
+  tile("statistics", "Accounts", "Every account that exists now.", { keywords: ["users", "accounts total", "people"], value: v("statistics", "totals.accounts", "count") }),
+  tile("statistics", "Active today", "Accounts whose Coere reached coere.ai since midnight UTC.", { keywords: ["dau", "today"], value: v("activity", "totals.activeToday", "count") }),
+  tile("statistics", "Active in 7 days", "Accounts whose Coere reached coere.ai in the last 7 days.", { keywords: ["wau", "weekly active"], value: v("activity", "totals.active7d", "count") }),
+  tile("statistics", "Active in 30 days", "Accounts whose Coere reached coere.ai in the last 30 days.", { keywords: ["mau", "monthly active"], value: v("activity", "totals.active30d", "count") }),
+  tile("statistics", "Confirmed sign ups", "Accounts that confirmed their email in the range.", { keywords: ["signups", "new accounts", "registrations"], value: v("activity", "totals.signUps", "count") }),
+  tile("statistics", "Chats saved", "Chats saved in the range, from people who share usage statistics.", { keywords: ["saves", "captures"], value: v("activity", "totals.chatsSaved", "count") }),
+  tile("statistics", "Memory sent", "Times memory was sent into a chat in the range.", { keywords: ["injections", "context sent"], value: v("activity", "totals.memorySent", "count") }),
+  tile("statistics", "Tokens moved", "Tokens sent into chats in the range.", { keywords: ["tokens sent"], value: v("activity", "totals.tokensSent", "count") }),
+  tile("statistics", "AI tokens", "Tokens every account used on AI calls in the range.", { keywords: ["llm tokens", "usage"], value: v("activity", "totals.aiTokens", "count") }),
+  tile("statistics", "AI spend", "What AI calls cost in the range, for every account.", { keywords: ["cost", "money", "spend"], value: v("activity", "totals.aiCostMicros", "money") }),
+  chart("statistics", "The last year", "A square per UTC day over the last year, brighter for more.", { keywords: ["year graph", "heatmap", "calendar"] }),
+  chart("statistics", "Peak times", "An average hour by day of week and hour, in the chosen zone.", { keywords: ["busy hours", "heat"] }),
+  chart("statistics", "What moved where", "Chats saved from each AI and memory sent into each AI.", { keywords: ["ai breakdown", "chatgpt", "claude", "gemini"] }),
+  chart("statistics", "Trends by day", "One line by day for a picked figure over the range.", { keywords: ["trend", "line chart"] }),
+  section("statistics", "Download CSV", "The page's aggregates as files to save, never a row per person.", { keywords: ["export", "csv", "download"] }),
+  section("statistics", "What the product holds", "Memories, chats and storage held now, and lifetime flows.", { keywords: ["holdings", "lifetime"] }),
+  tile("statistics", "Organizations", "Organizations that exist now.", { keywords: ["orgs", "teams"], value: v("statistics", "totals.organizations", "count") }),
+  tile("statistics", "Memories", "Memories held across every account now.", { value: v("statistics", "totals.memories", "count") }),
+  tile("statistics", "Chats in memory", "Chats held in memory across every account now.", { value: v("statistics", "totals.chats", "count") }),
+  tile("statistics", "Storage", "Bytes held in storage now.", { keywords: ["bytes", "size"], value: v("statistics", "totals.storageBytes", "bytes") }),
+  tile("statistics", "Tokens saved", `All time. ${SAVINGS}`, { keywords: ["savings"], value: v("statistics", "totals.tokensSaved", "count") }),
+  tile("statistics", "Context imports", "All time context imports.", { value: v("statistics", "totals.contextImports", "count") }),
+  tile("statistics", "Transfers", "All time chat transfers.", { value: v("statistics", "totals.transfers", "count") }),
+  tile("statistics", "Extractions", "All time extractions.", { value: v("statistics", "totals.extractions", "count") }),
+  tile("statistics", "Cori chats", "All time Cori chats.", { value: v("statistics", "totals.coriChats", "count") }),
+  tile("statistics", "Actions", "All time action runs.", { value: v("statistics", "totals.actionRuns", "count") }),
+  table("statistics", "Top accounts by tokens saved", "The accounts that saved the most tokens.", { keywords: ["leaderboard", "top users"] }),
+  table("statistics", "Top organizations by tokens saved", "The organizations that saved the most tokens.", { keywords: ["leaderboard", "top orgs"] }),
+
+  // Analytics
+  page("analytics", "Site traffic: views, visitors, time on page, sources, places and what people read.", ["traffic", "visitors", "web analytics"]),
+  tile("analytics", "Total views", "Every page view the beacon has counted.", { keywords: ["pageviews"] }),
+  tile("analytics", "Views, last 24h", "Page views in the last 24 hours.", { keywords: ["pageviews today"] }),
+  tile("analytics", "Unique visitors", "Distinct visitors in the range.", { keywords: ["uniques", "visitors"] }),
+  tile("analytics", "Average time", "Average time a visitor spends on a page.", { keywords: ["time on page", "duration"] }),
+  tile("analytics", "Conversion rate", "Visits that went on to a call to action.", { keywords: ["conversions"] }),
+  chart("analytics", "Traffic", "Views and visitors over time.", { keywords: ["views chart"] }),
+  section("analytics", "What they use", "Devices, browsers and operating systems.", { keywords: ["device", "browser", "os"] }),
+  section("analytics", "How they found the site", "Referrers and campaign sources.", { keywords: ["referrers", "sources", "utm"] }),
+  section("analytics", "Where people are", "Countries, regions and cities on a map.", { keywords: ["geo", "map", "countries"] }),
+  section("analytics", "What they read", "The sections people read most.", { keywords: ["reading", "content"] }),
+
+  // Users
+  page("users", "Every account with plan, status, devices, spend and activity, and sign ups by day.", ["accounts", "people", "members"]),
+  tile("users", "Accounts", "Every account that exists now.", { keywords: ["users total"], value: v("users", "counts.accounts", "count") }),
+  tile("users", "Suspended", "Accounts suspended by an admin.", { keywords: ["blocked users", "banned"], value: v("users", "counts.suspended", "count") }),
+  tile("users", "Live devices", "Connected Coere browsers that still work.", { keywords: ["devices", "browsers", "extensions"], value: v("users", "counts.liveDevices", "count") }),
+  tile("users", "Cost this month", "AI spend of every account this UTC month.", { keywords: ["spend"], value: v("users", "counts.monthCostMicros", "money") }),
+  chart("users", "Confirmed sign ups by day", "Accounts that confirmed their email, by day.", { keywords: ["signups chart"] }),
+  table("users", "Accounts", "Accounts with plan, organization, devices, spend and activity, 50 a page.", { keywords: ["user list", "search users"] }),
+
+  // Organizations
+  page("organizations", "Organizations with plan, members, tokens saved and AI cost.", ["orgs", "teams", "companies"]),
+  tile("organizations", "Organizations", "Organizations that exist now.", { value: v("organizations", "rows.length", "count") }),
+  tile("organizations", "Members", "Members across every organization."),
+  tile("organizations", "Tokens saved", `Across every organization. ${SAVINGS}`),
+  tile("organizations", "AI cost", "AI spend across every organization."),
+  table("organizations", "Every organization", "Each organization with its plan and totals.", { keywords: ["org list"] }),
+  setting("organizations", "Create an organization", "Make an organization and name its first admin.", { keywords: ["new org", "add team"] }),
+
+  // Interested
+  page("interested", "The developer waitlist and the interest lists for Connect and Teams.", ["waitlist", "leads", "interest"]),
+  tile("interested", "Last 7 days", "People who joined the list in the last 7 days."),
+  tile("interested", "Last 30 days", "People who joined the list in the last 30 days."),
+  chart("interested", "Joined by day", "People who joined the list, by day.", { keywords: ["waitlist chart"] }),
+  table("interested", "Newest", "The newest people on the list.", { keywords: ["waitlist emails"] }),
+
+  // Growth
+  page("growth", "Users and growth rates, sources, the funnel, invites and referrals, active people, usage, tokens saved, cost per account and timings.", ["growth rate", "acquisition"]),
+  tile("growth", "Users", "Accounts at the end of the range: confirmed sign ups less deleted accounts.", { keywords: ["user count", "total users"], value: v("growth", "summary.usersTotal", "count") }),
+  tile("growth", "New users", "Confirmed sign ups over the range.", { keywords: ["signups", "new accounts"], value: v("growth", "summary.newUsers", "count") }),
+  tile("growth", "New users, week over week", "New users in the last 7 days against the 7 days before.", { anchor: "tile-new-users-week-over-week", keywords: ["wow", "weekly growth"], value: v("growth", "summary.week.growth", "signed") }),
+  tile("growth", "User base, week over week", "Users now against users a week ago.", { keywords: ["wow", "base growth"], value: v("growth", "summary.week.baseGrowth", "signed") }),
+  tile("growth", "Month over month", "Last full month's new users against the month before.", { keywords: ["mom", "monthly growth"], value: v("growth", "summary.lastMonth.growth", "signed") }),
+  tile("growth", "Compound monthly growth", "(end / start) ^ (1 / months) less 1, over the range's full months.", { keywords: ["cmgr", "compound"], value: v("growth", "summary.compound.rate", "signed") }),
+  tile("growth", "Activation rate", "Accounts a week old that built a memory in their first week.", { keywords: ["activation", "onboarding"], value: v("growth", "summary.activation.rate", "percent") }),
+  tile("growth", "Deleted accounts", "Accounts deleted over the range.", { keywords: ["deletions", "churn"] }),
+  chart("growth", "Users over time", "Users at the end of each bucket.", { keywords: ["user growth chart"] }),
+  chart("growth", "New users by period", "New users per day, week or month, with the range's grain.", { anchor: "section-new-users-by-period", keywords: ["signups chart", "new users chart"] }),
+  chart("growth", "Sign ups by source", "Sign ups from invites, referrals and organic, as stacked columns.", { keywords: ["sources", "acquisition channels", "organic"] }),
+  chart("growth", "Sign ups by utm source", "Sign ups ranked by utm source.", { keywords: ["utm", "campaigns"] }),
+  chart("growth", "Funnel", "Site visits, installs, sign up started, accounts made, extension connected, first memory built, active on day 7.", { keywords: ["conversion funnel", "steps"] }),
+  section("growth", "Invites and referrals", "Invites created, opened and redeemed, and the referral figures.", { keywords: ["invites", "referrals"] }),
+  tile("growth", "Invites created", "Personal invite links made on Custom.", { value: v("growth", "summary.invites.created", "count") }),
+  tile("growth", "Invites opened", "Invites opened at least once.", { value: v("growth", "summary.invites.opened", "count") }),
+  tile("growth", "Invites redeemed", "Invites that made an account.", { value: v("growth", "summary.invites.redeemed", "count") }),
+  tile("growth", "Referral links shared", "People who copied their referral link.", { value: v("growth", "summary.referrals.linksShared", "count") }),
+  tile("growth", "Referral link opens", "Opens of any referral link.", { value: v("growth", "summary.referrals.linkOpens", "count") }),
+  tile("growth", "Referral sign ups", "Accounts made through a referral link.", { value: v("growth", "summary.referrals.signups", "count") }),
+  tile("growth", "Qualified", "Referred accounts that met every reward rule.", { keywords: ["qualified referrals"], value: v("growth", "summary.referrals.qualified", "count") }),
+  tile("growth", "Credit paid", "Referral credit paid, net of voids.", { keywords: ["rewards", "referral credit"], value: v("growth", "summary.referrals.creditPaidMicros", "money") }),
+  section("growth", "Active people", "DAU, WAU, MAU and DAU/MAU on the range's last day.", { keywords: ["engagement"] }),
+  tile("growth", "DAU", "People with at least one feature use that UTC day.", { keywords: ["daily active users"], value: v("growth", "summary.active.dau", "count") }),
+  tile("growth", "WAU", "People active in the 7 days to that day.", { keywords: ["weekly active users"], value: v("growth", "summary.active.wau", "count") }),
+  tile("growth", "MAU", "People active in the 30 days to that day.", { keywords: ["monthly active users"], value: v("growth", "summary.active.mau", "count") }),
+  tile("growth", "DAU/MAU", "How many of the month's people come back each day.", { keywords: ["stickiness"], value: v("growth", "summary.active.dauMau", "percent") }),
+  chart("growth", "Active over time", "DAU, WAU and MAU over the range.", { keywords: ["engagement chart"] }),
+  chart("growth", "Usage over time", "Chats saved, memories built, context imports and transfers over the range.", { keywords: ["usage chart", "features"] }),
+  section("growth", "AI tokens, tokens saved and time saved", `AI tokens, tokens saved and time saved over the range. ${SAVINGS}`, { keywords: ["savings", "time saved"] }),
+  tile("growth", "AI tokens", "Tokens used on AI calls over the range.", { value: v("growth", "summary.tokens.ai", "count") }),
+  tile("growth", "Tokens saved", SAVINGS, { keywords: ["savings"], value: v("growth", "summary.tokens.saved", "count") }),
+  tile("growth", "Time saved", "The original context, converted at a stated reading rate.", { keywords: ["hours saved"], value: v("growth", "summary.tokens.timeSavedSeconds", "seconds") }),
+  chart("growth", "Tokens over time", "AI tokens, tokens saved or time saved per bucket.", { anchor: "section-tokens-over-time", keywords: ["tokens chart"] }),
+  section("growth", "Cost per account", "Cost per seen account and the average first build cost.", { keywords: ["unit economics", "cost per user"] }),
+  tile("growth", "Cost per seen account", "Last full month's AI cost over accounts seen that month.", { keywords: ["cost per user"], value: v("growth", "summary.costPerSeen.perSeenMicros", "money") }),
+  tile("growth", "Average first build cost", "Average AI cost of a first memory build in the range.", { keywords: ["first build"], value: v("growth", "summary.firstBuildCost.avgMicros", "money") }),
+  chart("growth", "AI cost per account", "AI cost over active accounts, per bucket.", { anchor: "section-ai-cost-per-account", keywords: ["cost per active user"] }),
+  table("growth", "Timings", "Average, p50 and p90 for a chat save, Extract all per chat and a build per chat.", { keywords: ["latency", "speed", "p90", "extraction time"] }),
+  table("growth", "By AI site", "Usage and timings split by AI site.", { keywords: ["chatgpt", "claude", "gemini", "sites"] }),
+  table("growth", "Referrals", "Every referral with its status; void or restore one.", { keywords: ["referral list", "void referral"] }),
+
+  // Retention
+  page("retention", "Cohorts, D1 D7 D30, install retention, joins against leaves, churned and resurrected, usage per retained user and uninstalls.", ["churn", "cohorts", "stickiness"]),
+  tile("retention", "D1", "Accounts active on day 1 after sign up.", { keywords: ["day 1 retention"], value: v("retention", "summary.d1.rate", "percent") }),
+  tile("retention", "D7", "Accounts active on day 7 after sign up.", { keywords: ["day 7 retention"], value: v("retention", "summary.d7.rate", "percent") }),
+  tile("retention", "D30", "Accounts active on day 30 after sign up.", { keywords: ["day 30 retention"], value: v("retention", "summary.d30.rate", "percent") }),
+  tile("retention", "Installs that made an account", "Installs reported in the range that went on to make an account.", { keywords: ["install conversion"], value: v("retention", "summary.installs.withAccountRate", "percent") }),
+  tile("retention", "Installs kept 1 day", "Installs still in place on day 1.", { value: v("retention", "summary.installs.kept1.rate", "percent") }),
+  tile("retention", "Installs kept 7 days", "Installs still in place on day 7.", { value: v("retention", "summary.installs.kept7.rate", "percent") }),
+  tile("retention", "Installs kept 30 days", "Installs still in place on day 30.", { value: v("retention", "summary.installs.kept30.rate", "percent") }),
+  tile("retention", "Median time to first memory", "Median time from sign up to the first finished memory build.", { keywords: ["time to value"], value: v("retention", "summary.firstMemory.medianHours", "hours") }),
+  tile("retention", "Memory backup on", "Live accounts with memory backup on, as of now.", { keywords: ["sync", "backup"], value: v("retention", "summary.backup.syncShare", "percent") }),
+  tile("retention", "With a backup file", "Live accounts that have a memory file stored.", { value: v("retention", "summary.backup.fileShare", "percent") }),
+  tile("retention", "Average account lifetime", "Sign up to last active day, over accounts gone inactive.", { keywords: ["lifetime"], value: v("retention", "summary.lifetime.meanDays", "days") }),
+  tile("retention", "Average age of live accounts", "Average days since sign up of live accounts.", { value: v("retention", "summary.lifetime.meanAgeDays", "days") }),
+  table("retention", "Weekly cohorts", "Each week's sign ups and the share active in week N after.", { keywords: ["cohort grid", "cohort table"] }),
+  chart("retention", "Joins and leaves by week", "Joins against leaves: uninstalled, deleted, or inactive for 30 days, shown apart, with net change.", { keywords: ["net change", "leaves"] }),
+  section("retention", "Churned and resurrected", "Accounts that went inactive and accounts that came back.", { keywords: ["churn"] }),
+  tile("retention", "Churned", "Went inactive: no active day in the 30 days after their last.", { keywords: ["churn"], value: v("retention", "summary.churned", "count") }),
+  tile("retention", "Resurrected", "Active again after more than 30 days away.", { value: v("retention", "summary.resurrected", "count") }),
+  tile("retention", "Quick ratio", "Joins and resurrected over churned and deleted.", { value: v("retention", "summary.quickRatio", "ratio") }),
+  chart("retention", "Went inactive and resurrected by week", "Weekly counts of accounts going inactive and coming back.", { keywords: ["churn chart"] }),
+  chart("retention", "Usage per retained user", "Feature uses per retained user each week.", { keywords: ["engagement"] }),
+  section("retention", "Uninstalls", "The uninstall rate, the reasons people gave and the newest notes.", { keywords: ["removals", "goodbye"] }),
+  tile("retention", "Uninstall rate", "Removals in the range over installs in place at its start. A floor.", { keywords: ["removal rate"], value: v("retention", "summary.uninstalls.rate", "percent") }),
+  tile("retention", "Gave a reason", "Removals that came with a reason."),
+  chart("retention", "Uninstall rate by week", "Removals in a week over installs in place at its start.", { keywords: ["uninstall chart"] }),
+  chart("retention", "Why people removed Coere", "Uninstall reasons, ranked.", { keywords: ["reasons", "goodbye reasons"] }),
+  table("retention", "Newest notes", "The newest notes from the goodbye page.", { keywords: ["feedback", "uninstall notes"] }),
+
+  // Custom
+  page("custom", "Personal invite links: make one, copy it, revoke it, see opens and redemptions.", ["invites", "invite links", "personal links"]),
+  setting("custom", "New invite", "Make a personal invite link with plan, duration, ceiling and expiry.", { keywords: ["make invite", "create invite", "invite link"] }),
+  table("custom", "Invites", "Every invite with its status, opens and who used it.", { keywords: ["invite list", "revoke invite"] }),
+
+  // Spending
+  page("spending", "AI spend by day, model, kind of call and account, and storage's cost.", ["cost", "money", "bill"]),
+  tile("spending", "Spent this month", "AI spend this UTC month.", { keywords: ["month spend", "cost"], value: v("cost", "monthMicros", "money") }),
+  tile("spending", "Today", "AI spend today, UTC.", { keywords: ["spend today"], value: v("cost", "todayMicros", "money") }),
+  tile("spending", "Batch share", "The share of spend that ran through batches."),
+  tile("spending", "Storage a month", "What the storage held now costs a month.", { value: v("cost", "storageMonthMicros", "money") }),
+  chart("spending", "Cost per day", "AI spend by day, in total or by model.", { keywords: ["spend chart", "daily cost"] }),
+  chart("spending", "Cost per model", "The range's spend by model.", { keywords: ["sonnet", "opus", "haiku", "models"] }),
+  chart("spending", "Cost per kind of call", "The range's spend by kind of call.", { keywords: ["kinds", "batch", "messages"] }),
+  table("spending", "By model in full", "Each model's requests, tokens and cost over the range.", { keywords: ["model table"] }),
+  table("spending", "Top spending accounts", "The heaviest accounts by cost, tokens or requests.", { keywords: ["top spenders", "heavy users"] }),
+
+  // Limits
+  page("limits", "The monthly ceiling every account has, the daily limit, plan limits and accounts with their own.", ["caps", "quota", "ceiling"]),
+  setting("limits", "Monthly ceiling for every account", "No account can spend past it in a UTC month.", { keywords: ["ceiling", "spend cap", "monthly cap"], value: v("limits", "ceiling.micros", "money") }),
+  setting("limits", "Daily limit for everyone", "Off unless set. Counted per UTC day after the first build.", { keywords: ["daily cap"] }),
+  table("limits", "Accounts with their own limits", "Accounts whose own values override their plan's.", { keywords: ["overrides"] }),
+  setting("limits", "Plan limits", "Each plan's monthly, daily, lifetime and first build limits.", { keywords: ["plans", "free plan", "plus plan", "premium plan"] }),
+
+  // Security
+  page("security", "The security log, blocks, addresses, lifts and sign ins.", ["safety", "abuse", "attacks"]),
+  tile("security", "Sign ins", "Successful sign ins in the window.", { value: v("security", "counts.sign_in", "count") }),
+  tile("security", "Failed sign ins", "Failed sign ins in the window.", { value: v("security", "counts.sign_in_failed", "count") }),
+  tile("security", "Rate limit hits", "Requests stopped by a rate limit.", { value: v("security", "counts.rate_limited", "count") }),
+  tile("security", "Scanner probes", "Requests for paths scanners try.", { value: v("security", "counts.scanner_probe", "count") }),
+  tile("security", "Suspicious requests", "Requests that looked like an attack.", { value: v("security", "counts.suspicious_request", "count") }),
+  tile("security", "Blocked requests", "Requests refused by a block.", { value: v("security", "counts.blocked_request", "count") }),
+  tile("security", "Addresses blocked", "Addresses or networks blocked in the window.", { value: v("security", "counts.ip_blocked", "count") }),
+  tile("security", "Refused tokens", "Device tokens the site refused.", { value: v("security", "counts.token_rejected", "count") }),
+  tile("security", "Revoked devices", "Devices disconnected.", { value: v("security", "counts.device_revoked", "count") }),
+  tile("security", "Connect refusals", "Connect attempts the site refused.", { value: v("security", "counts.connect_refused", "count") }),
+  tile("security", "Spend limit hits", "AI calls stopped by a spend limit.", { value: v("security", "counts.usage_limited", "count") }),
+  tile("security", "Deleted accounts", "Accounts deleted in the window.", { value: v("security", "counts.account_deleted", "count") }),
+  tile("security", "Failed admin sign ins", "Failed sign ins to this panel.", { value: v("security", "counts.admin_sign_in_failed", "count") }),
+  tile("security", "Admin memory views", "Times an admin opened someone's memory.", { value: v("security", "counts.admin_viewed_memory", "count") }),
+  table("security", "Blocked addresses", "Live address and network blocks.", { keywords: ["blocks", "ip blocks", "unblock"] }),
+  setting("security", "Block an address", "Block an address or a network from the whole site.", { keywords: ["block ip", "ban ip", "block network"] }),
+  table("security", "Addresses, last 30 days", "The last 30 days' addresses, most suspicious first.", { keywords: ["ips", "ip addresses"] }),
+  table("security", "Recent events", "The newest security events.", { keywords: ["security log", "events"] }),
+  table("security", "Lifts", "Devices and addresses lifted from the sign up limits.", { keywords: ["allow list"] }),
+  setting("security", "Lift a device or address", "Lift a device or an address from the sign up limits.", { keywords: ["unlimit", "allow"] }),
+  table("security", "Blocks that ended, last 30 days", "Blocks that expired or were lifted.", { keywords: ["past blocks"] }),
+  chart("security", "Sign ins and failures", "Sign ins and failures by day.", { keywords: ["login chart"] }),
+  table("security", "Your recent memory views", "The memories you opened lately.", { keywords: ["audit"] }),
+
+  // Email
+  page("email", "The email log: delivered, bounced and failed messages, by kind and by day, and the sending setup.", ["mail", "resend", "deliverability"]),
+  tile("email", "Emails", "Emails sent in the window.", { value: v("email", "totals.all", "count") }),
+  tile("email", "Delivered", "Emails delivered.", { value: v("email", "totals.delivered", "count") }),
+  tile("email", "On the way", "Emails not delivered yet.", { value: v("email", "totals.onTheWay", "count") }),
+  tile("email", "Bounced", "Emails that bounced.", { keywords: ["bounces"], value: v("email", "totals.bounced", "count") }),
+  tile("email", "Not sent", "Emails that failed to send.", { keywords: ["failed emails"], value: v("email", "totals.failed", "count") }),
+  tile("email", "Delivered share", "Delivered over sent."),
+  chart("email", "Emails by day", "Emails sent by day.", { keywords: ["email chart"] }),
+  table("email", "By kind", "Emails by kind with delivered and problem counts.", { keywords: ["email kinds"] }),
+  table("email", "Messages", "The newest messages, or the ones that bounced or failed.", { keywords: ["email log", "bounces"] }),
+  section("email", "Sending domains", "The domains the site sends from and their status.", { keywords: ["dns", "domain"] }),
+  setting("email", "Send a check email", "Send a check email to see delivery work.", { keywords: ["test email"] }),
+
+  // Launch
+  page("launch", "The launch countdowns on /install and /try-teams.", ["countdown", "release"]),
+  setting("launch", "Coere Connect countdown", "The moment Connect opens and whether /install shows the timer.", { anchor: "section-launch-connect", keywords: ["connect launch", "install page"] }),
+  setting("launch", "Coere Teams countdown", "The moment Teams opens and whether /try-teams shows the timer.", { anchor: "section-launch-teams", keywords: ["teams launch"] }),
+
+  // Database
+  page("database", "Tables by size with Row Level Security, storage buckets and the largest folders.", ["postgres", "supabase", "tables"]),
+  tile("database", "Database size", "Bytes the tables hold."),
+  tile("database", "Tables", "How many tables there are."),
+  tile("database", "Rows, estimated", "Rows across every table, estimated."),
+  tile("database", "Storage", "Bytes held in storage buckets."),
+  table("database", "Tables", "Each table with rows, size, Row Level Security and policies.", { keywords: ["rls", "policies"] }),
+  table("database", "Storage buckets", "Each bucket with files and size."),
+  table("database", "Largest folders in memory", "The memory bucket's largest folders.", { keywords: ["folders"] }),
+
+  // Actions
+  action("security", "Block an address", "Opens the block form on Security.", "section-block-an-address", { keywords: ["block ip", "ban"], id: "security.action-block-an-address" }),
+  action("custom", "Make an invite", "Opens the new invite form on Custom.", "section-new-invite", { keywords: ["create invite", "invite link", "new invite"] }),
+  action("limits", "Change the monthly ceiling", "Opens the monthly ceiling on Limits.", "section-monthly-ceiling-for-every-account", { keywords: ["set ceiling", "spend cap"] }),
+  action("growth", "Void a referral", "Opens the referral list on Growth.", "section-referrals", { keywords: ["void referral", "restore referral"] }),
+  action("statistics", "Open terminal", "Opens the admin terminal (t).", null, { keywords: ["shell", "console", "command line"], tool: "terminal" }),
+  action("statistics", "Quick security", "Finds an account or address to block (s).", null, { keywords: ["find and block", "lookup"], tool: "security" }),
+  action("statistics", "Ask the assistant", "Opens the AI assistant (Cmd+U).", null, { keywords: ["ai", "chat", "help", "claude"], tool: "assistant" }),
+  action("statistics", "Show the keys", "Lists the keyboard shortcuts (?).", null, { keywords: ["shortcuts", "hotkeys", "help"], tool: "keys" }),
+];
+
+/** An entry by id. */
+export function entryById(id: string): RegistryEntry | undefined {
+  return REGISTRY.find((e) => e.id === id);
+}
+
+/** The href that opens an entry: its page, with the anchor as the hash. */
+export function hrefFor(e: Pick<RegistryEntry, "path" | "anchor">): string {
+  return e.anchor ? `${e.path}#${e.anchor}` : e.path;
+}
+
+/** An entry by its href, so a link the assistant wrote finds its label. */
+export function entryByHref(href: string): RegistryEntry | undefined {
+  const [path, anchor = null] = href.split("#");
+  return REGISTRY.find((e) => e.kind !== "action" && e.path === path && e.anchor === anchor);
+}
+
+/** Reads a dotted path into an answer. `.length` counts a list. */
+export function readPath(data: unknown, path: string): unknown {
+  let at: unknown = data;
+  for (const part of path.split(".")) {
+    if (at === null || at === undefined) return undefined;
+    if (part === "length" && Array.isArray(at)) return at.length;
+    at = (at as Record<string, unknown>)[part];
+  }
+  return at;
+}
+
+const compactNum = (n: number): string => {
+  if (Math.abs(n) < 1000) return Math.round(n).toLocaleString("en-US");
+  const units: Array<[number, string]> = [[1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  const [div, unit] = units.find(([d]) => Math.abs(n) >= d)!;
+  const short = Math.abs(n) / div;
+  return `${n < 0 ? "-" : ""}${short >= 100 ? Math.round(short) : Math.round(short * 10) / 10}${unit}`;
+};
+
+/** A live figure as the page writes it, or null when there is none yet. */
+export function formatValue(raw: unknown, format: ValueFormat): string | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return null;
+  switch (format) {
+    case "count":
+      return compactNum(n);
+    case "money": {
+      const usd = n / 1_000_000;
+      if (usd > 0 && usd < 0.01) return "under $0.01";
+      return `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+    case "percent":
+      return `${Math.round(n * 1000) / 10}%`;
+    case "signed": {
+      const p = Math.round(n * 1000) / 10;
+      return `${p > 0 ? "+" : ""}${p}%`;
+    }
+    case "bytes": {
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      let i = 0;
+      let x = n;
+      while (x >= 1024 && i < units.length - 1) {
+        x /= 1024;
+        i++;
+      }
+      return `${i === 0 ? Math.round(x) : Math.round(x * 10) / 10} ${units[i]}`;
+    }
+    case "seconds":
+      return `${compactNum(n / 3600)} h`;
+    case "hours":
+      return n < 1 ? `${Math.round(n * 60)} min` : n < 48 ? `${Math.round(n * 10) / 10} h` : `${Math.round(n / 24)} days`;
+    case "days":
+      return `${Math.round(n)} days`;
+    case "ratio":
+      return `${Math.round(n * 100) / 100}`;
+  }
+}

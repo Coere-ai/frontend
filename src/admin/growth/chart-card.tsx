@@ -78,8 +78,11 @@ export function ChartCard({
   extra,
   empty,
   children,
+  id,
 }: {
   title: string;
+  /** The anchor, when the title's first words change with the range (src/admin/metrics/anchor.ts). */
+  id?: string;
   table?: TableView;
   summary?: ReactNode;
   csv?: string;
@@ -92,6 +95,7 @@ export function ChartCard({
   return (
     <Section
       title={title}
+      id={id}
       control={
         empty ? undefined : (
           <div className="flex flex-wrap items-center gap-2">
@@ -151,8 +155,10 @@ export function SeriesChart({
   type = "line",
   height = 260,
   money = false,
+  id,
 }: {
   title: string;
+  id?: string;
   grain: GrowthGrain;
   series: GrowthPoint[];
   lines: SeriesLine[];
@@ -182,7 +188,7 @@ export function SeriesChart({
     rows: series.map((p, i) => [labels[i], ...lines.map((l) => (l.format ?? compactOrWhole)(l.value(p)))]),
   };
   return (
-    <ChartCard title={title} table={table} summary={summary} csv={csv} extra={extra} empty={any ? null : empty}>
+    <ChartCard title={title} id={id} table={table} summary={summary} csv={csv} extra={extra} empty={any ? null : empty}>
       <MultiLineChart labels={labels} ticks={ticks} series={drawn} type={type} switchable={false} height={height} legend curve="linear" />
     </ChartCard>
   );

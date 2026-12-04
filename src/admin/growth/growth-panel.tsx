@@ -46,6 +46,7 @@ function Headline({ d }: { d: GrowthPayload }) {
       <Kpi label="Users" value={whole(s.usersTotal)} line={`${whole(s.usersAtStart)} at the start of the range`} />
       <Kpi label="New users" value={whole(s.newUsers)} line={`Confirmed sign ups over the ${GROWTH_RANGE_LABEL[d.range].toLowerCase()}`} />
       <Kpi
+        id="tile-new-users-week-over-week"
         label="New users, week over week"
         value={signedPct(s.week.growth, "No change yet")}
         line={growthWords(s.week.growth, "the week before", "No week before to compare")}
@@ -215,6 +216,7 @@ function Tokens({ d, csv }: { d: GrowthPayload; csv: (t: string) => string }) {
       <div className="mt-6">
         <SeriesChart
           title={`${TOKEN_METRICS.find((m) => m.value === metric)!.label} by ${GRAIN_WORD[d.grain]}`}
+          id="section-tokens-over-time"
           grain={d.grain}
           series={d.series}
           csv={csv("series")}
@@ -249,6 +251,7 @@ function Cost({ d }: { d: GrowthPayload }) {
       <div className="mt-6">
         <SeriesChart
           title={`AI cost per account, by ${GRAIN_WORD[d.grain]}`}
+          id="section-ai-cost-per-account"
           grain={d.grain}
           series={d.series}
           type="bar"
@@ -317,6 +320,7 @@ export function GrowthPanel() {
                 />
                 <SeriesChart
                   title={`New users by ${GRAIN_WORD[d.grain]}`}
+                  id="section-new-users-by-period"
                   grain={d.grain}
                   series={d.series}
                   csv={csv("series")}

@@ -66,7 +66,7 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
   const left = now === null ? null : timeLeft(draft, now);
 
   return (
-    <section className="rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <section id={`section-launch-${product}`} className="admin-anchor rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <div className="flex items-baseline gap-2.5">
         <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{copy.name}</h3>
         <a href={copy.path} target="_blank" rel="noreferrer" className={textButton}>

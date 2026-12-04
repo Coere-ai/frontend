@@ -2,6 +2,8 @@
 // the segmented switch and the plain table. Shared by every admin page so
 // they all read as one panel. Colours come only from the panel's tokens.
 
+import { anchorId } from "@/admin/metrics/anchor";
+
 /** How a stat card's change line reads: up and down tinted, the rest quiet. */
 export type ChangeTone = "up" | "down" | "flat";
 
@@ -19,6 +21,7 @@ export function Kpi({
   tone = "flat",
   line,
   className = "",
+  id,
 }: {
   label: string;
   value: string;
@@ -28,10 +31,12 @@ export function Kpi({
   line?: string;
   /** Grid placement, like a wider span for the card that leads a row. */
   className?: string;
+  /** The anchor Spotlight and the assistant jump to; from the label unless set (src/admin/metrics/anchor.ts). */
+  id?: string;
 }) {
   const color = tone === "up" ? "var(--color-positive)" : tone === "down" ? "var(--color-negative)" : "var(--color-muted)";
   return (
-    <div className={`rounded-2xl border p-5 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <div id={id ?? anchorId("tile", label)} className={`admin-anchor rounded-2xl border p-5 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <div className="text-[13px] text-[color:var(--color-muted)]">{label}</div>
       <div className="mt-3 text-[28px] leading-none font-medium text-[color:var(--color-ink)] tabular-nums">{value}</div>
       {change || against ? (
@@ -55,9 +60,10 @@ export function Framed({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Section({ title, children, control }: { title: string; children: React.ReactNode; control?: React.ReactNode }) {
+/** A titled block. Its anchor comes from the title unless `id` is set (src/admin/metrics/anchor.ts). */
+export function Section({ title, children, control, id }: { title: string; children: React.ReactNode; control?: React.ReactNode; id?: string }) {
   return (
-    <section>
+    <section id={id ?? anchorId("section", title)} className="admin-anchor">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{title}</h3>
         {/* Kept to the width of the screen, so a long switch scrolls inside itself on a phone. */}

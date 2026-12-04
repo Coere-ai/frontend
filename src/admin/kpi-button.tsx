@@ -1,5 +1,7 @@
 "use client";
 
+import { anchorId } from "./metrics/anchor";
+
 /**
  * A headline number that also picks what the chart below it draws. Pressed
  * reads as the panel's "on" state: one surface step up, with a hairline
@@ -7,6 +9,7 @@
  * drawn as a plain tile.
  */
 export function KpiButton({ label, value, on, onPick }: { label: string; value: string; on?: boolean; onPick?: () => void }) {
+  const id = anchorId("tile", label);
   const body = (
     <>
       <span className="block text-[13px] text-[color:var(--color-muted)]">{label}</span>
@@ -17,9 +20,9 @@ export function KpiButton({ label, value, on, onPick }: { label: string; value: 
     borderColor: on ? "var(--color-chart)" : "var(--color-border)",
     background: on ? "var(--color-raised)" : "var(--color-surface)",
   };
-  if (!onPick) return <div className="rounded-2xl border p-5" style={style}>{body}</div>;
+  if (!onPick) return <div id={id} className="admin-anchor rounded-2xl border p-5" style={style}>{body}</div>;
   return (
-    <button type="button" aria-pressed={on} onClick={onPick} className="rounded-2xl border p-5 text-left transition-colors hover:bg-[color:var(--color-canvas-soft)]" style={style}>
+    <button id={id} type="button" aria-pressed={on} onClick={onPick} className="admin-anchor rounded-2xl border p-5 text-left transition-colors hover:bg-[color:var(--color-canvas-soft)]" style={style}>
       {body}
     </button>
   );

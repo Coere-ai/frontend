@@ -144,3 +144,32 @@ html:has(.stats) {
   background: #141415;
   color-scheme: dark;
 }
+
+/* A tile or section Spotlight or the assistant jumps to (src/admin/metrics):
+   it stops a little below the top edge, then a calm outline in the brand
+   blue fades out once. With less motion asked for, the outline holds still
+   and goes when the class does. */
+.stats .admin-anchor {
+  scroll-margin-top: 24px;
+  scroll-margin-bottom: 24px;
+}
+.stats .admin-jump {
+  outline: 2px solid var(--color-chart);
+  outline-offset: 6px;
+  border-radius: 16px;
+  animation: admin-jump 2.4s ease-out forwards;
+}
+@keyframes admin-jump {
+  0%,
+  45% {
+    outline-color: var(--color-chart);
+  }
+  100% {
+    outline-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stats .admin-jump {
+    animation: none;
+  }
+}
