@@ -117,6 +117,7 @@ export const privacySections: PrivacySection[] = [
       "When you sign in on a new browser, the extension downloads the copy and puts it in that browser's memory, so you carry on where you left off. If that browser already has a memory, the two are joined, so one browser never replaces another's copy.",
       "coere.ai uses the copy to show your memory and the titles of its chats in your dashboard, to let you download it, and to build your organization's shared memory if you are in one. You can download it from any browser with Download memory file on your account page at coere.ai/account, so a lost laptop does not lock it away.",
       "To turn it off, use Memory backup on your account page at coere.ai/account, or turn off Back up memory to coere.ai in Coere's Settings. Either deletes the stored copy, its index and your part of your organization's shared memory, and the extension stops uploading. Your memory in Coere stays in your browser. Delete memory copy, in Coere's Settings, deletes the stored copy too, but with the backup on a new copy arrives at the next upload.",
+      "If a memory build breaks and you cannot start it again, the person who runs Coere can reset your memory when you ask. coere.ai then deletes the stored copy, its build checkpoints, its index and your part of your organization's shared memory, and gives you the free first build again. Coere in your browser empties its memory and asks you to start again. Your account, saved chats, settings and usage records stay.",
     ],
   },
   {

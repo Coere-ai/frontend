@@ -583,7 +583,7 @@ The extension calls the site under `/api/v1` with `Authorization: Bearer
 | --- | --- |
 | `POST /api/v1/auth/token` | Trades a connect code and its PKCE verifier for a device token. No bearer. 20 a minute per address |
 | `POST /api/v1/auth/revoke` | Signs the calling browser out |
-| `GET /api/v1/account` | The account, plan, this month's usage, memory copy, organization and running totals |
+| `GET /api/v1/account` | The account, plan, this month's usage, memory copy, organization, running totals and when an admin last reset its memory |
 | `/api/v1/anthropic/v1/...` | Claude calls with Coere's key: messages, token counts and batches, metered |
 | `POST /api/v1/jev/v1/systemone` | Jev calls with Coere's key, metered |
 | `POST /api/v1/memory/upload`, `POST /api/v1/memory/commit` | Push the memory file: a signed upload address, then the commit that builds the index |
@@ -595,6 +595,7 @@ The extension calls the site under `/api/v1` with `Authorization: Bearer
 | `POST /api/v1/org/{action}` | `invite`, `revoke-invite`, `accept`, `decline`, `role`, `access`, `remove`, `leave`, `share`, `settings`, by the rules of `docs/accounts.md` 14.1; an invite and making an admin are refused for a device token and done on `/account` |
 | `GET /api/v1/devices`, `POST /api/v1/devices/{id}/revoke` | The connected browsers, and signing one out |
 | `POST /api/v1/account/memory` | Turns the memory backup and sensitive memories switches off, which removes the stored copy; on is done on `/account` |
+| `POST /api/v1/account/memory/reset` | The extension applied an admin's Reset memory (docs/admin.md 5.2) |
 | `POST /api/v1/account/delete` | Always refused for a device token; the account is deleted on `/account` after a fresh sign in |
 
 - Every route checks the token itself through `device_auth`.

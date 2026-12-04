@@ -13,7 +13,7 @@ import { Button, Card } from "../controls";
 import { definitionOf } from "../metrics/registry";
 
 /**
- * Reset memory on one account's page (docs/admin.md 5), for a person whose
+ * Reset memory on one account's page (docs/admin.md 5.2), for a person whose
  * build broke and who cannot start it again. The button opens a plain
  * confirm with Cancel focused: what goes and what stays, a line each.
  * Reset memory there runs the server action with an explicit confirm.

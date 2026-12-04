@@ -1,5 +1,5 @@
 /**
- * Reset memory for one account (docs/admin.md 5): the words every screen
+ * Reset memory for one account (docs/admin.md 5.2): the words every screen
  * shows, the state the account page reads, and the server action's steps
  * with its reads and writes handed in, so the tests drive them. Pure: no
  * server imports, so the terminal and the assistant use it too.

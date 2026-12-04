@@ -173,7 +173,7 @@ export async function deleteAccount(input: { userId: string; confirm: true }): P
 const MISSING_FN = new Set(["PGRST202", "42883"]);
 
 /**
- * Resets one account's memory (docs/admin.md 5) so its first build can
+ * Resets one account's memory (docs/admin.md 5.2) so its first build can
  * start over when a build broke and the person cannot restart it. `confirm`
  * must be `true`: the admin saw what goes and pressed Reset memory,
  * answered y, or chose Allow on the assistant's card. The database step
