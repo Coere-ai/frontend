@@ -81,7 +81,8 @@ test("the layout is the same every time", () => {
 
 test("a line leaves the source's row on the side facing the target and enters the target's row", () => {
   const cards = { a: { x: 0, y: 0, w: 200, h: 300 }, b: { x: 400, y: 100, w: 200, h: 300 }, c: { x: 0, y: 400, w: 200, h: 200 } };
-  const idx = (t: string, c: string) => ({ "a.user_id": 2, "b.id": 0, "c.a_id": 1, "a.id": 0 })[`${t}.${c}`] ?? -1;
+  const at: Record<string, number> = { "a.user_id": 2, "b.id": 0, "c.a_id": 1, "a.id": 0 };
+  const idx = (t: string, c: string) => at[`${t}.${c}`] ?? -1;
   const [ab, ca] = routeEdges(
     [
       { id: "1", from: "a", fromColumn: "user_id", to: "b", toColumn: "id" },
