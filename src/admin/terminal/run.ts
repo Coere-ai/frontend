@@ -27,7 +27,8 @@ import { BLOCK_FOR_FORM, helpFor, listing, type BLOCK_FOR } from "./commands";
 import { intFlag, parse, textFlag, type Parsed } from "./parse";
 import { columns, dayOf, paginate, pairs, pct, table, when, type Column } from "./table";
 
-export type Tone = "out" | "error" | "muted" | "ok";
+/** How a line is drawn. "table" keeps its lines and scrolls sideways; the rest wrap at the edge. */
+export type Tone = "out" | "table" | "error" | "muted" | "ok";
 
 export type InviteMade = AdminResult & { link?: string };
 
@@ -80,7 +81,7 @@ function printRows<T>(io: Io, p: Parsed, all: readonly T[], cols: readonly Colum
   const paged = paginate(all, limit, page, o.more);
   if (json) return printJson(io, paged.rows);
   if (!paged.total) return io.print(o.empty ?? "Nothing to show.", "muted");
-  io.print(table(cols, paged.rows));
+  io.print(table(cols, paged.rows), "table");
   io.print(paged.footer, "muted");
 }
 
@@ -209,6 +210,7 @@ async function usersShow(io: Io, p: Parsed): Promise<void> {
           ],
           d.devices.slice(0, 20),
         ),
+      "table",
     );
   }
   io.print(`Open the panel: /admin/users/${u.id}`, "muted");
@@ -267,12 +269,18 @@ export async function blockAddressFlow(io: Io, target: { kind: "ip" | "net"; tex
   report(io, await io.actions.blockAddress(form({ target: target.text, for: BLOCK_FOR_FORM[length], reason })));
 }
 
+/** What suspending does to an account's devices, in words that fit any count. */
+export function devicesStop(n: number): string {
+  if (n === 0) return "It has no connected device, and none can connect while it is suspended.";
+  return `Its ${n} live ${n === 1 ? "device stops" : "devices stop"} working at the next request.`;
+}
+
 async function setAccountStatus(io: Io, a: LookupAccount, status: "active" | "suspended"): Promise<void> {
   if (a.status === status) return io.print(`${who(a)} is already ${status}.`, "muted");
   const label = `${who(a)}${a.email ? ` (${a.email})` : ""}`;
   const lines =
     status === "suspended"
-      ? [`Suspend the account ${label}.`, `Its ${a.devices} live ${a.devices === 1 ? "device stops" : "devices stop"} working at the next request. unblock user restores it.`]
+      ? [`Suspend the account ${label}.`, `${devicesStop(a.devices)} unblock user restores it.`]
       : [`Restore the account ${label}.`, "Its devices work again from their next request."];
   if (!(await io.confirm(lines))) return;
   report(io, await io.actions.setStatus(a.id, status));
@@ -357,7 +365,7 @@ async function orgs(io: Io, p: Parsed): Promise<void> {
     { label: "ROLE", cell: (m) => m.role },
     { label: "JOINED", cell: (m) => dayOf(m.joinedAt) },
     { label: "MEMORIES", cell: (m) => whole(m.memories), right: true },
-  ], d.members));
+  ], d.members), "table");
   io.print(`Open the panel: /admin/organizations/${d.org.id}`, "muted");
 }
 
@@ -516,7 +524,7 @@ async function security(io: Io, p: Parsed): Promise<void> {
     if (p.flags.json) return printJson(io, s.counts);
     const rows = Object.entries(s.counts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     if (!rows.length) return io.print("No security event in this window.", "muted");
-    return io.print(table([{ label: "KIND", cell: (r: [string, number]) => r[0] }, { label: `LAST ${days} DAYS`, cell: (r) => whole(r[1]), right: true }], rows));
+    return io.print(table([{ label: "KIND", cell: (r: [string, number]) => r[0] }, { label: `LAST ${days} DAYS`, cell: (r) => whole(r[1]), right: true }], rows), "table");
   }
   if (!s.migrated) return io.print("The event list needs migration 20261203000000_security_core.", "error");
   if (p.sub === "ips") {
@@ -571,7 +579,7 @@ async function spend(io: Io, p: Parsed): Promise<void> {
   got.forEach((c, i) => {
     if (i) io.print("");
     io.print(ranges[i] === "today" ? `Today (UTC): ${dollars(c.todayMicros)}, yesterday ${dollars(c.yesterdayMicros)}.` : `This month: ${dollars(c.monthMicros)}, the same days last month ${dollars(c.lastSameDaysMicros)}.`, "muted");
-    io.print(c.byModel.length ? modelTable(c) : "No AI spend yet.");
+    io.print(c.byModel.length ? modelTable(c) : "No AI spend yet.", c.byModel.length ? "table" : "muted");
   });
 }
 
@@ -603,7 +611,7 @@ async function limits(io: Io, p: Parsed): Promise<void> {
     { label: "DAILY", cell: (r) => limitText(r.dailyLimitMicros), right: true },
     { label: "FIRST BUILD", cell: (r) => dollars(r.firstBuildLimitMicros), right: true },
     { label: "LIFETIME", cell: (r) => limitText(r.lifetimeLimitMicros), right: true },
-  ], l.plans));
+  ], l.plans), "table");
 }
 
 async function stats(io: Io, p: Parsed): Promise<void> {
@@ -700,7 +708,7 @@ async function launch(io: Io, p: Parsed): Promise<void> {
     { label: "LAUNCH", cell: (r) => (r[1].at ? when(r[1].at) : "-") },
     { label: "SHOWN", cell: (r) => (r[1].show ? "yes" : "no") },
     { label: "SAVED", cell: (r) => (r[1].saved ? `yes, ${when(r[1].updatedAt)}` : "the default") },
-  ], Object.entries(l)));
+  ], Object.entries(l)), "table");
 }
 
 async function whoami(io: Io): Promise<void> {
@@ -719,7 +727,7 @@ export async function runLine(io: Io, line: string): Promise<void> {
   try {
     switch (p.command) {
       case "ls":
-        return io.print(listing());
+        return io.print(listing(), "table");
       case "help": {
         if (!p.args[0]) return io.print(`${listing()}\n\nhelp <command> shows how to use one. Tab completes. Times are in your own time zone.`);
         const h = helpFor(p.args[0].toLowerCase());

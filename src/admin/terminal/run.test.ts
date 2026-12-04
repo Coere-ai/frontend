@@ -5,7 +5,7 @@ import type { AdminResult } from "@/lib/admin/action";
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
 
 import { CANCELLED, Confirmer, isYes, QUESTION } from "./confirm";
-import { DEFAULT_REASON, readTarget, runLine, type Actions, type Io } from "./run";
+import { DEFAULT_REASON, devicesStop, readTarget, runLine, type Actions, type Io } from "./run";
 
 describe("the confirmation step", () => {
   test("only y or yes goes ahead", () => {
@@ -155,6 +155,19 @@ describe("what a change shows before it runs", () => {
     await runLine(r.io, "block email maya@fernhillcreative.co");
     assert.deepEqual(r.asked, [["Suspend the account maya (maya@fernhillcreative.co).", "Its 2 live devices stop working at the next request. unblock user restores it."]]);
     assert.deepEqual(r.calls, [{ name: "setStatus", args: [account().id, "suspended"] }]);
+  });
+
+  test("the devices line reads right for none, one and many", () => {
+    assert.equal(devicesStop(0), "It has no connected device, and none can connect while it is suspended.");
+    assert.equal(devicesStop(1), "Its 1 live device stops working at the next request.");
+    assert.equal(devicesStop(3), "Its 3 live devices stop working at the next request.");
+  });
+
+  test("tables keep their lines; the rest may wrap", async () => {
+    const r = rig({ routes: { "/api/admin/lookup": lookup([account()], null, "email") } });
+    await runLine(r.io, "users search maya@fernhillcreative.co");
+    await runLine(r.io, "ls");
+    assert.deepEqual(r.printed.map((p) => p.tone), ["table", "muted", "table"]);
   });
 
   test("an account already blocked is not asked about again", async () => {

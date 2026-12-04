@@ -43,6 +43,7 @@ const ASK = "var(--color-series-4)";
 
 const TONE_COLOR: Record<Entry["tone"], string> = {
   out: "var(--color-ink)",
+  table: "var(--color-ink)",
   input: "var(--color-ink)",
   muted: "var(--color-muted)",
   error: "#ff6369",
@@ -213,7 +214,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
       lastWasTab.current = true;
       if (r.list) {
         push(value, "input", "shell");
-        push(choiceColumns(r.list, width), "out");
+        push(choiceColumns(r.list, width), "table");
       }
       if (r.line !== value || r.cursor !== at) setLine(r.line, r.cursor);
       return;
@@ -325,7 +326,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
               <pre
                 key={e.id}
                 // Tables keep their lines and scroll sideways; everything else wraps at the edge, as a terminal does.
-                className={`m-0 font-[inherit] ${e.tone === "out" ? "whitespace-pre" : "whitespace-pre-wrap break-all"}`}
+                className={`m-0 font-[inherit] ${e.tone === "table" ? "whitespace-pre" : "whitespace-pre-wrap [overflow-wrap:anywhere]"}`}
                 style={{ color: TONE_COLOR[e.tone] }}
               >
                 {e.at === "shell" ? (

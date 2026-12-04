@@ -8,6 +8,7 @@ import type { LookupAccount, LookupBlock, LookupPayload } from "@/lib/admin/look
 import { ago, day } from "@/lib/dashboard/format";
 
 import { BLOCK_FOR, BLOCK_FOR_FORM } from "../terminal/commands";
+import { devicesStop } from "../terminal/run";
 
 import { trapTab } from "./focus";
 import { ACTIONS, getJson } from "./server";
@@ -67,7 +68,7 @@ const name = (u: LookupAccount) => u.username ?? u.displayName ?? "No username";
 function confirmText(a: Act, length: (typeof BLOCK_FOR)[number]): string {
   if (a.kind === "status") {
     return a.status === "suspended"
-      ? `Block ${name(a.account)}? The account is suspended and its ${a.account.devices} live ${a.account.devices === 1 ? "device stops" : "devices stop"} working at the next request.`
+      ? `Block ${name(a.account)}? The account is suspended. ${devicesStop(a.account.devices)}`
       : `Unblock ${name(a.account)}? The account is restored and its devices work again.`;
   }
   if (a.kind === "block") return `Block the ${a.what} ${a.target} from the whole site, ${LENGTH_LABEL[length].toLowerCase()}? Every request from it gets a 403 within about 30 seconds.`;
