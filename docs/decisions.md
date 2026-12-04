@@ -4,6 +4,48 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: the Custom page's invite list, one dot per person, and a shorter form
+
+1. **A row is a dot, the name and Copy link.** The owner found the ten
+   column table too much for a personal link. Green means the link was
+   opened, a soft red (`--color-negative-soft`, toned down from the
+   negative red so it does not alarm) means not yet, and grey means the
+   link expired or was revoked. The dot carries Opened or Not opened for a
+   screen reader; a grey dot is silent, since the word beside the name
+   says it. The mapping is `inviteDot` in src/lib/admin/invite-rows.ts.
+2. **Joined wins over the link ending.** An invite an account holds keeps
+   its green dot and the word Joined even when its link later expired or
+   was revoked, since the person is in and a plan it gave stays. The
+   details' Link line still says Revoked or Expired. Grey is only for an
+   invite nobody holds.
+3. **The rest is one press away.** Pressing a row opens its details in
+   place (opens, first and last open, who claimed it, linked, plan and
+   length, language, the link, created, and the company, uses and admin
+   note when they are set). The ... menu holds Edit notes, Give to an
+   account and Revoke, which call the same actions as before; their forms
+   open under the row. Expanding in place rather than a side panel works
+   the same at 390 wide.
+4. **The summary line and the filter are gone.** This replaces decision 8
+   of "Claimed on Custom, and invite only" for the page: Claimed still
+   means an account holds the invite, and the terminal's `invites`
+   command still prints its CLAIMED column. The list is newest first, with the grey
+   invites newest first under the rest (`orderInvites`).
+5. **As quiet as a project list.** Rows are tall with one hairline
+   between them and nothing under the name. Copy link is a borderless
+   text button, and the ... button shows only while its row is hovered
+   or focused, or its menu is open. Under the sm width, and on a screen
+   that cannot hover (`@media (hover: none)`), it always shows.
+6. **New invite shows only Name.** More options folds out every other
+   field. The fields are hidden, not removed, so their defaults (Coere
+   Premium, for good, English, 30 days, 1 use) still go with the form and
+   createInvite reads the same fields. A folded field the browser refuses
+   (an empty last free day) opens the options, so the refusal shows. A
+   made link folds them again.
+7. **docs/accounts.md 17.2 still describes the old table.** It must stay
+   byte identical to coere-v2's docs/design/v4-account.md, and this change
+   touched no extension file, so both are updated together in a later
+   docs pass. docs/admin.md 6 describes the list as it is now.
+
 ## 2026-12-04: the admin round's security review fixes
 
 1. **Invite only takes the invite's use before the account is made.** A

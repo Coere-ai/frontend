@@ -306,6 +306,21 @@ registry page (an account's own page) passes its definition by id with
 `definitionOf`. To change what a figure means, change its entry; the
 page, the exports and Spotlight follow.
 
+Custom's invite list follows the same rule. Each invite is one line: a
+dot, the person's name and Copy link. The dot is green once the link was
+opened and a soft red before; Joined after the name means an account holds
+the invite, and a grey dot with Expired or Revoked means the link ended
+with nobody in. Those sit at the bottom; the rest are newest first.
+Pressing a line opens its details in place (opens, first and last open,
+who claimed it, plan and length, language, the link and when it was
+made). The ... menu at the end, shown when the line is hovered or
+focused (always on a phone), holds Edit notes, Give to an account
+and Revoke. The rules are `inviteDot` and `orderInvites` in
+`src/lib/admin/invite-rows.ts`. The New invite form above it shows only
+Name and Make the link; More options folds out the note, company,
+language, plan, how long it is free, the ceiling, link days, uses and the
+admin note, each with its default.
+
 ## 7. Exporting the metrics
 
 **Export everything** is the full record of the admin panel for a range:
