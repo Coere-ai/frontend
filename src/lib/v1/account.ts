@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 
 import { accountBody, monthKey, type AccountRows } from "./account-body";
 import type { DeviceAccount } from "./device-auth";
+import { readDeveloper, type DeveloperDb } from "./developer";
 import { readShareUsage, type ShareUsageDb } from "./share-usage";
 
 /**
@@ -14,13 +15,15 @@ import { readShareUsage, type ShareUsageDb } from "./share-usage";
  * or deleted since the gate); a failed read throws. shareUsage, the usage
  * statistics choice, is read on its own and is true on any failure, so a
  * database from before migration 20261126100000_activity answers as before.
+ * developer, set only in the admin panel, is read the same way and is false
+ * on any failure (migration 20261212000000_dev_round).
  * The monthly ceiling is read on its own too (readCeiling), and the monthly
  * limit answered is held to it.
  */
-export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof accountBody> & { shareUsage: boolean }) | null> {
+export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof accountBody> & { shareUsage: boolean; developer: boolean }) | null> {
   const db = supabase();
   const month = monthKey();
-  const [profile, plan, usage, memory, device, member, totals, settings, shareUsage, ceilingMicros] = await Promise.all([
+  const [profile, plan, usage, memory, device, member, totals, settings, shareUsage, developer, ceilingMicros] = await Promise.all([
     db.from("profiles").select("id, email, username, created_at, memory_sync, include_sensitive").eq("id", a.userId).maybeSingle(),
     db.from("plans").select("id, name, storage_limit_bytes").eq("id", a.planId).maybeSingle(),
     db.from("usage_monthly").select("requests, input_tokens, output_tokens, cost_micros").eq("user_id", a.userId).eq("month", month).maybeSingle(),
@@ -30,6 +33,7 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
     db.from("user_totals").select("tokens_saved, input_tokens, output_tokens, cost_micros, memories, chats").eq("user_id", a.userId).maybeSingle(),
     db.from("user_settings").select("version").eq("user_id", a.userId).maybeSingle(),
     readShareUsage(db as unknown as ShareUsageDb, a.userId),
+    readDeveloper(db as unknown as DeveloperDb, a.userId),
     readCeiling(db as unknown as CeilingDb, a.userId),
   ]);
   // supabase-js reports a failed query in its result rather than throwing.
@@ -52,7 +56,7 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
     totals: totals.data as AccountRows["totals"],
     settingsVersion: (settings.data as { version: number | string } | null)?.version ?? null,
   };
-  return { ...accountBody(rows), shareUsage };
+  return { ...accountBody(rows), shareUsage, developer };
 }
 
 type CeilingDb = { rpc(fn: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }> };
