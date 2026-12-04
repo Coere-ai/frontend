@@ -65,6 +65,8 @@ export interface Io {
   open(href: string): void;
   /** How many characters fit on a line. */
   width: number;
+  /** Fetches an admin file and hands it to the browser to save; throws an Error that reads plainly. */
+  download(path: string): Promise<{ name: string; bytes: number }>;
 }
 
 const SOON = "It reaches every server within about 30 seconds.";
@@ -762,6 +764,16 @@ async function whoami(io: Io): Promise<void> {
   io.print(pairs([["Signed in as", "the coere.ai admin"], ["Session ends", when(s.expiresAt)], ["Your address", s.address ?? "unknown"]]));
 }
 
+/** export pdf|xlsx: every metric of the chosen pages and range, as a file the browser saves. */
+async function exportFile(io: Io, p: Parsed): Promise<void> {
+  const format = p.sub === "xlsx" ? "xlsx" : "pdf";
+  const range = textFlag(p.flags, "range") ?? "30d";
+  const page = textFlag(p.flags, "page") ?? "all";
+  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "every page" : page} for ${range}.`, "muted");
+  const got = await io.download(`/api/admin/export?format=${format}&page=${enc(page)}&range=${enc(range)}`);
+  io.print(`Saved ${got.name}, ${bytes(got.bytes)}.`, "ok");
+}
+
 // The dispatcher -------------------------------------------------------------------------------
 
 /** Runs one line. Errors print plainly; nothing thrown reaches the screen as a stack. */
@@ -825,6 +837,9 @@ export async function runLine(io: Io, line: string): Promise<void> {
         return await retention(io, p);
       case "database":
         return await database(io, p);
+      case "export":
+        if (!p.sub) return io.print("export: pick pdf or xlsx. Try export pdf --range 30d.", "error");
+        return await exportFile(io, p);
       case "launch":
         return await launch(io, p);
       case "lock":

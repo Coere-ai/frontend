@@ -38,11 +38,15 @@ const nextConfig: NextConfig = {
     // other fields. Vercel takes 4.5 MB a request at most.
     serverActions: { bodySizeLimit: "4.4mb" },
   },
+  // The admin exports' two libraries read their own files at run time (pdfkit its font metrics),
+  // so they load with Node's require on the server rather than bundled; only the export route uses them.
+  serverExternalPackages: ["pdfkit", "exceljs"],
   // The screenshot tool (scripts/screenshots) runs next dev; its pictures never show the dev badge.
   ...(process.env.COERE_SCREENSHOTS ? { devIndicators: false as const } : {}),
   // The docs read their Markdown from disk when a page is drawn, so the
   // files must ship with the server build.
   outputFileTracingIncludes: {
+    "/api/admin/export": ["./node_modules/pdfkit/js/data/**"],
     "/preview/resources": ["./src/site/content/docs/*.md"],
     "/preview/resources/[page]": ["./src/site/content/docs/*.md"],
   },

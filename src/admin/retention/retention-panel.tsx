@@ -11,6 +11,7 @@ import { MultiLineChart } from "@/stats/charts/multi-line-chart";
 import { EmptyCard, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
+import { ExportLinks } from "../export-links";
 import { SERIES_COLORS } from "../day-chart";
 import { bucketAxis, ChartCard, CsvLink, GrowthRangeControl, MigrationNote, type TableView } from "../growth/chart-card";
 import { StackedBars } from "../growth/stacked-bars";
@@ -219,7 +220,13 @@ export function RetentionPanel() {
   const s = d?.summary;
 
   return (
-    <AdminPanel title="Retention" ready={!!d} error={error} reload={reload} control={<GrowthRangeControl value={range} onChange={setRange} />}>
+    <AdminPanel title="Retention" ready={!!d} error={error} reload={reload} control={
+        <>
+          <GrowthRangeControl value={range} onChange={setRange} />
+          <ExportLinks page="retention" range={range} />
+        </>
+      }
+    >
       {d && s ? (
         <>
           {s.from ? <p className="-mt-4 text-[14px] text-[color:var(--color-muted)]">{`${day(s.from)} to ${day(s.to)}, UTC`}</p> : null}

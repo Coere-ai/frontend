@@ -50,6 +50,7 @@ const LIMIT: FlagSpec = { name: "limit", value: "n", int: { min: 1, max: 500 }, 
 const PAGE: FlagSpec = { name: "page", value: "n", int: { min: 1, max: 1000 }, help: "Which page of rows to print." };
 const LIST = [LIMIT, PAGE, JSON_FLAG] as const;
 const DAYS: FlagSpec = { name: "days", value: "n", int: { min: 1, max: 90 }, help: "How many days back, 30 unless set." };
+const EXPORT_PAGE: FlagSpec = { name: "page", value: "page", choices: ["all", "growth", "retention", "statistics"], help: "Which pages, all unless set." };
 const RANGE: FlagSpec = { name: "range", value: "range", choices: ["7d", "30d", "90d", "12m", "all"], help: "The time range, 30d unless set." };
 
 export const BLOCK_FOR = ["1h", "1d", "7d", "30d", "forever"] as const;
@@ -218,6 +219,14 @@ export const COMMANDS: readonly CommandSpec[] = [
   { name: "stats", summary: "The product's running totals.", usage: "stats [--json]", flags: [JSON_FLAG] },
   { name: "growth", summary: "Growth headline figures.", usage: "growth [--range 7d|30d|90d|12m|all]", flags: [RANGE, JSON_FLAG] },
   { name: "retention", summary: "Retention headline figures.", usage: "retention [--range 7d|30d|90d|12m|all]", flags: [RANGE, JSON_FLAG] },
+  {
+    name: "export",
+    summary: "Download every metric as a PDF or a spreadsheet.",
+    subs: [
+      { name: "pdf", usage: "export pdf [--range 7d|30d|90d|12m|all] [--page all|growth|retention|statistics]", summary: "A printable report with every chart and the definitions.", flags: [RANGE, EXPORT_PAGE] },
+      { name: "xlsx", usage: "export xlsx [--range 7d|30d|90d|12m|all] [--page all|growth|retention|statistics]", summary: "A spreadsheet, one sheet a table, with an About sheet first.", flags: [RANGE, EXPORT_PAGE] },
+    ],
+  },
   { name: "database", summary: "Table sizes and Row Level Security.", usage: "database", flags: LIST },
   { name: "launch", summary: "Each product's launch moment.", usage: "launch", flags: [JSON_FLAG] },
   { name: "whoami", summary: "Who this session is.", usage: "whoami" },

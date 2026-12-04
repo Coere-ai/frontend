@@ -1,5 +1,5 @@
 /**
- * Deleting an account from the admin panel (docs/admin.md 6). The deletion
+ * Deleting an account from the admin panel (docs/admin.md 5). The deletion
  * itself is the self service one, `deleteAccount` in
  * src/lib/account/delete-account.ts, so an admin delete and a person's own
  * Delete account leave the same state. This file holds what both the
