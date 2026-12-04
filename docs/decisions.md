@@ -33,7 +33,7 @@ here. Newest first.
 6. **Act tools only propose.** The model's call becomes a card with exactly
    what will happen; only the admin's Allow runs the panel's own server
    action, from the browser with the admin's session. A delete also asks
-   the admin to type the username, as docs/admin.md 6.1 asks. One card per
+   the admin to type the username, as docs/admin.md 5.1 asks. One card per
    change, and Deny tells the model it was refused.
 7. **The conversation lives in the browser's memory only,** posted whole
    each turn, so the server keeps nothing. Thinking blocks go back as the
@@ -52,6 +52,87 @@ here. Newest first.
 10. **`@anthropic-ai/sdk` 1.11.0, pinned,** the newest release at least two
     weeks old. It is the site's first use of the SDK; the extension's
     proxy keeps its own forwarding.
+## 2026-12-04: Claimed on Custom, and invite only
+
+1. **"Use the product" is enforced by gating account creation.** Every
+   use of Coere needs an account (the extension connects only to one), so
+   while invite only is on, making an account needs a live invite, and
+   accounts that already exist keep signing in and using Coere as before.
+   Locking existing accounts out was never the ask and would strand
+   people who joined before the switch.
+2. **The switch lives in `site_settings` (`signup.invite_only`)**, written
+   through an admin action like the monthly ceiling, so no new SQL. There
+   is no admin audit table and security event kinds are a checked list in
+   the database, so a change is "logged" as the other admin setting
+   changes are: the admin action's limits, the row's `changedAt` (shown
+   on the switch and by `lock`), and one server log line with the new
+   state.
+3. **A short cache, failing closed.** Sign up reads the switch through a
+   10 second cache per instance; the saving instance knows at once. A
+   read that fails keeps the last value, and with none reads as on: an
+   admin turned it on on purpose, and a database that cannot answer
+   cannot make an account anyway. The install gate fails open instead,
+   since it is a funnel step, not a lock.
+4. **Live means `growth_invite_status` answers `live`.** It tells expired,
+   revoked and used up apart (growth_code_kind folds them into one), so
+   the tests pin each, and an invite the database cannot check is
+   refused while the lock is on.
+5. **Checked three times: the page, before the code email, and right
+   before the account is made.** The last check catches the switch turned
+   on, or a one use invite used up, after the email went out. Two sign ups
+   finishing in the same instant on a one use invite can both pass it;
+   the database still redeems the invite once and the second account is
+   made on the free plan. Deleting it after the fact would leave its
+   device and network places taken, which is worse.
+6. **The invite only page takes a code by hand** (one field, folded away),
+   since its sign up form is hidden and the brief allows a typed invite.
+   A live code goes into the growth cookie as opening the link would; a
+   pasted link works too.
+7. **Every path that makes an auth user was checked.** Only the sign up
+   action's code step calls `auth.admin.createUser`; Supabase's own sign
+   up is off, there is no OAuth provider, and `/connect`, the token trade
+   and the API connect only existing accounts. So the gate sits in the
+   sign up steps alone.
+8. **Claimed means an account holds the invite**, by sign up or given by
+   an admin. Not claimed counts only invites whose link still works;
+   Expired or revoked shows those invites, claimed or not.
+
+## 2026-12-04: the invite page on one screen, and the auth pages' image
+
+1. **One screen, drawn final on the server.** The page is as tall as the
+   window under the glass navbar, with the footer hidden on it alone. The
+   opening is an inline script that marks the stage before the first
+   paint (the site's public pages carry no script policy), then a client
+   effect that walks the phases on the DOM. Without script, with reduced
+   motion, without WebGL, if the flower has not drawn in 4.5 seconds, or
+   on a second visit in the same tab session, the final screen shows at
+   once and nothing flashes.
+2. **The sequence moves only transforms and opacity.** The flower and the
+   welcome are measured in their final places and offset to the middle,
+   then glide home, so nothing reflows. The flower plays at twice its
+   speed while it opens alone, so the whole opening takes about 7 seconds
+   from its first frame instead of its own 8.4 for the bloom alone.
+3. **A site styled button, not Google's badge.** The official "Available
+   in the Chrome Web Store" badge may only link to the listing, and the
+   button must go nowhere until the listing exists, so it is "Install
+   from the Chrome Web Store" in the site's primary button with the Chrome
+   mark the site already uses. Without `COERE_STORE_URL` it is a real
+   button with no action; with it, it goes through Get started, which
+   counts the press.
+4. **Removed from the page**: the price card, What Premium includes, the
+   three steps, the company line, the "This invite is for" line and the
+   long footer area, as the owner asked. How long Premium is free is no
+   longer said on the page; the grant itself is unchanged and shows on
+   `/account`. The code to type waits behind Use a code instead.
+5. **The price is $10 a month, struck, then $0**, as the owner set it, in
+   US dollars formatted per language (`Intl.NumberFormat`, no cents). The
+   visible price is hidden from screen readers and said once in words.
+6. **The eyebrow is "Exclusive early user program"** in every language
+   and on the ended states; the admin page says the same.
+7. **The auth pages' image runs up under the navbar.** The second
+   wordmark on it went, since the navbar shows the logo right above, and
+   on a wide screen the words and Cori sit at the bottom of the first
+   screen, so Cori is never cut off at 1280x720.
 
 ## 2026-12-04: the admin terminal and the quick security panel
 
@@ -347,3 +428,26 @@ Where the code differs from the spec:
    typed. The server checks the match again.
 4. **Admin deletes count against the console's tighter write limit**
    (`admin_security.ip`), as blocks and the ceiling do. No new limit name.
+5. **The definitions live in the spotlight registry, not a list of their
+   own.** The registry (`src/admin/metrics/registry.ts`) landed while the
+   pages were being cut, so the words cut from the pages went into its
+   entries, and the tiles, sections and cards look theirs up by the anchor
+   they already carry. One list for the pages, Spotlight, the assistant and
+   the exports. A popover on the label shows it on hover or focus; no info
+   icon.
+6. **The bar for a sentence on a page: does it state a number?** A sentence
+   that explains how something works moves to the registry. The Limits
+   page lost its intro and its two rule paragraphs; under the ceiling one
+   line says how many accounts are at it.
+7. **Exports are drawn on the server, from one report model.** exceljs
+   (MIT) writes the spreadsheet and pdfkit (MIT) the PDF, so the admin gets
+   a real downloaded `.pdf`, not a print dialog, with no headless browser
+   to run on Vercel. Both are server external packages loaded only by the
+   export route. The PDF draws its charts itself on a light ground, in the
+   PDF's built in Helvetica, so it fetches nothing.
+8. **Exports leave out the goodbye page's free text notes**, which a
+   person typed and which can name anything; Retention still shows them.
+   Statistics has no all time range, so an all time export reads its last
+   12 months and says so.
+9. **"Export all" is the terminal's `export`**, so the shell's foot, which
+   the spotlight work also changes, keeps its three buttons.

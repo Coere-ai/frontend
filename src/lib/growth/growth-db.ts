@@ -2,6 +2,8 @@ import "server-only";
 
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 
+import { INVITE_CODE } from "./codes";
+import type { InviteState } from "./invite-lock";
 import { resolveInstall, type GateAnswer, type InstallState } from "./sign-up-gate";
 
 /**
@@ -34,6 +36,29 @@ export async function codeKind(code: string): Promise<CodeKind> {
     const { data, error } = await supabase().rpc("growth_code_kind", { p_code: code });
     if (error) return "missing";
     return data === "invite_live" || data === "invite_ended" || data === "referral" || data === "unknown" ? data : "missing";
+  } catch {
+    return "missing";
+  }
+}
+
+const INVITE_STATES = new Set(["live", "expired", "revoked", "used_up"]);
+
+/**
+ * What an invite code's invite is now (growth_invite_status): live,
+ * expired, revoked or used up; unknown when no invite has that code;
+ * missing before the migration or when the database cannot answer. The
+ * invite only lock reads it (invite-lock.ts).
+ */
+export async function inviteState(code: string | null | undefined): Promise<InviteState | null> {
+  if (!code) return null;
+  if (!INVITE_CODE.test(code)) return "unknown";
+  if (!supabaseConfigured()) return "missing";
+  try {
+    const { data, error } = await supabase().rpc("growth_invite_status", { p_code: code });
+    if (error) return "missing";
+    const row = Array.isArray(data) ? (data[0] as { status?: unknown } | undefined) : undefined;
+    if (!row) return "unknown";
+    return INVITE_STATES.has(String(row.status)) ? (row.status as InviteState) : "missing";
   } catch {
     return "missing";
   }

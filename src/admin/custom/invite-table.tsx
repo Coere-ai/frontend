@@ -3,10 +3,10 @@
 import { useState } from "react";
 
 import { editInvite, giveInvite, revokeInvite } from "@/app/(app)/admin/custom/actions";
-import { INVITE_STATUS_LABEL, planLength, type InviteRow } from "@/lib/admin/invite-rows";
+import { filterInvites, INVITE_FILTER_LABEL, INVITE_FILTERS, INVITE_STATUS_LABEL, inviteSummary, inviteSummaryLine, planLength, type InviteFilter, type InviteRow } from "@/lib/admin/invite-rows";
 import { ago, day } from "@/lib/dashboard/format";
 import { localeLabels } from "@/site/i18n/locales";
-import { Table } from "@/stats/panel/ui";
+import { Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
@@ -16,25 +16,53 @@ const linkButton = "text-[12px] text-[color:var(--color-ink)] underline decorati
 
 type Open = { id: number; what: "edit" | "give" } | null;
 
-/** Every invite, newest first, with what happened to it and the four row actions. */
+const FILTERS = INVITE_FILTERS.map((f) => ({ value: f, label: INVITE_FILTER_LABEL[f] }));
+
+/** Who claimed the invite, each with the day, or Not yet. */
+function Claimed({ inv }: { inv: InviteRow }) {
+  if (!inv.redemptions.length) return <span className="whitespace-nowrap text-[color:var(--color-muted)]">Not yet</span>;
+  return (
+    <span className="flex flex-col items-end gap-0.5">
+      {inv.redemptions.map((r, i) => (
+        <span key={`${r.userId}-${i}`} className="whitespace-nowrap">
+          {r.userId ? (
+            <a href={`/admin/users/${r.userId}`} className={linkButton}>
+              {r.username ?? "An account"}
+            </a>
+          ) : (
+            "A deleted account"
+          )}
+          <span className={quiet}>
+            {day(r.at)}
+            {r.via === "admin" ? ", given" : ""}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Every invite, newest first: a line counting them, a filter, what
+ * happened to each (Claimed says at a glance who holds it), and the four
+ * row actions.
+ */
 export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload: () => void }) {
   const action = useAction(reload);
   const [open, setOpen] = useState<Open>(null);
   const [copied, setCopied] = useState<number | null>(null);
+  const [filter, setFilter] = useState<InviteFilter>("all");
   const picked = open ? invites.find((i) => i.id === open.id) ?? null : null;
+  const shown = filterInvites(invites, filter);
 
-  const rows = invites.map((inv) => {
+  const rows = shown.map((inv) => {
     const live = inv.status !== "revoked" && inv.status !== "expired" && inv.status !== "used_up";
     return [
       <span key="name" className="block min-w-[10rem]">
         {inv.name}
         {inv.company ? <span className={quiet}>{inv.company}</span> : null}
       </span>,
-      localeLabels[inv.lang],
-      <span key="plan" className="whitespace-nowrap">
-        {planLength(inv)}
-        {inv.ceilingMicros ? <span className={quiet}>${(inv.ceilingMicros / 1_000_000).toFixed(2).replace(/\.00$/, "")} ceiling</span> : null}
-      </span>,
+      <Claimed key="claimed" inv={inv} />,
       INVITE_STATUS_LABEL[inv.status],
       <span key="opens" className="whitespace-nowrap">
         {inv.opens}
@@ -44,27 +72,11 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
       <span key="uses" className="whitespace-nowrap">
         {inv.uses} of {inv.maxUses}
       </span>,
-      inv.redemptions.length ? (
-        <span key="by" className="flex flex-col items-end gap-0.5">
-          {inv.redemptions.map((r, i) => (
-            <span key={`${r.userId}-${i}`} className="whitespace-nowrap">
-              {r.userId ? (
-                <a href={`/admin/users/${r.userId}`} className={linkButton}>
-                  {r.username ?? "An account"}
-                </a>
-              ) : (
-                "A deleted account"
-              )}
-              <span className={quiet}>
-                {day(r.at)}
-                {r.via === "admin" ? ", given" : ""}
-              </span>
-            </span>
-          ))}
-        </span>
-      ) : (
-        ""
-      ),
+      <span key="plan" className="whitespace-nowrap">
+        {planLength(inv)}
+        {inv.ceilingMicros ? <span className={quiet}>${(inv.ceilingMicros / 1_000_000).toFixed(2).replace(/\.00$/, "")} ceiling</span> : null}
+      </span>,
+      localeLabels[inv.lang],
       <span key="expires" className="whitespace-nowrap">
         {day(inv.expiresAt)}
       </span>,
@@ -103,16 +115,19 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
 
   return (
     <div className="space-y-4">
-      <Card title="Invites">
+      <Section title="Invites" control={<Segmented value={filter} onChange={(v) => setFilter(v as InviteFilter)} options={FILTERS} />}>
+        <p className="mb-3 text-[13px] text-[color:var(--color-muted)]" data-invite-summary>
+          {inviteSummaryLine(inviteSummary(invites))}
+        </p>
         <Table
-          head={["Name", "Language", "Plan and length", "Status", "Opens", "Uses", "Redeemed by", "Link expires", "Created", ""]}
+          head={["Name", "Claimed", "Status", "Opens", "Uses", "Plan and length", "Language", "Link expires", "Created", ""]}
           rows={rows}
-          empty="No invites yet. Make the first one above."
+          empty={invites.length ? `No invites under ${INVITE_FILTER_LABEL[filter]}.` : "No invites yet. Make the first one above."}
         />
         <div className="mt-3">
           <Status text={open ? null : action.message} />
         </div>
-      </Card>
+      </Section>
 
       {picked && open?.what === "edit" ? (
         <Card title={`Notes for ${picked.name}`}>

@@ -65,6 +65,7 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
   const printed: { text: string; tone: string }[] = [];
   const asked: string[][] = [];
   const questions: string[] = [];
+  const downloads: string[] = [];
   const calls: { name: string; args: unknown[] }[] = [];
   const confirmer = new Confirmer();
   const record =
@@ -85,6 +86,7 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     voidReferral: record("voidReferral"),
     restoreReferral: record("restoreReferral"),
     setSpendCeiling: record("setSpendCeiling"),
+    setInviteLock: record("setInviteLock"),
   };
   const io: Io = {
     get: async <T,>(path: string): Promise<T> => {
@@ -113,8 +115,12 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     close: () => undefined,
     open: () => undefined,
     width: 80,
+    download: async (path) => {
+      downloads.push(path);
+      return { name: "coere-metrics-30d-2026-12-04.pdf", bytes: 48_213 };
+    },
   };
-  return { io, printed, asked, calls, questions };
+  return { io, printed, asked, calls, questions, downloads };
 }
 
 const lookup = (accounts: LookupAccount[], address: LookupPayload["address"] = null, kind: LookupPayload["kind"] = "name"): LookupPayload => ({ query: "", kind, accounts, address });
@@ -251,6 +257,33 @@ describe("what a change shows before it runs", () => {
     assert.deepEqual(same.asked, []);
   });
 
+  test("lock on asks first, says existing accounts stay, and runs only on y", async () => {
+    const off = { on: false, changedAt: null, stored: false };
+    const yes = rig({ answer: "y", routes: { "/api/admin/invite-lock": off } });
+    await runLine(yes.io, "lock on");
+    assert.match(yes.asked[0][0], /^Turn invite only on: new accounts need a live personal invite/);
+    assert.match(yes.asked[0][1], /Existing accounts keep signing in/);
+    assert.deepEqual(yes.calls, [{ name: "setInviteLock", args: [true, true] }]);
+    const no = rig({ answer: "n", routes: { "/api/admin/invite-lock": off } });
+    await runLine(no.io, "lock on");
+    assert.deepEqual(no.calls, []);
+    const same = rig({ answer: "y", routes: { "/api/admin/invite-lock": off } });
+    await runLine(same.io, "lock off");
+    assert.deepEqual([same.asked, same.calls], [[], []]);
+    assert.equal(same.printed[0].text, "Invite only is already off.");
+  });
+
+  test("lock off asks first and lock shows the state", async () => {
+    const on = { on: true, changedAt: "2026-12-04T10:00:00.000Z", stored: true };
+    const r = rig({ answer: "yes", routes: { "/api/admin/invite-lock": on } });
+    await runLine(r.io, "lock off");
+    assert.match(r.asked[0][0], /^Turn invite only off/);
+    assert.deepEqual(r.calls, [{ name: "setInviteLock", args: [false, true] }]);
+    const show = rig({ routes: { "/api/admin/invite-lock": on } });
+    await runLine(show.io, "lock");
+    assert.match(show.printed[0].text, /^Invite only is on since 2026-12-04 \d{2}:\d{2}\.$/);
+  });
+
   test("a refused action prints its reason as an error", async () => {
     const r = rig({ answer: "y" });
     r.io.actions.blockAddress = async () => ({ ok: false, error: "That covers your own address, so it would block you from the site. Use a narrower range." });
@@ -292,6 +325,20 @@ describe("reads", () => {
     const all = r.printed.map((p) => p.text).join("\n");
     assert.ok(!all.includes("SECRETCODE123"));
     assert.match(all, /Coere Premium, free for good/);
+  });
+
+  test("the invite list shows who claimed each invite, or no", async () => {
+    const base = { uses: 0, maxUses: 1, opens: 1, planId: "premium", grantMonths: null, grantUntil: null, expiresAt: "2027-01-01T00:00:00Z", createdAt: "2026-12-01T00:00:00Z", code: "X", link: "" };
+    const invites = [
+      { ...base, id: 8, name: "Maya", status: "redeemed", uses: 1, redemptions: [{ userId: "u1", username: "maya", at: "2026-12-02T12:00:00Z", via: "sign_up" }] },
+      { ...base, id: 7, name: "Julie", status: "opened", redemptions: [] },
+    ];
+    const r = rig({ routes: { "/api/admin/custom": { invites, site: "", needsMigration: false } } });
+    await runLine(r.io, "invites");
+    const [head, , maya, julie] = r.printed[0].text.split("\n");
+    assert.match(head, /^ID\s+NAME\s+STATUS\s+CLAIMED\s+PLAN/);
+    assert.match(maya, /redeemed\s+maya 2026-12-0[23]\s+Coere Premium/);
+    assert.match(julie, /opened\s+no\s+Coere Premium/);
   });
 
   test("ls and help need no server", async () => {
@@ -369,5 +416,27 @@ describe("users delete", () => {
     const b = c.askText();
     c.cancel();
     assert.equal(await b, null);
+  });
+});
+
+describe("export", () => {
+  test("export pdf downloads every page for 30 days unless told otherwise", async () => {
+    const r = rig();
+    await runLine(r.io, "export pdf");
+    assert.deepEqual(r.downloads, ["/api/admin/export?format=pdf&page=all&range=30d"]);
+    assert.deepEqual(r.printed.at(-1), { text: "Saved coere-metrics-30d-2026-12-04.pdf, 47 KB.", tone: "ok" });
+  });
+
+  test("export xlsx takes a range and a page; a bad one is refused before anything is fetched", async () => {
+    const r = rig();
+    await runLine(r.io, "export xlsx --range 90d --page retention");
+    assert.deepEqual(r.downloads, ["/api/admin/export?format=xlsx&page=retention&range=90d"]);
+    const bad = rig();
+    await runLine(bad.io, "export pdf --range 2y");
+    assert.deepEqual(bad.downloads, []);
+    assert.equal(bad.printed.at(-1)?.tone, "error");
+    const none = rig();
+    await runLine(none.io, "export");
+    assert.deepEqual(none.downloads, []);
   });
 });

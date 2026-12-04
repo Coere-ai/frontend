@@ -20,11 +20,11 @@ import { premiumBloom, premiumBloomPhone } from "@/components/dot-art/scenes/pre
 const PHONE = { scene: premiumBloomPhone, quality: 0.1, fps: 20, maxDpr: 1.5 };
 const WIDE = { scene: premiumBloom, quality: 1, fps: 30, maxDpr: 1.5 };
 
-export function InviteBloomField({ onReady, onError }: { onReady?: () => void; onError?: () => void }) {
+export function InviteBloomField({ onReady, onError, speed = 1 }: { onReady?: () => void; onError?: () => void; speed?: number }) {
   const [look] = useState(() => (matchMedia("(max-width: 640px)").matches ? PHONE : WIDE));
   return (
     <div className="absolute inset-0">
-      <DotArt scene={look.scene} fps={look.fps} maxDpr={look.maxDpr} quality={look.quality} onReady={onReady} onError={onError} />
+      <DotArt scene={look.scene} fps={look.fps} maxDpr={look.maxDpr} quality={look.quality} speed={speed} onReady={onReady} onError={onError} />
     </div>
   );
 }

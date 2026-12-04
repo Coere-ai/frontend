@@ -140,7 +140,7 @@ export async function setUsername(userId: string, form: FormData): Promise<Admin
 }
 
 /**
- * Deletes an account for good (docs/admin.md 6). `confirm` is what the
+ * Deletes an account for good (docs/admin.md 5). `confirm` is what the
  * admin typed: the account's username, else its real email, else its id.
  * The deletion is the self service one (src/lib/account/delete-account.ts),
  * so it leaves the same state as the person's own Delete account, with the

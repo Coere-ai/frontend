@@ -173,7 +173,7 @@ export const privacySections: PrivacySection[] = [
       "coere_stats keeps the person who runs Coere signed in to the admin pages. Visitors never get it.",
     ],
     after: [
-      "The site also keeps a few things in your browser's storage that hold no id: coere.dashboard.reloaded, so the dashboard reloads at most once; and for the product previews on our pages, coere-console, coere.memory.view and coere.solution.scope.",
+      "The site also keeps a few things in your browser's storage that hold no id: coere.dashboard.reloaded, so the dashboard reloads at most once; coere-invite-opening, so a personal invite page plays its opening once a tab; and for the product previews on our pages, coere-console, coere.memory.view and coere.solution.scope.",
     ],
   },
   {

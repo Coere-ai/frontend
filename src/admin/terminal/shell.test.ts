@@ -133,6 +133,9 @@ describe("tab completion", () => {
     assert.deepEqual(tab("users ").options, ["delete", "list", "plan", "revoke-devices", "search", "show"]);
     assert.equal(tab("users sh").line, "users show ");
     assert.equal(tab("users d").line, "users delete ");
+    assert.deepEqual(tab("export ").options, ["pdf", "xlsx"]);
+    assert.equal(tab("export x").line, "export xlsx ");
+    assert.equal(tab("export pdf --pa").line, "export pdf --page ");
     assert.equal(tab("block e").line, "block email ");
     assert.equal(tab("invites r").line, "invites revoke ");
   });
@@ -223,7 +226,7 @@ describe("ls and help", () => {
   test("every change asks first: each mutating subcommand is marked", () => {
     const mutating = COMMANDS.flatMap((c) => (c.subs ?? []).filter((s) => s.mutates).map((s) => `${c.name} ${s.name}`));
     assert.deepEqual(mutating.sort(), [
-      "block email", "block ip", "block net", "block user", "invites new", "invites revoke", "limits set", "referrals restore", "referrals void",
+      "block email", "block ip", "block net", "block user", "invites new", "invites revoke", "limits set", "lock off", "lock on", "referrals restore", "referrals void",
       "unblock email", "unblock ip", "unblock net", "unblock user", "users delete", "users plan", "users revoke-devices",
     ]);
   });

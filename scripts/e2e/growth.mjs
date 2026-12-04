@@ -10,9 +10,15 @@
 // meets a stale id and a removed install's id (a clear line, never a
 // reload loop), takes the id an installed Coere names once, and a malformed
 // /r/ link goes home. Last, the goodbye page records a removal and its
-// reason. With --shots it takes the pictures of the welcome
-// page, the goodbye page, the sign up gate, Refer a friend and Custom, at
-// 1440 and 390 wide. No code or link is readable in any picture.
+// reason. Invite only goes on from Custom: sign up then shows no form
+// without an invite, a referral alone is not enough, a typed invite opens
+// the install gate, an existing account keeps working, and it goes off
+// again from Launch. The welcome page is checked to be one screen at
+// 1440x900, 1280x720 and 390x844, and its install button to go nowhere
+// while no store listing is set. With --shots it takes the pictures of the
+// welcome page (three sizes and reduced motion), the goodbye page, the sign
+// up gate and invite only, Refer a friend and Custom. No code or link is
+// readable in any picture.
 //
 //   NODE_PATH=$(npm root -g) node scripts/e2e/growth.mjs [--port 3240] [--shots <dir>]
 //
@@ -211,7 +217,7 @@ try {
   browser = await playwright.chromium.launch();
   const context = (o = {}) =>
     // A desktop Chrome's user agent: headless Chromium names itself, and the growth routes skip it as a bot, as they should.
-    browser.newContext({ userAgent: CHROME_UA, viewport: { width: o.width ?? 1440, height: o.width && o.width < 600 ? 844 : 900 }, colorScheme: "dark", ...(o.width && o.width < 600 ? { isMobile: true, hasTouch: true } : {}), ...(o.ip ? { extraHTTPHeaders: { "x-forwarded-for": o.ip } } : {}) });
+    browser.newContext({ userAgent: CHROME_UA, viewport: { width: o.width ?? 1440, height: o.height ?? (o.width && o.width < 600 ? 844 : 900) }, colorScheme: "dark", ...(o.width && o.width < 600 ? { isMobile: true, hasTouch: true } : {}), ...(o.ip ? { extraHTTPHeaders: { "x-forwarded-for": o.ip } } : {}) });
 
   // The operator ------------------------------------------------------------------------
   const admin = await context();
@@ -292,7 +298,7 @@ try {
       console.error("at", sp.url(), JSON.stringify((await sp.content()).slice(0, 3000)));
       throw e;
     });
-    await sp.getByText("Gratis durante 3 meses.").waitFor();
+    await sp.getByText("Coere Premium es tuyo gratis.").waitFor();
     await sp.getByRole("heading", { name: /Sam/ }).waitFor();
     // The page's script posts the open once it runs; next dev may still be compiling it.
     let opens = 0;
@@ -315,13 +321,35 @@ try {
     assert.equal((await sql("select opens from public.growth_invites where name = 'Sam'"))[0].opens, 1);
   });
 
+  await step("with no store listing yet, the install button is a real button that goes nowhere", async () => {
+    const button = sp.getByRole("button", { name: "Instalar desde Chrome Web Store" });
+    await sp.locator('[data-invite-stage][data-phase="final"]').waitFor({ timeout: 30_000 });
+    await button.waitFor();
+    const before = sp.url();
+    await button.click();
+    await sp.waitForTimeout(1500);
+    assert.equal(sp.url(), before, "pressing it navigates nowhere");
+    assert.equal((await sql("select count(*)::int as n from public.growth_events where kind = 'invite_started'"))[0].n, 0);
+  });
+
+  await step("the welcome page is one screen with no scrolling, at 1440x900, 1280x720 and 390x844", async () => {
+    for (const [width, height] of [[1440, 900], [1280, 720], [390, 844]]) {
+      const c = await context({ width, height });
+      const p = await c.newPage();
+      await p.goto(`${base}${links.maya}`);
+      await p.locator('[data-invite-stage][data-phase="final"]').waitFor({ timeout: 60_000 });
+      const dims = await p.evaluate(() => ({ doc: document.documentElement.scrollHeight, view: innerHeight, docW: document.documentElement.scrollWidth, viewW: innerWidth, footer: !!document.querySelector("footer")?.checkVisibility() }));
+      assert.deepEqual(dims, { doc: height, view: height, docW: width, viewW: width, footer: false }, `${width}x${height}`);
+      await c.close();
+    }
+  });
+
   await step("Get started keeps the invite and lands on /install", async () => {
-    // Both ends of Get started compile before the click (a malformed code writes nothing and sets no cookie),
-    // so next dev's reload after compiling them cannot drop the click's navigation and leave Sam on the welcome page.
+    // The store listing is not set in this run, so the route is opened as the button will open it once it is.
     const quiet = devQuiet(sp);
     for (const path of ["/api/growth/start?invite=nope", "/install"]) await fetch(`${base}${path}`, { redirect: "manual", headers: { "user-agent": CHROME_UA } });
     await quiet();
-    await sp.getByRole("link", { name: "Empezar" }).click();
+    await sp.goto(`${base}/api/growth/start?invite=${links.sam.split("/").pop()}`);
     await sp.waitForURL(/\/install$/, { timeout: 60_000 });
     assert.equal((await sql("select count(*)::int as n from public.growth_events where kind = 'invite_started'"))[0].n, 1);
   });
@@ -517,6 +545,67 @@ try {
     await pressUntil(() => ap.getByRole("button", { name: "Restore", exact: true }).click({ timeout: 10_000 }), async () => (await balance()) === 5_000_000, reopen);
   });
 
+  // Invite only ----------------------------------------------------------------------------
+  const lockRow = async () => (await sql("select value from public.site_settings where key = 'signup.invite_only'"))[0]?.value ?? null;
+  await step("the operator turns invite only on from Custom, after a confirmation", async () => {
+    await openTo(ap, `${base}/admin/custom`, (p) => p.getByRole("switch", { name: /Invite only/ }));
+    await pressUntil(
+      async () => {
+        await ap.getByRole("switch", { name: /Invite only/ }).click({ timeout: 10_000 });
+        await ap.getByText("Turn invite only on?").waitFor({ timeout: 10_000 });
+        await ap.getByRole("button", { name: "Turn on", exact: true }).click({ timeout: 10_000 });
+      },
+      async () => (await lockRow())?.on === true,
+      () => openTo(ap, `${base}/admin/custom`, (p) => p.getByRole("switch", { name: /Invite only/ })),
+    );
+    await ap.getByText(/^On since/).waitFor({ timeout: 30_000 });
+  });
+
+  await step("with invite only on, sign up without an invite says so and shows no form", async () => {
+    // Each server instance keeps the switch 10 seconds; the instance that saved it knows at once.
+    const c = await context({ ip: "198.51.100.81" });
+    const p = await c.newPage();
+    await openTo(p, `${base}/sign-up?i=${installId()}`, (x) => x.getByRole("heading", { name: "Coere is invite only for now" }));
+    await p.getByText("Ask for an invite.", { exact: true }).waitFor();
+    assert.equal(await p.locator("#username").count(), 0, "no sign up form");
+    if (shots) {
+      await noBanner(p);
+      await shot(p, "sign-up-invite-only-1440", { full: false });
+    }
+    // A referral link alone is not enough.
+    await p.goto(`${base}${new URL(referral).pathname}`);
+    await openTo(p, `${base}/sign-up`, (x) => x.getByRole("heading", { name: "Coere is invite only for now" }));
+    // A live invite typed by hand opens the next step: the install gate, which comes after the invite check.
+    await p.getByRole("button", { name: "Have an invite code?" }).click();
+    await p.locator("#invite").fill(`https://www.coere.ai${links.maya}`);
+    await p.getByRole("button", { name: "Use code" }).click();
+    await p.getByRole("heading", { name: "Install Coere first" }).waitFor({ timeout: 30_000 });
+    await p.goto(`${base}/sign-up?i=${installId()}`);
+    await p.getByRole("heading", { name: "Create your account" }).waitFor({ timeout: 60_000 });
+    await p.getByText("Your invite to Coere Premium is ready.").waitFor();
+    await c.close();
+  });
+
+  await step("with invite only on, an existing account keeps using Coere", async () => {
+    await openTo(mp, `${base}/account#refer`, (p) => p.getByText("Credit balance: $5."));
+  });
+
+  await step("the operator turns invite only off from Launch, and sign up opens again", async () => {
+    await openTo(ap, `${base}/admin/launch`, (p) => p.getByRole("switch", { name: /Invite only/ }));
+    await pressUntil(
+      async () => {
+        await ap.getByRole("switch", { name: /Invite only/ }).click({ timeout: 10_000 });
+        await ap.getByRole("button", { name: "Turn off", exact: true }).click({ timeout: 10_000 });
+      },
+      async () => (await lockRow())?.on === false,
+      () => openTo(ap, `${base}/admin/launch`, (p) => p.getByRole("switch", { name: /Invite only/ })),
+    );
+    const c = await context({ ip: "198.51.100.82" });
+    const p = await c.newPage();
+    await openTo(p, `${base}/sign-up`, (x) => x.getByRole("heading", { name: "Install Coere first" }));
+    await c.close();
+  });
+
   await step("the goodbye page records the removal and its reason", async () => {
     await sp.goto(`${base}/goodbye?i=${install}`);
     await sp.getByRole("heading", { name: "Thanks for trying Coere" }).waitFor();
@@ -530,16 +619,32 @@ try {
 
   // The pictures ------------------------------------------------------------------------------
   if (shots) {
-    await step("the pictures, at 1440 and 390 wide", async () => {
-      for (const width of [1440, 390]) {
-        const tag = width === 1440 ? "1440" : "390";
-        const c = await context({ width });
+    await step("the pictures", async () => {
+      // The welcome page in its final state at three sizes, and with reduced motion.
+      for (const [width, height, tag] of [[1440, 900, "1440x900"], [1280, 720, "1280x720"], [390, 844, "390x844"]]) {
+        const c = await context({ width, height });
         const p = await c.newPage();
         await p.goto(`${base}${links.maya}`);
         await p.getByRole("heading", { name: "Welcome Maya!" }).waitFor();
         await noBanner(p);
+        await p.locator('[data-invite-stage][data-phase="final"]').waitFor({ timeout: 60_000 });
+        await p.waitForTimeout(2500);
         await hideCodes(p);
-        await shot(p, `welcome-${tag}`);
+        await shot(p, `welcome-${tag}`, { full: false });
+        await c.close();
+      }
+      const still = await browser.newContext({ userAgent: CHROME_UA, viewport: { width: 1440, height: 900 }, colorScheme: "dark", reducedMotion: "reduce" });
+      const sp2 = await still.newPage();
+      await sp2.goto(`${base}${links.maya}`);
+      await noBanner(sp2);
+      await sp2.waitForTimeout(2500);
+      await shot(sp2, "welcome-reduced-motion-1440x900", { full: false });
+      await still.close();
+
+      for (const width of [1440, 390]) {
+        const tag = width === 1440 ? "1440" : "390";
+        const c = await context({ width });
+        const p = await c.newPage();
         await p.goto(`${base}/goodbye?i=${installId()}`);
         await p.getByRole("heading", { name: "Thanks for trying Coere" }).waitFor();
         await p.getByLabel("I use something else").check();
@@ -556,7 +661,7 @@ try {
         const refer = mp.locator("#refer");
         await refer.scrollIntoViewIfNeeded();
         await mp.waitForTimeout(300);
-        if (shots) await refer.screenshot({ path: join(shots, `account-refer-${tag}.png`) });
+        await refer.screenshot({ path: join(shots, `account-refer-${tag}.png`) });
         console.log(`   picture account-refer-${tag}.png`);
 
         await ap.setViewportSize({ width, height: width < 600 ? 844 : 900 });

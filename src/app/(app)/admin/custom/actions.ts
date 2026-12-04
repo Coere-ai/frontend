@@ -4,6 +4,7 @@ import { adminAction, check, done, refused, type AdminResult } from "@/lib/admin
 import { findAccount } from "@/lib/admin/find-account";
 import { cleanText, inviteLink, readInviteInput } from "@/lib/admin/invite-rows";
 import { newInviteCode } from "@/lib/growth/codes";
+import { saveInviteLock } from "@/lib/growth/invite-lock-store";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -113,4 +114,25 @@ export async function giveInvite(id: number, form: FormData): Promise<AdminResul
     const answer = GIVE_ANSWER[String(data)] ?? GONE;
     return data === "redeemed" ? done(`${answer} (${found.name})`) : refused(answer);
   });
+}
+
+/**
+ * Invite only (docs/accounts.md 3.1.5): while it is on, a new account
+ * needs a live personal invite. It asks first on the page and in the
+ * terminal, so the action refuses without `confirmed`. Counted against the
+ * tighter console limit, as the spend ceiling is, and written to the
+ * server log with the new state only. Existing accounts are not touched.
+ */
+export async function setInviteLock(on: boolean, confirmed: boolean): Promise<AdminResult> {
+  return adminAction("setInviteLock", async () => {
+    if (typeof on !== "boolean") return refused("Reload the page and try again.");
+    if (confirmed !== true) return refused("Confirm the change first.");
+    await saveInviteLock(on);
+    console.info(`[admin] invite only turned ${on ? "on" : "off"}`);
+    return done(
+      on
+        ? "Invite only is on. New accounts need a personal invite link. Existing accounts are not affected. It reaches every server within 10 seconds."
+        : "Invite only is off. Anyone with Coere installed can make an account. It reaches every server within 10 seconds.",
+    );
+  }, { limit: "admin_security.ip" });
 }

@@ -1,0 +1,122 @@
+/*
+ * The invite page's opening (invite-stage.tsx). data-phase on the stage
+ * walks load, bloom, name, split, final; the server draws final, which is
+ * also how the page looks with reduced motion or without script. Only
+ * transform and opacity change, so nothing reflows. --fx/--fy move the
+ * flower to the middle of the screen and --tx/--ty the welcome under it;
+ * the script sets them on a wide screen only, so on a phone both start in
+ * place.
+ */
+
+.invite-copy {
+  container-type: inline-size;
+  /* Above the flower's frame, which is transformed (so painted later) and has the page's ground. */
+  position: relative;
+  z-index: 1;
+}
+
+/* The name fits its column: no larger than the cap, its longest word on one line, the whole line on at most two. */
+.invite-heading {
+  --cap: 3rem;
+  font-size: min(var(--cap), calc(96cqi / var(--lw)), calc(188cqi / var(--tw)));
+  line-height: 1.04;
+  font-weight: 500;
+  letter-spacing: -0.05em;
+  color: #fff;
+  text-wrap: balance;
+}
+@media (min-width: 640px) {
+  .invite-heading {
+    --cap: 4rem;
+  }
+}
+@media (min-width: 1024px) {
+  .invite-heading {
+    --cap: 4.5rem;
+  }
+}
+
+.invite-letter {
+  display: inline-block;
+}
+
+@keyframes invite-type {
+  from {
+    opacity: 0;
+    transform: translateY(0.18em);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Before its turn the welcome is there for screen readers but not seen. */
+.invite-stage:is([data-phase="load"], [data-phase="bloom"]) .invite-letter {
+  opacity: 0;
+}
+.invite-stage[data-anim]:is([data-phase="name"], [data-phase="split"], [data-phase="final"]) .invite-letter {
+  animation: invite-type 0.52s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* The flower in the middle, the welcome under it, until the split glides both home. */
+.invite-stage:is([data-phase="load"], [data-phase="bloom"], [data-phase="name"]) .invite-flower {
+  transform: translate(var(--fx, 0px), var(--fy, 0px));
+}
+.invite-stage:is([data-phase="load"], [data-phase="bloom"], [data-phase="name"]) .invite-head {
+  transform: translate(var(--tx, 0px), var(--ty, 0px));
+}
+/* The flower leads and the welcome follows a beat later, so their paths never cross. */
+.invite-stage[data-phase="split"] .invite-flower,
+.invite-stage[data-phase="split"] .invite-head {
+  transition: transform 1.1s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.invite-stage[data-phase="split"] .invite-head {
+  transition-delay: 0.45s;
+}
+
+/* The eyebrow arrives as the welcome settles; the rest after it, one line at a time. */
+.invite-eyebrow,
+.invite-later {
+  transition:
+    opacity 0.8s ease-out,
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.invite-stage:is([data-phase="load"], [data-phase="bloom"], [data-phase="name"]) .invite-eyebrow {
+  opacity: 0;
+  transition: none;
+}
+.invite-stage[data-phase="split"] .invite-eyebrow {
+  transition-delay: 0.6s;
+}
+.invite-stage:not([data-phase="final"]) .invite-later {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: none;
+}
+.invite-stage[data-anim][data-phase="final"] .invite-later {
+  transition-delay: calc(var(--i, 0) * 140ms);
+}
+/* Not seen, so not reachable by keyboard either, until it shows. */
+.invite-stage:not([data-phase="final"]) .invite-gate {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite-letter,
+  .invite-flower,
+  .invite-head,
+  .invite-eyebrow,
+  .invite-later {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* One screen: the site footer stays off this page. */
+:has(> main [data-one-screen]) > footer {
+  display: none;
+}
