@@ -206,6 +206,16 @@ export const COMMANDS: readonly CommandSpec[] = [
       { name: "set", usage: "limits set <dollars>", summary: "Set the monthly AI ceiling every account has.", args: { min: 1, max: 1 }, mutates: true },
     ],
   },
+  {
+    name: "lock",
+    summary: "Invite only: whether new accounts need a personal invite.",
+    defaultSub: "show",
+    subs: [
+      { name: "show", usage: "lock", summary: "Whether invite only is on, and since when.", flags: [JSON_FLAG] },
+      { name: "on", usage: "lock on", summary: "New accounts need a personal invite link. Existing accounts are not affected.", mutates: true },
+      { name: "off", usage: "lock off", summary: "Anyone with Coere installed can make an account.", mutates: true },
+    ],
+  },
   { name: "stats", summary: "The product's running totals.", usage: "stats [--json]", flags: [JSON_FLAG] },
   { name: "growth", summary: "Growth headline figures.", usage: "growth [--range 7d|30d|90d|12m|all]", flags: [RANGE, JSON_FLAG] },
   { name: "retention", summary: "Retention headline figures.", usage: "retention [--range 7d|30d|90d|12m|all]", flags: [RANGE, JSON_FLAG] },

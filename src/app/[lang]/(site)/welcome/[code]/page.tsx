@@ -4,18 +4,16 @@ import { redirect } from "next/navigation";
 import { INVITE_CODE } from "@/lib/growth/codes";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { CopyButton } from "@/site/growth/copy-button";
-import { InviteArt } from "@/site/growth/invite-art";
 import { InviteOpen } from "@/site/growth/invite-open";
-import { PriceCard } from "@/site/growth/price-card";
-import { SetupSteps } from "@/site/growth/setup-steps";
+import { invitePrice } from "@/site/growth/invite-price";
+import { InviteStage } from "@/site/growth/invite-stage";
 import Link from "@/site/i18n/link";
 import { defaultLocale, hasLocale, type Locale } from "@/site/i18n/locales";
 import { getLocale, getMessages } from "@/site/i18n/server";
 import { format } from "@/site/i18n/types";
 import { UNDER_NAV } from "@/site/nav/nav-space";
 import { buttonClass } from "@/site/ui/button";
-import { ArrowRightIcon } from "@/site/ui/icons/interface-icons";
-import { Container } from "@/site/ui/container";
+import { ChromeMark } from "@/site/ui/icons/chrome-mark";
 import { DarkPage } from "@/site/ui/page-theme";
 import { Underlined } from "@/site/ui/underlined";
 
@@ -31,11 +29,7 @@ type Status = "live" | "expired" | "revoked" | "used_up" | "unknown";
 interface InviteView {
   name: string;
   note: string | null;
-  company: string | null;
-  grantMonths: number | null;
-  grantUntil: string | null;
   lang: Locale;
-  expiresAt: string;
   status: Status;
 }
 
@@ -50,11 +44,7 @@ async function readInvite(code: string): Promise<InviteView | null> {
     return {
       name: String(row.name ?? ""),
       note: typeof row.note === "string" && row.note ? row.note : null,
-      company: typeof row.company === "string" && row.company ? row.company : null,
-      grantMonths: typeof row.grant_months === "number" ? row.grant_months : null,
-      grantUntil: typeof row.grant_until === "string" ? row.grant_until.slice(0, 10) : null,
       lang: hasLocale(lang) ? lang : defaultLocale,
-      expiresAt: String(row.expires_at ?? ""),
       status: (["live", "expired", "revoked", "used_up"].includes(String(row.status)) ? row.status : "unknown") as Status,
     };
   } catch {
@@ -62,18 +52,24 @@ async function readInvite(code: string): Promise<InviteView | null> {
   }
 }
 
-const longDate = (iso: string, locale: Locale) =>
-  new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso));
+/** The one screen every state of the page fills: under the glass navbar, as tall as the window, never taller. */
+const SCREEN = `h-dvh overflow-hidden pt-[72px] ${UNDER_NAV}`;
 
 /**
- * A personal invite to the early users program (docs/accounts.md 17):
- * "Welcome Maya!", the note the team wrote, Coere Premium at $0, what it
- * includes, the three setup steps and Get started. Beside the welcome (above
- * it on a phone) "Welcome to Coere Premium" opens into a flower of letters,
- * "sponsored by Coere" under it (invite-art.tsx); the words are said in text
- * for screen readers. It opens in the invite's
- * language: the English address goes to the invite's own unless ?stay=1.
- * The page shows no account data, and the open is counted by script only.
+ * A personal invite to the exclusive early user program (docs/accounts.md
+ * 17.2), on one screen with no scrolling: the eyebrow, "Welcome Maya!",
+ * "Coere Premium is yours for free.", the price struck through to $0, and
+ * the Chrome Web Store button, with the flower of letters beside them
+ * (above them on a phone). The opening plays once a session
+ * (invite-stage.tsx). The personal note, when there is one, is one small
+ * line under the button; the code to type on another computer waits behind
+ * Use a code instead. The page opens in the invite's language: the English
+ * address goes to the invite's own unless ?stay=1. It shows no account
+ * data, and the open is counted by script only.
+ *
+ * The button goes to the store through Get started (/api/growth/start,
+ * which counts the press and keeps the invite) once COERE_STORE_URL is set.
+ * Until then it is a button that does nothing.
  */
 export default async function InvitePage({ params, searchParams }: PageProps<"/[lang]/welcome/[code]">) {
   const [{ code }, query, locale] = await Promise.all([params, searchParams, getLocale()]);
@@ -86,9 +82,9 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/[
     const line = !inv || inv.status === "unknown" || inv.status === "expired";
     return (
       <DarkPage>
-        <section className={`pt-[168px] pb-32 md:pt-[200px] md:pb-44 ${UNDER_NAV}`}>
-          <Container>
-            <div className="mx-auto max-w-[640px]">
+        <section data-one-screen className={`flex items-center ${SCREEN}`}>
+          <div className="mx-auto w-full max-w-[1160px] px-4 sm:px-6 lg:px-8">
+            <div className="max-w-[640px]">
               <p className="text-sm font-medium text-brand-300">{t.eyebrow}</p>
               <h1 className="mt-4 text-[2rem] leading-[1.1] font-medium tracking-[-0.04em] text-white text-balance md:text-[2.75rem]">{title}</h1>
               {line ? <p className="mt-5 text-[17px] leading-relaxed text-white/65">{t.endedLine}</p> : null}
@@ -98,85 +94,73 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/[
                 </Link>
               </p>
             </div>
-          </Container>
+          </div>
         </section>
       </DarkPage>
     );
   }
 
-  const length = inv.grantMonths
-    ? inv.grantMonths === 1
-      ? t.oneMonth
-      : format(t.months, { months: inv.grantMonths })
-    : inv.grantUntil
-      ? format(t.until, { date: longDate(inv.grantUntil, locale) })
-      : t.forever;
-  const start = `/api/growth/start?invite=${code}`;
+  const price = invitePrice(locale, t);
+  const live = Boolean(process.env.COERE_STORE_URL);
+  const install = (
+    <>
+      <ChromeMark size={22} />
+      {t.install}
+    </>
+  );
+  const installClass = buttonClass("primary", "h-14 gap-3 px-7 text-[16px]");
+  const quiet = "text-[13px] leading-relaxed text-white/50";
 
   return (
     <DarkPage>
       <InviteOpen code={code} />
-      <section className={`pt-[88px] pb-28 md:pt-[136px] md:pb-40 ${UNDER_NAV}`}>
-        <Container>
-          <div className="mx-auto max-w-[1160px]">
-            <div className="grid items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)] lg:gap-x-10">
-              <InviteArt className="-mx-6 md:mx-0 lg:order-2" frameClassName="h-[184px] md:h-[440px] lg:h-[540px]" />
-              <div className="mt-8 md:mt-12 lg:order-1 lg:mt-0">
-                <p className="text-sm font-medium text-brand-300">{t.eyebrow}</p>
-                <h1 className="mt-4 text-[2.75rem] leading-[1.02] font-medium tracking-[-0.05em] text-white text-balance md:text-[4.5rem]">{format(t.heading, { name: inv.name })}</h1>
-                {inv.company ? <p className="mt-4 text-[17px] text-white/55">{inv.company}</p> : null}
-                <p className="mt-6 max-w-[46ch] text-[19px] leading-relaxed text-white/75 text-pretty md:text-[20px]">{t.lede}</p>
-                {inv.note ? (
-                  <blockquote className="mt-10 max-w-[52ch] border-l border-brand-400 pl-6">
-                    <p className="text-[17px] leading-relaxed whitespace-pre-line text-white/85">{inv.note}</p>
-                  </blockquote>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="mt-16 grid gap-10 md:mt-24 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-14">
-              <PriceCard name={t.priceName} price={t.price} perMonth={t.perMonth} length={length} />
-              <section className="md:pt-1">
-                <h2 className="text-[22px] font-medium tracking-[-0.02em] text-white md:text-[26px]">{t.includesTitle}</h2>
-                <ul className="mt-6 divide-y divide-white/[0.08] border-y border-white/[0.08]">
-                  {t.includes.map((line) => (
-                    <li key={line} className="flex gap-4 py-4 text-[16px] leading-relaxed text-white/80">
-                      <span aria-hidden="true" className="mt-[0.62em] size-1.5 shrink-0 bg-brand-400" />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-
-            <div className="mt-20 md:mt-28">
-              <SetupSteps title={t.stepsTitle} steps={t.steps} />
-            </div>
-
-            <div className="mt-10 flex flex-col items-start gap-5 md:flex-row md:items-center md:gap-8">
-              <a href={start} className={buttonClass("primary", "group h-14 gap-2.5 px-8 text-[16px]")}>
-                {t.getStarted}
-                <ArrowRightIcon size={18} className="transition-transform group-hover:translate-x-0.5" />
+      <section data-one-screen className={SCREEN}>
+        <InviteStage eyebrow={t.eyebrow} heading={format(t.heading, { name: inv.name })}>
+          <p className="invite-later mt-4 text-[18px] leading-snug text-white/80 text-pretty md:mt-5 md:text-[21px]" style={{ ["--i" as string]: 0 }}>
+            {t.free}
+          </p>
+          <p className="invite-later mt-2.5 flex items-baseline gap-3 md:mt-3" style={{ ["--i" as string]: 1 }}>
+            <span className="sr-only">{price.spoken}</span>
+            <del aria-hidden="true" className="text-[15px] text-white/45 decoration-white/45 decoration-1 md:text-[16px]">
+              {price.was}
+            </del>
+            <ins aria-hidden="true" className="text-[22px] font-medium tracking-[-0.02em] text-white no-underline md:text-[26px]">
+              {price.now}
+            </ins>
+          </p>
+          <div className="invite-later invite-gate mt-5 md:mt-7" style={{ ["--i" as string]: 2 }}>
+            {live ? (
+              <a href={`/api/growth/start?invite=${code}`} className={installClass}>
+                {install}
               </a>
-              <p className="text-[14px] leading-relaxed text-white/55">{format(t.forName, { name: inv.name, date: longDate(inv.expiresAt, locale) })}</p>
-            </div>
-
-            <div className="mt-14 space-y-3 border-t border-white/[0.08] pt-8 text-[14px] leading-relaxed text-white/55">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-2" data-invite-code>
-                <span>{t.otherComputer}</span>
-                <code className="rounded-lg border border-white/10 px-2.5 py-1 font-mono text-[13px] text-white/85">{code}</code>
-                <CopyButton text={code} label={t.copy} done={t.copied} className="rounded-md text-[14px] font-medium text-white underline decoration-white/30 underline-offset-[3px] hover:decoration-white" />
-              </p>
-              {inv.lang !== defaultLocale && locale !== defaultLocale ? (
-                <p>
-                  <a href={`/welcome/${code}?stay=1`} lang="en" className="text-white/70 underline decoration-white/25 underline-offset-[3px] hover:text-white">
-                    {t.readInEnglish}
-                  </a>
-                </p>
-              ) : null}
-            </div>
+            ) : (
+              // No listing yet: a real button with a name, that goes nowhere.
+              <button type="button" className={installClass}>
+                {install}
+              </button>
+            )}
           </div>
-        </Container>
+          {inv.note ? (
+            <p className="invite-later mt-4 line-clamp-2 max-w-[52ch] text-[14px] leading-relaxed whitespace-pre-line text-white/60" style={{ ["--i" as string]: 3 }}>
+              {inv.note}
+            </p>
+          ) : null}
+          <div className={`invite-later invite-gate mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1 md:mt-6 ${quiet}`} style={{ ["--i" as string]: 4 }}>
+            <details className="group/code" data-invite-code>
+              <summary className="cursor-pointer list-none underline decoration-white/25 underline-offset-[3px] hover:text-white/80 [&::-webkit-details-marker]:hidden">{t.useCode}</summary>
+              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span>{t.otherComputer}</span>
+                <code className="rounded-md border border-white/10 px-2 py-0.5 font-mono text-[12px] text-white/85">{code}</code>
+                <CopyButton text={code} label={t.copy} done={t.copied} className="rounded-md font-medium text-white underline decoration-white/30 underline-offset-[3px] hover:decoration-white" />
+              </p>
+            </details>
+            {inv.lang !== defaultLocale && locale !== defaultLocale ? (
+              <a href={`/welcome/${code}?stay=1`} lang="en" className="underline decoration-white/25 underline-offset-[3px] hover:text-white/80">
+                {t.readInEnglish}
+              </a>
+            ) : null}
+          </div>
+        </InviteStage>
       </section>
     </DarkPage>
   );

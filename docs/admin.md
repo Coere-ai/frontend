@@ -90,7 +90,7 @@ gives its usage and flags, and marks what asks first.
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
-| `invites [list]` | Every invite with its status, plan, uses, opens and dates. Never a link or a code. | `GET /api/admin/custom` |
+| `invites [list]` | Every invite with its status, who claimed it (`no`, or the first account and its day, with `+n` for more), plan, uses, opens and dates. Never a link or a code. | `GET /api/admin/custom` |
 | `invites new <name> [--note] [--company] [--plan premium\|plus] [--months n \| --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note] [--lang en\|es\|fr\|nl\|ja]` | Makes a personal invite link with the Custom page's fields, and prints the link once. Asks first. | `createInvite` |
 | `invites link <id>` | Prints one invite's link to copy. | `GET /api/admin/custom` |
 | `invites revoke <id>` | Ends an invite link. A plan it gave stays. Asks first. | `revokeInvite` |
@@ -107,6 +107,8 @@ gives its usage and flags, and marks what asks first.
 | `spend [today\|month]` | AI spend today (UTC) and this month, by model, with the totals. | `GET /api/admin/cost` |
 | `limits [show]` | The monthly ceiling every account has, who reached it, each plan's limits and the accounts with their own. | `GET /api/admin/limits` |
 | `limits set <dollars>` | Sets the monthly ceiling. Asks first, showing the old and the new. | `setSpendCeiling` |
+| `lock` | Whether invite only is on (new accounts need a personal invite link), and since when. | `GET /api/admin/invite-lock` |
+| `lock on`, `lock off` | Turns invite only on or off. Existing accounts are never affected. Asks first. | `setInviteLock` |
 | `stats` | The product's running totals. | `GET /api/admin/statistics` |
 | `export pdf\|xlsx [--range ...] [--page all\|growth\|retention\|statistics]` | Downloads every metric of those pages as a PDF or a spreadsheet (section 7). | `GET /api/admin/export` |
 | `growth [--range 7d\|30d\|90d\|12m\|all]` | The Growth page's headline figures. | `GET /api/admin/growth` |
@@ -168,12 +170,13 @@ Nothing in either tool reaches the database itself.
 - **Changes** go through the pages' own server actions (`adminAction`):
   each checks the admin session again, counts against the admin write
   limit (and the console's tighter one for blocks and the ceiling), and
-  logs as it does on its page. A block or an unblock writes `ip_blocked`
+  logs as it does on its page (invite only and the ceiling also count
+  against the console's tighter limit). A block or an unblock writes `ip_blocked`
   or `ip_unblocked` from the database functions; revoking devices writes
   `device_revoked`; deleting an account writes `account_deleted` (section 5). Suspending, plans, invites, referrals and the ceiling
   write what their pages write.
 
-Two small routes are new:
+Three small routes serve the tools alone or with one page:
 
 - `GET /api/admin/lookup?q=` (`src/lib/admin/lookup.ts`) finds up to 20
   accounts. An id matches exactly. An IP address finds the accounts the
@@ -185,6 +188,9 @@ Two small routes are new:
   window the console reads addresses in), and the live blocks covering
   it: every manual block and the live automatic ones, as
   `active_ip_blocks()` reads them. Every read is bounded.
+- `GET /api/admin/invite-lock` answers `lock` and the invite only switch
+  on Custom and Launch: on or off, when it last changed, and whether it
+  was ever saved (`docs/accounts.md` 3.1.5).
 - `GET /api/admin/session` answers `whoami`: when the session ends and the
   caller's address. It never answers the configured username, which is
   half of the sign in.

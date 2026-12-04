@@ -53,6 +53,8 @@ export const LIMITS = {
   "admin_sign_in.all": { max: 30, windowSeconds: 3600 },
   /** Every admin write, per address, so a stolen admin cookie in a loop is slowed and seen. */
   "admin_action.ip": { max: 120, windowSeconds: 60 },
+  /** The admin assistant's turns, per address, on top of the admin write limit: each turn may make a few AI calls. */
+  "admin_assistant.ip": { max: 20, windowSeconds: 60 },
   /** Security console writes (blocks, unblocks, lifts), per address. */
   "admin_security.ip": { max: 30, windowSeconds: 60 },
   /** The extension's code for token trade, per address. */

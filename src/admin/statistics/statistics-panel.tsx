@@ -18,6 +18,7 @@ import { ExportLinks } from "../export-links";
 import { DayChart } from "../day-chart";
 import { KpiButton } from "../kpi-button";
 import { useAdminData } from "../use-admin-data";
+import { useRememberedRange } from "../metrics/range-memory";
 
 const plural = (n: number, one: string, many: string) => `${compact(n)} ${Math.round(n) === 1 ? one : many}`;
 
@@ -141,7 +142,7 @@ function Downloads({ range, tz }: { range: RangeKey; tz: string }) {
  */
 export function StatisticsPanel() {
   const viewer = useViewerZone();
-  const [range, setRange] = useState<RangeKey>("30d");
+  const [range, setRange] = useRememberedRange<RangeKey>("statistics", "30d");
   const [zoneChoice, setZoneChoice] = useState<ZoneChoice>("local");
   const tz = zoneChoice === "local" ? viewer : "UTC";
   const stats = useAdminData<StatisticsPayload>("/api/admin/statistics");

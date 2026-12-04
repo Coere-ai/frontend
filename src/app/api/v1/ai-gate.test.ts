@@ -13,7 +13,8 @@ import type { AnthropicOp } from "@/lib/v1/anthropic/paths";
 //
 // 1. Static: every file under src that names a provider's host or Coere's
 //    key for it is listed below, and the import graph shows that only the
-//    two AI routes can reach one. A new route or server action that could
+//    two AI routes, and the admin assistant held to the site's ceiling
+//    (src/lib/admin/assistant/spend.ts), can reach one. A new route or server action that could
 //    call a provider fails this test until it is added here and held.
 // 2. Live: the two routes run as they do on the server, through the real
 //    supabase-js client, against a stand in for PostgREST, with every
@@ -52,10 +53,12 @@ const PROVIDER_FILES: Record<string, string> = {
   "src/lib/v1/anthropic/batch-list.ts": "reads the caller's own batches, which is free",
   "src/lib/v1/jev-rules.ts": "Jev's address",
   "src/app/api/v1/jev/v1/systemone/route.ts": "reads Coere's Jev key; holds before every call",
+  "src/lib/admin/assistant/handler.ts":
+    "the admin assistant (admin session only): checks Coere's Anthropic key is set; before every call holds the assistant's own month to the site's monthly ceiling (assistant/spend.ts), and meters each call through record_usage",
 };
 
 /** The only routes that may reach a provider. */
-const AI_ROUTES = ["src/app/api/v1/anthropic/[...path]/route.ts", "src/app/api/v1/jev/v1/systemone/route.ts"];
+const AI_ROUTES = ["src/app/api/v1/anthropic/[...path]/route.ts", "src/app/api/v1/jev/v1/systemone/route.ts", "src/app/api/admin/assistant/route.ts"];
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -108,7 +111,7 @@ describe("which code can reach a model provider", () => {
     return (file: string) => visit(file, new Set());
   })();
 
-  it("only the two AI routes can reach one", () => {
+  it("only the two AI routes and the admin assistant can reach one", () => {
     const routes = files.filter((f) => /\/route\.tsx?$/.test(f)).filter(reaches).map(rel).sort();
     assert.deepEqual(routes, [...AI_ROUTES].sort());
   });

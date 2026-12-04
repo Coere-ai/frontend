@@ -121,7 +121,7 @@ What the email steps refuse, so a support message makes sense:
 
 ### 4.2 Run the migrations, in order
 
-The database is fourteen files in `supabase/migrations`. Run them in this
+The database is fifteen files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -140,6 +140,7 @@ order, oldest first:
 | 12 | `20261203300000_admin_readers.sql` | The admin Spending page's split of AI cost by kind of call (messages, batch results, token counts, Jev), which gives the batch share |
 | 13 | `20261204000000_audit_fixes.sql` | The security audit's database fixes: the site's first build budget counts the calls in flight under one lock, counts a batch only in its first day and each account's batches at most its own allowance, and the Security console's counts are added up in the database (`docs/security.md` 11). Runs after file 12 |
 | 14 | `20261210000000_growth.sql` | Coere Premium, personal invites and the free plans they give, referrals with their checks and the credit ledger, installs and removals, sign up sources, growth events, active days with DAU, WAU and MAU read from them, timings from the extension, a per account ceiling an invite may raise, the readers behind Growth, Retention and Custom, and an hourly upkeep (`docs/accounts.md` 17). Runs after file 13 |
+| 15 | `20261211000000_admin_round.sql` | The admin round, one marked section per part. Section A, email campaigns: the email log learns campaigns, opens and clicks; HTML templates; campaigns sent a batch at a time with one row per address, resumable; the addresses that never get campaign mail again (unsubscribed, hard bounced, marked as spam); and their functions (`docs/admin.md`, Emails). Runs after file 14 |
 
 For each file, in order:
 
@@ -360,7 +361,7 @@ Optional:
 
 | Name | When | Value |
 | --- | --- | --- |
-| `COERE_STORE_URL` | once the store listing is live | the listing's address. Add to Chrome on `/install` goes there (unset, it opens a store search for Coere), and so do an invite's Get started, sign up's Add to Chrome and the goodbye page's Install Coere again (unset, they go to `/install`) |
+| `COERE_STORE_URL` | once the store listing is live | the listing's address. Add to Chrome on `/install` goes there (unset, it opens a store search for Coere), and so do an invite's install button (unset, it does nothing), sign up's Add to Chrome and the goodbye page's Install Coere again (unset, they go to `/install`) |
 | `JEV_API_KEY` | only with a TypeSafe key | the key |
 | `NEXT_PUBLIC_SITE_URL` | only if the site is not at www.coere.ai | the site's address; defaults to `https://www.coere.ai` |
 | `SECURITY_ALLOW_IPS` | to keep your own address from ever being blocked | section 5 |
@@ -618,7 +619,7 @@ Do these once, in order, after the code with the growth round is merged:
    domain, such as `Coere <no-reply@coere.ai>`. Redeploy. `/admin/email`
    should say it is sending through Resend.
 4. When the store listing is live, set `COERE_STORE_URL` to it and
-   redeploy, so Get started, Add to Chrome and the goodbye page go there.
+   redeploy, so the invite's install button, Add to Chrome and the goodbye page go there.
 5. Update the store listing's privacy practices for the install id
    (section 8): Coere sends a random install id, its version and the
    browser's language once on install.

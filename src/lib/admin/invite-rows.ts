@@ -106,6 +106,76 @@ export function planLength(r: Pick<InviteRow, "planId" | "grantMonths" | "grantU
   return `${plan}, for good`;
 }
 
+// Claimed ----------------------------------------------------------------------------------
+
+/**
+ * Claimed means an account holds the invite: it signed up with it, or an
+ * admin gave it with Give to an account. Every redemption counts, so an
+ * invite with more than one use can be claimed by several accounts.
+ */
+export const isClaimed = (r: Pick<InviteRow, "redemptions">): boolean => r.redemptions.length > 0;
+
+/** Expired or revoked: the link no longer works for a reason other than its uses running out. */
+export const isEnded = (r: Pick<InviteRow, "status">): boolean => r.status === "expired" || r.status === "revoked";
+
+export const INVITE_FILTERS = ["all", "claimed", "unclaimed", "ended"] as const;
+export type InviteFilter = (typeof INVITE_FILTERS)[number];
+
+export const INVITE_FILTER_LABEL: Record<InviteFilter, string> = {
+  all: "All",
+  claimed: "Claimed",
+  unclaimed: "Not claimed",
+  ended: "Expired or revoked",
+};
+
+/**
+ * One filter of the Custom list. Not claimed is an invite nobody holds yet
+ * whose link still works; Expired or revoked is every invite whose link
+ * ended that way, claimed or not.
+ */
+export function filterInvites(rows: readonly InviteRow[], filter: InviteFilter): InviteRow[] {
+  if (filter === "claimed") return rows.filter(isClaimed);
+  if (filter === "unclaimed") return rows.filter((r) => !isClaimed(r) && !isEnded(r) && r.status !== "used_up");
+  if (filter === "ended") return rows.filter(isEnded);
+  return [...rows];
+}
+
+export interface InviteSummary {
+  made: number;
+  opened: number;
+  claimed: number;
+  openNotClaimed: number;
+}
+
+/** The line above the Custom list: invites made, opened at least once, claimed, and opened but not claimed. */
+export function inviteSummary(rows: readonly InviteRow[]): InviteSummary {
+  let opened = 0;
+  let claimed = 0;
+  let openNotClaimed = 0;
+  for (const r of rows) {
+    const open = r.opens > 0;
+    const held = isClaimed(r);
+    if (open) opened += 1;
+    if (held) claimed += 1;
+    if (open && !held) openNotClaimed += 1;
+  }
+  return { made: rows.length, opened, claimed, openNotClaimed };
+}
+
+/** The summary as one plain line. */
+export function inviteSummaryLine(s: InviteSummary): string {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  return `${n(s.made, "invite", "invites")} made, ${s.opened} opened, ${s.claimed} claimed, ${s.openNotClaimed} opened but not claimed.`;
+}
+
+/** The terminal's CLAIMED cell: "no", or the first account and its day, with how many more. */
+export function claimedCell(r: Pick<InviteRow, "redemptions">, day: (iso: string) => string): string {
+  const [first, ...rest] = r.redemptions ?? [];
+  if (!first) return "no";
+  const who = first.userId ? (first.username ?? "an account") : "a deleted account";
+  return `${who} ${day(first.at)}${rest.length ? ` +${rest.length}` : ""}`;
+}
+
 // The New invite form ----------------------------------------------------------------------
 
 export interface InviteInput {

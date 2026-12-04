@@ -2,7 +2,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 
 import { backgrounds } from "@/site/content/backgrounds";
-import { BrandLockup } from "@/site/nav/brand-lockup";
+import { UNDER_NAV } from "@/site/nav/nav-space";
 import { DarkPage } from "@/site/ui/page-theme";
 import { SizedPhoto } from "@/site/ui/sized-photo";
 
@@ -19,9 +19,10 @@ const CORI = "/preview/images/agents/cori-general.svg";
 export function AuthShell({ eyebrow, title, lede, children }: { eyebrow: string; title: string; lede?: ReactNode; children: ReactNode }) {
   return (
     <DarkPage>
-      <section className="grid lg:min-h-[calc(100dvh-72px)] lg:grid-cols-2">
+      {/* Runs up under the floating glass navbar, as the home hero does, so the brand image starts at the very top. */}
+      <section className={`grid lg:min-h-dvh lg:grid-cols-2 ${UNDER_NAV}`}>
         <BrandPanel />
-        <div className="flex items-center justify-center px-4 pt-10 pb-20 sm:px-6 lg:px-12 lg:py-20">
+        <div className="flex items-center justify-center px-4 pt-10 pb-20 sm:px-6 lg:px-12 lg:pt-[152px] lg:pb-20">
           <div className="w-full max-w-[440px]">
             <p className="text-sm font-medium text-brand-600 dark:text-brand-300">{eyebrow}</p>
             <h1 className="mt-3 text-[2rem] leading-[1.1] font-medium tracking-[-0.04em] text-neutral-950 text-balance dark:text-white md:text-[2.5rem]">{title}</h1>
@@ -34,7 +35,12 @@ export function AuthShell({ eyebrow, title, lede, children }: { eyebrow: string;
   );
 }
 
-/** Coere's text logo in white on blue, the line that says what it is, and Cori. */
+/**
+ * The line that says what Coere is, and Cori, on the blue image. The
+ * navbar above already shows the logo, so the panel shows no second one.
+ * On a wide screen the words and Cori sit at the bottom of the first
+ * screen however tall the form beside them is, so Cori is never cut off.
+ */
 function BrandPanel() {
   return (
     <div className="relative isolate overflow-hidden bg-brand-900 text-white">
@@ -42,19 +48,15 @@ function BrandPanel() {
       {/* Deepens the top and bottom, so the white words hold on the bright parts. */}
       <div className="absolute inset-0 -z-10 bg-linear-to-b from-brand-950/45 via-brand-950/5 to-brand-950/50" />
 
-      {/* A phone: one short band. */}
-      <div className="flex items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:hidden">
-        <div>
-          <Mark size="sm" />
-          <p className="mt-2 text-[14px] text-white/80">One memory for every AI.</p>
-        </div>
+      {/* A phone: one short band, starting under the navbar. */}
+      <div className="flex items-center justify-between gap-4 px-4 pt-[88px] pb-5 sm:px-6 lg:hidden">
+        <p className="max-w-[12ch] text-[26px] leading-[1.05] font-medium tracking-[-0.04em] text-balance">One memory for every AI.</p>
         <Image src={CORI} alt="Cori, Coere's helper" width={256} height={256} unoptimized className="h-[88px] w-[88px] shrink-0 drop-shadow-[0_10px_18px_rgba(5,9,23,0.35)]" />
       </div>
 
-      {/* A wide screen: the full height panel. */}
-      <div className="hidden h-full flex-col justify-between p-12 lg:flex xl:p-16">
-        <Mark size="lg" />
-        <div className="flex flex-col items-start">
+      {/* A wide screen: the full height panel, its words and Cori at the bottom of the first screen. */}
+      <div className="hidden h-full lg:block">
+        <div className="flex h-dvh flex-col items-start justify-end p-12 pt-[120px] xl:p-16 xl:pt-[120px]">
           <div className="relative">
             <p className="absolute -top-2 left-[150px] rounded-2xl rounded-bl-md bg-white px-4 py-2.5 text-[15px] font-medium whitespace-nowrap text-neutral-950 shadow-[0_12px_30px_-12px_rgba(5,9,23,0.5)]">
               Hi, I&apos;m Cori.
@@ -69,11 +71,6 @@ function BrandPanel() {
       </div>
     </div>
   );
-}
-
-/** The text logo in white, as the navbar and the footer show it. */
-function Mark({ size }: { size: "sm" | "lg" }) {
-  return <BrandLockup white height={size === "lg" ? 36 : 24} />;
 }
 
 /** The card a form sits in, alone on the page's side: dark glass on the near black. */

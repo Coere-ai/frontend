@@ -311,6 +311,107 @@ describe("sign up", () => {
   });
 });
 
+describe("sign up: invite only", () => {
+  const INVITE = "Abcdefghijklmnopqrstu9";
+  const REF = "abcd2345";
+  async function start(fields: { growthCode?: string } = {}): Promise<SignUpState> {
+    const { startSignUp } = await signUpSteps;
+    const extra: Record<string, string> = { installId: freshInstallId() };
+    if (fields.growthCode !== undefined) extra.growthCode = fields.growthCode;
+    return startSignUp(signUpState("/"), form({ username: "cara", email: "cara@fernhill.co", password: "green paper kite", confirm: "green paper kite", ...extra }), from(HOME));
+  }
+
+  it("with the lock off, a sign up with no invite goes on as before", async () => {
+    assert.equal((await start()).step, "code");
+  });
+
+  it("with the lock on, no invite and a referral alone are refused before any email goes out", async () => {
+    world.inviteOnly = true;
+    assert.equal((await start()).error, "Coere is invite only for now. Ask for an invite.");
+    world.codeKinds.set(REF, "referral");
+    assert.equal((await start({ growthCode: REF })).error, "Coere is invite only for now. Ask for an invite.");
+    assert.deepEqual(world.sent, []);
+  });
+
+  it("the invite check comes before the install gate, so the refusal names it", async () => {
+    world.inviteOnly = true;
+    const { startSignUp } = await signUpSteps;
+    const s = await startSignUp(signUpState("/"), form({ username: "cara", email: "cara@fernhill.co", password: "green paper kite", confirm: "green paper kite", installId: "" }), from(HOME));
+    assert.match(s.error ?? "", /invite only/);
+  });
+
+  it("with the lock on, an expired, revoked or used up invite in the cookie is refused", async () => {
+    world.inviteOnly = true;
+    world.codeKinds.set(INVITE, "invite_live");
+    for (const state of ["expired", "revoked", "used_up"]) {
+      // The typed code passed growth_code_kind a moment ago; the invite itself has ended since.
+      world.inviteStates.set(INVITE, state);
+      assert.match((await start({ growthCode: INVITE })).error ?? "", /invite only/, state);
+    }
+    assert.deepEqual(world.sent, []);
+  });
+
+  it("with the lock on, a live invite makes the account, with a referral beside it", async () => {
+    world.inviteOnly = true;
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteStates.set(INVITE, "live");
+    const s = await start({ growthCode: INVITE });
+    assert.equal(s.step, "code", s.error ?? "");
+    const { finishSignUp } = await signUpSteps;
+    assert.equal(await finishSignUp(s, form({ code: lastCode("cara@fernhill.co") ?? "" }), from(HOME)), null);
+    assert.equal(world.made.length, 1);
+    assert.equal(world.growthSignUps[0].p_invite, INVITE);
+  });
+
+  it("the lock turned on after the code went out stops the account at the code step", async () => {
+    const s = await start();
+    assert.equal(s.step, "code");
+    world.inviteOnly = true;
+    const { finishSignUp } = await signUpSteps;
+    const after = await finishSignUp(s, form({ code: lastCode("cara@fernhill.co") ?? "" }), from(HOME));
+    assert.equal(after?.error, "Coere is invite only for now. Ask for an invite.");
+    assert.deepEqual(world.made, [], "no account was made");
+  });
+
+  it("an invite used up between the email and the code stops the account too", async () => {
+    world.inviteOnly = true;
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteStates.set(INVITE, "live");
+    const s = await start({ growthCode: INVITE });
+    world.inviteStates.set(INVITE, "used_up");
+    const { finishSignUp } = await signUpSteps;
+    assert.match((await finishSignUp(s, form({ code: lastCode("cara@fernhill.co") ?? "" }), from(HOME)))?.error ?? "", /invite only/);
+    assert.deepEqual(world.made, []);
+  });
+
+  it("the server action itself refuses, with no page in front of it", async () => {
+    world.inviteOnly = true;
+    const { signUp } = await import("../../app/[lang]/(site)/sign-up/actions");
+    const fields = { intent: "start", username: "cara", email: "cara@fernhill.co", password: "green paper kite", confirm: "green paper kite", installId: freshInstallId() };
+    const s = await signUp(signUpState("/"), form(fields));
+    assert.equal(s.error, "Coere is invite only for now. Ask for an invite.");
+    world.codeKinds.set(REF, "referral");
+    assert.equal((await signUp(signUpState("/"), form({ ...fields, growthCode: REF }))).error, "Coere is invite only for now. Ask for an invite.");
+    assert.deepEqual(world.sent, []);
+    assert.deepEqual(world.made, []);
+  });
+
+  it("the invite only page's field takes a live invite into the cookie, and nothing else", async () => {
+    const { enterInvite } = await import("../../app/[lang]/(site)/sign-up/actions");
+    const f = (invite: string) => form({ invite });
+    assert.match((await enterInvite({ error: null }, f(REF))).error ?? "", /does not work/);
+    world.inviteStates.set(INVITE, "expired");
+    assert.match((await enterInvite({ error: null }, f(INVITE))).error ?? "", /does not work/);
+    assert.equal(world.jar.has("coere_growth"), false);
+    world.inviteStates.set(INVITE, "live");
+    assert.deepEqual(await enterInvite({ error: null }, f(`https://www.coere.ai/welcome/${INVITE}`)), { error: null });
+    assert.equal(world.jar.has("coere_growth"), true, "a live invite, pasted as its link, is kept as opening the link keeps it");
+    // With the invite in the cookie, the form's own post goes through the lock.
+    world.inviteOnly = true;
+    assert.equal((await start()).step, "code");
+  });
+});
+
 describe("password reset", () => {
   async function ask(identifier: string, ip = HOME) {
     const { startReset } = await resetSteps;

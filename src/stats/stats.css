@@ -173,3 +173,10 @@ html:has(.stats) {
     animation: none;
   }
 }
+
+/* Spotlight: the field's caret and the lit row already show where the
+   keyboard is, so neither draws the panel's focus ring. */
+.stats .spotlight input[role="combobox"]:focus-visible,
+.stats .spotlight [role="listbox"]:focus-visible {
+  outline: none;
+}

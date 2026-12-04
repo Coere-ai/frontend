@@ -32,6 +32,7 @@ import {
 import { RlsWarning } from "../database/database-panel";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
+import { useRememberedRange } from "../metrics/range-memory";
 
 /** The headline counts, each naming its security_events kind. */
 const TILES: Array<[kind: string, label: string]> = [
@@ -110,7 +111,7 @@ function until(b: SecurityBlockView): string {
 
 /** The Security console: what the log says, who looks suspicious, and the blocks and lifts the operator controls. */
 export function SecurityPanel() {
-  const [days, setDays] = useState("30");
+  const [days, setDays] = useRememberedRange<string>("security", "30");
   const [eventView, setEventView] = useState("suspicious");
   const [ipView, setIpView] = useState("suspicious");
   const { data, error, reload } = useAdminData<SecurityPayload>(

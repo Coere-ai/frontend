@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
  */
 const InviteBloomField = dynamic(() => import("./invite-bloom-field").then((m) => m.InviteBloomField), { ssr: false });
 
-/** When the flower has opened, in seconds from its first frame (premium-bloom.ts). */
+/** When the flower has opened, in seconds from its first frame at speed 1 (premium-bloom.ts). */
 const OPENED_AT = 7.6;
 
 /**
@@ -22,6 +22,10 @@ const OPENED_AT = 7.6;
  * WebGL, the line shows at once. The frame is sized by the page before the
  * art loads, so nothing moves when it comes in, and its ground is the
  * page's near black, so it has no visible edge.
+ *
+ * The invite's opening (invite-stage.tsx) plays the flower faster with
+ * `speed`, hears its first frame through `onReady`, and says when the words
+ * show with `words`; left out, the words follow the flower's own timing.
  */
 function useAfterLoad(): boolean {
   const [go, setGo] = useState(false);
@@ -29,7 +33,7 @@ function useAfterLoad(): boolean {
     let idle = 0;
     let wait: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
-      if ("requestIdleCallback" in window) idle = requestIdleCallback(() => setGo(true), { timeout: 2000 });
+      if ("requestIdleCallback" in window) idle = requestIdleCallback(() => setGo(true), { timeout: 1200 });
       else wait = setTimeout(() => setGo(true), 300);
     };
     if (document.readyState === "complete") start();
@@ -43,25 +47,47 @@ function useAfterLoad(): boolean {
   return go;
 }
 
-export function InviteArt({ className = "", frameClassName = "" }: { className?: string; frameClassName?: string }) {
+export function InviteArt({
+  className = "",
+  frameClassName = "",
+  wordsClassName = "",
+  speed = 1,
+  words,
+  onReady,
+  onError,
+}: {
+  className?: string;
+  frameClassName?: string;
+  wordsClassName?: string;
+  speed?: number;
+  words?: boolean;
+  onReady?: () => void;
+  onError?: () => void;
+}) {
   const go = useAfterLoad();
-  const [shown, setShown] = useState(false);
+  const [opened, setOpened] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const ready = () => {
+    onReady?.();
     if (timer.current) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    timer.current = setTimeout(() => setShown(true), still ? 0 : OPENED_AT * 1000);
+    timer.current = setTimeout(() => setOpened(true), still ? 0 : (OPENED_AT * 1000) / speed);
   };
+  const failed = () => {
+    setOpened(true);
+    onError?.();
+  };
+  const shown = words ?? opened;
   return (
     <div className={className}>
       {/* The mask only softens the frame's edges into the page, so the flower's glow never ends in a line. */}
       <div aria-hidden="true" className={`relative bg-night [mask-image:radial-gradient(ellipse_50%_50%_at_50%_50%,#000_76%,transparent)] ${frameClassName}`}>
-        {go ? <InviteBloomField onReady={ready} onError={() => setShown(true)} /> : null}
+        {go ? <InviteBloomField speed={speed} onReady={ready} onError={failed} /> : null}
       </div>
       <p
         lang="en"
-        className={`relative -mt-3 text-center font-mono text-[11px] md:-mt-6 lg:-mt-12 leading-[1.8] tracking-[0.16em] uppercase transition-opacity duration-[1400ms] ease-out motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`}
+        className={`relative text-center font-mono text-[11px] leading-[1.8] tracking-[0.16em] uppercase transition-opacity duration-[1400ms] ease-out motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"} ${wordsClassName}`}
       >
         <span className="block text-white/80">Welcome to Coere Premium</span>
         <span className="block text-white/45">Sponsored by Coere</span>
