@@ -114,6 +114,14 @@ export const cookieRows: CookieRow[] = [
     lasts: "Until you close the tab",
   },
   {
+    name: "coere-invite-opening",
+    kind: "sessionStorage",
+    category: "necessary",
+    purpose: "Notes that this tab already played a personal invite page's opening, so it shows the page at once next time. It holds no code and no name.",
+    setBy: "coere.ai, on a personal invite page",
+    lasts: "Until you close the tab",
+  },
+  {
     name: "coere-console",
     kind: "indexedDB",
     category: "necessary",
