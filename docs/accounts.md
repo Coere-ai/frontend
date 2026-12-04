@@ -2587,14 +2587,15 @@ admin note (600, admins only) and the page's language (en, es, fr, nl, ja).
    ceiling from the invite), and writes the redemption. An account that
    already has a live grant answers `has_grant` and the use is given back.
    Invites are for new accounts; an existing one gets one from an admin.
-3. **The list.** Each invite's status: Created, Opened, Redeemed, Used up,
-   Expired or Revoked, with its opens (count, first, last), uses, and
-   Claimed: Not yet, or each account that holds it and when. Claimed means
-   an account holds the invite, whether it signed up with it or an admin
-   gave it. Above the list one line counts invites made, opened at least
-   once, claimed, and opened but not claimed; a filter shows All, Claimed,
-   Not claimed (nobody holds it and its link still works) or Expired or
-   revoked (claimed or not). Revoking ends the link; a plan it gave stays.
+3. **The list.** One line per invite, newest first, ended ones last: a
+   dot, the name and **Copy link**. A red dot is not opened yet, a green
+   dot is opened, green with "Joined" means an account holds it (it signed
+   up with it or an admin gave it), and grey with "Expired" or "Revoked"
+   means the link ended with nobody in. Joined wins over an ended link.
+   Clicking a line shows its opens (count, first, last), who holds it and
+   when, the plan, the language, the link's state and when it was made. A
+   "..." menu holds Edit notes, Give to an account and Revoke. Revoking
+   ends the link; a plan it gave stays.
 
 ### 17.3 Referrals
 
