@@ -4,6 +4,48 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: one dropdown in place of the browser's select
+
+1. **Built here, on the WAI-ARIA select only combobox.** The repo depends
+   on no headless primitive (no Radix, Headless UI, React Aria or Base UI),
+   and one field does not earn a new dependency, so
+   `src/components/ui/select.tsx` is our own. Focus stays on the field and
+   `aria-activedescendant` names the lit option, so a screen reader hears
+   the label, the value and each option as the arrows move.
+2. **The keys follow the pattern, with two choices of ours.** Arrows,
+   Enter and Space open it; arrows, Home, End and the Page keys move; type
+   ahead jumps, and a repeated letter steps through the options that start
+   with it, as a native select does; Enter and Space pick; Escape closes
+   and keeps focus on the field. Moving stops at the ends rather than
+   wrapping, as a native select does. Tab closes the list and moves on
+   without picking the lit option: the pattern allows either, and a value
+   that changes because the pointer last rested on a row is a surprise.
+3. **The list is drawn on the body, or in the open native dialog the
+   field sits in**, since a modal dialog makes the rest of the page inert
+   and covers it. The body is outside the admin panel's `.stats` scope and
+   the site's `data-theme`, so the list's wrapper copies both from the
+   field (`display: contents`, so it adds no box). It opens below the
+   field, or above where there is more room, at most 320 pixels tall and
+   never past the screen's edges; scrolling moves it with the field.
+4. **Forms see a native select.** A hidden input carries the value under
+   `name`, so FormData, server actions and React's form reset behave as
+   before. With `required` the input is a visually hidden text input
+   instead, since the browser skips hidden inputs when it checks a form;
+   a failed check draws the field in its error state until a pick.
+   Without a placeholder, nothing given means the first option, again as a
+   native select does.
+5. **Two tones, one component.** `tone="site"` matches the site's inputs
+   (`inputClass`: the same height, radius, border, dark glass and Coere
+   blue focus ring); `tone="panel"` matches the admin panel's fields
+   (`fieldClass`) and its tokens. Motion is a 140 ms fade and lift in and
+   90 ms out, through the Web Animations API, so no stylesheet changes; with
+   reduced motion it opens and closes at once.
+6. **Tested in two layers.** The keys, type ahead and placement are pure
+   functions in `select-core.ts` with unit tests; the form value, required,
+   disabled and controlled mode are pinned on the server rendered markup.
+   The repo has no DOM test environment, so the clicks and keys themselves
+   were checked in Chromium with Playwright.
+
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every
