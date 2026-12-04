@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { localizeImages } from "@/lib/email/campaign/images";
 import { prepareTemplate, renderFor } from "@/lib/email/campaign/render";
@@ -35,13 +35,34 @@ export function previewHtml(o: { subject: string; preheader: string; html: strin
   return origin ? localizeImages(renderFor(prepared, values).html, origin) : renderFor(prepared, values).html;
 }
 
-export function EmailPreview({ subject, preheader, html, postal, height = 720, controls = true }: { subject: string; preheader: string; html: string; postal: string; height?: number; controls?: boolean }) {
+/** The width a desktop mail app gives an email, and a phone's. */
+const DESKTOP = 680;
+const PHONE = 375;
+
+/** The space the frame has, so a desktop preview narrower than 680 is drawn at 680 and scaled down, as it looks, rather than squeezed into the phone layout. */
+function useWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.floor(e?.contentRect.width ?? 0)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+export function EmailPreview({ subject, preheader, html, postal, height = 720, controls = true, inbox = true }: { subject: string; preheader: string; html: string; postal: string; height?: number; controls?: boolean; inbox?: boolean }) {
   const [width, setWidth] = useState("desktop");
+  const [box, room] = useWidth();
   const [mode, setMode] = useState("light");
   const origin = useOrigin();
   const doc = useMemo(() => previewHtml({ subject, preheader, html, postal }, origin), [subject, preheader, html, postal, origin]);
   const rendered = useMemo(() => renderFor(prepareTemplate({ subject, preheader, html, text: null }), { ...sampleValues(postal || null), first_name: "Maya", username: "maya", email: SAMPLE_RECIPIENT.email }), [subject, preheader, html, postal]);
   const dark = mode === "dark";
+  const frameW = width === "phone" ? PHONE : DESKTOP;
+  const scale = room > 0 && room < frameW ? room / frameW : 1;
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -52,22 +73,25 @@ export function EmailPreview({ subject, preheader, html, postal, height = 720, c
         </div>
       ) : null}
       {/* The inbox line: who it is from, the subject and the preheader, as a mail app lists it. */}
-      <div className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
-        <p className="truncate text-[13px] font-medium text-[color:var(--color-ink)]">{rendered.subject || "No subject yet"}</p>
-        <p className="mt-0.5 truncate text-[12px] text-[color:var(--color-muted)]">{preheader || "No preheader. Mail apps show the first words of the email instead."}</p>
-      </div>
-      <div
-        className="flex justify-center overflow-hidden rounded-xl border p-3 transition-colors sm:p-5"
-        style={{ borderColor: "var(--color-border)", background: dark ? "#05061a" : "#e9ebf5" }}
-      >
-        <iframe
-          title="Email preview"
-          sandbox=""
-          referrerPolicy="no-referrer"
-          srcDoc={doc}
-          className="block rounded-lg bg-white shadow-sm transition-[width] duration-200"
-          style={{ width: width === "phone" ? 375 : "100%", maxWidth: width === "phone" ? 375 : 680, height, border: 0, colorScheme: dark ? "dark" : "light", background: dark ? "#0b0d24" : "#ffffff" }}
-        />
+      {inbox ? (
+        <div className="rounded-xl border px-4 py-3" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
+          <p className="truncate text-[13px] font-medium text-[color:var(--color-ink)]">{rendered.subject || "No subject yet"}</p>
+          <p className="mt-0.5 truncate text-[12px] text-[color:var(--color-muted)]">{preheader || "No preheader. Mail apps show the first words of the email instead."}</p>
+        </div>
+      ) : null}
+      <div className="overflow-hidden rounded-xl border p-3 transition-colors sm:p-5" style={{ borderColor: "var(--color-border)", background: dark ? "#05061a" : "#e9ebf5" }}>
+        <div ref={box} className="flex justify-center">
+          <div style={{ width: frameW * scale, height: height * scale }}>
+            <iframe
+              title="Email preview"
+              sandbox=""
+              referrerPolicy="no-referrer"
+              srcDoc={doc}
+              className="block origin-top-left rounded-lg shadow-sm"
+              style={{ width: frameW, height, border: 0, transform: scale < 1 ? `scale(${scale})` : undefined, colorScheme: dark ? "dark" : "light", background: dark ? "#0b0d24" : "#ffffff" }}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
