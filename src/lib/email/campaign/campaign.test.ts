@@ -495,3 +495,15 @@ describe("the site's own emails on the Templates tab", () => {
     }
   });
 });
+
+describe("the unsubscribe page", () => {
+  it("says it is done, masks the address, and carries no script", async () => {
+    const { unsubscribePage } = await import("./unsubscribe-page");
+    const done = unsubscribePage("done", "maya@fernhillcreative.co");
+    assert.match(done, /You are unsubscribed/);
+    assert.match(done, /ma••@fernhillcreative\.co/);
+    assert.doesNotMatch(done, /<script|maya@/);
+    assert.match(unsubscribePage("bad", null), /This link did not work/);
+    assert.doesNotMatch(unsubscribePage("done", '<b>"x"</b>@a.co'), /<b>/);
+  });
+});
