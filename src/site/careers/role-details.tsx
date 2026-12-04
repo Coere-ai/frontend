@@ -23,7 +23,7 @@ export function RoleDetails({ role }: { role: Role }) {
     { label: "Team", value: role.team },
     { label: "Type", value: role.type },
     { label: "Location", value: role.location },
-    { label: "Pay", value: role.pay },
+    { label: "Compensation", value: role.pay },
   ];
   return (
     <div className="space-y-12">

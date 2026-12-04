@@ -29,7 +29,7 @@ export function JobDetail({ role }: { role: Role }) {
         <span className="flex items-center gap-2"><ClockIcon size={16} />{role.type}</span>
       </div>
       <p className="mt-6 text-[16px] leading-relaxed text-neutral-600 dark:text-white/70">{role.summary}</p>
-      <p className="mt-4 text-[15px] text-neutral-950 dark:text-white">{role.pay}</p>
+      <p className="mt-4 text-[15px] text-neutral-950 dark:text-white">Compensation: {role.pay}</p>
       <div className="mt-8 grid gap-8 xl:grid-cols-2">
         <List title="What you'll do" items={role.responsibilities} />
         <List title="What we look for" items={role.lookingFor} />

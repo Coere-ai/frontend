@@ -13,6 +13,9 @@ export type NavIcon =
   | "growth"
   | "retention"
   | "custom"
+  | "inbox"
+  | "access"
+  | "hiring"
   | "spending"
   | "limits"
   | "security"
@@ -54,6 +57,14 @@ export const ADMIN_GROUPS: readonly AdminGroup[] = [
       { id: "growth", href: "/admin/growth", label: "Growth" },
       { id: "retention", href: "/admin/retention", label: "Retention" },
       { id: "custom", href: "/admin/custom", label: "Custom" },
+    ],
+  },
+  {
+    label: "Requests",
+    sections: [
+      { id: "inbox", href: "/admin/inbox", label: "Inbox" },
+      { id: "access", href: "/admin/access", label: "Access" },
+      { id: "hiring", href: "/admin/hiring", label: "Hiring" },
     ],
   },
   {

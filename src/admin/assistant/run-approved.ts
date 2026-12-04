@@ -23,7 +23,7 @@ export async function runApproved(p: Proposal, actions: Actions): Promise<{ ok: 
   const out = await (async () => {
     switch (r.kind) {
       case "delete_account":
-        return actions.deleteAccount({ userId: r.userId, confirm: r.confirm });
+        return actions.deleteAccount({ userId: r.userId, confirm: true });
       case "set_account_status":
         return actions.setStatus(r.userId, r.status);
       case "block_address":

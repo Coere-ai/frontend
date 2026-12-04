@@ -3,23 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { confirmMatches, confirmWord, deletionReason, GONE, LAST_ADMIN, refusalFor, removalLines, runAdminDeletion, WRONG_CONFIRM, type DeletionDeps } from "./account-deletion";
+import { accountName, deleteQuestion, deletionReason, GONE, LAST_ADMIN, NOT_CONFIRMED, refusalFor, removalLines, runAdminDeletion, type DeletionDeps } from "./account-deletion";
 
 const ID = "6f1d7a52-1c1e-4f0b-9a55-0b8d7c0e5a11";
-const MAYA = { id: ID, username: "maya", email: "maya@fernhillcreative.co" };
+const MAYA = { id: ID, username: "maya" };
 
-describe("the confirm word", () => {
-  test("is the username, else the real email, else the id", () => {
-    assert.equal(confirmWord(MAYA), "maya");
-    assert.equal(confirmWord({ ...MAYA, username: null }), "maya@fernhillcreative.co");
-    assert.equal(confirmWord({ id: ID, username: null, email: null }), ID);
-  });
-
-  test("matches the username or the email exactly, in any case, and nothing looser", () => {
-    for (const t of ["maya", " MAYA ", "maya@fernhillcreative.co", "Maya@FernhillCreative.co"]) assert.equal(confirmMatches(t, MAYA), true, t);
-    for (const t of ["", "y", "yes", "may", "maya_", ID, "maya@fernhill", null, 4, undefined]) assert.equal(confirmMatches(t, MAYA), false, String(t));
-    assert.equal(confirmMatches(ID, { id: ID, username: null, email: null }), true);
-    assert.equal(confirmMatches(ID.toUpperCase(), { id: ID, username: null, email: null }), false);
+describe("the question", () => {
+  test("names the account by username, else display name, else id", () => {
+    assert.equal(deleteQuestion({ id: ID, username: "maya", displayName: "Maya Collins" }), "Delete maya? [y/N]");
+    assert.equal(accountName({ id: ID, username: null, displayName: "Maya Collins" }), "Maya Collins");
+    assert.equal(accountName({ id: ID, username: null, displayName: null }), ID);
   });
 });
 
@@ -59,35 +52,35 @@ function deps(o: { who?: typeof MAYA | null; remove?: Awaited<ReturnType<Deletio
 }
 
 describe("the admin delete's steps", () => {
-  test("a matching confirm runs the self service deletion, then logs the event", async () => {
+  test("an explicit confirm runs the self service deletion, then logs the event", async () => {
     const { d, calls } = deps();
-    const r = await runAdminDeletion({ userId: ID, confirm: "maya" }, d);
+    const r = await runAdminDeletion({ userId: ID, confirm: true }, d);
     assert.deepEqual(r, { ok: true, notice: "Deleted maya." });
     assert.deepEqual(calls, [`read ${ID}`, `remove ${ID}`, `log Deleted by an admin: account ${ID}`]);
   });
 
-  test("a wrong confirm deletes nothing and logs nothing", async () => {
-    for (const confirm of ["", "y", "may", "MAYA2"]) {
+  test("anything but confirm: true deletes nothing, reads nothing and logs nothing", async () => {
+    for (const confirm of [false, "maya", "true", 1, null, undefined, "y"]) {
       const { d, calls } = deps();
-      assert.deepEqual(await runAdminDeletion({ userId: ID, confirm }, d), { ok: false, error: WRONG_CONFIRM });
-      assert.deepEqual(calls, [`read ${ID}`]);
+      assert.deepEqual(await runAdminDeletion({ userId: ID, confirm }, d), { ok: false, error: NOT_CONFIRMED });
+      assert.deepEqual(calls, [], String(confirm));
     }
   });
 
   test("a missing account or a bad id reaches nothing", async () => {
     const gone = deps({ who: null });
-    assert.deepEqual(await runAdminDeletion({ userId: ID, confirm: "maya" }, gone.d), { ok: false, error: GONE });
+    assert.deepEqual(await runAdminDeletion({ userId: ID, confirm: true }, gone.d), { ok: false, error: GONE });
     assert.deepEqual(gone.calls, [`read ${ID}`]);
     for (const userId of ["", "maya", "1; drop", null, 7]) {
       const bad = deps();
-      assert.deepEqual(await runAdminDeletion({ userId, confirm: "maya" }, bad.d), { ok: false, error: GONE });
+      assert.deepEqual(await runAdminDeletion({ userId, confirm: true }, bad.d), { ok: false, error: GONE });
       assert.deepEqual(bad.calls, []);
     }
   });
 
   test("the last admin refusal from the deletion is passed on and not logged", async () => {
     const { d, calls } = deps({ remove: { ok: false, reason: "last_admin" } });
-    assert.deepEqual(await runAdminDeletion({ userId: ID, confirm: "maya" }, d), { ok: false, error: LAST_ADMIN });
+    assert.deepEqual(await runAdminDeletion({ userId: ID, confirm: true }, d), { ok: false, error: LAST_ADMIN });
     assert.ok(!calls.some((c) => c.startsWith("log")));
   });
 });
