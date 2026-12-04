@@ -21,6 +21,8 @@ export function safeAdminHref(href: string): { path: string; anchor: string | nu
 let pending = 0;
 
 function light(el: HTMLElement): void {
+  // A figure kept behind a disclosure ("More figures") opens with it.
+  for (let p = el.parentElement; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const block = el.offsetHeight > window.innerHeight * 0.6 ? "start" : "center";
   el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block });

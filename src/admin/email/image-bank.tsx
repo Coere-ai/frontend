@@ -6,8 +6,8 @@ import { EMAIL_IMAGES, formatBytes, imageTag, type EmailImage } from "@/lib/emai
 
 /**
  * The image bank as a grid: each picture on the background it is drawn
- * for, its name, the size to show it at, its file size and what it is for,
- * with Copy URL and Insert (an <img> tag with the size and alt text at the
+ * for, its name, the size to show it at and its file size, what it is for
+ * on hover, with Copy URL and Insert (an <img> tag with the size and alt text at the
  * editor's caret). The thumbnails load from this site.
  */
 
@@ -35,9 +35,9 @@ const smallStyle = { borderColor: "var(--color-border)", color: "var(--color-ink
 export function ImageBank({ onInsert }: { onInsert?: (tag: string) => void }) {
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3" aria-label="Email images">
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" aria-label="Email images">
       {EMAIL_IMAGES.map((i) => (
-        <li key={i.name} className="flex flex-col overflow-hidden rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+        <li key={i.name} title={i.use} className="flex flex-col overflow-hidden rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
           <div className="flex h-28 items-center justify-center p-3" style={{ background: backdrop(i) }}>
             {/* eslint-disable-next-line @next/next/no-img-element -- the bank's own files, shown at their natural ratio */}
             <img src={`/email/${i.name}`} alt={i.alt || `${i.name}, a divider`} className="max-h-full max-w-full object-contain" style={{ width: i.width > 240 ? "100%" : Math.min(i.width, 120), height: "auto" }} />
@@ -49,7 +49,6 @@ export function ImageBank({ onInsert }: { onInsert?: (tag: string) => void }) {
                 {i.width} × {i.height}, {formatBytes(i.bytes)}
               </span>
             </div>
-            <p className="text-[12px] leading-snug text-[color:var(--color-muted)]">{i.use}</p>
             <div className="mt-auto flex gap-2 pt-1.5">
               <button
                 type="button"

@@ -21,8 +21,9 @@ export function useDefinition(anchor: string | null | undefined): string | undef
  * A figure's label that shows its definition on hover or focus, in a small
  * popover on the label itself. The label is focusable and names the
  * popover as its description, so a keyboard or a screen reader gets the
- * same words. Hidden, it takes no room, so it never widens the page. With
- * no definition it is plain text.
+ * same words. Hidden, it takes no room, so it never widens the page. The
+ * dotted line shows only on hover, so a page of labels never reads as a
+ * page of links. With no definition it is plain text.
  */
 export function MetricLabel({ label, def }: { label: string; def?: string }) {
   const id = useId();
@@ -35,14 +36,14 @@ export function MetricLabel({ label, def }: { label: string; def?: string }) {
       <span
         tabIndex={0}
         aria-describedby={id}
-        className="cursor-help underline decoration-[color:var(--color-muted-soft)] decoration-dotted underline-offset-[5px] outline-none focus-visible:text-[color:var(--color-ink)] focus-visible:decoration-[color:var(--color-ink)]"
+        className="cursor-help underline decoration-transparent decoration-dotted underline-offset-[5px] outline-none transition-colors hover:decoration-[color:var(--color-muted-soft)] focus-visible:text-[color:var(--color-ink)] focus-visible:decoration-[color:var(--color-ink)]"
       >
         {label}
       </span>
       <span
         role="tooltip"
         id={id}
-        className={`pointer-events-none absolute top-full z-30 mt-2 hidden w-[min(18rem,80vw)] rounded-lg border px-3 py-2 text-left text-[12px] leading-[1.45] font-normal text-[color:var(--color-ink)] shadow-lg group-focus-within/def:block group-hover/def:block ${right ? "right-0" : "left-0"}`}
+        className={`pointer-events-none absolute top-full z-30 mt-2 hidden w-[min(18rem,80vw)] rounded-lg border px-3 py-2 text-left text-[12px] leading-[1.45] font-normal whitespace-pre-line text-[color:var(--color-ink)] shadow-lg group-focus-within/def:block group-hover/def:block ${right ? "right-0" : "left-0"}`}
         style={{ borderColor: "var(--color-border)", background: "var(--color-raised)" }}
       >
         {def}

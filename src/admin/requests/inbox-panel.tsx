@@ -6,13 +6,16 @@ import { setContactStatus } from "@/app/(app)/admin/inbox/actions";
 import type { InboxPayload } from "@/lib/admin/requests";
 import { CONTACT_STATUS_LABEL, replyHref, searchRows, TOPIC_LABEL, type ContactRow, type ContactStatus } from "@/lib/admin/requests-rows";
 import { ago, day } from "@/lib/dashboard/format";
+import { MoreMenu, StatusDot, type DotTone } from "@/stats/panel/parts";
 import { Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { Button, Card, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
-import { CopyButton, Facts, firstLine, NeedsMigration, quiet, SearchBox, Written } from "./parts";
+import { CopyButton, Facts, filterLabel, firstLine, NeedsMigration, SearchBox, Written } from "./parts";
+
+const TONE: Record<ContactStatus, DotTone> = { new: "accent", read: "muted", replied: "positive", archived: "muted" };
 
 type Filter = "open" | ContactStatus | "all";
 
@@ -60,7 +63,7 @@ export function InboxPanel() {
   const counts = data?.counts ?? {};
   const label = (f: { value: Filter; label: string }) => {
     const n = f.value === "all" ? Object.values(counts).reduce((a, b) => a + b, 0) : f.value === "open" ? (counts.new ?? 0) + (counts.read ?? 0) + (counts.replied ?? 0) : (counts[f.value] ?? 0);
-    return `${f.label} ${n}`;
+    return filterLabel(f.label, n, f.value === "new");
   };
 
   return (
@@ -72,19 +75,21 @@ export function InboxPanel() {
           <SearchBox value={query} onChange={setQuery} label="Search name, email or message" />
         </div>
         <Table
+          left={4}
           head={["From", "Topic", "Message", "Status", "Received"]}
           empty={query ? "Nothing matches that search." : "No contact requests here yet."}
           onRowClick={(i) => setOpenId(rows[i]?.id ?? null)}
           rows={rows.map((r) => [
-            <span key="from" className="block min-w-[10rem]">
-              <span className={r.status === "new" ? "font-medium" : ""}>{r.name}</span>
-              <span className={quiet}>{r.email}</span>
+            <span key="from" className={`block min-w-[8rem] ${r.status === "new" ? "font-medium" : ""}`} title={r.email}>
+              {r.name}
             </span>,
             TOPIC_LABEL[r.topic] ?? r.topic,
             <span key="msg" className="block max-w-[22rem] truncate text-left text-[color:var(--color-muted)]">
               {firstLine(r.message)}
             </span>,
-            CONTACT_STATUS_LABEL[r.status],
+            <StatusDot key="status" tone={TONE[r.status]}>
+              {CONTACT_STATUS_LABEL[r.status]}
+            </StatusDot>,
             <span key="at" className="whitespace-nowrap">
               {ago(r.createdAt)}
             </span>,
@@ -109,7 +114,7 @@ function Opened({ row, pending, message, onStatus, onClose }: { row: ContactRow;
             { label: "Replied", value: row.repliedAt ? day(row.repliedAt) : "Not yet" },
           ]}
         />
-        <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
+        <div className="rounded-lg p-4" style={{ background: "var(--color-canvas-soft)" }}>
           <Written text={row.message} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -120,14 +125,18 @@ function Opened({ row, pending, message, onStatus, onClose }: { row: ContactRow;
           >
             Reply
           </a>
-          {NEXT.filter((n) => n.status !== row.status).map((n) => (
-            <Button key={n.status} type="button" disabled={pending} onClick={() => onStatus(n.status)}>
-              {n.label}
+          {row.status !== "replied" ? (
+            <Button type="button" disabled={pending} onClick={() => onStatus("replied")}>
+              Mark replied
             </Button>
-          ))}
+          ) : null}
           <Button type="button" onClick={onClose}>
             Close
           </Button>
+          <MoreMenu
+            label="Request: more"
+            items={NEXT.filter((n) => n.status !== row.status && n.status !== "replied").map((n) => ({ label: n.label, disabled: pending, onSelect: () => onStatus(n.status) }))}
+          />
         </div>
         <Status text={message} />
       </div>

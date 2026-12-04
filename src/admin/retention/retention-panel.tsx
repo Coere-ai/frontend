@@ -8,12 +8,13 @@ import type { DayRetention, InstallKept, RetentionWeek } from "@/lib/admin/reten
 import type { RetentionPayload } from "@/lib/admin/retention";
 import { compact, day, whole } from "@/lib/dashboard/format";
 import { MultiLineChart } from "@/stats/charts/multi-line-chart";
-import { EmptyCard, Kpi, Section, Segmented } from "@/stats/panel/ui";
+import { Disclosure, MoreMenu, useShowMore } from "@/stats/panel/parts";
+import { EmptyCard, Kpi, Section, Segmented, StatList } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { ExportLinks } from "../export-links";
 import { SERIES_COLORS } from "../day-chart";
-import { bucketAxis, ChartCard, CsvLink, GrowthRangeControl, MigrationNote, type TableView } from "../growth/chart-card";
+import { bucketAxis, ChartCard, GrowthRangeControl, MigrationNote, type TableView } from "../growth/chart-card";
 import { StackedBars } from "../growth/stacked-bars";
 import { RankedBars } from "../spending/ranked-bars";
 import { useAdminData } from "../use-admin-data";
@@ -22,45 +23,43 @@ import { useRememberedRange } from "../metrics/range-memory";
 
 const TILES = "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4";
 
-function DayTile({ n, r }: { n: number; r: DayRetention }) {
-  return <Kpi label={`D${n}`} value={pct(r.rate, "Not yet")} line={r.eligible ? `${whole(r.kept)} of ${whole(r.eligible)} accounts` : undefined} />;
-}
+const of = (a: number, b: number, what: string) => `${whole(a)} of ${whole(b)} ${what}`;
 
-function InstallTile({ n, k }: { n: number; k: InstallKept }) {
-  return (
-    <Kpi
-      label={`Installs kept ${n} ${n === 1 ? "day" : "days"}`}
-      value={pct(k.rate, "Not yet")}
-      line={k.eligible ? `${whole(k.kept)} of ${whole(k.eligible)} installs` : undefined}
-    />
-  );
-}
-
-/** The figures at the top: D1, D7 and D30, installs kept, removals, time to first memory, backup and lifetime. */
+/**
+ * The figures at the top: D1, D7, D30 and installs that made an account in
+ * view, the rest (installs kept, time to first memory, backup and
+ * lifetime) one click away under More figures.
+ */
 function Headline({ d }: { d: RetentionPayload }) {
   const s = d.summary;
+  const kept = (n: number, k: InstallKept) => ({
+    label: `Installs kept ${n} ${n === 1 ? "day" : "days"}`,
+    value: pct(k.rate, "Not yet"),
+    line: k.eligible ? of(k.kept, k.eligible, "installs") : undefined,
+  });
+  const dayTile = (n: number, r: DayRetention) => <Kpi label={`D${n}`} value={pct(r.rate, "Not yet")} line={r.eligible ? of(r.kept, r.eligible, "accounts") : undefined} />;
   return (
-    <section aria-label="Retention figures" className={TILES}>
-      <DayTile n={1} r={s.d1} />
-      <DayTile n={7} r={s.d7} />
-      <DayTile n={30} r={s.d30} />
-      <Kpi
-        label="Installs that made an account"
-        value={pct(s.installs.withAccountRate, "Not yet")}
-        line={s.installs.made ? `${whole(s.installs.withAccount)} of ${whole(s.installs.made)} installs` : undefined}
-      />
-      <InstallTile n={1} k={s.installs.kept1} />
-      <InstallTile n={7} k={s.installs.kept7} />
-      <InstallTile n={30} k={s.installs.kept30} />
-      <Kpi
-        label="Median time to first memory"
-        value={waitText(s.firstMemory.medianHours)}
-        line={s.firstMemory.accounts ? `${pct(s.firstMemory.share, "none")} built one` : undefined}
-      />
-      <Kpi label="Memory backup on" value={pct(s.backup.syncShare, "Not yet")} line={`${whole(s.backup.syncOn)} of ${whole(s.backup.live)} accounts`} />
-      <Kpi label="With a backup file" value={pct(s.backup.fileShare, "Not yet")} line={`${whole(s.backup.withFile)} accounts`} />
-      <Kpi label="Average account lifetime" value={daysText(s.lifetime.meanDays)} line={s.lifetime.goneInactive ? `${whole(s.lifetime.goneInactive)} gone inactive` : undefined} />
-      <Kpi label="Average age of live accounts" value={daysText(s.lifetime.meanAgeDays)} line={`${whole(s.lifetime.live)} live accounts`} />
+    <section aria-label="Retention figures" className="space-y-4">
+      <div className={TILES}>
+        {dayTile(1, s.d1)}
+        {dayTile(7, s.d7)}
+        {dayTile(30, s.d30)}
+        <Kpi label="Installs that made an account" value={pct(s.installs.withAccountRate, "Not yet")} line={s.installs.made ? of(s.installs.withAccount, s.installs.made, "installs") : undefined} />
+      </div>
+      <Disclosure summary="More figures">
+        <StatList
+          items={[
+            kept(1, s.installs.kept1),
+            kept(7, s.installs.kept7),
+            kept(30, s.installs.kept30),
+            { label: "Median time to first memory", value: waitText(s.firstMemory.medianHours), line: s.firstMemory.accounts ? `${pct(s.firstMemory.share, "none")} built one` : undefined },
+            { label: "Memory backup on", value: pct(s.backup.syncShare, "Not yet"), line: of(s.backup.syncOn, s.backup.live, "accounts") },
+            { label: "With a backup file", value: pct(s.backup.fileShare, "Not yet"), line: `${whole(s.backup.withFile)} accounts` },
+            { label: "Average account lifetime", value: daysText(s.lifetime.meanDays), line: s.lifetime.goneInactive ? `${whole(s.lifetime.goneInactive)} gone inactive` : undefined },
+            { label: "Average age of live accounts", value: daysText(s.lifetime.meanAgeDays), line: `${whole(s.lifetime.live)} live accounts` },
+          ]}
+        />
+      </Disclosure>
     </section>
   );
 }
@@ -141,8 +140,8 @@ function WeekLines({
 
 /** Removals: the weekly rate, the reasons people gave, and the newest notes. */
 function Uninstalls({ d }: { d: RetentionPayload }) {
-  const [allNotes, setAllNotes] = useState(false);
   const u = d.summary.uninstalls;
+  const notes = useShowMore(d.notes.slice(0, 20), 6);
   const reasons = d.reasons.map((r) => ({ id: r.reason, label: r.label, value: r.uninstalls, color: r.reason === "none" ? "var(--color-series-other)" : "var(--color-chart)", note: r.withNote ? `${whole(r.withNote)} with a note` : undefined }));
   return (
     <Section title="Uninstalls">
@@ -167,28 +166,20 @@ function Uninstalls({ d }: { d: RetentionPayload }) {
             </Section>
             <Section title="Newest notes">
               {d.notes.length ? (
-                <ul className="space-y-3 rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-                  {d.notes.slice(0, allNotes ? 20 : 6).map((n, i) => (
-                    <li key={i} className="text-[13px] text-[color:var(--color-ink)]">
-                      <p className="whitespace-pre-line break-words">{n.note}</p>
-                      <p className="mt-1 text-[12px] text-[color:var(--color-muted)]">
-                        {n.label}
-                        {n.at ? `, ${day(n.at)}` : ""}
-                      </p>
-                    </li>
-                  ))}
-                  {d.notes.length > 6 ? (
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setAllNotes((v) => !v)}
-                        className="text-[12px] text-[color:var(--color-ink)] underline decoration-[color:var(--color-muted-soft)] underline-offset-[3px] hover:decoration-[color:var(--color-ink)]"
-                      >
-                        {allNotes ? "Show fewer" : `Show all ${d.notes.length}`}
-                      </button>
-                    </li>
-                  ) : null}
-                </ul>
+                <div>
+                  <ul className="divide-y rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+                    {notes.shown.map((n, i) => (
+                      <li key={i} className="px-4 py-3 text-[13px] text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-rule-subtle)" }}>
+                        <p className="whitespace-pre-line break-words">{n.note}</p>
+                        <p className="mt-1 text-[12px] text-[color:var(--color-muted-soft)]">
+                          {n.label}
+                          {n.at ? `, ${day(n.at)}` : ""}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {notes.more}
+                </div>
               ) : (
                 <EmptyCard>No notes yet.</EmptyCard>
               )}
@@ -220,7 +211,7 @@ export function RetentionPanel() {
   const s = d?.summary;
 
   return (
-    <AdminPanel title="Retention" ready={!!d} error={error} reload={reload} control={
+    <AdminPanel title="Retention" line={s?.from ? `${day(s.from)} to ${day(s.to)}, UTC` : undefined} ready={!!d} error={error} reload={reload} control={
         <>
           <GrowthRangeControl value={range} onChange={setRange} />
           <ExportLinks page="retention" range={range} />
@@ -229,7 +220,6 @@ export function RetentionPanel() {
     >
       {d && s ? (
         <>
-          {s.from ? <p className="-mt-4 text-[14px] text-[color:var(--color-muted)]">{`${day(s.from)} to ${day(s.to)}, UTC`}</p> : null}
           {d.needsMigration ? (
             <MigrationNote what="the retention figures" />
           ) : (
@@ -242,7 +232,7 @@ export function RetentionPanel() {
                     <div role="group" aria-label="Weeks of cohorts">
                       <Segmented value={String(weeks)} onChange={(v) => setWeeks(Number(v))} options={COHORT_WEEKS.map((n) => ({ value: String(n), label: `${n} weeks` }))} />
                     </div>
-                    {d.cohorts.length ? <CsvLink href={csv("cohorts")} /> : null}
+                    {d.cohorts.length ? <MoreMenu label="Weekly cohorts: more" items={[{ label: "Download CSV", href: csv("cohorts"), download: true }]} /> : null}
                   </div>
                 }
               >

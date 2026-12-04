@@ -19,7 +19,8 @@ import {
   trimLeading,
 } from "@/lib/admin/growth-view";
 import { compact, day, dollars, whole } from "@/lib/dashboard/format";
-import { Kpi, MetricLabel, Section } from "@/stats/panel/ui";
+import { Disclosure } from "@/stats/panel/parts";
+import { Kpi, MetricLabel, Section, StatList } from "@/stats/panel/ui";
 
 import { MetricControl } from "../activity/activity-controls";
 import { AdminPanel } from "../admin-panel";
@@ -36,36 +37,45 @@ import { useRememberedRange } from "../metrics/range-memory";
 
 const TILES = "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4";
 
-/** The figures at the top: users, new users and the growth rates, each saying its comparison in words. */
+/**
+ * The figures at the top: users, new users, month over month and
+ * activation in view, the weekly rates, compound growth and deletions one
+ * click away. Each says its comparison in its label's popover.
+ */
 function Headline({ d }: { d: GrowthPayload }) {
   const s = d.summary;
   const thisMonth = monthName(s.thisMonth.month);
   return (
-    <section aria-label="Users and growth" className={TILES}>
-      <Kpi label="Users" value={whole(s.usersTotal)} line={`${whole(s.usersAtStart)} at the start`} />
-      <Kpi label="New users" value={whole(s.newUsers)} />
-      <Kpi id="tile-new-users-week-over-week" label="New users, week over week" value={signedPct(s.week.growth, "No change yet")} line={`${whole(s.week.newUsers)} vs ${whole(s.week.previous)}`} />
-      <Kpi
-        label="User base, week over week"
-        value={signedPct(s.week.baseGrowth, "No change yet")}
-        line={s.week.baseGrowth === null ? undefined : `${whole(s.week.usersWeekAgo)} a week ago`}
-      />
-      <Kpi
-        label="Month over month"
-        value={signedPct(s.lastMonth.growth, "No change yet")}
-        line={s.thisMonth.growth === null ? undefined : `${thisMonth} so far ${signedPct(s.thisMonth.growth, "")}`}
-      />
-      <Kpi
-        label="Compound monthly growth"
-        value={signedPct(s.compound.rate, "Not yet")}
-        line={s.compound.rate === null ? "Needs two full months" : `${whole(s.compound.start ?? 0)} to ${whole(s.compound.end ?? 0)} users`}
-      />
-      <Kpi
-        label="Activation rate"
-        value={pct(s.activation.rate, "None yet")}
-        line={s.activation.eligible ? `${whole(s.activation.activated)} of ${whole(s.activation.eligible)} accounts` : undefined}
-      />
-      <Kpi label="Deleted accounts" value={whole(sumOf(d.series, (p) => p.deleted))} />
+    <section aria-label="Users and growth" className="space-y-4">
+      <div className={TILES}>
+        <Kpi label="Users" value={whole(s.usersTotal)} line={`${whole(s.usersAtStart)} at the start`} />
+        <Kpi label="New users" value={whole(s.newUsers)} />
+        <Kpi
+          label="Month over month"
+          value={signedPct(s.lastMonth.growth, "No change yet")}
+          line={s.thisMonth.growth === null ? undefined : `${thisMonth} so far ${signedPct(s.thisMonth.growth, "")}`}
+        />
+        <Kpi
+          label="Activation rate"
+          value={pct(s.activation.rate, "None yet")}
+          line={s.activation.eligible ? `${whole(s.activation.activated)} of ${whole(s.activation.eligible)} accounts` : undefined}
+        />
+      </div>
+      <Disclosure summary="More figures">
+        <StatList
+          columns={4}
+          items={[
+            { id: "tile-new-users-week-over-week", label: "New users, week over week", value: signedPct(s.week.growth, "No change yet"), line: `${whole(s.week.newUsers)} vs ${whole(s.week.previous)}` },
+            { label: "User base, week over week", value: signedPct(s.week.baseGrowth, "No change yet"), line: s.week.baseGrowth === null ? undefined : `${whole(s.week.usersWeekAgo)} a week ago` },
+            {
+              label: "Compound monthly growth",
+              value: signedPct(s.compound.rate, "Not yet"),
+              line: s.compound.rate === null ? "Needs two full months" : `${whole(s.compound.start ?? 0)} to ${whole(s.compound.end ?? 0)} users`,
+            },
+            { label: "Deleted accounts", value: whole(sumOf(d.series, (p) => p.deleted)) },
+          ]}
+        />
+      </Disclosure>
     </section>
   );
 }
@@ -105,22 +115,25 @@ function Sources({ d, csv }: { d: GrowthPayload; csv: (t: string) => string }) {
   );
 }
 
-/** Invites and referrals as tiles. The referral review sits at the end of the page. */
+/** Invites and referrals as quiet figures, no box each. The referral review sits at the end of the page. */
 function InvitesAndReferrals({ d }: { d: GrowthPayload }) {
   const i = d.summary.invites;
   const r = d.summary.referrals;
   return (
     <Section title="Invites and referrals">
-      <div className={TILES}>
-        <Kpi label="Invites created" value={whole(i.created)} />
-        <Kpi label="Invites opened" value={whole(i.opened)} line={i.openRate === null ? undefined : `${pct(i.openRate)} of created`} />
-        <Kpi label="Invites redeemed" value={whole(i.redeemed)} line={i.redeemRate === null ? undefined : `${pct(i.redeemRate)} of opened`} />
-        <Kpi label="Referral links shared" value={whole(r.linksShared)} />
-        <Kpi label="Referral link opens" value={whole(r.linkOpens)} />
-        <Kpi label="Referral sign ups" value={whole(r.signups)} line={r.blocked ? `${whole(r.blocked)} held back` : undefined} />
-        <Kpi label="Qualified" value={whole(r.qualified)} line={`${whole(r.rewards)} ${r.rewards === 1 ? "reward" : "rewards"} paid`} />
-        <Kpi label="Credit paid" value={dollars(r.creditPaidMicros)} line={`Viral ${ratioText(r.viral, "not yet")}`} />
-      </div>
+      <StatList
+        columns={4}
+        items={[
+          { label: "Invites created", value: whole(i.created) },
+          { label: "Invites opened", value: whole(i.opened), line: i.openRate === null ? undefined : `${pct(i.openRate)} of created` },
+          { label: "Invites redeemed", value: whole(i.redeemed), line: i.redeemRate === null ? undefined : `${pct(i.redeemRate)} of opened` },
+          { label: "Referral links shared", value: whole(r.linksShared) },
+          { label: "Referral link opens", value: whole(r.linkOpens) },
+          { label: "Referral sign ups", value: whole(r.signups), line: r.blocked ? `${whole(r.blocked)} held back` : undefined },
+          { label: "Qualified", value: whole(r.qualified), line: `${whole(r.rewards)} ${r.rewards === 1 ? "reward" : "rewards"} paid` },
+          { label: "Credit paid", value: dollars(r.creditPaidMicros), line: `Viral ${ratioText(r.viral, "not yet")}` },
+        ]}
+      />
     </Section>
   );
 }
@@ -212,14 +225,13 @@ function Cost({ d }: { d: GrowthPayload }) {
   const byBucket = new Map(per.map((p) => [p.bucket, p]));
   return (
     <Section title="Cost per account">
-      <div className={TILES}>
-        <Kpi
-          label="Cost per seen account"
-          value={c.perSeenMicros === null ? "None yet" : dollars(c.perSeenMicros)}
-          line={c.month ? `${monthName(c.month)}, ${whole(c.seen)} seen` : "No full month yet"}
-        />
-        <Kpi label="Average first build cost" value={fb.avgMicros === null ? "None yet" : dollars(fb.avgMicros)} line={`${whole(fb.accounts)} first builds`} />
-      </div>
+      <StatList
+        columns={4}
+        items={[
+          { label: "Cost per seen account", value: c.perSeenMicros === null ? "None yet" : dollars(c.perSeenMicros), line: c.month ? `${monthName(c.month)}, ${whole(c.seen)} seen` : "No full month yet" },
+          { label: "Average first build cost", value: fb.avgMicros === null ? "None yet" : dollars(fb.avgMicros), line: `${whole(fb.accounts)} first builds` },
+        ]}
+      />
       <div className="mt-6">
         <SeriesChart
           title={`AI cost per account, by ${GRAIN_WORD[d.grain]}`}
@@ -258,6 +270,7 @@ export function GrowthPanel() {
   return (
     <AdminPanel
       title="Growth"
+      line={d?.summary.from && d.summary.to ? `${day(d.summary.from)} to ${day(d.summary.to)}, UTC` : undefined}
       ready={!!d}
       error={error}
       reload={() => {
@@ -273,7 +286,6 @@ export function GrowthPanel() {
     >
       {d ? (
         <>
-          {d.summary.from && d.summary.to ? <p className="-mt-4 text-[14px] text-[color:var(--color-muted)]">{`${day(d.summary.from)} to ${day(d.summary.to)}, UTC`}</p> : null}
           {d.needsMigration ? (
             <>
               <MigrationNote what="the growth figures" />

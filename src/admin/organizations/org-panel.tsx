@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { deleteOrganization } from "@/app/(app)/admin/organizations/actions";
@@ -8,6 +7,7 @@ import { addMember, revokeInvite } from "@/app/(app)/admin/organizations/member-
 import { Select } from "@/components/ui/select";
 import type { OrgDetailPayload } from "@/lib/admin/types";
 import { compact, day, dollars, whole } from "@/lib/dashboard/format";
+import { Disclosure, MoreMenu } from "@/stats/panel/parts";
 import { Kpi, Section, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
@@ -44,12 +44,16 @@ export function OrgPanel({ id }: { id: string }) {
   };
 
   return (
-    <AdminPanel title={data?.org.name ?? "Organization"} ready={!!data} error={error} reload={reload} control={<BackLink />}>
+    <AdminPanel
+      title={data?.org.name ?? "Organization"}
+      back={{ href: "/admin/organizations", label: "Organizations" }}
+      line={data ? `${data.org.slug}, ${data.org.plan} plan, made ${day(data.org.createdAt)}` : undefined}
+      ready={!!data}
+      error={error}
+      reload={reload}
+    >
       {data ? (
         <>
-          <p className="text-[12.5px] text-[color:var(--color-ink)]">
-            {data.org.slug}, {data.org.plan} plan, made {day(data.org.createdAt)}.
-          </p>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Kpi label="Members" value={whole(data.totals.members || data.members.length)} />
             <Kpi label="Tokens saved" value={compact(data.totals.tokensSaved)} />
@@ -57,28 +61,32 @@ export function OrgPanel({ id }: { id: string }) {
             <Kpi label="Chats" value={compact(data.totals.chats)} />
             <Kpi label="AI cost" value={dollars(data.totals.costMicros)} />
           </section>
-          <Status text={message} />
           <Section title="Members">
             <MemberTable data={data} run={run} pending={pending} />
+            <div className="mt-3">
+              <Status text={message} />
+            </div>
+            <div className="mt-4">
+              <Disclosure summary="Add a member or admin">
+                <form action={(fd) => run(() => addMember(id, fd))} className="grid max-w-3xl gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
+                  <div>
+                    <Label htmlFor="add-login">Account</Label>
+                    <input id="add-login" name="login" required placeholder="Username of an account" autoComplete="off" className={fieldClass} style={fieldStyle} />
+                  </div>
+                  <div>
+                    <Label htmlFor="add-role">Role</Label>
+                    <Select tone="panel" id="add-role" name="role" defaultValue="member" options={ADD_ROLES} />
+                  </div>
+                  <Button strong disabled={pending}>
+                    Add
+                  </Button>
+                </form>
+              </Disclosure>
+            </div>
           </Section>
-          <Card title="Add a member or admin">
-            <form action={(fd) => run(() => addMember(id, fd))} className="grid gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
-              <div>
-                <Label htmlFor="add-login">Account</Label>
-                <input id="add-login" name="login" required placeholder="Username of an account" autoComplete="off" className={fieldClass} style={fieldStyle} />
-              </div>
-              <div>
-                <Label htmlFor="add-role">Role</Label>
-                <Select tone="panel" id="add-role" name="role" defaultValue="member" options={ADD_ROLES} />
-              </div>
-              <Button strong disabled={pending}>
-                Add
-              </Button>
-            </form>
-          </Card>
-          <OrgSettings key={`${data.org.name}${data.org.plan}${data.org.sharedSections.join()}`} data={data} run={run} pending={pending} />
           <Section title="Open invites">
             <Table
+              left={2}
               head={["Invited", "Role", "Sent", "Expires", ""]}
               empty="No invite is waiting."
               rows={data.invites.map((i) => [
@@ -86,33 +94,25 @@ export function OrgPanel({ id }: { id: string }) {
                 i.role,
                 day(i.createdAt),
                 day(i.expiresAt),
-                <Button key="revoke" type="button" disabled={pending} onClick={() => run(() => revokeInvite(id, i.id))}>
-                  Revoke
-                </Button>,
+                <MoreMenu key="revoke" label={`Invite for ${i.name}: actions`} items={[{ label: "Revoke", danger: true, disabled: pending, onSelect: () => run(() => revokeInvite(id, i.id)) }]} />,
               ])}
             />
           </Section>
-          <Card title="Shared knowledge graph">
+          <Section title="Shared knowledge graph">
             <MemoryGraph url={`/api/admin/organizations/${id}/memory`} what="this organization's" />
-          </Card>
-          <Card title="Delete the organization">
-            <p className="mb-3 text-[12.5px] text-[color:var(--color-ink)]">
-              Members keep their own accounts and memory.
-            </p>
-            <Button type="button" disabled={pending} onClick={remove}>
-              Delete {data.org.name}
-            </Button>
-          </Card>
+          </Section>
+          <Disclosure summary="Settings">
+            <div className="space-y-4">
+              <OrgSettings key={`${data.org.name}${data.org.plan}${data.org.sharedSections.join()}`} data={data} run={run} pending={pending} />
+              <Card title="Delete the organization" def="Its shared graph goes too. Members keep their own accounts and memory.">
+                <Button type="button" disabled={pending} onClick={remove}>
+                  Delete {data.org.name}
+                </Button>
+              </Card>
+            </div>
+          </Disclosure>
         </>
       ) : null}
     </AdminPanel>
-  );
-}
-
-function BackLink() {
-  return (
-    <Link href="/admin/organizations" className="text-[12px] text-[color:var(--color-ink)] underline-offset-2 hover:underline">
-      All organizations
-    </Link>
   );
 }

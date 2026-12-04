@@ -57,7 +57,7 @@ export function AnalyticsPanel() {
   return (
     <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-[28px] leading-[1.15] font-normal text-[color:var(--color-ink)] sm:text-[32px]">Site analytics</h1>
+        <h1 className="text-[28px] leading-[1.15] font-normal text-[color:var(--color-ink)] sm:text-[32px]">Analytics</h1>
         <div className="flex flex-wrap items-center gap-2">
           <PagePicker value={page} options={data.pageOptions} onChange={setPage} />
           <Segmented

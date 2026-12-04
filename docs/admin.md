@@ -306,6 +306,39 @@ registry page (an account's own page) passes its definition by id with
 `definitionOf`. To change what a figure means, change its entry; the
 page, the exports and Spotlight follow.
 
+### 6.1 Clean by default
+
+The bar every admin page meets, in the owner's words: "would you see this
+in a Vercel dashboard? Make sure it's clean." Check a new page against it
+before it ships.
+
+- **One question at a glance.** The default view shows what answers the
+  page's main question. Details live behind a click: a row's own page or
+  detail, a "More figures" or "More options" disclosure (`Disclosure` in
+  `src/stats/panel/parts.tsx`), or the row's "..." menu (`MoreMenu`).
+  Every feature stays reachable.
+- **Tiles.** Four or five in view (`Kpi`); the rest as label and value
+  pairs with no box (`StatList`), usually under More figures. A tile shows
+  its figure and its change; a note goes in `line`, which the label's
+  popover shows.
+- **Tables.** Three to six columns that matter, one line a cell, no
+  subtext under every value. Generous rows (`bodyCellClass`), light
+  separators. One primary action a row at most; anything more goes in a
+  "..." menu. A long list shows its first rows and Show all
+  (`useShowMore`).
+- **Text.** The title and at most one short line (`AdminPanel`'s `line`).
+  No explanatory paragraphs: a definition goes in the registry or the
+  card's `def`, and shows on hover. Labels are short.
+- **Noise.** Fewer borders and boxes, no box inside a box. One accent, the
+  brand blue, for marks. Status as a small dot and a word (`StatusDot`).
+  Figures in tabular numerals; mono only for addresses, routes and code.
+  No pills, middle dots, icons in circles or gradients.
+- **Forms.** The essential fields in view; the rest under More options.
+- **Consistency.** The same header (title, line, controls, an icon
+  Refresh; `back` above the title one level down), the same buttons
+  (`Button`), 12px corners, and one empty state (`EmptyCard`, or a
+  table's `empty`) on every page.
+
 ## 7. Exporting the metrics
 
 **Export everything** is the full record of the admin panel for a range:

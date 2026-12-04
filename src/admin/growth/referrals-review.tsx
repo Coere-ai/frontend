@@ -6,6 +6,7 @@ import { restoreReferral, voidReferral } from "@/app/(app)/admin/growth/actions"
 import type { ReferralsPage } from "@/lib/admin/growth";
 import { BLOCK_REASON_LABEL, REFERRAL_STATUS_LABEL, REFERRAL_STATUSES, type ReferralRow } from "@/lib/admin/growth-rows";
 import { day } from "@/lib/dashboard/format";
+import { MoreMenu, StatusDot, useShowMore, type DotTone, type MenuItem } from "@/stats/panel/parts";
 import { Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
@@ -13,13 +14,15 @@ import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
 
 const FILTERS = [{ value: "", label: "All" }, ...REFERRAL_STATUSES.map((s) => ({ value: s, label: REFERRAL_STATUS_LABEL[s] }))];
-const quiet = "block text-[12px] text-[color:var(--color-muted)]";
-const linkButton = "text-[12px] text-[color:var(--color-ink)] underline decoration-[color:var(--color-muted-soft)] underline-offset-[3px] hover:decoration-[color:var(--color-ink)] disabled:opacity-50";
+const quiet = "text-[color:var(--color-muted-soft)]";
+
+/** How each status reads as a dot. */
+const TONE: Record<string, DotTone> = { rewarded: "positive", qualified: "positive", pending: "accent", blocked: "negative", voided: "muted", expired: "muted" };
 
 function who(id: string | null, name: string | null) {
   if (!id) return <span className={quiet}>A deleted account</span>;
   return (
-    <a href={`/admin/users/${id}`} className={linkButton}>
+    <a href={`/admin/users/${id}`} onClick={(e) => e.stopPropagation()} className="underline-offset-2 hover:underline">
       {name ?? "An account"}
     </a>
   );
@@ -27,9 +30,10 @@ function who(id: string | null, name: string | null) {
 
 /**
  * The referral review (docs/accounts.md 17): every referral, newest first,
- * 50 a page, with a status filter. Void asks for a short note and takes
- * back any credit paid; Restore puts a voided referral back, or lets a
- * blocked one through.
+ * 50 a page with the first 10 in view, and a status filter. Each row says
+ * its status as a dot and a word; Void and Restore wait in the row's "..."
+ * menu. Void asks for a short note and takes back any credit paid; Restore
+ * puts a voided referral back, or lets a blocked one through.
  */
 export function ReferralsReview({ refresh = 0 }: { refresh?: number }) {
   const [status, setStatus] = useState("");
@@ -44,33 +48,29 @@ export function ReferralsReview({ refresh = 0 }: { refresh?: number }) {
   }, [refresh, reload]);
   const [voiding, setVoiding] = useState<ReferralRow | null>(null);
 
-  const rows = (data?.rows ?? []).map((r) => [
-    <span key="at" className="whitespace-nowrap">
-      {day(r.createdAt)}
-    </span>,
-    who(r.referrerId, r.referrerUsername),
-    who(r.referredId, r.referredUsername),
-    <span key="status" className="whitespace-nowrap">
-      {REFERRAL_STATUS_LABEL[r.status] ?? r.status}
-      {r.blockReason ? <span className={quiet}>{BLOCK_REASON_LABEL[r.blockReason] ?? r.blockReason}</span> : null}
-      {r.voidNote ? <span className={quiet}>{r.voidNote}</span> : null}
-    </span>,
-    <span key="q" className="whitespace-nowrap">
-      {r.rewardedAt ? `Paid ${day(r.rewardedAt)}` : r.qualifiedAt ? `Qualified ${day(r.qualifiedAt)}` : ""}
-    </span>,
-    <span key="actions" className="flex justify-end gap-3">
-      {r.status !== "voided" ? (
-        <button type="button" className={linkButton} disabled={action.pending} onClick={() => setVoiding(r)}>
-          Void
-        </button>
-      ) : null}
-      {r.status === "voided" || r.status === "blocked" ? (
-        <button type="button" className={linkButton} disabled={action.pending} onClick={() => action.run(() => restoreReferral(r.id))}>
-          Restore
-        </button>
-      ) : null}
-    </span>,
-  ]);
+  const { shown, more } = useShowMore(data?.rows ?? [], 10);
+  const rows = shown.map((r) => {
+    const items: MenuItem[] = [
+      ...(r.status !== "voided" ? [{ label: "Void", danger: true, disabled: action.pending, onSelect: () => setVoiding(r) }] : []),
+      ...(r.status === "voided" || r.status === "blocked" ? [{ label: "Restore", disabled: action.pending, onSelect: () => action.run(() => restoreReferral(r.id)) }] : []),
+    ];
+    const note = r.blockReason ? (BLOCK_REASON_LABEL[r.blockReason] ?? r.blockReason) : r.voidNote;
+    return [
+      <span key="at" className="whitespace-nowrap">
+        {day(r.createdAt)}
+      </span>,
+      who(r.referrerId, r.referrerUsername),
+      who(r.referredId, r.referredUsername),
+      <span key="status" className="inline-flex items-center gap-2 whitespace-nowrap">
+        <StatusDot tone={TONE[r.status] ?? "muted"}>{REFERRAL_STATUS_LABEL[r.status] ?? r.status}</StatusDot>
+        {note ? <span className={`max-w-[14rem] truncate ${quiet}`} title={note}>{note}</span> : null}
+      </span>,
+      <span key="q" className="whitespace-nowrap">
+        {r.rewardedAt ? `Paid ${day(r.rewardedAt)}` : r.qualifiedAt ? `Qualified ${day(r.qualifiedAt)}` : ""}
+      </span>,
+      items.length ? <MoreMenu key="actions" label={`Referral of ${r.referredUsername ?? "a deleted account"}: actions`} items={items} /> : null,
+    ];
+  });
 
   return (
     <Section
@@ -92,8 +92,9 @@ export function ReferralsReview({ refresh = 0 }: { refresh?: number }) {
           Run migration 14 to see referrals.
         </p>
       ) : (
-        <Table head={["Signed up", "Referrer", "Friend", "Status", "Credit", ""]} rows={rows} empty={data ? "No referrals yet." : "Loading…"} />
+        <Table left={4} head={["Signed up", "Referrer", "Friend", "Status", "Credit", ""]} rows={rows} empty={data ? "No referrals yet." : "Loading…"} />
       )}
+      {more}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {before.length > 0 ? (
           <Button type="button" onClick={() => setBefore((b) => b.slice(0, -1))}>
@@ -110,7 +111,7 @@ export function ReferralsReview({ refresh = 0 }: { refresh?: number }) {
 
       {voiding ? (
         <div className="mt-4">
-          <Card title="Void this referral">
+          <Card title="Void this referral" def="A paid referral's $5 is taken back from the referrer's credit. Restore pays it again.">
             <form
               className="flex flex-wrap items-end gap-3"
               onSubmit={(e) => {
@@ -130,7 +131,6 @@ export function ReferralsReview({ refresh = 0 }: { refresh?: number }) {
                 Close
               </Button>
             </form>
-            <p className="mt-3 text-[12px] text-[color:var(--color-muted)]">A paid referral&apos;s $5 is taken back from the referrer&apos;s credit. Restore pays it again.</p>
           </Card>
         </div>
       ) : null}

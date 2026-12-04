@@ -19,20 +19,18 @@ export function MemoryGraph({ url, what }: { url: string; what: string }) {
 
   if (!open)
     return (
-      <div className="space-y-2">
-        <p className="text-[12.5px] text-[color:var(--color-ink)]">
-          This is {what} private memory. Each time you open it, the security log records it.
-        </p>
+      <div className="flex flex-wrap items-center gap-3">
         <Button type="button" onClick={() => setOpen(true)}>
           Open the knowledge graph
         </Button>
+        <p className="text-[13px] text-[color:var(--color-muted)]">{`It is ${what} private memory. Opening it is recorded in the security log.`}</p>
       </div>
     );
   if (error) return <p role="alert" className="text-[12.5px] text-[color:var(--color-ink)]">{error}</p>;
   if (!data) return <p className="text-[12.5px] text-[color:var(--color-muted)]">Loading the graph…</p>;
   if (!data.view) return <p className="text-[12.5px] text-[color:var(--color-ink)]">There is no memory to show yet.</p>;
   return (
-    <div className="rounded-2xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <MemoryExplorer view={data.view} center={data.center} names={data.names} tone="dark" />
     </div>
   );

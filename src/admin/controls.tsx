@@ -40,10 +40,10 @@ export function Button({ strong, children, ...rest }: React.ButtonHTMLAttributes
   );
 }
 
-/** What the last action said, read out to a screen reader as it changes. */
+/** What the last action said, read out to a screen reader as it changes. Empty, it takes no height, so it leaves no gap. */
 export function Status({ text }: { text: string | null }) {
   return (
-    <p role="status" aria-live="polite" className="min-h-[1.25rem] text-[12px] text-[color:var(--color-muted)]">
+    <p role="status" aria-live="polite" className="text-[13px] text-[color:var(--color-muted)]">
       {text}
     </p>
   );
@@ -54,8 +54,8 @@ export function Card({ title, children, id, def }: { title: string; children: Re
   const anchor = id ?? anchorId("section", title);
   const found = useDefinition(anchor);
   return (
-    <section id={anchor} className="admin-anchor rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <h3 className="mb-4 text-[15px] font-medium text-[color:var(--color-ink)]">
+    <section id={anchor} className="admin-anchor rounded-xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <h3 className="mb-4 text-[14px] font-medium text-[color:var(--color-ink)]">
         <MetricLabel label={title} def={def ?? found} />
       </h3>
       {children}

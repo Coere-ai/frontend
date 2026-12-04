@@ -77,7 +77,7 @@ export function DeleteDialog({ preview, pending, onCancel, onDelete }: { preview
         onCancel();
       }}
       onClose={onCancel}
-      className="m-auto w-[min(32rem,calc(100vw-32px))] rounded-2xl border p-5 text-[color:var(--color-ink)] backdrop:bg-black/60"
+      className="m-auto w-[min(32rem,calc(100vw-32px))] rounded-xl border p-5 text-[color:var(--color-ink)] backdrop:bg-black/60"
       style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
     >
       <h2 id={title} className="text-[16px] font-medium">

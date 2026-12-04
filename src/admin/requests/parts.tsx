@@ -5,12 +5,17 @@ import { useState } from "react";
 import { fieldClass, fieldStyle } from "../controls";
 
 // The small parts the three Requests tabs share: the search box, Copy, a
-// quiet link button, the labelled facts of an opened request, and the note
-// shown before the migration runs. Colours come only from the panel's tokens.
+// quiet link button, the labelled facts of an opened request, the filter
+// labels, and the note shown before the migration runs. Colours come only
+// from the panel's tokens.
+
+/** A filter's label: its name, with its count only when it holds something worth acting on. */
+export function filterLabel(label: string, count: number, counted: boolean): string {
+  return counted && count > 0 ? `${label} ${count}` : label;
+}
 
 export const quiet = "block text-[12px] text-[color:var(--color-muted)]";
-export const linkButton =
-  "text-[12px] text-[color:var(--color-ink)] underline decoration-[color:var(--color-muted-soft)] underline-offset-[3px] hover:decoration-[color:var(--color-ink)] disabled:opacity-50";
+export const linkButton = "text-[12px] text-[color:var(--color-muted)] underline-offset-[3px] transition-colors hover:text-[color:var(--color-ink)] hover:underline disabled:opacity-50";
 
 export function SearchBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   return (
