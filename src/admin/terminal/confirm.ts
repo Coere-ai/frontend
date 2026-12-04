@@ -35,7 +35,7 @@ export class Confirmer {
     return this.askText().then((typed) => typed !== null && isYes(typed));
   }
 
-  /** A question answered with text, such as a username to type: the line typed, or null when cancelled. */
+  /** A question with its own words, such as `Delete maya? [y/N]`: the line typed, or null when cancelled. */
   askText(): Promise<string | null> {
     this.cancel();
     return new Promise<string | null>((resolve) => {
@@ -58,7 +58,3 @@ export class Confirmer {
     settle?.(null);
   }
 }
-
-/** The question a deletion asks, naming what to type. */
-export const typeToConfirm = (noun: string) => `Type the ${noun} to confirm:`;
-export const NO_MATCH = "That does not match. Nothing changed.";

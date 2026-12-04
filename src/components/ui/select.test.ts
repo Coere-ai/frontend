@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -86,5 +88,21 @@ describe("Select for a screen reader", () => {
 
   it("takes a name of its own where no label points at it", () => {
     assert.match(html({ "aria-label": "Role" }), /aria-label="Role"/);
+  });
+});
+
+/** Every .tsx file under a folder. */
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? sources(path) : path.endsWith(".tsx") ? [path] : [];
+  });
+}
+
+describe("Select everywhere", () => {
+  it("leaves no browser select on the site or in the admin panel", () => {
+    const src = join(import.meta.dirname, "../..");
+    const native = sources(src).filter((path) => /<select[\s>]/.test(readFileSync(path, "utf8")));
+    assert.deepEqual(native.map((path) => path.slice(src.length + 1)), []);
   });
 });

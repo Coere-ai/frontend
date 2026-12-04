@@ -99,7 +99,7 @@ Times are in the viewer's own time zone, written `2026-12-04 14:03`.
 
 Every command that changes something prints exactly what will change,
 then asks `Are you sure? [y/N]`. Only `y` or `yes` runs it. `users delete`
-asks for the username typed out instead (section 5). Enter on its
+names the account in its question: `Delete <username>? [y/N]`. Enter on its
 own, any other answer, Ctrl+C and Esc cancel, and the terminal says
 `Cancelled. Nothing changed.`
 
@@ -116,7 +116,7 @@ gives its usage and flags, and marks what asks first.
 | `users show <email\|id\|username>` | One account: plan and any free plan, status, organization, dates, devices, last address and its blocks, spend, tokens saved, memory, credit. | `GET /api/admin/lookup`, `GET /api/admin/users/<id>` |
 | `users plan <who> <plan>` | Moves an account to a plan. Asks first. | `setPlan` |
 | `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
-| `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Type the username to confirm:` and runs only on an exact match. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
+| `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Delete <username>? [y/N]`. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
@@ -179,8 +179,8 @@ The arrow keys move through the results and Enter opens what can be done:
   address, the /64 of an IPv6 one).
 - Lift any block that covers that address.
 - Open the account's panel.
-- Delete the account: the panel shows what goes and asks for the username
-  typed out, as the account page does (section 5).
+- Delete the account: the panel shows what goes and asks first, with
+  Cancel focused, as the account page does (section 5).
 
 For an address: block it, block its network, or lift a block on it.
 
@@ -238,12 +238,12 @@ action:
 - the quick security panel: Delete the account.
 
 Each first reads `GET /api/admin/users/<id>/deletion`, which answers what
-goes (one short line each), the word to type and whether the deletion
-would be refused. The admin types the account's username. An account with
-no username takes its email, and one with neither takes its id. The button
-reads Delete account and works only on an exact match; the terminal asks
-`Type the username to confirm:` and runs only on an exact match. The server
-checks the match again.
+goes (one short line each) and whether the deletion would be refused. The
+page opens a confirm dialog titled `Delete <username>?` with those lines,
+Cancel focused and a Delete account button; Esc or Cancel closes it. The
+quick security panel asks the same way (`y` goes ahead, `n` cancels). The
+terminal asks `Delete <username>? [y/N]` like every other change. Nothing
+is typed out. The action itself runs only with `confirm: true`.
 
 The deletion is the self service one, `deleteAccount` in
 `src/lib/account/delete-account.ts`, so an admin delete and a person's own
@@ -267,8 +267,8 @@ One server action, admin only:
 ```ts
 import { deleteAccount } from "@/app/(app)/admin/users/actions";
 
-// confirm: the account's username, else its real email, else its id.
-const r = await deleteAccount({ userId, confirm });
+// confirm must be true: the admin saw what goes and said yes.
+const r = await deleteAccount({ userId, confirm: true });
 // r: { ok: true, notice } | { ok: false, error }
 ```
 
@@ -277,8 +277,8 @@ From a client component, `ACTIONS.deleteAccount` in
 as `{ ok: false }`. Before calling it, read
 `GET /api/admin/users/<id>/deletion` (`DeletionPreview` in
 `src/lib/admin/account-deletion.ts`), show its `lines` to the admin and
-have them type `confirmWord`; `confirmMatches(typed, preview)` checks it
-the way the server does. Never fill in the confirm for the admin.
+send `confirm: true` only after the admin's own yes (the assistant's
+approval card's Allow). Never confirm for the admin.
 
 ## 6. Short pages, definitions on the label
 
