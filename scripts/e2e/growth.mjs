@@ -239,12 +239,18 @@ try {
     await ap.getByRole("heading", { name: "New invite" }).waitFor({ timeout: 60_000 });
   });
 
+  // The panel's dropdowns (src/components/ui/select.tsx) are picked as a person picks them: open, then press the option.
+  const choose = async (id, label) => {
+    await ap.click(`#${id}`);
+    await ap.getByRole("option", { name: label, exact: true }).click();
+  };
+  const LANGUAGE = { en: "English", es: "Español" };
   const makeInvite = async (o) => {
     await ap.fill("#inv-name", o.name);
     if (o.company) await ap.fill("#inv-company", o.company);
     if (o.note) await ap.fill("#inv-note", o.note);
-    await ap.selectOption("#inv-lang", o.lang);
-    await ap.selectOption("#inv-duration", "months");
+    await choose("inv-lang", LANGUAGE[o.lang]);
+    await choose("inv-duration", "A number of months");
     await ap.fill("#inv-months", String(o.months));
     if (o.ceiling) await ap.fill("#inv-ceiling", o.ceiling);
     const field = ap.locator("#inv-link");
