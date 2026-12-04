@@ -157,6 +157,16 @@ function devQuiet(page) {
   };
 }
 
+/** The admin's languages as its dropdown names them (src/site/i18n/locales.ts). */
+const LANGUAGE_LABEL = { en: "English", es: "Español", fr: "Français", nl: "Nederlands", ja: "日本語" };
+
+/** Picks an option in the admin's own dropdown (src/components/ui/select.tsx), which is no native select. */
+async function pickOption(page, field, label) {
+  await page.locator(field).click();
+  await page.getByRole("option", { name: label, exact: true }).click();
+  await page.getByRole("listbox").waitFor({ state: "hidden" }).catch(() => {});
+}
+
 /** Answers the cookie banner (Reject all), so it covers nothing in a picture. */
 async function noBanner(page) {
   const reject = page.getByRole("button", { name: "Reject all" });
@@ -242,8 +252,8 @@ try {
     await ap.fill("#inv-name", o.name);
     if (o.company) await ap.fill("#inv-company", o.company);
     if (o.note) await ap.fill("#inv-note", o.note);
-    await ap.selectOption("#inv-lang", o.lang);
-    await ap.selectOption("#inv-duration", "months");
+    await pickOption(ap, "#inv-lang", LANGUAGE_LABEL[o.lang]);
+    await pickOption(ap, "#inv-duration", "A number of months");
     await ap.fill("#inv-months", String(o.months));
     if (o.ceiling) await ap.fill("#inv-ceiling", o.ceiling);
     const field = ap.locator("#inv-link");
