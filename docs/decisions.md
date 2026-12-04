@@ -46,6 +46,54 @@ here. Newest first.
    The repo has no DOM test environment, so the clicks and keys themselves
    were checked in Chromium with Playwright.
 
+## 2026-12-04: Spotlight, the admin assistant and one registry
+
+1. **One registry, `src/admin/metrics/registry.ts`,** holds every admin
+   page, section, figure, chart, table, setting and action with its
+   anchor, kind, keywords, definition and live figure. Spotlight searches
+   it, the assistant's system prompt is built from it, and the pages'
+   hover definitions read it. The shared Kpi, KpiButton, Section and Card
+   set their DOM id from their label, so anchors come for free and a test
+   checks the source builds each one.
+2. **Spotlight searches in the browser.** The registry is small, so each
+   keystroke costs no network; only the account lookup waits for a pause.
+3. **Each page remembers its range for the page session,** in memory, so a
+   jump keeps the admin's range and live figures read the same one.
+   Nothing goes into the URL or the browser's storage.
+4. **Cmd+I and Cmd+U on a Mac, Ctrl+I and Ctrl+U elsewhere,** caught in the
+   capture phase and cancelled. No current browser reserves them, so the
+   cancel wins over View Source. The single keys `/` and `a` and the
+   sidebar's Search and Assistant buttons are the fallbacks. The other
+   platform's modifier does nothing, so Ctrl+U on a Mac and Ctrl+U in the
+   terminal stay as they were.
+5. **The assistant is Claude Sonnet (`claude-sonnet-5-5`, one constant in
+   `src/lib/admin/assistant/model.ts`),** as the owner asked, with adaptive
+   thinking at medium effort, streaming, and the API's default refusal
+   fallback (beta `server-side-fallback-2026-07-01`). A manual tool loop,
+   since act tools must stop the loop for the admin, which the SDK's tool
+   runner would not.
+6. **Act tools only propose.** The model's call becomes a card with exactly
+   what will happen; only the admin's Allow runs the panel's own server
+   action, from the browser with the admin's session. A delete also asks
+   the admin to type the username, as docs/admin.md 5.1 asks. One card per
+   change, and Deny tells the model it was refused.
+7. **The conversation lives in the browser's memory only,** posted whole
+   each turn, so the server keeps nothing. Thinking blocks go back as the
+   API sent them. The route checks the shape and size of what it is sent.
+8. **Spend without SQL.** Each call is a `record_usage` row with no account
+   and a request id tagged `admin_assistant:`, so it counts on Spending by
+   day and by model. The assistant's own month is held to the site's
+   monthly ceiling before each call. There is no per call hold, since
+   there is no account to hold against; a turn is capped at six calls.
+   The provider gate test lists the route as the third way to a provider.
+9. **What the model sees is redacted** on the way out: secret, code and
+   link keys dropped, codes cut from invite and referral links, anything
+   shaped like a key or a token replaced, emails hidden unless the
+   admin's question needs one. People's text is data, and the system
+   prompt says so; the approval card is the real guard.
+10. **`@anthropic-ai/sdk` 1.11.0, pinned,** the newest release at least two
+    weeks old. It is the site's first use of the SDK; the extension's
+    proxy keeps its own forwarding.
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every

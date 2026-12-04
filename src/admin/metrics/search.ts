@@ -74,7 +74,8 @@ export function wordScore(token: string, field: string): number {
     // One typo is a near miss; two are a guess.
     if (best <= max) return best <= 1 ? 0.65 : 0.45;
   }
-  if (token.length >= 3 && inOrder(token, field.replace(/ /g, ""))) return 0.3;
+  // Letters in order only count in a short field: in a sentence nearly any word's letters appear in order.
+  if (token.length >= 3 && field.length <= 40 && inOrder(token, field.replace(/ /g, ""))) return 0.3;
   return 0;
 }
 

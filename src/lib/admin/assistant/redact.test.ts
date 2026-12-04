@@ -30,10 +30,15 @@ test("secret keys are dropped, email keys too unless asked, and strings and list
   const kept = forModel({ email: "a@b.co" }, { emails: true }) as Record<string, unknown>;
   assert.equal(kept.email, "a@b.co");
   assert.equal((forModel("x".repeat(400)) as string).length, 301);
+  // Figures that count tokens stay.
+  assert.deepEqual(forModel({ tokens: { ai: 5, saved: 3 }, accessToken: "q" }), { tokens: { ai: 5, saved: 3 } });
 });
 
-test("a tool's JSON is cut at its size cap", () => {
+test("a tool's JSON stays whole JSON under its size cap", () => {
   const big = toolJson({ rows: Array.from({ length: 25 }, () => "y".repeat(290)) }, {}, 1000);
-  assert.ok(big.length <= 1010);
-  assert.ok(big.endsWith("…(cut)"));
+  assert.ok(big.length <= 1000);
+  const parsed = JSON.parse(big) as { rows: unknown[] };
+  assert.ok(parsed.rows.length < 25);
+  const huge = toolJson({ a: "z".repeat(5000) }, { maxString: 5000 }, 100);
+  assert.equal((JSON.parse(huge) as { cut: boolean }).cut, true);
 });

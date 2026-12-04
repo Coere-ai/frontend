@@ -59,12 +59,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex h-10 items-center justify-between gap-3">
           <Brand />
           <div className="flex w-auto items-center gap-1">
-            <ToolButtons compact />
             <SignOut />
           </div>
         </div>
-        <div className="mt-2">
+        {/* The menu and the tools share the second row, so the first keeps room for Sign out on a phone. */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 [&>div:first-child:has(#admin-menu)]:basis-full">
           <AdminMenu />
+          <ToolButtons compact />
         </div>
       </header>
 

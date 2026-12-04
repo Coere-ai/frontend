@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
@@ -68,6 +68,7 @@ function rowWhere(entry: RegistryEntry): string {
 
 export function Spotlight({ onClose, onTool }: { onClose: (opts?: { keepFocus?: boolean }) => void; onTool: (tool: EntryTool) => void }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [typed, setTyped] = useState("");
   const [active, setActive] = useState(0);
   const field = useRef<HTMLInputElement>(null);
@@ -86,10 +87,12 @@ export function Spotlight({ onClose, onTool }: { onClose: (opts?: { keepFocus?: 
         { label: "Tools and actions", rows: base.filter((e) => e.kind === "action").map((entry): Row => ({ type: "entry", entry, group: "Tools and actions" })) },
       ];
     }
-    const found = groupByPage(searchRegistry(q, 40)).map((g) => ({ label: g.label, rows: g.hits.map((h): Row => ({ type: "entry", entry: h.entry, group: g.label })) }));
+    // The page the admin is on comes first; the rest keep the order of their best match.
+    const ordered = groupByPage(searchRegistry(q, 40)).sort((a, b) => Number(b.hits[0]?.entry.path === pathname && b.page !== "tools") - Number(a.hits[0]?.entry.path === pathname && a.page !== "tools"));
+    const found = ordered.map((g) => ({ label: g.label, rows: g.hits.map((h): Row => ({ type: "entry", entry: h.entry, group: g.label })) }));
     const people = accounts.length ? [{ label: "Accounts", rows: accounts.map((account): Row => ({ type: "account", account, group: "Accounts" })) }] : [];
     return looksLikePerson(q) ? [...people, ...found] : [...found, ...people];
-  }, [typed, accounts]);
+  }, [typed, accounts, pathname]);
 
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const at = Math.min(active, Math.max(0, rows.length - 1));
