@@ -2,7 +2,10 @@
 
 import { headers } from "next/headers";
 
+import { deleteAccount as removeAccount } from "@/lib/account/delete-account";
 import { adminAction, check, done, refused, type AdminResult } from "@/lib/admin/action";
+import { deletionReason, runAdminDeletion } from "@/lib/admin/account-deletion";
+import { readDeletionWho } from "@/lib/admin/deletion-preview";
 import { isUuid } from "@/lib/admin/http";
 import { LIMIT_COLUMNS, LIMIT_KINDS, readAccountLimits } from "@/lib/admin/limit-input";
 import { setUsername as writeUsername } from "@/lib/account/username";
@@ -14,8 +17,9 @@ import { supabase } from "@/lib/supabase";
  * What the operator changes on an account: its plan, its own dollar
  * limits (daily, first build, monthly and lifetime), its free first build,
  * suspend or restore, revoking every device, and a new password or
- * username for a person who forgot theirs or has none. Each re-checks the
- * admin session and writes only the one account it names.
+ * username for a person who forgot theirs or has none, and deleting the
+ * account. Each re-checks the admin session and writes only the one
+ * account it names.
  */
 
 const NO_ACCOUNT = "That account is gone. Reload the page.";
@@ -133,4 +137,33 @@ export async function setUsername(userId: string, form: FormData): Promise<Admin
     await logSecurityEvent("admin_set_username", { userId, headers: await headers() });
     return done(`Username set to ${name}. Tell the person to sign in with it.`);
   });
+}
+
+/**
+ * Deletes an account for good (docs/admin.md 6). `confirm` is what the
+ * admin typed: the account's username, else its real email, else its id.
+ * The deletion is the self service one (src/lib/account/delete-account.ts),
+ * so it leaves the same state as the person's own Delete account, with the
+ * same rule: the only admin of an organization is refused until another
+ * member is made an admin. Counted against the console's tighter write
+ * limit. The event is `account_deleted` at route /admin, its reason naming
+ * the admin action and the account id; never the email.
+ *
+ * The page, the terminal, the quick security panel and the AI assistant
+ * all call this one action. GET /api/admin/users/<id>/deletion says first
+ * what goes and the word to type.
+ */
+export async function deleteAccount(input: { userId: string; confirm: string }): Promise<AdminResult> {
+  return adminAction(
+    "deleteAccount",
+    async () => {
+      const hdrs = await headers();
+      return runAdminDeletion(input ?? { userId: "", confirm: "" }, {
+        read: readDeletionWho,
+        remove: removeAccount,
+        log: (userId) => logSecurityEvent("account_deleted", { headers: hdrs, route: "/admin", reason: deletionReason(userId) }),
+      });
+    },
+    { limit: "admin_security.ip" },
+  );
 }

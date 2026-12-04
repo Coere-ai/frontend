@@ -65,7 +65,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   { name: "help", summary: "Show the commands, or how to use one.", usage: "help [command]", args: { min: 0, max: 1 } },
   {
     name: "users",
-    summary: "List, search and show accounts.",
+    summary: "List, search, show and delete accounts.",
     defaultSub: "list",
     argSub: "search",
     subs: [
@@ -83,6 +83,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       { name: "show", usage: "users show <email|id|username>", summary: "One account: plan, spend, devices and last address.", args: { min: 1, max: 1 }, flags: [JSON_FLAG] },
       { name: "plan", usage: "users plan <email|id|username> <plan>", summary: "Move an account to another plan.", args: { min: 2, max: 2 }, mutates: true },
       { name: "revoke-devices", usage: "users revoke-devices <email|id|username>", summary: "Disconnect every Coere browser of an account.", args: { min: 1, max: 1 }, mutates: true },
+      { name: "delete", usage: "users delete <username|email|id>", summary: "Delete an account for good. You type its username to confirm.", args: { min: 1, max: 1 }, mutates: true },
     ],
   },
   {
@@ -266,7 +267,7 @@ export function helpFor(name: string): string | null {
   const lines = [`${cmd.name}: ${cmd.summary}`, ""];
   if (cmd.subs) {
     lines.push("Usage:");
-    for (const s of cmd.subs) lines.push(`  ${s.usage}`, `      ${s.summary}${s.mutates ? " Asks first." : ""}`);
+    for (const s of cmd.subs) lines.push(`  ${s.usage}`, `      ${s.summary}${s.mutates && !s.summary.includes("to confirm") ? " Asks first." : ""}`);
   } else if (cmd.usage) {
     lines.push("Usage:", `  ${cmd.usage}`);
   }

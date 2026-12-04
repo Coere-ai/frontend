@@ -10,6 +10,7 @@ import { dollars } from "@/lib/dashboard/format";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 
+import { DeleteAccountCard } from "./delete-account";
 import { SpendCard } from "./spend-card";
 
 const LABELS: Record<LimitKind, string> = { daily: "Daily, $", first_build: "First build, $", monthly: "Monthly, $", lifetime: "Lifetime, $" };
@@ -158,6 +159,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
       </Card>
 
       <SpendCard data={data} pending={pending} run={run} />
+      <DeleteAccountCard userId={user.id} />
       <div className="lg:col-span-2">
         <Status text={message} />
       </div>

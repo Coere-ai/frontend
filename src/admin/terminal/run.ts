@@ -11,6 +11,7 @@
  */
 
 import type { AdminResult } from "@/lib/admin/action";
+import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { EmailPayload, EmailMessageRow } from "@/lib/admin/email";
 import type { GrowthPayload, ReferralsPage } from "@/lib/admin/growth";
 import type { InviteRow } from "@/lib/admin/invite-rows";
@@ -23,6 +24,7 @@ import type { ReferralRow } from "@/lib/admin/growth-rows";
 import { bytes, compact, dollars, whole } from "@/lib/dashboard/format";
 import { parseIp, parseRange } from "@/lib/security/ip";
 
+import { NO_MATCH, typeToConfirm } from "./confirm";
 import { BLOCK_FOR_FORM, helpFor, listing, type BLOCK_FOR } from "./commands";
 import { intFlag, parse, textFlag, type Parsed } from "./parse";
 import { columns, dayOf, paginate, pairs, pct, table, when, type Column } from "./table";
@@ -39,6 +41,7 @@ export interface Actions {
   setStatus(userId: string, status: string): Promise<AdminResult>;
   setPlan(userId: string, form: FormData): Promise<AdminResult>;
   revokeAllDevices(userId: string): Promise<AdminResult>;
+  deleteAccount(input: { userId: string; confirm: string }): Promise<AdminResult>;
   createInvite(form: FormData): Promise<InviteMade>;
   revokeInvite(id: number): Promise<AdminResult>;
   voidReferral(id: number, form: FormData): Promise<AdminResult>;
@@ -52,6 +55,8 @@ export interface Io {
   actions: Actions;
   /** Prints what will change and asks; true only on y. */
   confirm(lines: string[]): Promise<boolean>;
+  /** Prints what will change and asks `question`; the line typed, or null when cancelled. */
+  ask(lines: string[], question: string): Promise<string | null>;
   print(text: string, tone?: Tone): void;
   clear(): void;
   close(): void;
@@ -229,6 +234,22 @@ async function usersRevoke(io: Io, p: Parsed): Promise<void> {
   if (!a.devices) return io.print(`${who(a)} has no connected device.`, "muted");
   if (!(await io.confirm([`Disconnect every Coere browser of ${who(a)}: ${a.devices} live ${a.devices === 1 ? "device" : "devices"}.`, "Each must sign in and connect again."]))) return;
   report(io, await io.actions.revokeAllDevices(a.id));
+}
+
+/**
+ * users delete: prints what goes, then asks for the username (else the
+ * email, else the id) typed out, and runs only on an exact match. The
+ * server checks the match again.
+ */
+async function usersDelete(io: Io, p: Parsed): Promise<void> {
+  const a = await resolveAccount(io, p.args[0]);
+  const d = await io.get<DeletionPreview>(`/api/admin/users/${enc(a.id)}/deletion`);
+  if (d.refusal) return io.print(d.refusal, "error");
+  const noun = confirmNoun(d);
+  const typed = await io.ask(d.lines, typeToConfirm(noun));
+  if (typed === null) return;
+  if (!confirmMatches(typed, d)) return io.print(NO_MATCH, "error");
+  report(io, await io.actions.deleteAccount({ userId: d.id, confirm: typed }));
 }
 
 // Blocks ---------------------------------------------------------------------------------------
@@ -747,6 +768,7 @@ export async function runLine(io: Io, line: string): Promise<void> {
         if (p.sub === "show") return await usersShow(io, p);
         if (p.sub === "plan") return await usersPlan(io, p);
         if (p.sub === "revoke-devices") return await usersRevoke(io, p);
+        if (p.sub === "delete") return await usersDelete(io, p);
         return await usersList(io, p);
       case "emails":
         return await emails(io, p);

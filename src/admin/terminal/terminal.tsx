@@ -28,6 +28,8 @@ interface Entry {
   tone: Tone | "input";
   /** For a line typed: the prompt it was typed at, drawn in its colours. */
   at?: "shell" | "question";
+  /** The question it answered, when it is not the y/N one. */
+  q?: string;
 }
 
 const PROMPT_USER = "admin@coere";
@@ -67,7 +69,9 @@ export function Terminal({ onClose }: { onClose: () => void }) {
   const [value, setValue] = useState("");
   const [cursor, setCursor] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
+  // The question waiting for its answer: the y/N one, or a typed confirm such as a username.
+  const [question, setQuestion] = useState<string | null>(null);
+  const asking = question !== null;
   const [focused, setFocused] = useState(true);
   const [width, setWidth] = useState(80);
 
@@ -81,9 +85,9 @@ export function Terminal({ onClose }: { onClose: () => void }) {
   const runId = useRef(0);
   const wantCursor = useRef<number | null>(null);
 
-  const push = useCallback((text: string, tone: Entry["tone"], at?: Entry["at"]) => {
+  const push = useCallback((text: string, tone: Entry["tone"], at?: Entry["at"], q?: string) => {
     setEntries((prev) => {
-      const next = [...prev, { id: session.seq++, text, tone, at }].slice(-MAX_LINES);
+      const next = [...prev, { id: session.seq++, text, tone, at, ...(q && q !== QUESTION ? { q } : {}) }].slice(-MAX_LINES);
       session.entries = next;
       return next;
     });
@@ -144,11 +148,20 @@ export function Terminal({ onClose }: { onClose: () => void }) {
       confirm: async (lines) => {
         if (!live()) return false;
         for (const l of lines) push(l, "out");
-        setAsking(true);
+        setQuestion(QUESTION);
         const yes = await confirmer.current.ask();
-        setAsking(false);
+        setQuestion(null);
         if (!yes && live()) push(CANCELLED, "muted");
         return yes && live();
+      },
+      ask: async (lines, q) => {
+        if (!live()) return null;
+        for (const l of lines) push(l, "out");
+        setQuestion(q);
+        const typed = await confirmer.current.askText();
+        setQuestion(null);
+        if (typed === null && live()) push(CANCELLED, "muted");
+        return live() ? typed : null;
       },
       print: (text, tone = "out") => {
         if (live()) push(text, tone);
@@ -186,7 +199,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
       // With text picked in the input, Ctrl+C copies as usual.
       if (el.selectionStart !== el.selectionEnd) return;
       e.preventDefault();
-      push(`${value}^C`, "input", asking ? "question" : "shell");
+      push(`${value}^C`, "input", asking ? "question" : "shell", question ?? undefined);
       if (asking) confirmer.current.cancel();
       else if (busy) {
         runId.current++;
@@ -243,7 +256,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
     if (e.key === "Enter") {
       e.preventDefault();
       if (asking) {
-        push(value, "input", "question");
+        push(value, "input", "question", question ?? undefined);
         setLine("");
         confirmer.current.answer(value);
         return;
@@ -265,7 +278,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
   const before = value.slice(0, cursor);
   const under = value.slice(cursor, cursor + 1);
   const after = value.slice(cursor + 1);
-  const label = asking ? QUESTION : null;
+  const label = question;
 
   return (
     <div
@@ -334,7 +347,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
                     <Prompt />{" "}
                   </>
                 ) : e.at === "question" ? (
-                  <span style={{ color: ASK }}>{QUESTION} </span>
+                  <span style={{ color: ASK }}>{e.q ?? QUESTION} </span>
                 ) : null}
                 {e.text || (e.at ? "" : " ")}
               </pre>
@@ -359,7 +372,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
             <input
               ref={input}
               value={value}
-              aria-label={label ? `${QUESTION} Type y to go ahead.` : "Command"}
+              aria-label={label ? (label === QUESTION ? `${QUESTION} Type y to go ahead.` : label) : "Command"}
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"

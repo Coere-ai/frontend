@@ -277,3 +277,24 @@ Where the code differs from the spec:
   taken; Used up is for invites with more than one use.
 - The Growth page carries the working referral review now, beside a Coming
   next line for the figures, which the next step builds from the readers.
+
+## 2026-12-04: deleting accounts from the admin panel, a shorter panel and metric exports
+
+1. **An admin delete is the self service delete.** The `deleteAccount`
+   server action in the Users actions calls `deleteAccount` in
+   src/lib/account/delete-account.ts, the one /account uses, so both leave
+   the same state. Its rule stays: the only admin of an organization is
+   refused, even alone in it, until another member is made an admin. No
+   new rule for organizations with other members was needed.
+2. **The event is the existing `account_deleted`, not a new kind.** A new
+   kind needs a change to the kinds table, which is SQL. The row names the
+   route `/admin` and the reason `Deleted by an admin: account <id>`; the
+   user id column cannot hold it, since it is set null when the profile
+   goes. Retention already counts `account_deleted` as a deleted account,
+   so an admin delete counts the same as a self delete.
+3. **The confirm is the username typed out**, else the real email, else
+   the id for an account with neither. The terminal's question is the
+   only one that is not y/N; `Confirmer.askText` settles it with the line
+   typed. The server checks the match again.
+4. **Admin deletes count against the console's tighter write limit**
+   (`admin_security.ip`), as blocks and the ceiling do. No new limit name.

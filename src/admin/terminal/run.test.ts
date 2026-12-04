@@ -4,7 +4,9 @@ import { describe, test } from "node:test";
 import type { AdminResult } from "@/lib/admin/action";
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
 
-import { CANCELLED, Confirmer, isYes, QUESTION } from "./confirm";
+import type { DeletionPreview } from "@/lib/admin/account-deletion";
+
+import { CANCELLED, Confirmer, isYes, NO_MATCH, QUESTION } from "./confirm";
 import { DEFAULT_REASON, devicesStop, readTarget, runLine, type Actions, type Io } from "./run";
 
 describe("the confirmation step", () => {
@@ -59,9 +61,10 @@ function account(over: Partial<LookupAccount> = {}): LookupAccount {
   };
 }
 
-function rig(o: { answer?: string; routes?: Record<string, unknown>; fail?: string } = {}) {
+function rig(o: { answer?: string; typed?: string | null; routes?: Record<string, unknown>; fail?: string } = {}) {
   const printed: { text: string; tone: string }[] = [];
   const asked: string[][] = [];
+  const questions: string[] = [];
   const calls: { name: string; args: unknown[] }[] = [];
   const confirmer = new Confirmer();
   const record =
@@ -76,6 +79,7 @@ function rig(o: { answer?: string; routes?: Record<string, unknown>; fail?: stri
     setStatus: record("setStatus"),
     setPlan: record("setPlan"),
     revokeAllDevices: record("revokeAllDevices"),
+    deleteAccount: record("deleteAccount", ok("Deleted maya.")),
     createInvite: record("createInvite", { ok: true, notice: "Send it to Julie." }),
     revokeInvite: record("revokeInvite"),
     voidReferral: record("voidReferral"),
@@ -96,13 +100,21 @@ function rig(o: { answer?: string; routes?: Record<string, unknown>; fail?: stri
       confirmer.answer(o.answer ?? "");
       return p;
     },
+    ask: async (lines, question) => {
+      asked.push(lines);
+      questions.push(question);
+      const p = confirmer.askText();
+      if (o.typed === null) confirmer.cancel();
+      else confirmer.answer(o.typed ?? "");
+      return p;
+    },
     print: (text, tone = "out") => printed.push({ text, tone }),
     clear: () => undefined,
     close: () => undefined,
     open: () => undefined,
     width: 80,
   };
-  return { io, printed, asked, calls };
+  return { io, printed, asked, calls, questions };
 }
 
 const lookup = (accounts: LookupAccount[], address: LookupPayload["address"] = null, kind: LookupPayload["kind"] = "name"): LookupPayload => ({ query: "", kind, accounts, address });
@@ -288,7 +300,74 @@ describe("reads", () => {
     await runLine(r.io, "help users");
     await runLine(r.io, "help nope");
     assert.match(r.printed[0].text, /^ls\s+List every command\./);
-    assert.match(r.printed[1].text, /^users: List, search and show accounts\./);
+    assert.match(r.printed[1].text, /^users: List, search, show and delete accounts\./);
     assert.deepEqual(r.printed[2], { text: "help: no command nope. Type ls to list the commands.", tone: "error" });
+  });
+});
+
+describe("users delete", () => {
+  const preview = (over: Partial<DeletionPreview> = {}): DeletionPreview => ({
+    id: account().id,
+    username: "maya",
+    email: "maya@fernhillcreative.co",
+    displayName: "Maya Collins",
+    plan: "plus",
+    liveDevices: 2,
+    org: null,
+    confirmWord: "maya",
+    lines: ["Deletes maya (6f1d7a52-1c1e-4f0b-9a55-0b8d7c0e5a11) for good.", "Its 2 live devices are disconnected."],
+    refusal: null,
+    ...over,
+  });
+  const routes = (p = preview()) => ({ "/api/admin/lookup": lookup([account()], null, "name"), [`/api/admin/users/${account().id}/deletion`]: p });
+
+  test("prints what goes, asks for the username, and runs only on an exact match", async () => {
+    const r = rig({ typed: "maya", routes: routes() });
+    await runLine(r.io, "users delete maya");
+    assert.deepEqual(r.asked, [preview().lines]);
+    assert.deepEqual(r.questions, ["Type the username to confirm:"]);
+    assert.deepEqual(r.calls, [{ name: "deleteAccount", args: [{ userId: account().id, confirm: "maya" }] }]);
+    assert.deepEqual(r.printed.at(-1), { text: "Deleted maya.", tone: "ok" });
+  });
+
+  test("y, a near miss, an empty line or a cancel never deletes", async () => {
+    for (const typed of ["y", "yes", "may", "maya2", "", "6f1d7a52"]) {
+      const r = rig({ typed, routes: routes() });
+      await runLine(r.io, "users delete maya");
+      assert.deepEqual(r.calls, [], typed);
+      assert.deepEqual(r.printed.at(-1), { text: NO_MATCH, tone: "error" }, typed);
+    }
+    const c = rig({ typed: null, routes: routes() });
+    await runLine(c.io, "users delete maya");
+    assert.deepEqual(c.calls, []);
+  });
+
+  test("the email works too, in any case; an account with no username asks for the email", async () => {
+    const r = rig({ typed: "Maya@FernhillCreative.co", routes: routes() });
+    await runLine(r.io, "users delete maya");
+    assert.equal(r.calls.length, 1);
+
+    const none = rig({ typed: "maya@fernhillcreative.co", routes: routes(preview({ username: null, confirmWord: "maya@fernhillcreative.co" })) });
+    await runLine(none.io, "users delete maya");
+    assert.deepEqual(none.questions, ["Type the email to confirm:"]);
+    assert.equal(none.calls.length, 1);
+  });
+
+  test("the only admin of an organization is refused before anything is asked", async () => {
+    const r = rig({ typed: "maya", routes: routes(preview({ refusal: "This account is the only admin of its organization. Make another member an admin first, then delete it." })) });
+    await runLine(r.io, "users delete maya");
+    assert.deepEqual(r.asked, []);
+    assert.deepEqual(r.calls, []);
+    assert.equal(r.printed.at(-1)?.tone, "error");
+  });
+
+  test("a text question is settled by the line typed, and a cancel answers null", async () => {
+    const c = new Confirmer();
+    const a = c.askText();
+    c.answer("maya");
+    assert.equal(await a, "maya");
+    const b = c.askText();
+    c.cancel();
+    assert.equal(await b, null);
   });
 });

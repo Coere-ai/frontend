@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AdminResult } from "@/lib/admin/action";
+import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { LookupAccount, LookupBlock, LookupPayload } from "@/lib/admin/lookup";
 import { ago, day } from "@/lib/dashboard/format";
 
@@ -20,8 +21,9 @@ import "./quick-security.css";
  * email, a name, a username, an account id or an IP address; arrows move
  * through the results and Enter opens what can be done: block or unblock
  * the account, block its last known address or network, lift a block, or
- * open its panel. Every block asks first, here in the panel. The changes go
- * through the Users and Security pages' own server actions.
+ * open its panel, or delete it. Every block asks first, here in the panel;
+ * a delete shows what goes and asks for the username typed out. The changes
+ * go through the Users and Security pages' own server actions.
  */
 
 type Row = { kind: "address"; address: NonNullable<LookupPayload["address"]> } | { kind: "account"; account: LookupAccount };
@@ -30,7 +32,8 @@ type Act =
   | { id: string; label: string; kind: "status"; account: LookupAccount; status: "active" | "suspended" }
   | { id: string; label: string; kind: "block"; target: string; what: "address" | "network" }
   | { id: string; label: string; kind: "lift"; block: LookupBlock }
-  | { id: string; label: string; kind: "open"; href: string };
+  | { id: string; label: string; kind: "open"; href: string }
+  | { id: string; label: string; kind: "delete"; account: LookupAccount };
 
 const PANEL_REASON = "Blocked from the quick security panel";
 
@@ -60,6 +63,7 @@ function actionsFor(row: Row): Act[] {
     for (const b of u.ipBlocks) out.push({ id: `lift-${b.id}`, label: `Lift the block on ${b.target}`, kind: "lift", block: b });
   }
   out.push({ id: "open", label: "Open the account's panel", kind: "open", href: `/admin/users/${u.id}` });
+  out.push({ id: "delete", label: "Delete the account", kind: "delete", account: u });
   return out;
 }
 
@@ -94,11 +98,14 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
   const [working, setWorking] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [reload, setReload] = useState(0);
+  const [deletion, setDeletion] = useState<DeletionPreview | null>(null);
+  const [deleteTyped, setDeleteTyped] = useState("");
 
   const dialog = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const actList = useRef<HTMLUListElement>(null);
   const cancelBtn = useRef<HTMLButtonElement>(null);
+  const deleteField = useRef<HTMLInputElement>(null);
 
   const rows: Row[] = useMemo(() => {
     if (!found) return [];
@@ -140,7 +147,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
   }, [typed, reload]);
 
   useEffect(() => {
-    if (asking) cancelBtn.current?.focus();
+    if (asking) (deleteField.current ?? cancelBtn.current)?.focus();
     else if (picked) actList.current?.focus();
     else search.current?.focus();
   }, [asking, picked]);
@@ -152,14 +159,41 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
       return;
     }
     setNotice(null);
+    if (a.kind === "delete") {
+      setWorking(true);
+      try {
+        setDeletion(await getJson<DeletionPreview>(`/api/admin/users/${encodeURIComponent(a.account.id)}/deletion`));
+        setDeleteTyped("");
+        setAsking(a);
+      } catch (err) {
+        setNotice({ ok: false, text: err instanceof Error ? err.message : "Could not read the account." });
+      } finally {
+        setWorking(false);
+      }
+      return;
+    }
     setAsking(a);
   };
+
+  const deleteReady = asking?.kind === "delete" && deletion !== null && !deletion.refusal && confirmMatches(deleteTyped, deletion);
 
   const go = async () => {
     const a = asking;
     if (!a || working) return;
     setWorking(true);
     let r: AdminResult;
+    if (a.kind === "delete") {
+      if (!deleteReady || !deletion) return;
+      setWorking(true);
+      r = await ACTIONS.deleteAccount({ userId: deletion.id, confirm: deleteTyped });
+      setWorking(false);
+      setAsking(null);
+      setDeletion(null);
+      setNotice(r.ok ? { ok: true, text: r.notice } : { ok: false, text: r.error });
+      if (r.ok) setPickedKey(null);
+      setReload((n) => n + 1);
+      return;
+    }
     if (a.kind === "status") r = await ACTIONS.setStatus(a.account.id, a.status);
     else if (a.kind === "lift") r = await ACTIONS.unblockAddress(a.block.id);
     else if (a.kind === "block") {
@@ -185,7 +219,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
       trapTab(e, dialog.current);
       return;
     }
-    if (asking && !(e.target instanceof HTMLSelectElement)) {
+    if (asking && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLInputElement)) {
       if (e.key === "y" || e.key === "Y") {
         e.preventDefault();
         void go();
@@ -295,7 +329,44 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
               </div>
               {asking ? (
                 <div className="rounded-lg border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
-                  <p className="text-[14px] leading-[1.5] text-[color:var(--color-ink)]">{confirmText(asking, length)}</p>
+                  {asking.kind === "delete" && deletion ? (
+                    <>
+                      <ul className="space-y-1 text-[13px] leading-[1.5] text-[color:var(--color-ink)]">
+                        {deletion.lines.map((l) => (
+                          <li key={l}>{l}</li>
+                        ))}
+                      </ul>
+                      {deletion.refusal ? (
+                        <p className="mt-3 text-[13px]" style={{ color: "var(--color-negative)" }}>
+                          {deletion.refusal}
+                        </p>
+                      ) : (
+                        <label className="mt-3 block text-[12px] text-[color:var(--color-muted)]">
+                          Type <span style={{ fontFamily: "var(--font-geist-mono), monospace", color: "var(--color-ink)" }}>{deletion.confirmWord}</span> to confirm
+                          <input
+                            ref={deleteField}
+                            value={deleteTyped}
+                            onChange={(e) => setDeleteTyped(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void go();
+                              }
+                            }}
+                            aria-label={`Type the ${confirmNoun(deletion)} to confirm`}
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            maxLength={320}
+                            className="mt-1.5 block h-9 w-full rounded-md border bg-[color:var(--color-raised)] px-2 text-[13px] text-[color:var(--color-ink)] outline-none"
+                            style={{ borderColor: "var(--color-border)" }}
+                          />
+                        </label>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-[14px] leading-[1.5] text-[color:var(--color-ink)]">{confirmText(asking, length)}</p>
+                  )}
                   {asking.kind === "block" ? (
                     <label className="mt-3 flex items-center gap-2 text-[12px] text-[color:var(--color-muted)]">
                       For
@@ -321,17 +392,25 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                       className="rounded-lg border px-3 py-1.5 text-[13px] text-[color:var(--color-ink)] hover:bg-[color:var(--color-raised)]"
                       style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
                     >
-                      Cancel <span className="text-[color:var(--color-muted-soft)]">n</span>
+                      Cancel{asking.kind === "delete" ? null : <span className="text-[color:var(--color-muted-soft)]"> n</span>}
                     </button>
                     <button
                       type="button"
-                      disabled={working}
+                      disabled={working || (asking.kind === "delete" && !deleteReady)}
                       onClick={() => void go()}
                       className="rounded-lg border px-3 py-1.5 text-[13px] font-medium hover:opacity-90 disabled:opacity-50"
                       style={{ background: "var(--color-accent)", borderColor: "var(--color-accent)", color: "var(--color-on-ink)" }}
                     >
-                      {working ? "Working" : asking.kind === "lift" ? "Lift the block" : asking.kind === "status" && asking.status === "active" ? "Unblock" : "Block"}{" "}
-                      <span className="opacity-60">y</span>
+                      {working
+                        ? "Working"
+                        : asking.kind === "delete"
+                          ? "Delete account"
+                          : asking.kind === "lift"
+                            ? "Lift the block"
+                            : asking.kind === "status" && asking.status === "active"
+                              ? "Unblock"
+                              : "Block"}
+                      {asking.kind === "delete" ? null : <span className="opacity-60"> y</span>}
                     </button>
                   </div>
                 </div>
