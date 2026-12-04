@@ -311,7 +311,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   table("security", "Your recent memory views", "The memories you opened lately.", { keywords: ["audit"] }),
 
   // Email
-  page("email", "The email log: delivered, bounced and failed messages, by kind and by day, and the sending setup.", ["mail", "resend", "deliverability"]),
+  page("email", "Every email the site sends, codes and campaigns, with each status; the HTML templates and their image bank; sending a template to a list; and the sending setup.", ["mail", "resend", "deliverability", "campaigns", "newsletter", "outreach"]),
   tile("email", "Emails", "Emails sent in the window.", { value: v("email", "totals.all", "count") }),
   tile("email", "Delivered", "Emails Resend reported as delivered. Needs the bounce webhook.", { value: v("email", "totals.delivered", "count") }),
   tile("email", "On the way", "Emails not delivered yet.", { value: v("email", "totals.onTheWay", "count") }),
@@ -320,7 +320,14 @@ export const REGISTRY: readonly RegistryEntry[] = [
   tile("email", "Delivered share", "Delivered over sent."),
   chart("email", "Emails by day", "Emails sent by day.", { keywords: ["email chart"] }),
   table("email", "By kind", "Emails by kind with delivered and problem counts.", { keywords: ["email kinds"] }),
-  table("email", "Messages", "The newest messages, or the ones that bounced or failed.", { keywords: ["email log", "bounces"] }),
+  table("email", "Outbound", "Every email the site sent, codes and campaigns: when, to whom (masked until clicked), the subject, and each status with its time. Filter by kind, status and campaign, or search.", { keywords: ["email log", "bounces", "opens", "clicks", "messages", "sent emails"] }),
+  section("email", "Campaigns", "Each campaign's totals: sent, delivered, opened, clicked, bounced, marked as spam and unsubscribed, as shares of the emails sent. Opens are approximate.", { keywords: ["open rate", "click rate", "campaign stats"] }),
+  section("email", "Templates", "The HTML email editor: name, subject, preheader, the HTML beside a live preview at desktop and phone width, in light and dark, and a check copy to yourself.", { anchor: "email-tab-templates", keywords: ["email template", "html email", "editor", "drafter"] }),
+  section("email", "Email image bank", "The images an email may use, served from www.coere.ai/email, with Copy URL and Insert. On the Templates tab.", { anchor: "email-template-tools", id: "email.image-bank", keywords: ["logo", "banner", "images", "pictures"] }),
+  action("email", "Copy prompt for your AI", "A full prompt to have your own AI write an email for Coere, with the rules, colours, variables and image bank. On the Templates tab.", "email-template-tools", { id: "email.ai-prompt", keywords: ["chatgpt", "claude", "prompt", "write email"] }),
+  section("email", "Send", "Send a template to the waitlist, all accounts, a plan, invited people or a pasted list, with the count, the exclusions and a confirmation.", { anchor: "email-tab-send", keywords: ["send campaign", "email the waitlist", "mass email", "broadcast"] }),
+  setting("email", "Postal address", "The postal address every campaign email carries, as the law asks.", { keywords: ["can-spam", "footer", "address"] }),
+  section("email", "Resend settings", "What to turn on in Resend for opens and clicks.", { keywords: ["open tracking", "click tracking", "webhook"] }),
   section("email", "Sending domains", "The domains the site sends from and their status.", { keywords: ["dns", "domain"] }),
   setting("email", "Send a check email", "Send a check email to see delivery work.", { keywords: ["test email"] }),
 

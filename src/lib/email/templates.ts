@@ -26,7 +26,9 @@ export type EmailKind =
   | "access_approved"
   | "access_declined"
   | "application_received"
-  | "admin_notice";
+  | "admin_notice"
+  // A campaign's check copy to the admin (src/lib/email/campaign, section A).
+  | "campaign_check";
 
 export const EMAIL_KIND_FOR: Record<CodePurpose, EmailKind> = {
   sign_up: "sign_up_code",
