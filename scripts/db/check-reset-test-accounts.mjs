@@ -154,6 +154,8 @@ async function seedWorld(db, accounts = 5) {
   await q(db, "revoke", "update public.growth_invites set revoked_at = now() where id = $1", [revoked]);
   await q(db, "expire", "update public.growth_invites set expires_at = now() - interval '1 day' where id = $1", [expired]);
   await q(db, "invite opened", "select public.growth_invite_open($1, false)", ["InviteOpenedAAAAAAAAA1"]);
+  // A sign up that died while invite only held a use of an invite.
+  if (await hasTable(db, "growth_invite_holds")) await q(db, "invite hold", "select public.growth_invite_claim($1, '40000000-0000-4000-8000-000000000001')", ["InviteThreeAAAAAAAAAA1"]);
 
   // Referrals and credit.
   if (u1 && u2) {
@@ -207,7 +209,7 @@ const EMPTY = [
   "public.activity_measure_user_day", "public.active_counts", "public.growth_active_days", "public.growth_signups", "public.growth_events",
   "public.growth_installs", "public.app_events", "public.growth_plan_grants", "public.growth_invite_redemptions", "public.growth_referral_codes",
   "public.growth_referrals", "public.growth_credit_ledger", "public.organizations", "public.org_members", "public.org_invites",
-  "public.org_memory", "public.org_totals", "public.device_sign_ups",
+  "public.org_memory", "public.org_totals", "public.device_sign_ups", "public.growth_invite_holds",
 ];
 
 // The tables that must come through byte for byte.
@@ -261,7 +263,7 @@ async function checkReset(sql, script) {
   const before = await dump(db);
   const was = await readers(db);
   check("the seed made 5 accounts", (await tableCount(db, "auth.users")) === 5);
-  for (const t of EMPTY) check(`the seed put rows in ${t}`, (await tableCount(db, t)) > 0);
+  for (const t of EMPTY) if (t !== "public.growth_invite_holds" || (await hasTable(db, "growth_invite_holds"))) check(`the seed put rows in ${t}`, (await tableCount(db, t)) > 0);
   // 5 accounts, the one deleted before (made and deleted, so 0), and 3 sign ups on past days.
   check("the seed shows users on the Growth page", Number(was.summary?.usersTotal) === 8, JSON.stringify(was.summary?.usersTotal));
   const costBefore = await rows(db, "cost before", "select count(*)::int as n, sum(cost_micros)::int as cost from public.usage_events");
@@ -282,7 +284,7 @@ async function checkReset(sql, script) {
   ].sort((a, b) => a[0].localeCompare(b[0])));
   check("and only the memory bucket", files.every((r) => r.what === "files to delete in Storage, bucket memory"));
 
-  for (const t of EMPTY) equal(`${t} is empty`, await tableCount(db, t), 0);
+  for (const t of EMPTY) if (t !== "public.growth_invite_holds" || (await hasTable(db, "growth_invite_holds"))) equal(`${t} is empty`, await tableCount(db, t), 0);
   equal("no auth code of an account is left", await one(db, "codes", "select count(*)::int from public.auth_codes where user_id is not null"), 0);
   equal("the code for an address with no account stays", await one(db, "codes", "select count(*)::int from public.auth_codes where user_id is null"), 1);
   equal("email to the accounts is deleted", await one(db, "log", "select count(*)::int from public.email_log where user_id is not null or to_address like 'tester%'"), 0);

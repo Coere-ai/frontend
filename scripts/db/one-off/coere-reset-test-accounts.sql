@@ -4,20 +4,40 @@
 -- supabase/migrations, and do not run it again later.
 --
 -- WHEN TO RUN IT
---   Once, after the round's SQL file 20261211000000_admin_round.sql has run.
+--   Once, after the round's SQL file 20261211000000_admin_round.sql has run,
+--   in its latest version (the one with section I and growth_invite_holds).
 --   Paste the whole file into Supabase, SQL Editor, and press Run.
 --   If file 15 has not run yet, the script stops at a table it cannot find
 --   and changes nothing.
+--
+-- READ THIS FIRST: IT ALSO CLEARS DATA FROM PEOPLE WITH NO ACCOUNT
+--   Besides the accounts, it deletes ALL of these, every row, whoever made
+--   it, including people who never signed up:
+--     every install (growth_installs: each browser that installed Coere,
+--     with its uninstall and its reason),
+--     every growth event (growth_events: invite opens, Get started presses,
+--     referral link opens, installs, uninstalls and sign up steps),
+--     every app event (app_events: feature use),
+--     every activity figure (activity_daily, activity_hourly,
+--     activity_measure_daily, active_counts and the per account ones),
+--     every sign up row (growth_signups), and every invite hold
+--     (growth_invite_holds).
+--   So the Growth and Retention pages start from zero: no installs, no
+--   funnel, no invite opens in the event history. Each invite keeps its own
+--   opens count, first and last open (see INVITES).
 --
 -- THIS CANNOT BE UNDONE.
 --   Take a backup first (Supabase: Database, Backups) if you want one.
 --
 -- THE GUARD
---   The script first counts the accounts in auth.users. If there are more
+--   The script first locks auth.users against new rows for its transaction
+--   (no sign up can finish until it ends, a few seconds), then lists the
+--   accounts in one statement and counts that same list. If there are more
 --   than 5, it stops with "More than 5 accounts exist; a real person may
 --   have signed up. Nothing was changed." and changes nothing.
---   With 5 or fewer, it deletes every account there is. So if you run it
---   again after someone has signed up, it deletes them too. Run it once.
+--   With 5 or fewer, it deletes exactly the accounts it counted, which is
+--   every account there is. So if you run it again after someone has
+--   signed up, it deletes them too. Run it once.
 --   Everything runs in one transaction: if any step fails, nothing changes.
 --   Before it deletes, it prints how many rows each step touches, as
 --   notices, and shows the same counts in the result table at the end. It
@@ -38,8 +58,9 @@
 --     activity_user_hours, activity_measure_daily, activity_measure_user_day,
 --     active_counts (the seen counts), growth_active_days (DAU, WAU, MAU and
 --     retention), growth_signups (sign up sources and the funnel),
---     growth_events (funnel and referral events), growth_installs (the test
---     browsers), app_events (feature use).
+--     growth_events (funnel, invite open and referral events, from anyone),
+--     growth_installs (every install, signed up or not), app_events
+--     (feature use), growth_invite_holds (invite uses held by sign ups).
 --   In daily_totals, the sign up and feature columns go to 0: new_users,
 --     new_orgs, tokens_saved, context_imports, transfers, extractions,
 --     cori_chats, action_runs, memories, entities, links, chats,
@@ -125,6 +146,7 @@ declare
     ['public', 'growth_invite_redemptions', 'user_id is null or user_id in (select id from reset_users)'],
     ['public', 'growth_plan_grants',        'user_id in (select id from reset_users)'],
     ['public', 'growth_referrals',          '(referrer_user_id is null and referred_user_id is null) or referrer_user_id in (select id from reset_users) or referred_user_id in (select id from reset_users)'],
+    ['public', 'growth_invite_holds',       'true'],
     ['public', 'growth_signups',            'true'],
     ['public', 'growth_events',             'true'],
     ['public', 'growth_installs',           'true'],
@@ -148,17 +170,20 @@ declare
     ['auth',   'users',                     'id in (select id from reset_users)']
   ];
 begin
-  -- 1. The guard.
-  select count(*) into v_accounts from auth.users;
+  -- 1. The guard. auth.users is locked against new rows until the end, and
+  -- the accounts to delete are listed in one statement and counted from
+  -- that list, so what is counted is exactly what is deleted.
+  lock table auth.users in share row exclusive mode;
+  create temp table reset_users on commit drop as
+    select u.id, lower(u.email) as email from auth.users u;
+  select count(*) into v_accounts from reset_users;
   if v_accounts > 5 then
     raise exception 'More than 5 accounts exist; a real person may have signed up. Nothing was changed.';
   end if;
   raise notice 'Accounts found: %. All of them will be deleted.', v_accounts;
 
-  -- The accounts to delete (all of them), and the organizations with no
-  -- member outside them. Both tables go away at the end of the transaction.
-  create temp table reset_users on commit drop as
-    select u.id, lower(u.email) as email from auth.users u;
+  -- The organizations with no member outside those accounts. These tables
+  -- go away at the end of the transaction.
   create temp table reset_report (pos serial, what text, name text, n bigint) on commit drop;
   create temp table reset_orgs on commit drop as
     select o.id from public.organizations o
