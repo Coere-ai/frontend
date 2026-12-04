@@ -25,6 +25,7 @@ import { readInviteInput } from "@/lib/admin/invite-rows";
 import type { InvitesPayload } from "@/lib/admin/invites";
 import type { EmailPayload } from "@/lib/admin/email";
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
+import { RESET_LINES } from "@/lib/admin/memory-reset";
 import type { RetentionPayload } from "@/lib/admin/retention";
 import type { AccessPayload, HiringPayload, InboxPayload } from "@/lib/admin/requests";
 import { inviteLive } from "@/lib/admin/requests-rows";
@@ -82,7 +83,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 });
 
 export const READ_TOOLS = ["search_admin", "read_figures", "lookup_accounts", "list_invites", "list_referrals", "list_blocks", "security_events", "list_contact_requests", "list_access_requests", "list_applications", ...EMAIL_READ_TOOLS] as const;
-export const ACT_TOOLS = ["delete_account", "set_account_status", "block_address", "unblock_address", "revoke_invite", "void_referral", "restore_referral", "create_invite", "approve_access", ...EMAIL_ACT_TOOLS] as const;
+export const ACT_TOOLS = ["delete_account", "reset_memory", "set_account_status", "block_address", "unblock_address", "revoke_invite", "void_referral", "restore_referral", "create_invite", "approve_access", ...EMAIL_ACT_TOOLS] as const;
 
 /** The tools, in a fixed order so the request's prefix stays the same and caches. */
 export const TOOLS: Anthropic.Beta.BetaTool[] = [
@@ -135,6 +136,12 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
   tool("delete_account", "Ask to delete an account for good. Shows the admin an approval card; nothing happens unless the admin clicks Allow.", {
     account: str("The account's exact username or its id."),
   }, ["account"]),
+  tool(
+    "reset_memory",
+    "Ask to reset an account's memory so its first build can start over, for a person whose build broke and who cannot start it again. Shows an approval card; nothing happens unless the admin clicks Allow.",
+    { account: str("The account's exact username, email or id.") },
+    ["account"],
+  ),
   tool("set_account_status", "Ask to suspend an account (block it) or restore it (unblock it). Shows an approval card; nothing happens unless the admin clicks Allow.", {
     account: str("The account's exact username or its id."),
     status: str("suspended to block, active to restore.", { enum: ["suspended", "active"] }),
@@ -501,6 +508,20 @@ export async function runTool(name: string, rawInput: unknown, deps: AssistantDe
             danger: true,
             run: { kind: "delete_account", userId: preview.id },
             href: `/admin/users/${preview.id}`,
+          },
+        };
+      }
+      case "reset_memory": {
+        const a = await oneAccount(deps, text(i, "account", { required: true, max: 120 })!);
+        if (typeof a === "string") return refuse(a);
+        return {
+          kind: "proposal",
+          proposal: {
+            title: `Reset the memory of ${who(a)}`,
+            lines: [`Account: ${who(a)}${a.email ? `, ${maskEmail(a.email)}` : ""} (id ${a.id}).`, ...RESET_LINES],
+            danger: true,
+            run: { kind: "reset_memory", userId: a.id },
+            href: `/admin/users/${a.id}#section-reset-memory`,
           },
         };
       }
