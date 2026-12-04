@@ -65,7 +65,7 @@ export function EmailPreview({ subject, preheader, html, postal, height = 720, c
   const scale = room > 0 && room < frameW ? room / frameW : 1;
 
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex w-full min-w-0 flex-col gap-3">
       {controls ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Segmented value={width} onChange={setWidth} options={WIDTHS} />
@@ -80,7 +80,7 @@ export function EmailPreview({ subject, preheader, html, postal, height = 720, c
         </div>
       ) : null}
       <div className="overflow-hidden rounded-xl border p-3 transition-colors sm:p-5" style={{ borderColor: "var(--color-border)", background: dark ? "#05061a" : "#e9ebf5" }}>
-        <div ref={box} className="flex justify-center">
+        <div ref={box} className="flex w-full justify-center overflow-hidden">
           <div style={{ width: frameW * scale, height: height * scale }}>
             <iframe
               title="Email preview"

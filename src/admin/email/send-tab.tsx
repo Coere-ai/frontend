@@ -60,19 +60,19 @@ function specOf(kind: string, list: WaitlistList, plan: string, verified: boolea
   return { kind: "waitlist", list };
 }
 
-function Exclusions({ p }: { p: AudiencePreview }) {
+/** Who an audience leaves out, by reason, in one line; null when nobody. */
+function leftOut(p: AudiencePreview): string | null {
   const parts = [
     [p.excluded.suppressed, "unsubscribed, bounced or marked as spam"],
     [p.excluded.duplicate, "listed twice"],
     [p.excluded.noEmail, "with no address Coere can send to"],
     [p.excluded.suspended, "suspended"],
   ].filter(([n]) => (n as number) > 0) as [number, string][];
-  if (parts.length === 0) return <p className={muted}>Nobody left out.</p>;
-  return (
-    <p className={muted}>
-      {whole(p.excludedTotal)} left out: {parts.map(([n, why]) => `${whole(n)} ${why}`).join(", ")}.
-    </p>
-  );
+  return parts.length ? `${whole(p.excludedTotal)} left out: ${parts.map(([n, why]) => `${whole(n)} ${why}`).join(", ")}.` : null;
+}
+
+function Exclusions({ p }: { p: AudiencePreview }) {
+  return <p className={muted}>{leftOut(p) ?? "Nobody left out."}</p>;
 }
 
 export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload | null; templateId: string | null; onSetup: () => void }) {
@@ -132,7 +132,7 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
     <div className="space-y-6">
       <ResumeList onOpen={openCampaign} auto={!visited} />
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         <Card title="1. The template">
           <div className="space-y-3">
             <div>
@@ -316,7 +316,7 @@ function ConfirmDialog({
           <Fact label="From">{fromLine(studio)}</Fact>
           <Fact label="Audience">{preview?.label}</Fact>
           <Fact label="Recipients">{whole(count)}</Fact>
-          <Fact label="Left out">{preview ? `${whole(preview.excludedTotal)} (unsubscribed, bounced, spam, listed twice, no address or suspended)` : ""}</Fact>
+          <Fact label="Left out">{preview ? (leftOut(preview) ?? "Nobody") : ""}</Fact>
           <Fact label="Postal address">{studio?.postalAddress || <span style={{ color: "var(--color-negative)" }}>Not set. Set it on the Setup tab first.</span>}</Fact>
         </dl>
         {needsWord ? (

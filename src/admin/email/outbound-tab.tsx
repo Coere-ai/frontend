@@ -51,7 +51,7 @@ const PROBLEM = new Set(["bounced", "complained", "failed"]);
 function CampaignCard({ c, onFilter }: { c: CampaignTotals; onFilter: () => void }) {
   const state = c.status === "sending" ? "Sending" : c.status === "paused" ? "Paused" : c.status === "cancelled" ? "Stopped" : "Sent";
   return (
-    <article className="flex flex-col gap-4 rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h4 className="truncate text-[14px] font-medium text-[color:var(--color-ink)]">{c.name}</h4>

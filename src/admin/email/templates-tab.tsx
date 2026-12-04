@@ -182,7 +182,7 @@ export function TemplatesTab({ studio, onSendTemplate }: { studio: StudioPayload
           </div>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
           <section aria-label="HTML" className="flex min-w-0 flex-col">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-[13px] text-[color:var(--color-muted)]">HTML</h3>
