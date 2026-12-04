@@ -61,7 +61,7 @@ export function InviteArt({ className = "", frameClassName = "" }: { className?:
       </div>
       <p
         lang="en"
-        className={`text-center font-mono text-[11px] leading-[1.8] tracking-[0.16em] uppercase transition-opacity duration-[1400ms] ease-out motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`}
+        className={`relative -mt-6 text-center font-mono text-[11px] lg:-mt-12 leading-[1.8] tracking-[0.16em] uppercase transition-opacity duration-[1400ms] ease-out motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`}
       >
         <span className="block text-white/80">Welcome to Coere Premium</span>
         <span className="block text-white/45">Sponsored by Coere</span>
