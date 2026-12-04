@@ -1015,3 +1015,55 @@ rules.
 
 Spotlight finds the map, the browser and each table by name; going to a
 table opens it in the browser.
+
+## 14. Dev: browser errors
+
+`/admin/dev`, under Site in the sidebar (the brackets icon), shows what
+browsers report: uncaught errors, unhandled promise rejections and
+console errors and warnings, from every page of coere.ai (signed in or
+not) and from Coere's own extension pages, its service worker and its
+offscreen document. Never from a content script on a chat site.
+
+At the top, four tiles: Errors today, Warnings today, Signed in /
+anonymous (today's reports from browsers signed in to an account, and
+from visitors who were not) and Open groups. Today is since midnight UTC;
+every count adds up repeats.
+
+Under them, one line a fault, grouped by its fingerprint: a status dot
+(red open, grey resolved), the message on one line, how many times, how
+many accounts and when it was last seen. Came back after the message says
+a resolved fault was reported again, which opened it by itself. Pressing
+a line opens its stack, where it happened (a site path, or `extension`
+and the page's name), browsers, versions, who (each account linked to its
+page, then Anonymous with a count) and its newest reports. The ... menu
+holds Resolve or Reopen, and Copy. Above the list, All, Errors and
+Warnings (a promise rejection counts as an error), Open and Resolved, and
+**Group same errors**: off, the list shows every report on its own, with
+who and when, and Resolve acts on its group.
+
+The header has **Copy all**, which copies what the list shows as plain
+text, and **Export**, a menu with Download .txt and Download .json of the
+same. Neither names an account: only how many accounts and anonymous
+visitors saw a fault.
+
+The fingerprint is 16 hex characters of SHA-256 over the kind, the
+message with numbers, ids and quoted values set aside, and the top frame
+as a function name and file name without line, column or build hash, so
+one fault groups across deploys. The list holds the newest 200 groups and
+the newest 500 reports.
+
+### 14.1 Files
+
+| File | Holds |
+|---|---|
+| `src/lib/dev-errors/scrub.ts` | The scrub, the top frame and the group key, shared by the page and the server. Pure and tested. |
+| `src/lib/dev-errors/reporter.ts`, `src/instrumentation-client.ts` | The site's reporter and where it starts, before hydration. |
+| `src/lib/dev-errors/ingest.ts`, `src/app/api/dev-errors/route.ts` | `POST /api/dev-errors`: the checks, the fingerprint and the store (docs/security.md 17). |
+| `src/lib/admin/dev-rows.ts` | The reader's answer, the filters and every page action's text. Pure and tested. |
+| `src/lib/admin/dev-errors.ts`, `src/app/api/admin/dev/route.ts` | `GET /api/admin/dev`, behind `adminRoute`. |
+| `src/app/(app)/admin/dev/actions.ts` | `setDevErrorStatus`, an `adminAction`. |
+| `src/admin/dev/*` | The page and its list. |
+| `supabase/migrations/20261212000000_dev_round.sql` section E | The tables, the reader, resolve and the 30 day upkeep. |
+
+Spotlight finds the page, its tiles and the list (errors, bugs, console,
+warnings, group same errors, export json).
