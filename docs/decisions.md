@@ -4,6 +4,60 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: the admin pages, clean by default
+
+The owner's bar for every admin page: "would you see this in a Vercel
+dashboard? Make sure it's clean." The old invite table was "so cluttered,
+it gives me a headache". Every admin page but Custom and Database (changed
+in their own rounds at the same time) now follows the rule in
+docs/admin.md section 6.1, and every new page must too.
+
+1. **The default view answers the page's main question.** At most four or
+   five tiles in view; the rest of a page's figures sit under one "More
+   figures" disclosure, as quiet label and value pairs with no box each
+   (`Disclosure`, `StatList` in src/stats/panel). Nothing was removed:
+   every figure, column and action is still one click away.
+2. **A native details element for every disclosure**, so what it holds
+   stays in the page. Spotlight's jump opens any closed disclosure around
+   its anchor (src/admin/metrics/jump.ts), so the registry's anchors and
+   the assistant's links still land.
+3. **Tables keep the three to six columns that matter, one line a cell.**
+   Users went from 13 columns to 6 (every sort kept); a member, an
+   organization, a referral, an email and a request each lost the stacked
+   second line. What left a table lives on the row's own page, in the row's
+   detail, or in a hover title.
+4. **One primary action a row, the rest in a "..." menu** (`MoreMenu`).
+   The menu is placed fixed under its button, so a table that scrolls
+   sideways never clips it. The growth walkthrough opens it for Void and
+   Restore.
+5. **A tile's small print moved into its label's popover.** `Kpi` and
+   `StatList` show the figure and, where there is one, its change; a plain
+   note (`line`) joins the definition in the popover. The dotted underline
+   under a label shows only on hover.
+6. **Status is a dot and a word** (`StatusDot`): green arrived or done,
+   red refused or never arrived, blue waiting, amber in progress, grey
+   closed. No pills, no coloured boxes, no red bordered alerts.
+7. **One chart control.** A Growth or Retention chart keeps its own metric
+   switch, and its table view and CSV wait in its "..." menu; a day chart
+   shows its range, with the chart type and the running total in the menu.
+   Statistics' three CSV files moved into its Export menu.
+8. **One header on every page**: the title, at most one short line under
+   it (`line`), the way up above the title on a page one level down
+   (`back`), the controls and an icon Refresh on the right.
+9. **One radius and one empty state.** Cards, tables and tiles use 12px
+   corners; an empty table or chart says its line in the same quiet
+   centred box. Mono stays for addresses, routes and code only.
+10. **Forms show the essential fields.** Block an address, Lift, Add a
+    member, Create an organization, the organization's settings, the
+    account's rarer actions and the daily limit for everyone sit behind a
+    disclosure; Access shows Approve and Decline with the months and the
+    decline email under More options. Plan limits are one table, a plan a
+    row.
+11. **Explanations moved to the hover.** The paragraphs under the postal
+    address, the check email, the void form, the AI limits card and the
+    campaigns became their card's definition; the year graph's and peak
+    grid's instructions went, their readout stays for the keyboard.
+
 ## 2026-12-04: the admin round's security review fixes
 
 1. **Invite only takes the invite's use before the account is made.** A
