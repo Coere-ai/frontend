@@ -7,19 +7,25 @@ import { MEASURE_LABEL } from "@/lib/admin/growth-rows";
 import { msText, pct, timingsForAll } from "@/lib/admin/growth-view";
 import { compact, whole } from "@/lib/dashboard/format";
 import { TIMING_EDGES_MS } from "@/lib/growth/savings";
-import { EmptyCard, Framed, Section, Segmented, Table } from "@/stats/panel/ui";
+import { EmptyCard, Framed, MetricLabel, Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { MetricControl } from "../activity/activity-controls";
+import { slug } from "../metrics/anchor";
+import { useDefinition } from "../metrics/metric-label";
 import { Note } from "./chart-card";
 
 /** One funnel bar: its name, count, share of the step before, and a thin bar against the group's largest. */
 function FunnelRow({ step, max, share }: { step: FunnelStep; max: number; share: boolean }) {
+  const anchor = `funnel-${slug(step.name)}`;
+  const definition = useDefinition(anchor);
   const width = max > 0 ? Math.max(step.value > 0 ? 1 : 0, Math.round((step.value / max) * 100)) : 0;
   return (
-    <li>
+    <li id={`funnel-${slug(step.name)}`} className="admin-anchor">
       <div className="flex items-baseline gap-3">
         <span className="w-5 shrink-0 font-mono text-[12px] text-[color:var(--color-muted-soft)]">{step.step}</span>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-[color:var(--color-ink)]">{step.label}</span>
+        <span className="min-w-0 flex-1 text-[13px] text-[color:var(--color-ink)]">
+          <MetricLabel label={step.label} def={definition} />
+        </span>
         <span className="font-mono text-[12px] tabular-nums text-[color:var(--color-muted-soft)]">
           {!share || step.shareOfPrevious === null ? "" : `${pct(step.shareOfPrevious)} of step ${step.step - 1}`}
         </span>
@@ -37,7 +43,7 @@ function FunnelRow({ step, max, share }: { step: FunnelStep; max: number; share:
  * counts of their own, since they are not the same people as the sign
  * ups; from Sign ups started on, each step is a share of the one before.
  */
-export function Funnel({ steps, rangeWords }: { steps: FunnelStep[]; rangeWords: string }) {
+export function Funnel({ steps }: { steps: FunnelStep[] }) {
   const own = steps.filter((s) => s.ownCount);
   const people = steps.filter((s) => !s.ownCount);
   const ownMax = Math.max(0, ...own.map((s) => s.value));
@@ -45,7 +51,7 @@ export function Funnel({ steps, rangeWords }: { steps: FunnelStep[]; rangeWords:
   if (!steps.length || steps.every((s) => s.value === 0)) {
     return (
       <Section title="Funnel">
-        <EmptyCard>No sign ups in this range. No installs reported yet.</EmptyCard>
+        <EmptyCard>Not yet.</EmptyCard>
       </Section>
     );
   }
@@ -71,10 +77,6 @@ export function Funnel({ steps, rangeWords }: { steps: FunnelStep[]; rangeWords:
           </ul>
         </div>
       </div>
-      <Note>
-        Over the {rangeWords}. Each step from 4 on is a share of the step before it. Site visitors are browsers that accepted cookies. Installs reported come from Coere versions that send the install ping. Steps 5 to 7 follow the accounts made in the range: a
-        connected Coere and a first memory within 30 days, and an active day 7 to 13 days after sign up.
-      </Note>
     </Section>
   );
 }
@@ -118,7 +120,7 @@ function Buckets({ row }: { row: TimingRow }) {
         ))}
       </ul>
       <Note>
-        {whole(total)} timed {total === 1 ? "run" : "runs"}. p50 and p90 are read from these buckets, in a straight line inside the bucket they fall in.
+        {whole(total)} timed {total === 1 ? "run" : "runs"}.
       </Note>
     </div>
   );
@@ -136,7 +138,7 @@ export function Timings({ rows: all }: { rows: TimingRow[] }) {
   if (!rows.length || rows.every((r) => r.runs === 0)) {
     return (
       <Section title="Timings">
-        <EmptyCard>No timings yet. They arrive from Coere versions that send them.</EmptyCard>
+        <EmptyCard>Not yet.</EmptyCard>
       </Section>
     );
   }
@@ -155,7 +157,7 @@ export function Timings({ rows: all }: { rows: TimingRow[] }) {
       <Table
         head={["Timing", "Runs", "Average", "p50", "p90", "Sizes"]}
         rows={rows.map((r) => [MEASURE_LABEL[r.kind], whole(r.runs), msText(r.avgMs), msText(r.p50Ms), msText(r.p90Ms), <span key="s" className="text-[color:var(--color-muted)]">{sizes(r)}</span>])}
-        empty="No timings yet. They arrive from Coere versions that send them."
+        empty="Not yet."
         nowrap
       />
       {picked ? (
@@ -168,10 +170,6 @@ export function Timings({ rows: all }: { rows: TimingRow[] }) {
           </Framed>
         </div>
       ) : null}
-      <Note>
-        Times are wall clock in the browser. Extract all and a memory build are timed per chat. A first build is counted with the others, since its own time cannot be told apart from the rest of its hour. A
-        context import sends a share of its source tokens; the rest is what it saved.
-      </Note>
     </Section>
   );
 }
@@ -183,7 +181,7 @@ const AI_SORTS = [
 ];
 
 /** Chats saved, memory sent, tokens saved and the p50 timings for each AI site, sorted by the switch. */
-export function ByAiSite({ rows, rangeWords }: { rows: AiBreakdownRow[]; rangeWords: string }) {
+export function ByAiSite({ rows }: { rows: AiBreakdownRow[] }) {
   const [sort, setSort] = useState("chats");
   const sorted = useMemo(() => {
     const key = (r: AiBreakdownRow) => (sort === "sent" ? r.memorySent : sort === "saved" ? r.tokensSaved : r.chatsSaved);
@@ -206,7 +204,6 @@ export function ByAiSite({ rows, rangeWords }: { rows: AiBreakdownRow[]; rangeWo
         empty="No chats saved or memory sent in this range."
         nowrap
       />
-      {rows.length ? <Note>Over the {rangeWords}. Memory sent counts context imports and transfers into a chat on that site. Extract all p50 is per chat.</Note> : null}
     </Section>
   );
 }

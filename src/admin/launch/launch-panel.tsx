@@ -9,9 +9,11 @@ import type { AdminLaunch } from "@/lib/launch/store";
 import { LAUNCH_PRODUCTS, launchCopy, type LaunchProduct } from "@/site/content/launch";
 import { Countdown } from "@/site/launch/countdown";
 import { useNow } from "@/site/launch/use-now";
+import { MetricLabel } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { Button, fieldClass, fieldStyle, Label } from "../controls";
+import { definitionOf } from "../metrics/registry";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
 
@@ -68,15 +70,13 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
   return (
     <section id={`section-launch-${product}`} className="admin-anchor rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <div className="flex items-baseline gap-2.5">
-        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{copy.name}</h3>
+        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">
+          <MetricLabel label={copy.name} def={definitionOf(`launch.section-launch-${product}`)} />
+        </h3>
         <a href={copy.path} target="_blank" rel="noreferrer" className={textButton}>
           coere.ai{copy.path}
         </a>
       </div>
-
-      <p className="mt-1 text-[12px] text-[color:var(--color-muted)]">
-        Shown on coere.ai{copy.path} until {copy.name} is out.
-      </p>
 
       {/* What a visitor sees, small: the page's title and its countdown, drawn by the page's own component, on the panel's dark ground. */}
       <div className="mt-4 rounded-xl border px-4 py-6 text-center text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas)" }} aria-label="Preview">

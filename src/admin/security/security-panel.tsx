@@ -168,9 +168,8 @@ export function SecurityPanel() {
               role="note"
               className="text-[13px] text-[color:var(--color-ink)]"
             >
-              Blocks, lifts and addresses turn on once migration
-              20261203000000_security_core has run. Until then this page shows
-              the counts alone.
+              Run migration 20261203000000_security_core for blocks, lifts and
+              addresses.
             </p>
           ) : null}
 
@@ -275,9 +274,7 @@ export function SecurityPanel() {
                       </Button>
                     </form>
                     <p className={`mt-2 ${muted}`}>
-                      A block reaches every server within about 30 seconds. It
-                      cannot cover your own address
-                      {data.you ? ` (${data.you})` : ""}.
+                      Live within 30 seconds.{data.you ? ` You are ${data.you}.` : ""}
                     </p>
                   </Card>
                 </div>
@@ -421,12 +418,6 @@ export function SecurityPanel() {
 
               <Section title="Lifts">
                 <div className="space-y-4">
-                  <p className={muted}>
-                    A lift lets one device or address past the sign up limits
-                    (one account per device, and sign ups per address a day) for
-                    a while, and starts its other limits again from zero. Use it
-                    for a shared computer or a school network.
-                  </p>
                   <div className="whitespace-nowrap">
                     <Table
                       head={[
@@ -567,11 +558,7 @@ export function SecurityPanel() {
             />
           </Section>
           <p className={muted}>
-            Every table has Row Level Security{" "}
-            {data.rlsOff.length ? "except the ones named above" : "on"}.
-            Addresses are kept 30 days, then only as keyed hashes. Clearing
-            cookies or changing networks can get around the sign up limits; they
-            raise the cost, they cannot make it impossible.
+            {data.rlsOff.length ? "Row Level Security is off on the tables named above." : "Row Level Security is on for every table."}
           </p>
         </>
       ) : null}

@@ -53,10 +53,6 @@ export function AccountTable({ title, accounts }: { title: string; accounts: Acc
           ])}
         />
       </div>
-      <p className="mt-2 text-[12px] text-[color:var(--color-muted)]">
-        Tokens are input plus output. Before an account&apos;s first memory build finishes, its first build allowance applies in place of the monthly limit; after it, the month
-        (UTC) counts only spend after the build. Today shows only for an account with a daily limit. The monthly ceiling counts the whole UTC month, first build included.
-      </p>
     </Section>
   );
 }

@@ -6,6 +6,7 @@ import { useId, useState, useTransition } from "react";
 import { deleteAccount } from "@/app/(app)/admin/users/actions";
 import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
 
+import { definitionOf } from "../metrics/registry";
 import { getJson } from "../tools/server";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 
@@ -46,7 +47,7 @@ export function DeleteAccountCard({ userId }: { userId: string }) {
   const matches = preview ? confirmMatches(typed, preview) : false;
 
   return (
-    <Card title="Delete account">
+    <Card title="Delete account" def={definitionOf("users.delete-account")}>
       {!preview ? (
         <Button type="button" disabled={pending} onClick={open}>
           Delete account

@@ -39,21 +39,14 @@ function PersonActivity({ data }: { data: UserDetailPayload }) {
   if (!a.shareUsage)
     return (
       <p className="text-[12.5px] text-[color:var(--color-ink)]">
-        They do not share usage statistics, so there is no activity to show. Their AI spend above is billing and is always kept.
+        They do not share usage statistics.
       </p>
     );
   const range = RANGE_LABEL[a.range.key];
   return (
     <>
-      <YearGraph title="Their last year" days={a.year} today={a.range.to} metrics={PERSON_YEAR} note="Each square is a UTC day." />
-      <PeakGrid
-        title="When they are busy"
-        cells={a.peak}
-        metrics={PERSON_PEAK}
-        zone={a.tz}
-        average={false}
-        note={`All of the last ${range} in ${a.tz}, by month as kept in UTC hours and moved by whole hours, so it is close but not exact across a change of clocks or in a zone half an hour off UTC.`}
-      />
+      <YearGraph title="Their last year" days={a.year} today={a.range.to} metrics={PERSON_YEAR} />
+      <PeakGrid title="When they are busy" cells={a.peak} metrics={PERSON_PEAK} zone={a.tz} average={false} />
       <AiBreakdown title="What they moved where" rows={a.breakdown} rangeLabel={range} />
     </>
   );

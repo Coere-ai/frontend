@@ -3,6 +3,9 @@
 // they all read as one panel. Colours come only from the panel's tokens.
 
 import { anchorId } from "@/admin/metrics/anchor";
+import { MetricLabel, useDefinition } from "@/admin/metrics/metric-label";
+
+export { MetricLabel } from "@/admin/metrics/metric-label";
 
 /** How a stat card's change line reads: up and down tinted, the rest quiet. */
 export type ChangeTone = "up" | "down" | "flat";
@@ -11,7 +14,8 @@ export type ChangeTone = "up" | "down" | "flat";
  * One stat card: a label, a big figure and, when there is one, what it
  * changed by and against what period. `change` is the figure ("+12%") and
  * `against` names the period ("vs November"). `line` is a plain note in
- * place of a change.
+ * place of a change, a few words. The label shows the figure's definition
+ * from the registry on hover or focus; `def` gives one in its place.
  */
 export function Kpi({
   label,
@@ -22,8 +26,10 @@ export function Kpi({
   line,
   className = "",
   id,
+  def,
 }: {
   label: string;
+  def?: string;
   value: string;
   change?: string;
   against?: string;
@@ -35,9 +41,13 @@ export function Kpi({
   id?: string;
 }) {
   const color = tone === "up" ? "var(--color-positive)" : tone === "down" ? "var(--color-negative)" : "var(--color-muted)";
+  const anchor = id ?? anchorId("tile", label);
+  const found = useDefinition(anchor);
   return (
-    <div id={id ?? anchorId("tile", label)} className={`admin-anchor rounded-2xl border p-5 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <div className="text-[13px] text-[color:var(--color-muted)]">{label}</div>
+    <div id={anchor} className={`admin-anchor rounded-2xl border p-5 ${className}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <div className="text-[13px] text-[color:var(--color-muted)]">
+        <MetricLabel label={label} def={def ?? found} />
+      </div>
       <div className="mt-3 text-[28px] leading-none font-medium text-[color:var(--color-ink)] tabular-nums">{value}</div>
       {change || against ? (
         <div className="mt-3 font-mono text-[12px] tabular-nums">
@@ -60,12 +70,16 @@ export function Framed({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** A titled block. Its anchor comes from the title unless `id` is set (src/admin/metrics/anchor.ts). */
-export function Section({ title, children, control, id }: { title: string; children: React.ReactNode; control?: React.ReactNode; id?: string }) {
+/** A titled block. Its anchor comes from the title unless `id` is set (src/admin/metrics/anchor.ts); its title shows the registry's definition. */
+export function Section({ title, children, control, id, def }: { title: string; children: React.ReactNode; control?: React.ReactNode; id?: string; def?: string }) {
+  const anchor = id ?? anchorId("section", title);
+  const found = useDefinition(anchor);
   return (
-    <section id={id ?? anchorId("section", title)} className="admin-anchor">
+    <section id={anchor} className="admin-anchor">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">{title}</h3>
+        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">
+          <MetricLabel label={title} def={def ?? found} />
+        </h3>
         {/* Kept to the width of the screen, so a long switch scrolls inside itself on a phone. */}
         {control ? <div className="max-w-full min-w-0 [&_[role=group]]:max-w-full [&>*]:max-w-full">{control}</div> : null}
       </div>

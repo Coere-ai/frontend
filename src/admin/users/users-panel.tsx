@@ -142,10 +142,10 @@ export function UsersPanel() {
             </div>
             {!data.ready ? (
               <p className="mb-2 text-[12px] text-[color:var(--color-ink)]">
-                Sorting and the activity columns need migration 20261126300000_admin_people. Until it runs, this is the newest accounts first.
+                Run migration 20261126300000_admin_people for sorting. Newest first until then.
               </p>
             ) : data.window === "30d" && ["chats", "tokens", "spend"].includes(data.sort) ? (
-              <p className="mb-2 text-[12px] text-[color:var(--color-muted)]">Only the people with some {SORT_NAME[data.sort]} in the last 30 days are listed.</p>
+              <p className="mb-2 text-[12px] text-[color:var(--color-muted)]">Only accounts with {SORT_NAME[data.sort]} in 30 days.</p>
             ) : null}
             {rows.length ? (
               // relative keeps the headers' screen reader words inside the box that scrolls, not the page.

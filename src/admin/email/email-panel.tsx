@@ -155,7 +155,7 @@ export function EmailPanel() {
                   action.run(() => sendCheckEmail(form));
                 }}
               >
-                <p className={muted}>Sends a short email to the address you type, so you can see sending work from start to end.</p>
+                <p className={muted}>Sends one short email to this address.</p>
                 <div>
                   <Label htmlFor="check-to">Your email</Label>
                   <input id="check-to" name="to" type="email" autoComplete="email" required maxLength={254} className={fieldClass} style={fieldStyle} />

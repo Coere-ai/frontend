@@ -43,11 +43,6 @@ const TREND_METRICS: TrendMetric[] = [
   { key: "spend", label: "AI spend", value: (d) => d.aiCostMicros, format: dollars },
 ];
 
-/** A headline number with one plain line under it. */
-function Tile({ label, value, line }: { label: string; value: string; line?: string }) {
-  return <Kpi label={label} value={value} line={line} />;
-}
-
 /** A headline number with its change on the range before, the change tinted by direction. */
 function ChangeTile({ label, now, before, range, money }: { label: string; now: number; before: number; range: string; money?: boolean }) {
   const c = changeParts(now, before, range);
@@ -67,20 +62,16 @@ function ActivityTiles({ a }: { a: ActivityPayload }) {
   const range = RANGE_LABEL[a.range.key];
   const t = a.totals;
   return (
-    <section aria-label="Totals" className="space-y-2">
+    <section aria-label="Totals">
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        <Tile label="Accounts" value={compact(t.accounts)} line={`${compact(t.sharing)} share usage statistics`} />
-        <Tile label="Active today" value={compact(t.activeToday)} line="Since midnight UTC" />
-        <Tile label="Active in 7 days" value={compact(t.active7d)} line="The last 7 days" />
-        <Tile label="Active in 30 days" value={compact(t.active30d)} line="The last 30 days" />
+        <Kpi label="Accounts" value={compact(t.accounts)} line={`${compact(t.sharing)} sharing`} />
+        <Kpi label="Active today" value={compact(t.activeToday)} />
+        <Kpi label="Active in 7 days" value={compact(t.active7d)} />
+        <Kpi label="Active in 30 days" value={compact(t.active30d)} />
         {RANGED.map((r) => (
           <ChangeTile key={r.key} label={r.label} now={t[r.key]} before={a.before[r.key]} range={range} money={r.money} />
         ))}
       </div>
-      <p className="text-[12px] text-[color:var(--color-muted)]">
-        Active means the account&apos;s Coere reached coere.ai in that time, which a browser left open can also do. Accounts and active are as of now; the rest are the last {range}, each against the {range} before.
-        Chats saved, memory sent and tokens moved are counted only while a person shares usage statistics. AI tokens and spend count everyone.
-      </p>
     </section>
   );
 }
@@ -106,7 +97,7 @@ function OldTotals({ s }: { s: StatisticsPayload }) {
   return (
     <>
       <p className="text-[12.5px] font-medium text-[color:var(--color-ink)]">
-        The activity data needs migration 20261126100000_activity. Until it runs, these are the totals from before it.
+        Run migration 20261126100000_activity for the activity figures.
       </p>
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5">
         {FLOWS.map((f) => (
@@ -126,7 +117,6 @@ function Downloads({ range, tz }: { range: RangeKey; tz: string }) {
   const style = { borderColor: "var(--color-border)", background: "var(--color-canvas-soft)", color: "var(--color-ink)" };
   return (
     <Section title="Download CSV">
-      <p className="mb-2 text-[12px] text-[color:var(--color-muted)]">The product&apos;s numbers only, never a row per person.</p>
       <div className="flex flex-wrap gap-2">
         <a className={link} style={style} href={`/api/admin/activity/csv?table=days&${q}`} download>
           Days
@@ -182,15 +172,8 @@ export function StatisticsPanel() {
           {a.ready ? (
             <>
               <ActivityTiles a={a} />
-              <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} note="Each square is a UTC day. Brighter is more, in four steps that each hold about a quarter of the days with any." />
-              <PeakGrid
-                title="Peak times"
-                cells={a.peak}
-                metrics={PEAK_METRICS}
-                zone={a.tz}
-                average
-                note={`An average hour over the last ${RANGE_LABEL[a.range.key]}, in ${a.tz}. An account counts once in each hour it was active.`}
-              />
+              <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} />
+              <PeakGrid title="Peak times" cells={a.peak} metrics={PEAK_METRICS} zone={a.tz} average />
               <AiBreakdown title="What moved where" rows={a.breakdown} rangeLabel={RANGE_LABEL[a.range.key]} />
               <TrendChart title="Trends by day" year={a.year} from={a.range.from} metrics={TREND_METRICS} />
               <Downloads range={a.range.key} tz={a.tz} />
@@ -224,9 +207,6 @@ function Holdings({ s }: { s: StatisticsPayload }) {
           <Kpi label="Cori chats" value={compact(t.coriChats)} />
           <Kpi label="Actions" value={compact(t.actionRuns)} />
         </div>
-        <p className="mt-2 text-[12px] text-[color:var(--color-muted)]">
-          Memories, chats in memory and storage are what the product holds now. The rest are all time.
-        </p>
       </Section>
       <div className="grid gap-8 lg:grid-cols-2">
         <Section title="Top accounts by tokens saved">

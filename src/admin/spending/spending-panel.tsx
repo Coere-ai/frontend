@@ -58,17 +58,13 @@ function Cards({ data }: { data: CostPayload }) {
       />
       <Kpi label="Today" value={dollars(data.todayMicros)} change={today.change} against={today.change ? "vs yesterday" : "None yesterday"} />
       {batch ? (
-        <Kpi
-          label={`Batch share, ${range}`}
-          value={shareText(batch.costShare)}
-          line={batch.requests ? `${dollars(batch.costMicros)} over ${whole(batch.requests)} batch results, ${shareText(batch.requestShare)} of calls` : "No batch results in this range"}
-        />
+        <Kpi label={`Batch share, ${range}`} value={shareText(batch.costShare)} line={batch.requests ? `${dollars(batch.costMicros)}, ${whole(batch.requests)} results` : undefined} />
       ) : data.kindState === "failed" ? (
-        <Kpi label="Batch share" value="Not read" line="Could not be read this time" />
+        <Kpi label="Batch share" value="Not read" />
       ) : (
-        <Kpi label="Batch share" value="After the migration" line="Needs migration 20261203300000_admin_readers" />
+        <Kpi label="Batch share" value="After the migration" line="Migration 20261203300000" />
       )}
-      <Kpi label="Storage a month" value={dollars(data.storageMonthMicros)} line={`${bytes(data.storageBytes)} held now`} />
+      <Kpi label="Storage a month" value={dollars(data.storageMonthMicros)} line={`${bytes(data.storageBytes)} held`} />
     </section>
   );
 }
@@ -147,9 +143,6 @@ export function SpendingPanel() {
           </div>
           <ModelTable title={`By model in full, ${label}`} models={data.byModel} total={data.total} />
           <AccountTable title={`Top spending accounts, ${label}`} accounts={data.accounts} />
-          <p className="text-[12px] text-[color:var(--color-muted)]">
-            Days are UTC. The month so far is compared with the same days of {lastMonthName()}. All models is the whole spend of each day, kept for deleted accounts too. A batch result is a call answered through the Message Batches API, priced at the batch rate. For all time, the split by kind covers the last {KIND_ALL_DAYS} days. Storage is priced at $0.021 per GB a month, on what the buckets hold now.
-          </p>
         </>
       ) : null}
     </AdminPanel>
