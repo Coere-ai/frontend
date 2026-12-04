@@ -397,7 +397,8 @@ export function retentionTables(r: RetentionPayload): ReportTable[] {
 
 export function spendingTables(cost: CostPayload, from: string | null): ReportTable[] {
   const days = cost.daily.filter((d) => !from || d.date >= from);
-  const models = cost.modelDays;
+  // The chart's lines cover the range the report loaded (30 days, or all time from the first day with spend).
+  const models = cost.chart.models;
   const modelDates = [...new Set(models.flatMap((m) => m.points.map((p) => p.date)))].filter((d) => !from || d >= from).sort();
   return [
     headline("spending", "Headline figures", [

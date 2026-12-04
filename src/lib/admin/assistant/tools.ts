@@ -293,6 +293,7 @@ async function readFigures(deps: AssistantDeps, i: Input): Promise<ToolOutcome> 
         asOf,
         range: c.range,
         from: c.from,
+        spent: c.spent,
         monthMicros: c.monthMicros,
         todayMicros: c.todayMicros,
         yesterdayMicros: c.yesterdayMicros,

@@ -289,19 +289,29 @@ export interface ModelDayLine {
 
 /**
  * usage_model_daily's rows (day, model, cost_micros) as one line per model
- * over the last `dayCount` UTC days, every day present (0 when none). The
- * models are ordered by their cost over those days, largest first, so the
- * brand blue goes to the biggest. The `CHART_MODELS` largest each get a
- * line; any past them add up into one Other line. A model with no cost in the window has no line.
+ * over the last `dayCount` UTC days, every day present (0 when none). See
+ * modelLines for the order and the folding.
  */
 export function modelDayLines(rows: readonly Raw[], dayCount: number, now: number = Date.now(), name: (m: string) => string = (m) => m): ModelDayLine[] {
   const end = Math.floor(now / DAY_MS) * DAY_MS;
   const keys: string[] = [];
   for (let i = Math.max(1, dayCount) - 1; i >= 0; i--) keys.push(isoDay(end - i * DAY_MS));
+  return modelLines(rows, keys, (r) => String(r.day ?? "").slice(0, 10), name);
+}
+
+/**
+ * Rows with a model and a cost as one line per model over `keys` (days, or
+ * hours keyed "2026-12-04T13"), every key present (0 when none); `keyOf`
+ * names a row's key. The models are ordered by their cost over the keys,
+ * largest first, so the brand blue goes to the biggest. The `CHART_MODELS`
+ * largest each get a line; any past them add up into one Other line. A
+ * model with no cost over the keys has no line.
+ */
+export function modelLines(rows: readonly Raw[], keys: readonly string[], keyOf: (r: Raw) => string, name: (m: string) => string = (m) => m): ModelDayLine[] {
   const index = new Map(keys.map((k, i) => [k, i]));
   const byModel = new Map<string, number[]>();
   for (const r of rows) {
-    const at = index.get(String(r.day ?? "").slice(0, 10));
+    const at = index.get(keyOf(r));
     if (at === undefined) continue;
     const model = typeof r.model === "string" ? r.model : "";
     const line = byModel.get(model) ?? new Array<number>(keys.length).fill(0);
@@ -318,4 +328,23 @@ export function modelDayLines(rows: readonly Raw[], dayCount: number, now: numbe
     lines.push({ model: "other", label: "Other", points: keys.map((date, i) => ({ date, count: sum[i]! })) });
   }
   return lines;
+}
+
+/** The 24 hour keys of a UTC day: "2026-12-04T00" to "2026-12-04T23". */
+export function hourKeys(day: string): string[] {
+  return Array.from({ length: 24 }, (_, h) => `${day}T${String(h).padStart(2, "0")}`);
+}
+
+/**
+ * One day's calls (usage_events rows: created_at, model, cost_micros) as
+ * spend per UTC hour: the whole spend and each model's line. A call with
+ * no model is a charged reservation (""), as in usage_model_daily.
+ */
+export function hourLines(events: readonly Raw[], day: string, name: (m: string) => string = (m) => m): { total: { date: string; count: number }[]; models: ModelDayLine[] } {
+  const keys = hourKeys(day);
+  const keyOf = (r: Raw) => new Date(String(r.created_at ?? "")).toISOString().slice(0, 13);
+  const rows = events.filter((r) => !Number.isNaN(Date.parse(String(r.created_at ?? "")))).map((r): Raw => ({ ...r, model: typeof r.model === "string" ? r.model : "" }));
+  const sums = new Map<string, number>();
+  for (const r of rows) sums.set(keyOf(r), (sums.get(keyOf(r)) ?? 0) + num(r.cost_micros));
+  return { total: keys.map((date) => ({ date, count: sums.get(date) ?? 0 })), models: modelLines(rows, keys, keyOf, name) };
 }

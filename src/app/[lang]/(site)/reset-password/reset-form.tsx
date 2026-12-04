@@ -6,7 +6,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/identity";
 import { resetState, type ResetField } from "@/lib/auth/reset-state";
 import { IconInput } from "@/site/account/auth-fields";
 import { authCardClass, FormStatus } from "@/site/account/auth-shell";
-import { CodeField } from "@/site/account/code-step";
+import { CodeInput } from "@/site/account/code-input";
 import { buttonClass } from "@/site/ui/button";
 import { FormField } from "@/site/ui/form-field";
 import { LockIcon, UserIcon } from "@/site/ui/icons/interface-icons";
@@ -29,7 +29,7 @@ export function ResetForm({ next }: { next: string }) {
       <form action={action} noValidate className={`space-y-6 ${authCardClass}`}>
         <input type="hidden" name="next" value={state.next} />
         {state.notice ? <p className="text-[15px] leading-relaxed text-neutral-600 dark:text-white/70">{state.notice}</p> : null}
-        <CodeField error={state.errors.code} />
+        <CodeInput error={state.errors.code} pending={pending} autoSubmit={false} nextField="password" />
         <FormField id="password" label="New password" hint={`at least ${PASSWORD_MIN} characters`} error={state.errors.password}>
           <IconInput icon={LockIcon} {...field("password")} type="password" autoComplete="new-password" required minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} />
         </FormField>

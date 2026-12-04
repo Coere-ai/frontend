@@ -12,10 +12,13 @@ import { ADMIN_POLL_MS } from "./use-admin-data";
  *
  * `period` titles the page with the current UTC month, "December 2026",
  * with the section's name above it, for the pages that count a month.
+ * `heading` titles it with the page's own words in the same way, such as
+ * the range a page shows ("All time").
  */
 export function AdminPanel({
   title,
   period,
+  heading,
   ready,
   error,
   reload,
@@ -24,13 +27,14 @@ export function AdminPanel({
 }: {
   title: string;
   period?: boolean;
+  heading?: { main: string; soft?: string };
   ready: boolean;
   error: string | null;
   reload: () => void;
   control?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const month = period ? monthParts() : null;
+  const month = heading ? { month: heading.main, year: heading.soft } : period ? monthParts() : null;
   return (
     <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -39,7 +43,8 @@ export function AdminPanel({
           <h1 className="text-[28px] leading-[1.15] font-normal text-[color:var(--color-ink)] sm:text-[32px]">
             {month ? (
               <>
-                {month.month} <span className="text-[color:var(--color-muted-soft)]">{month.year}</span>
+                {month.month}
+                {month.year ? <span className="text-[color:var(--color-muted-soft)]"> {month.year}</span> : null}
               </>
             ) : (
               title

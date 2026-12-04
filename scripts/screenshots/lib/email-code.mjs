@@ -2,7 +2,7 @@
 // local sink (src/lib/email/sink.ts) in a folder of the run's own, so the
 // tool reads a code there as a person reads it in their inbox. No code is
 // ever printed, and no picture shows one: a code step is taken with its
-// field empty.
+// boxes empty.
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -24,9 +24,22 @@ export async function codeFor(dir, email, since, timeoutMs = 30_000) {
 }
 
 /**
+ * Types `code` into a code step's six boxes as a person does, from the
+ * first box (`#code`): each digit moves on to the next box, and the sixth
+ * sends the form by itself, so nothing is pressed after it.
+ */
+export async function typeCode(page, code) {
+  const first = page.locator("#code");
+  await first.waitFor({ timeout: 60_000 });
+  await first.focus();
+  await page.keyboard.type(code);
+}
+
+/**
  * After Sign in was pressed at `since`: a known device goes straight on; a
- * new one gets the code step, which this fills from the sink and sends.
- * `before` runs while the code step shows with its field still empty.
+ * new one gets the code step, which this types from the sink, and the
+ * sixth digit sends. `before` runs while the code step shows with its boxes
+ * still empty.
  */
 export async function passSignInCode(page, { sinkDir, email, since, before }) {
   const field = page.locator("#code");
@@ -35,7 +48,7 @@ export async function passSignInCode(page, { sinkDir, email, since, before }) {
   const first = await Promise.race([away, step]);
   if (first !== "code") return;
   if (before) await before();
-  await field.fill(await codeFor(sinkDir, email, since));
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  // The sixth digit sends the form itself.
+  await typeCode(page, await codeFor(sinkDir, email, since));
   await page.waitForURL((url) => !/\/sign-in/.test(url.pathname), { timeout: 60_000 });
 }

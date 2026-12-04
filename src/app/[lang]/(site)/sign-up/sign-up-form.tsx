@@ -6,7 +6,8 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/identity";
 import { signUpState, type SignUpField } from "@/lib/auth/sign-up-state";
 import { IconInput } from "@/site/account/auth-fields";
 import { authCardClass, FormStatus, textButtonClass } from "@/site/account/auth-shell";
-import { CodeField, CodeStepLinks } from "@/site/account/code-step";
+import { CodeInput } from "@/site/account/code-input";
+import { CodeStepLinks } from "@/site/account/code-step";
 import { buttonClass } from "@/site/ui/button";
 import { FormField, inputClass } from "@/site/ui/form-field";
 import { LockIcon, MailIcon, UserIcon } from "@/site/ui/icons/interface-icons";
@@ -46,7 +47,7 @@ export function SignUpForm({ next, installId, invite, referral }: { next: string
         <p className="text-[15px] leading-relaxed text-neutral-600 dark:text-white/70">
           We sent a 6 digit code to <span className="font-medium text-neutral-950 dark:text-white">{state.sentTo}</span>. It works for 10 minutes.
         </p>
-        <CodeField error={state.errors.code} />
+        <CodeInput error={state.errors.code} pending={pending} />
         <button type="submit" name="intent" value="code" disabled={pending} className={buttonClass("primary", "w-full disabled:opacity-60")}>
           {pending ? "Checking" : "Create account"}
         </button>
