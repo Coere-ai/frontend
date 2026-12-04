@@ -173,6 +173,27 @@ export function Terminal({ onClose }: { onClose: () => void }) {
         router.push(href);
       },
       width,
+      download: async (path) => {
+        let res: Response;
+        try {
+          res = await fetch(path, { cache: "no-store", credentials: "same-origin" });
+        } catch {
+          throw new Error("Could not reach the server. Check the connection and try again.");
+        }
+        if (res.status === 404) throw new Error("Not found. If the session ended, reload the page to sign in again.");
+        if (!res.ok) throw new Error(`The server answered ${res.status}. Try again in a minute.`);
+        const blob = await res.blob();
+        const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "coere-metrics";
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        return { name, bytes: blob.size };
+      },
     };
     setBusy(true);
     try {

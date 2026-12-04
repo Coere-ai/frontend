@@ -65,6 +65,7 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
   const printed: { text: string; tone: string }[] = [];
   const asked: string[][] = [];
   const questions: string[] = [];
+  const downloads: string[] = [];
   const calls: { name: string; args: unknown[] }[] = [];
   const confirmer = new Confirmer();
   const record =
@@ -113,8 +114,12 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     close: () => undefined,
     open: () => undefined,
     width: 80,
+    download: async (path) => {
+      downloads.push(path);
+      return { name: "coere-metrics-30d-2026-12-04.pdf", bytes: 48_213 };
+    },
   };
-  return { io, printed, asked, calls, questions };
+  return { io, printed, asked, calls, questions, downloads };
 }
 
 const lookup = (accounts: LookupAccount[], address: LookupPayload["address"] = null, kind: LookupPayload["kind"] = "name"): LookupPayload => ({ query: "", kind, accounts, address });
@@ -369,5 +374,27 @@ describe("users delete", () => {
     const b = c.askText();
     c.cancel();
     assert.equal(await b, null);
+  });
+});
+
+describe("export", () => {
+  test("export pdf downloads every page for 30 days unless told otherwise", async () => {
+    const r = rig();
+    await runLine(r.io, "export pdf");
+    assert.deepEqual(r.downloads, ["/api/admin/export?format=pdf&page=all&range=30d"]);
+    assert.deepEqual(r.printed.at(-1), { text: "Saved coere-metrics-30d-2026-12-04.pdf, 47 KB.", tone: "ok" });
+  });
+
+  test("export xlsx takes a range and a page; a bad one is refused before anything is fetched", async () => {
+    const r = rig();
+    await runLine(r.io, "export xlsx --range 90d --page retention");
+    assert.deepEqual(r.downloads, ["/api/admin/export?format=xlsx&page=retention&range=90d"]);
+    const bad = rig();
+    await runLine(bad.io, "export pdf --range 2y");
+    assert.deepEqual(bad.downloads, []);
+    assert.equal(bad.printed.at(-1)?.tone, "error");
+    const none = rig();
+    await runLine(none.io, "export");
+    assert.deepEqual(none.downloads, []);
   });
 });

@@ -298,3 +298,26 @@ Where the code differs from the spec:
    typed. The server checks the match again.
 4. **Admin deletes count against the console's tighter write limit**
    (`admin_security.ip`), as blocks and the ceiling do. No new limit name.
+5. **The definitions live in the spotlight registry, not a list of their
+   own.** The registry (`src/admin/metrics/registry.ts`) landed while the
+   pages were being cut, so the words cut from the pages went into its
+   entries, and the tiles, sections and cards look theirs up by the anchor
+   they already carry. One list for the pages, Spotlight, the assistant and
+   the exports. A popover on the label shows it on hover or focus; no info
+   icon.
+6. **The bar for a sentence on a page: does it state a number?** A sentence
+   that explains how something works moves to the registry. The Limits
+   page lost its intro and its two rule paragraphs; under the ceiling one
+   line says how many accounts are at it.
+7. **Exports are drawn on the server, from one report model.** exceljs
+   (MIT) writes the spreadsheet and pdfkit (MIT) the PDF, so the admin gets
+   a real downloaded `.pdf`, not a print dialog, with no headless browser
+   to run on Vercel. Both are server external packages loaded only by the
+   export route. The PDF draws its charts itself on a light ground, in the
+   PDF's built in Helvetica, so it fetches nothing.
+8. **Exports leave out the goodbye page's free text notes**, which a
+   person typed and which can name anything; Retention still shows them.
+   Statistics has no all time range, so an all time export reads its last
+   12 months and says so.
+9. **"Export all" is the terminal's `export`**, so the shell's foot, which
+   the spotlight work also changes, keeps its three buttons.

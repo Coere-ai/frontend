@@ -14,6 +14,7 @@ import { avg, PeakGrid, type PeakMetric } from "../activity/peak-grid";
 import { TrendChart, type TrendMetric } from "../activity/trend-chart";
 import { YearGraph, type DayMetric } from "../activity/year-graph";
 import { AdminPanel } from "../admin-panel";
+import { ExportLinks } from "../export-links";
 import { DayChart } from "../day-chart";
 import { KpiButton } from "../kpi-button";
 import { useAdminData } from "../use-admin-data";
@@ -163,6 +164,7 @@ export function StatisticsPanel() {
         <>
           <RangeControl value={range} onChange={setRange} />
           <ZoneControl value={zoneChoice} onChange={setZoneChoice} />
+          <ExportLinks page="statistics" range={range} />
         </>
       }
     >

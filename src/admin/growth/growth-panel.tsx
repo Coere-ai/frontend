@@ -23,6 +23,7 @@ import { Kpi, MetricLabel, Section } from "@/stats/panel/ui";
 
 import { MetricControl } from "../activity/activity-controls";
 import { AdminPanel } from "../admin-panel";
+import { ExportLinks } from "../export-links";
 import { definitionOf } from "../metrics/registry";
 import { SERIES_COLORS } from "../day-chart";
 import { RankedBars } from "../spending/ranked-bars";
@@ -262,7 +263,12 @@ export function GrowthPanel() {
         reload();
         setTick((t) => t + 1);
       }}
-      control={<GrowthRangeControl value={range} onChange={setRange} />}
+      control={
+        <>
+          <GrowthRangeControl value={range} onChange={setRange} />
+          <ExportLinks page="growth" range={range} />
+        </>
+      }
     >
       {d ? (
         <>
