@@ -1,3 +1,4 @@
+import { accessApprovedEmail, accessDeclinedEmail, accessReceivedEmail, adminNoticeEmail, applicationReceivedEmail } from "../classic";
 import { adminCheckEmail, alreadyRegisteredEmail, codeEmail } from "../templates";
 
 /**
@@ -29,5 +30,11 @@ export function builtInTemplates(): BuiltInTemplate[] {
     one("add_email_code", "Add an email code", "Sent when an older account adds its email.", codeEmail("add_email", SAMPLE_CODE)),
     one("already_registered", "Already has an account", "Sent in place of a code when the address already has an account.", alreadyRegisteredEmail()),
     one("admin_check", "Admin check", "The check email from the Setup tab.", adminCheckEmail()),
+    // The request forms' emails (src/lib/email/classic.ts).
+    one("access_received", "Access request received", "Sent when someone asks for access.", accessReceivedEmail()),
+    one("access_approved", "Access approved", "Sent when an admin approves an access request, with the invite link.", accessApprovedEmail("https://www.coere.ai/welcome/aB3dE5fG7hJ9kL1mN3pQ5r")),
+    one("access_declined", "Access declined", "Sent only when an admin ticks it while declining.", accessDeclinedEmail()),
+    one("application_received", "Application received", "Sent when a job application arrives.", applicationReceivedEmail("Founding Engineer")),
+    one("admin_notice", "Admin notice", "The note to the admin that a form was sent.", adminNoticeEmail({ what: "access request", lines: ["Maya Collins of Fernhill Creative asked for access."], path: "/admin" })),
   ];
 }

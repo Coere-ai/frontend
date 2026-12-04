@@ -483,3 +483,15 @@ describe("the prompt for your own AI", () => {
     assert.doesNotMatch(p, /[—–]| - /);
   });
 });
+
+describe("the site's own emails on the Templates tab", () => {
+  it("lists each once, read only, with its HTML", async () => {
+    const { builtInTemplates } = await import("./built-in");
+    const all = builtInTemplates();
+    assert.equal(new Set(all.map((t) => t.id)).size, all.length);
+    for (const t of all) {
+      assert.match(t.id, /^builtin-[a-z_]+$/);
+      assert.ok(t.html.length > 100 && t.subject && t.line, t.id);
+    }
+  });
+});

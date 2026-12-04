@@ -113,7 +113,7 @@ export async function processChunk(o: ChunkOptions): Promise<ChunkReport> {
       if (now() - started > budget) break;
       await sleep(gap);
     }
-    const claim = await o.store.claim(o.campaignId, o.batchSize ?? 100, o.staleSeconds ?? 120);
+    const claim = await o.store.claim(o.campaignId, o.batchSize ?? 100, o.staleSeconds ?? 60);
     if (claim.state !== "batch") {
       report.state = claim.state;
       return report;

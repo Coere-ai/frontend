@@ -1,19 +1,35 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { sendCheckEmail } from "@/app/(app)/admin/email/actions";
-import type { EmailMessageRow, EmailPayload } from "@/lib/admin/email";
-import { deliveredShare, emailKindLabel, emailStatusLabel } from "@/lib/admin/email-view";
-import { ago, whole } from "@/lib/dashboard/format";
-import { MultiLineChart } from "@/stats/charts/multi-line-chart";
-import { Kpi, Section, Segmented, Table } from "@/stats/panel/ui";
+import { savePostalAddress } from "@/app/(app)/admin/email/campaign-actions";
+import type { EmailPayload } from "@/lib/admin/email";
+import type { StudioPayload } from "@/lib/email/campaign/studio";
+import { Segmented, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
-import { useRememberedRange } from "../metrics/range-memory";
+
+import { OutboundTab } from "./outbound-tab";
+import { SendTab } from "./send-tab";
+import { TemplatesTab } from "./templates-tab";
+
+/**
+ * The Email page (docs/admin.md, Emails), in four tabs:
+ *
+ * - Outbound: every email the site sent, codes and campaigns, with each
+ *   status and its time, and each campaign's totals.
+ * - Templates: the HTML editor with its live preview, the image bank, the
+ *   variables and the prompt for your own AI.
+ * - Send: a template to an audience, with the confirmation and the progress.
+ * - Setup: how the site sends, the sending domains, the postal address and a
+ *   check email.
+ *
+ * The tab is kept in the address (?tab=), so a link opens the right one.
+ */
 
 const WINDOWS = [
   { value: "7", label: "7 days" },
@@ -21,23 +37,28 @@ const WINDOWS = [
   { value: "90", label: "90 days" },
 ];
 
-const LIST_VIEWS = [
-  { value: "all", label: "All" },
-  { value: "problems", label: "Bounced or not sent" },
-];
+const TABS = [
+  { id: "outbound", label: "Outbound" },
+  { id: "templates", label: "Templates" },
+  { id: "send", label: "Send" },
+  { id: "setup", label: "Setup" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+/** The anchors of the Setup tab, so a link to one (from Spotlight or the assistant) opens it. */
+const SETUP_ANCHORS = ["section-sending-domains", "section-send-a-check-email", "section-postal-address", "section-resend-settings"];
 
 const muted = "text-[12px] text-[color:var(--color-muted)]";
 
-function messageRows(rows: EmailMessageRow[]): React.ReactNode[][] {
-  return rows.map((m) => [
-    <span key="to" className="whitespace-nowrap">
-      {m.to}
-    </span>,
-    emailKindLabel(m.kind),
-    emailStatusLabel(m.status),
-    m.error ?? "",
-    ago(m.at),
-  ]);
+function tabFromLocation(): Tab {
+  if (typeof window === "undefined") return "outbound";
+  const t = new URLSearchParams(window.location.search).get("tab");
+  if (TABS.some((x) => x.id === t)) return t as Tab;
+  const hash = window.location.hash.slice(1);
+  const named = TABS.find((x) => hash === `email-tab-${x.id}`);
+  if (named) return named.id;
+  if (hash === "email-template-tools") return "templates";
+  return SETUP_ANCHORS.includes(hash) ? "setup" : "outbound";
 }
 
 /** How the site sends email, in one plain paragraph. */
@@ -45,7 +66,7 @@ function SetupLine({ setup }: { setup: EmailPayload["setup"] }) {
   if (setup.mode === "resend") {
     return (
       <p className="text-[13px] text-[color:var(--color-ink)]">
-        Sending through Resend from {setup.from}. {setup.webhook ? "Delivery, bounce and spam reports come back from Resend." : "Set RESEND_WEBHOOK_SECRET to see deliveries and bounces here."}
+        Sending through Resend from {setup.from}. {setup.webhook ? "Deliveries, opens, clicks, bounces and spam reports come back from Resend." : "Set RESEND_WEBHOOK_SECRET to see deliveries, opens and bounces here."}
       </p>
     );
   }
@@ -78,96 +99,160 @@ function Domains({ domains }: { domains: EmailPayload["domains"] }) {
   );
 }
 
-/** The Email page: how the site sends, how sending went, and a check email to try it. */
+function PostalAddress({ studio, reload }: { studio: StudioPayload | null; reload: () => void }) {
+  const action = useAction(reload);
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const text = String(new FormData(e.currentTarget).get("postal") ?? "");
+        action.run(() => savePostalAddress(text));
+      }}
+    >
+      <p className={muted}>Every campaign email ends with it, as the US CAN-SPAM Act and similar laws ask. A street address, a PO box or a registered mailbox all count.</p>
+      <div>
+        <Label htmlFor="postal">Postal address, on one line</Label>
+        <input id="postal" name="postal" key={studio?.postalAddress ?? ""} defaultValue={studio?.postalAddress ?? ""} maxLength={300} className={fieldClass} style={fieldStyle} />
+      </div>
+      <Button strong disabled={action.pending || !studio}>
+        {action.pending ? "Saving" : "Save"}
+      </Button>
+      <Status text={action.message} />
+    </form>
+  );
+}
+
+function ResendSettings() {
+  const item = "text-[13px] leading-relaxed text-[color:var(--color-ink)]";
+  return (
+    <ol className="list-decimal space-y-2 pl-5">
+      <li className={item}>In Resend, Domains, the sending domain, Configuration: turn on Open tracking and Click tracking.</li>
+      <li className={item}>
+        In Webhooks, the endpoint https://www.coere.ai/api/email/resend: add the events email.opened and email.clicked beside the delivery events.
+      </li>
+      <li className={item}>Opens are approximate. Apple Mail opens every image for privacy, which counts as an open, and apps that block images count none.</li>
+    </ol>
+  );
+}
+
+/** The Email page. */
 export function EmailPanel() {
-  const [days, setDays] = useRememberedRange<string>("email", "30");
-  const [view, setView] = useState("all");
+  const [tab, setTab] = useState<Tab>("outbound");
+  const [days, setDays] = useState("30");
+  const [sendTemplate, setSendTemplate] = useState<string | null>(null);
   const { data, error, reload } = useAdminData<EmailPayload>(`/api/admin/email?days=${days}`);
+  const studio = useAdminData<StudioPayload>("/api/admin/email/studio", { poll: false });
   const action = useAction(reload);
 
-  const chart = useMemo(() => {
-    const byDay = data?.byDay ?? [];
-    const label = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-    return {
-      labels: byDay.map((d) => label(d.day)),
-      series: [
-        { id: "all", label: "Emails", color: "var(--color-series-1)", values: byDay.map((d) => d.all) },
-        { id: "problems", label: "Bounced or not sent", color: "var(--color-series-2)", values: byDay.map((d) => d.problems) },
-      ],
+  // The address picks the tab when the page opens, and again when Spotlight or the assistant jumps to an anchor on another tab.
+  useEffect(() => {
+    const follow = () => {
+      const t = tabFromLocation();
+      if (t !== "outbound" || !window.location.hash) setTab(t);
     };
-  }, [data]);
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
 
-  const share = data ? deliveredShare(data.totals) : null;
-  const list = data ? (view === "problems" ? data.problems : data.recent) : [];
+  const pick = (t: Tab) => {
+    setTab(t);
+    const url = new URL(window.location.href);
+    if (t === "outbound") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", t);
+    url.hash = "";
+    window.history.replaceState(null, "", url);
+  };
 
   return (
-    <AdminPanel title="Email" ready={!!data} error={error} reload={reload} control={<Segmented value={days} onChange={setDays} options={WINDOWS} />}>
+    <AdminPanel
+      title="Email"
+      ready={!!data}
+      error={error}
+      reload={() => {
+        reload();
+        studio.reload();
+      }}
+      control={tab === "outbound" ? <Segmented value={days} onChange={setDays} options={WINDOWS} /> : undefined}
+    >
+      <div role="tablist" aria-label="Email" className="-mt-2 flex gap-1 overflow-x-auto border-b" style={{ borderColor: "var(--color-border)" }}>
+        {TABS.map((t) => {
+          const on = t.id === tab;
+          return (
+            <button
+              key={t.id}
+              id={`email-tab-${t.id}`}
+              role="tab"
+              type="button"
+              aria-selected={on}
+              aria-controls={`email-panel-${t.id}`}
+              onClick={() => pick(t.id)}
+              className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-[14px] transition-colors ${on ? "text-[color:var(--color-ink)]" : "border-transparent text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"}`}
+              style={on ? { borderColor: "var(--color-accent)" } : undefined}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
       {data ? (
-        <>
-          <SetupLine setup={data.setup} />
+        <div id={`email-panel-${tab}`} role="tabpanel" aria-labelledby={`email-tab-${tab}`} className="space-y-6">
           {!data.migrated ? (
             <p role="note" className="text-[13px] text-[color:var(--color-ink)]">
               The email log turns on once migration 20261203100000_email_auth has run.
             </p>
           ) : null}
 
-          <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Kpi label="Emails" value={whole(data.totals.all)} />
-            <Kpi label="Delivered" value={whole(data.totals.delivered)} />
-            <Kpi label="On the way" value={whole(data.totals.onTheWay)} />
-            <Kpi label="Bounced" value={whole(data.totals.bounced)} />
-            <Kpi label="Not sent" value={whole(data.totals.failed)} />
-            <Kpi label="Delivered share" value={share === null ? "None yet" : `${share}%`} />
-          </section>
-
-          {data.byDay.length > 0 ? (
-            <Section title="Emails by day">
-              <MultiLineChart labels={chart.labels} series={chart.series} type="bar" switchable={false} height={220} legend />
-            </Section>
+          {tab === "outbound" ? <OutboundTab data={data} days={days} /> : null}
+          {tab === "templates" ? (
+            <TemplatesTab
+              studio={studio.data}
+              onSendTemplate={(id) => {
+                setSendTemplate(id);
+                pick("send");
+              }}
+            />
           ) : null}
-
-          <Section title="By kind">
-            <Table
-              head={["Kind", "Emails", "Delivered", "Bounced or not sent"]}
-              empty="No email sent in this window."
-              rows={data.byKind.map((k) => [k.label, whole(k.all), whole(k.delivered), whole(k.problems)])}
-            />
-          </Section>
-
-          <Section title="Messages" control={<Segmented value={view} onChange={setView} options={LIST_VIEWS} />}>
-            <Table
-              head={["To", "Kind", "Status", "Why", "When"]}
-              empty={view === "problems" ? "Nothing bounced or failed in this window." : "No email sent in this window."}
-              rows={messageRows(list)}
-            />
-          </Section>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="Sending domains">
-              <Domains domains={data.domains} />
-            </Card>
-            <Card title="Send a check email">
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = new FormData(e.currentTarget);
-                  action.run(() => sendCheckEmail(form));
-                }}
-              >
-                <p className={muted}>Sends one short email to this address.</p>
-                <div>
-                  <Label htmlFor="check-to">Your email</Label>
-                  <input id="check-to" name="to" type="email" autoComplete="email" required maxLength={254} className={fieldClass} style={fieldStyle} />
-                </div>
-                <Button strong disabled={action.pending || data.setup.mode === "off"}>
-                  {action.pending ? "Sending" : "Send"}
-                </Button>
-                <Status text={action.message} />
-              </form>
-            </Card>
-          </div>
-        </>
+          {tab === "send" ? <SendTab studio={studio.data} templateId={sendTemplate} onSetup={() => pick("setup")} /> : null}
+          {tab === "setup" ? (
+            <div className="space-y-6">
+              <SetupLine setup={data.setup} />
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card title="Postal address">
+                  <PostalAddress studio={studio.data} reload={studio.reload} />
+                </Card>
+                <Card title="Resend settings">
+                  <ResendSettings />
+                </Card>
+                <Card title="Sending domains">
+                  <Domains domains={data.domains} />
+                </Card>
+                <Card title="Send a check email">
+                  <form
+                    className="space-y-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const form = new FormData(e.currentTarget);
+                      action.run(() => sendCheckEmail(form));
+                    }}
+                  >
+                    <p className={muted}>Sends a short email to the address you type, so you can see sending work from start to end.</p>
+                    <div>
+                      <Label htmlFor="check-to">Your email</Label>
+                      <input id="check-to" name="to" type="email" autoComplete="email" required maxLength={254} className={fieldClass} style={fieldStyle} />
+                    </div>
+                    <Button strong disabled={action.pending || data.setup.mode === "off"}>
+                      {action.pending ? "Sending" : "Send"}
+                    </Button>
+                    <Status text={action.message} />
+                  </form>
+                </Card>
+              </div>
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </AdminPanel>
   );
