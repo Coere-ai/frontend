@@ -221,6 +221,62 @@ install id, the codes and the campaign are kept in the pending step when
 the code email goes out (`signup_started`), and used once the account is
 made (section 17).
 
+#### 3.1.5 Invite only
+
+An admin switch, **Invite only. New accounts need a personal invite
+link.**, at the top of `/admin/custom` and under the countdowns on
+`/admin/launch` (the same switch on both), and `lock`, `lock on` and
+`lock off` in the admin terminal. It is off unless an admin turns it on.
+Turning it either way asks first and says what changes. It is stored in
+`site_settings` under `signup.invite_only` as `{"on": true|false,
+"changedAt": "<ISO time>"}`, so it needs no migration; the save goes
+through `setInviteLock`, an admin action under the tighter console limit,
+like the monthly ceiling, and writes one server log line with the new
+state.
+
+While it is on, making an account needs a live invite: the one the growth
+cookie holds (set by opening `/welcome/<code>`) or a code typed on sign
+up. Live means `growth_invite_status` answers `live`: an expired, revoked
+or used up invite does not count, and neither does one the database
+cannot check. A referral link or code alone is not enough; beside an
+invite it still applies. The checks run in this order: invite only, then
+the install gate (3.1.4), so a visitor without an invite is never sent to
+install Coere for an account they cannot make.
+
+- **The page.** Without a live invite, `/sign-up` shows no form: "Coere is
+  invite only for now" and "Ask for an invite." (or, when the invite this
+  browser holds has ended, that it no longer works), with **Ask for an
+  invite** (the contact pop up) and, folded under **Have an invite code?**,
+  one field that takes an invite code or a whole invite link
+  (`enterInvite`). A live code goes into the growth cookie, as opening its
+  link would, under the typed code budget (`growth_code.ip`, 20 an hour
+  from one address), and the page renders again with the next step. It
+  counts no open. Each refusal writes a `signup_gate_shown` growth event
+  with reason `invite_only`, at most once an hour per address.
+- **The server.** The sign up action checks it again before the code
+  email goes out, with the cookie's invite or the typed one, and again
+  after a right code, just before the account is made: the switch may
+  have been turned on, or the invite used up, in between. A post made
+  without the page meets the same rule. Two sign ups finishing at the same
+  moment on a one use invite can both pass the last check; the database
+  still redeems the invite once (17.2), and the second account is made on
+  the free plan.
+- **The cache.** Sign up reads the switch through a 10 second cache per
+  server instance, so a change reaches every instance within 10 seconds,
+  and the instance that saved it at once. Without Supabase, or before
+  anyone saved it, it is off. A read that fails keeps the last value that
+  instance read, and with none reads as on.
+
+Existing accounts are not affected: they keep signing in, connecting
+Coere and using it as before. Every use of Coere needs an account, so
+gating account creation is what keeps the product to invited people.
+Admin **Give to an account** and making and revoking invites work as
+before. The only code that makes an account is the sign up action's code
+step (`auth.admin.createUser`, 3.1); Supabase's own sign up is off (12),
+there is no other provider, and the extension's connect flow and the API
+only connect to an account that already exists, so nothing makes an
+account around the switch.
+
 Usernames are 3 to 24 characters of `a-z`, `0-9` and `_`, stored lowercase,
 unique.
 
@@ -1941,11 +1997,11 @@ sidebar folds into one menu button. Sections:
 | `/admin/analytics` | Site analytics, as `/statistics` showed them. |
 | `/admin/growth` | **Growth** (section 17): sign ups, growth rates, sources, the funnel, invites and referrals, active people (Active: a feature used that day; Seen: Coere reached coere.ai), usage, AI tokens, tokens saved and time saved with the formula, cost per seen account, timings and a split by AI site, over 7, 30 or 90 days, 12 months or all time. The **Referrals** table lists every referral with a status filter, 50 a page, with **Void** (asks for a note, takes back any credit) and **Restore**. Data from `GET /api/admin/growth`, `GET /api/admin/growth/referrals` and `GET /api/admin/growth/csv`. |
 | `/admin/retention` | **Retention** (section 17): weekly cohorts, D1, D7 and D30, installs kept, uninstalls and their reasons, joins against leaves, churned and resurrected, usage per retained user, time to first memory, backup on and account lifetime. Data from `GET /api/admin/retention`. |
-| `/admin/custom` | **Custom** (section 17): make a personal invite link (name, note, company or role, plan, how long it is free, a raised monthly ceiling, link expiry, uses, admin note, language); the full link shows once with Copy. A line counting invites made, opened, claimed, and opened but not claimed, a filter (All, Claimed, Not claimed, Expired or revoked), and every invite with **Claimed** (Not yet, or each account that holds it, linked to its panel, with the day, and given when an admin gave it), its status (Created, Opened, Redeemed, Used up, Expired, Revoked), opens and uses, with **Copy link**, **Edit notes**, **Give to an account** and **Revoke**. Data from `GET /api/admin/custom`. |
+| `/admin/custom` | **Custom** (section 17): the invite only switch at the top (3.1.5, data from `GET /api/admin/invite-lock`); make a personal invite link (name, note, company or role, plan, how long it is free, a raised monthly ceiling, link expiry, uses, admin note, language); the full link shows once with Copy. A line counting invites made, opened, claimed, and opened but not claimed, a filter (All, Claimed, Not claimed, Expired or revoked), and every invite with **Claimed** (Not yet, or each account that holds it, linked to its panel, with the day, and given when an admin gave it), its status (Created, Opened, Redeemed, Used up, Expired, Revoked), opens and uses, with **Copy link**, **Edit notes**, **Give to an account** and **Revoke**. Data from `GET /api/admin/custom`. |
 | `/admin/users` | Accounts, 50 a page, paged on the server: username and display name, organization, chats saved, tokens moved, AI spend, last active, joined, whether they share usage statistics, plan, status, devices, this month's cost, whether the free first build is used, memory file size. Searchable by the start of a username; sortable, highest first, by chats saved, tokens moved, AI spend, last active and joined; the numbers over all time or the last 30 days (a 30 day sort by a number lists only the people with some of it). A person who turned usage statistics off shows no feature count, not even one kept from before they turned it off, and has no place in the sorts by chats saved or tokens moved, so no row, rank or page cursor carries one; their AI spend is billing and shows. Counts of accounts, suspended accounts, live devices and this month's cost above, and confirmed sign ups by day. Before migration `20261126300000_admin_people` the list is the newest accounts first, with no activity columns. Opening an account shows its totals, each limit in force with its spend as the gate reads it (the first build against the allowance while it runs, then this month after the build, today when a daily limit is set, and the lifetime limit when there is one), and its knowledge graph, and their own activity over a range and zone: a year graph of chats saved, tokens moved and AI calls, peak times (kept in UTC hours by month and moved by whole hours, so close but not exact across a change of clocks or in a zone half an hour off UTC) and what they moved where; or one line saying they do not share usage statistics, in which case the server reads none of their activity and their feature totals (tokens saved, context imports, transfers, extractions, Cori chats, actions) read Not shared. Actions: change plan, set the person's daily, first build, monthly and lifetime dollar limits (blank means the plan's, shown as the placeholder; a daily limit the plan does not set shows "Off (plan)"), reset the free first build, suspend or restore, revoke every device, and set a new password or username for a person who forgot theirs (each writes its own `admin_set_` event naming the account). Every page shows the username, never the email. |
 | `/admin/organizations` | Every organization: name, members, plan, tokens saved, memories, chats, cost. **Create an organization** (name, plan, first admin picked from existing accounts by username). Opening one shows its members with their roles, access and totals, and the organization's knowledge graph, and lets the operator change its settings, add a member or admin from existing accounts, change roles, remove members and delete it. |
 | `/admin/interested` | **Interested** (section 16): three lists behind one switch, Developers (`developer_waitlist`), Coere Connect and Coere for Teams (`product_interest` by product). Each shows its count, the count by day, the newest entries and a CSV download; **Export all** is every list in one CSV with a product column. `/admin/waitlist` redirects to the Developers list. |
-| `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. |
+| `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. Under them, **Sign up** holds the invite only switch (3.1.5), the same as on Custom. |
 | `/admin/database` | Every table's estimated rows, size, Row Level Security on or off and policy count, and the Storage bucket totals. `GET /api/admin/database` answers `{ tables, buckets }`, with buckets from `admin_storage_totals()`; the largest folders come from `GET /api/admin/database/folders`, read on open and on refresh only. |
 | `/admin/security` | **Security console** (docs/security.md in the frontend repository): counts by kind over 7, 30 or 90 days (sign ins, failures, rate limit hits, scanner probes, suspicious and blocked requests, addresses blocked, refused tokens and more); the live blocks with Unblock and a form to block an address or range for a while or until lifted; the addresses of the last 30 days, most suspicious first, with Block a day; the newest 200 events with address, account, route and reason; lifts of a device or address from the sign up limits; sign ins and failures by day; the operator's own memory views; and any table with Row Level Security off. Blocks reach every server within about 30 seconds. Before migration `20261203000000_security_core` it shows the counts alone. |
 | `/admin/spending` | **Spending**, titled with the month: AI spend this month against the same days of last month, today against yesterday, the batch share (what batch results cost and how many there were, as a share of every call) and storage's cost at $0.021 per GB month with the bytes held. The main chart is the cost by UTC day (week, month or year), either by model, the five largest models each a line and any past them added into one Other line, or all models together, read from `daily_totals` so a deleted account's spend still counts. For a range (today, this month, the last 30 days, all time): the cost per model and per kind of call (messages, batch results, token counts, Jev) as ranked lists (for all time the split by kind and the batch share cover the last 90 days, since that reader adds up the call log itself), each model's requests, input, output, cache write and cache read tokens and cost, with a total row, and the top spending accounts by cost, tokens or requests, each with its limits in force and the spend against each. The sums come from `admin_usage_by_model()`, `admin_top_accounts()`, `usage_model_daily` and `admin_usage_by_kind()`, never from reading every call into the server. Before migration `20261203300000_admin_readers` the split by kind and the batch share say they need it, and if that read fails they say so; either way the rest of the page still shows. `/admin/cost` redirects here. |
@@ -1995,7 +2051,7 @@ and is the only thing that writes.
 | `daily_totals` | Running totals for the whole product, one row per day (section 15) | server only |
 | `developer_waitlist` | `id bigint identity pk, email unique (stored lowercase), source, ip_hash, created_at` | server only |
 | `product_interest` | `id bigint identity pk, email (stored lowercase, checked as an address), product ('connect'\|'teams'), source, ip_hash, created_at, unique (email, product)` | server only |
-| `site_settings` | `key text pk, value jsonb (an object, at most 8 KiB), updated_at`. Seeds `launch.connect` and `launch.teams`, each `{"at": "2026-11-23T17:00:00.000Z", "show": true}`; a rerun keeps a saved moment. | server only |
+| `site_settings` | `key text pk, value jsonb (an object, at most 8 KiB), updated_at`. Seeds `launch.connect` and `launch.teams`, each `{"at": "2026-11-23T17:00:00.000Z", "show": true}`; a rerun keeps a saved moment. The site also writes `spend.monthly_ceiling`, `admin.signed_out_at` and `signup.invite_only` (3.1.5) here. | server only |
 | `call_replay` | `user_id fk cascade, device_id fk cascade, call_key (43 characters), body_sha256, state ('running'\|'done'), sealed bytea, created_at, expires_at; pk (device_id, call_key)`. A keyed message call's answer, sealed with AES-256-GCM under a key only the device holds (section 8.4). Rows run out after 24 hours, and a device keeps at most 256. Each keyed call deletes up to 64 expired rows of any device, so a device that never calls again loses its rows too. From `20261126000000_call_replay.sql`. | server only |
 
 `ip_hash` is the first 16 hex characters of HMAC-SHA256(address,

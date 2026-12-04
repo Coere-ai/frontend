@@ -5,6 +5,7 @@ import type { InvitesPayload } from "@/lib/admin/invites";
 import { AdminPanel } from "../admin-panel";
 import { useAdminData } from "../use-admin-data";
 import { InviteForm } from "./invite-form";
+import { InviteLockCard } from "./invite-lock-card";
 import { InviteTable } from "./invite-table";
 
 /** /admin/custom: personal invite links for the early users program. */
@@ -13,6 +14,7 @@ export function CustomPanel() {
   return (
     <AdminPanel title="Custom" ready={!!data} error={error} reload={reload}>
       <p className="-mt-4 text-[14px] text-[color:var(--color-muted)]">Personal invite links for the early users program.</p>
+      <InviteLockCard />
       {data?.needsMigration ? (
         <p role="note" className="text-[13px] text-[color:var(--color-ink)]">
           Run migration 14 to make invites.

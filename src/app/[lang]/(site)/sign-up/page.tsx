@@ -10,7 +10,9 @@ import { safeNext } from "@/lib/auth/next-path";
 import { getUser } from "@/lib/auth/user";
 import { parseExtensionIds } from "@/lib/connect/params";
 import { readGrowth } from "@/lib/growth/cookie";
-import { checkInstall, noteGrowthEvent } from "@/lib/growth/growth-db";
+import { checkInstall, inviteState, noteGrowthEvent } from "@/lib/growth/growth-db";
+import { inviteLockAnswer, inviteOnlyCopy } from "@/lib/growth/invite-lock";
+import { inviteLockOn } from "@/lib/growth/invite-lock-store";
 import { mayAskHello, refusalCopy } from "@/lib/growth/sign-up-gate";
 import { storeRule } from "@/lib/growth/store";
 import { addressOf } from "@/lib/security/address";
@@ -20,9 +22,10 @@ import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
 import { AuthShell } from "@/site/account/auth-shell";
 import { FindInstall } from "@/site/growth/find-install";
 import { InstallFirst } from "@/site/growth/install-first";
+import { InviteOnly } from "@/site/growth/invite-only";
 import { Underlined } from "@/site/ui/underlined";
 
-import { passOnInstall } from "./actions";
+import { enterInvite, passOnInstall } from "./actions";
 import { SignUpForm } from "./sign-up-form";
 import { requireEnglish } from "@/site/i18n/server";
 
@@ -50,6 +53,10 @@ async function helloCandidates(): Promise<string[]> {
  * backup, and usage statistics unless the browser sends Global Privacy
  * Control, with where to change both.
  *
+ * While invite only is on, the page first needs a live invite in this
+ * browser; without one it says so, with no form, and takes an invite code
+ * by hand (docs/accounts.md 3.1.5).
+ *
  * The form shows only with the id of an installed Coere (docs/accounts.md
  * 3.1.4): from ?i=, or inside a /connect next, which is how the extension's
  * connect tab arrives. Otherwise the page says why, with a way forward, and
@@ -65,10 +72,27 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
   const signIn = next === "/dashboard" ? "/sign-in" : `/sign-in?next=${encodeURIComponent(next)}`;
   const head = await headers();
   const sharing = shareUsageAtSignUp(head);
-  const [gate, growth] = await Promise.all([
+  const [gate, growth, locked] = await Promise.all([
     checkInstall(typeof query.i === "string" ? query.i : null, next),
     readGrowth().catch(() => null),
+    inviteLockOn(),
   ]);
+
+  // Invite only comes first (docs/accounts.md 3.1.5), so a visitor with no
+  // invite is never sent to install Coere for an account they cannot make.
+  // The sign up action checks it again; this page is never the only gate.
+  if (locked) {
+    const lock = inviteLockAnswer({ locked, invite: await inviteState(growth?.invite?.code ?? null), referral: growth?.ref?.code ?? null });
+    if (!lock.ok) {
+      if (securityOnce.firstIn(`signup_gate:invite_only:${ipSubject(addressOf(head))}`, 3600_000)) await noteGrowthEvent("signup_gate_shown", "invite_only");
+      const copy = inviteOnlyCopy(lock.why);
+      return (
+        <AuthShell eyebrow="Account" title={copy.title} lede={copy.lede}>
+          <InviteOnly signIn={signIn} enter={enterInvite} />
+        </AuthShell>
+      );
+    }
+  }
 
   if (!gate.ok) {
     // Once an hour per address and reason.

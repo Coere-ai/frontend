@@ -4,6 +4,51 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: Claimed on Custom, and invite only
+
+1. **"Use the product" is enforced by gating account creation.** Every
+   use of Coere needs an account (the extension connects only to one), so
+   while invite only is on, making an account needs a live invite, and
+   accounts that already exist keep signing in and using Coere as before.
+   Locking existing accounts out was never the ask and would strand
+   people who joined before the switch.
+2. **The switch lives in `site_settings` (`signup.invite_only`)**, written
+   through an admin action like the monthly ceiling, so no new SQL. There
+   is no admin audit table and security event kinds are a checked list in
+   the database, so a change is "logged" as the other admin setting
+   changes are: the admin action's limits, the row's `changedAt` (shown
+   on the switch and by `lock`), and one server log line with the new
+   state.
+3. **A short cache, failing closed.** Sign up reads the switch through a
+   10 second cache per instance; the saving instance knows at once. A
+   read that fails keeps the last value, and with none reads as on: an
+   admin turned it on on purpose, and a database that cannot answer
+   cannot make an account anyway. The install gate fails open instead,
+   since it is a funnel step, not a lock.
+4. **Live means `growth_invite_status` answers `live`.** It tells expired,
+   revoked and used up apart (growth_code_kind folds them into one), so
+   the tests pin each, and an invite the database cannot check is
+   refused while the lock is on.
+5. **Checked three times: the page, before the code email, and right
+   before the account is made.** The last check catches the switch turned
+   on, or a one use invite used up, after the email went out. Two sign ups
+   finishing in the same instant on a one use invite can both pass it;
+   the database still redeems the invite once and the second account is
+   made on the free plan. Deleting it after the fact would leave its
+   device and network places taken, which is worse.
+6. **The invite only page takes a code by hand** (one field, folded away),
+   since its sign up form is hidden and the brief allows a typed invite.
+   A live code goes into the growth cookie as opening the link would; a
+   pasted link works too.
+7. **Every path that makes an auth user was checked.** Only the sign up
+   action's code step calls `auth.admin.createUser`; Supabase's own sign
+   up is off, there is no OAuth provider, and `/connect`, the token trade
+   and the API connect only existing accounts. So the gate sits in the
+   sign up steps alone.
+8. **Claimed means an account holds the invite**, by sign up or given by
+   an admin. Not claimed counts only invites whose link still works;
+   Expired or revoked shows those invites, claimed or not.
+
 ## 2026-12-04: the admin terminal and the quick security panel
 
 1. **Both tools reach the server only through what the pages already

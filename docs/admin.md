@@ -107,6 +107,8 @@ gives its usage and flags, and marks what asks first.
 | `spend [today\|month]` | AI spend today (UTC) and this month, by model, with the totals. | `GET /api/admin/cost` |
 | `limits [show]` | The monthly ceiling every account has, who reached it, each plan's limits and the accounts with their own. | `GET /api/admin/limits` |
 | `limits set <dollars>` | Sets the monthly ceiling. Asks first, showing the old and the new. | `setSpendCeiling` |
+| `lock` | Whether invite only is on (new accounts need a personal invite link), and since when. | `GET /api/admin/invite-lock` |
+| `lock on`, `lock off` | Turns invite only on or off. Existing accounts are never affected. Asks first. | `setInviteLock` |
 | `stats` | The product's running totals. | `GET /api/admin/statistics` |
 | `growth [--range 7d\|30d\|90d\|12m\|all]` | The Growth page's headline figures. | `GET /api/admin/growth` |
 | `retention [--range ...]` | The Retention page's headline figures. | `GET /api/admin/retention` |
@@ -167,12 +169,13 @@ Nothing in either tool reaches the database itself.
 - **Changes** go through the pages' own server actions (`adminAction`):
   each checks the admin session again, counts against the admin write
   limit (and the console's tighter one for blocks and the ceiling), and
-  logs as it does on its page. A block or an unblock writes `ip_blocked`
+  logs as it does on its page (invite only and the ceiling also count
+  against the console's tighter limit). A block or an unblock writes `ip_blocked`
   or `ip_unblocked` from the database functions; revoking devices writes
   `device_revoked`; deleting an account writes `account_deleted` (section 6). Suspending, plans, invites, referrals and the ceiling
   write what their pages write.
 
-Two small routes are new:
+Three small routes serve the tools alone or with one page:
 
 - `GET /api/admin/lookup?q=` (`src/lib/admin/lookup.ts`) finds up to 20
   accounts. An id matches exactly. An IP address finds the accounts the
@@ -184,6 +187,9 @@ Two small routes are new:
   window the console reads addresses in), and the live blocks covering
   it: every manual block and the live automatic ones, as
   `active_ip_blocks()` reads them. Every read is bounded.
+- `GET /api/admin/invite-lock` answers `lock` and the invite only switch
+  on Custom and Launch: on or off, when it last changed, and whether it
+  was ever saved (`docs/accounts.md` 3.1.5).
 - `GET /api/admin/session` answers `whoami`: when the session ends and the
   caller's address. It never answers the configured username, which is
   half of the sign in.

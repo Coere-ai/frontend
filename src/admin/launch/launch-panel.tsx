@@ -12,27 +12,11 @@ import { useNow } from "@/site/launch/use-now";
 import { MetricLabel } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
-import { Button, fieldClass, fieldStyle, Label } from "../controls";
+import { InviteLockCard } from "../custom/invite-lock-card";
+import { Button, fieldClass, fieldStyle, Label, Toggle } from "../controls";
 import { definitionOf } from "../metrics/registry";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
-
-/** An on and off switch in the panel's look: off white when on, with a dark knob. */
-function Toggle({ id, on, onChange }: { id: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={() => onChange(!on)}
-      className="relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full border transition-colors"
-      style={{ background: on ? "var(--color-accent)" : "var(--color-raised)", borderColor: on ? "var(--color-accent)" : "var(--color-border)" }}
-    >
-      <span className="absolute h-4 w-4 rounded-full transition-transform" style={{ background: on ? "var(--color-on-ink)" : "var(--color-muted)", transform: `translateX(${on ? 18 : 2}px)` }} />
-    </button>
-  );
-}
 
 const textButton = "text-[12px] text-[color:var(--color-muted)] underline-offset-2 hover:text-[color:var(--color-ink)] hover:underline";
 
@@ -148,7 +132,8 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
 }
 
 /**
- * The launch countdowns on /install and /try-teams. Each saves on its own,
+ * The launch countdowns on /install and /try-teams, and the invite only
+ * switch under them. Each countdown saves on its own,
  * and the pages show a saved change at once. It does not refresh by itself,
  * so a moment being edited is never replaced under the operator's hands.
  */
@@ -163,6 +148,11 @@ export function LaunchPanel() {
           ))}
         </div>
       ) : null}
+      {/* Who may make an account at launch: the same switch as on Custom. */}
+      <section aria-label="Sign up">
+        <h3 className="mb-3 text-[15px] font-medium text-[color:var(--color-ink)]">Sign up</h3>
+        <InviteLockCard />
+      </section>
     </AdminPanel>
   );
 }

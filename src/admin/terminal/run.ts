@@ -47,6 +47,7 @@ export interface Actions {
   voidReferral(id: number, form: FormData): Promise<AdminResult>;
   restoreReferral(id: number): Promise<AdminResult>;
   setSpendCeiling(form: FormData): Promise<AdminResult>;
+  setInviteLock(on: boolean, confirmed: boolean): Promise<AdminResult>;
 }
 
 export interface Io {
@@ -722,6 +723,29 @@ async function database(io: Io, p: Parsed): Promise<void> {
   ]);
 }
 
+interface LockPayload {
+  on: boolean;
+  changedAt: string | null;
+  stored: boolean;
+}
+
+async function lock(io: Io, p: Parsed): Promise<void> {
+  const l = await io.get<LockPayload>("/api/admin/invite-lock");
+  if (p.sub === "on" || p.sub === "off") {
+    const on = p.sub === "on";
+    if (l.on === on) return io.print(`Invite only is already ${p.sub}.`, "muted");
+    const lines = on
+      ? ["Turn invite only on: new accounts need a live personal invite, from its link or its code.", "A referral alone is not enough. Existing accounts keep signing in and using Coere."]
+      : ["Turn invite only off: anyone with Coere installed can make an account again.", "Invites and referrals keep working."];
+    if (!(await io.confirm(lines))) return;
+    return report(io, await io.actions.setInviteLock(on, true));
+  }
+  if (p.flags.json) return printJson(io, l);
+  const since = l.changedAt ? ` since ${when(l.changedAt)}` : l.stored ? "" : " (never changed)";
+  io.print(`Invite only is ${l.on ? "on" : "off"}${since}.`);
+  io.print(l.on ? "New accounts need a personal invite link. lock off turns it off." : "Anyone with Coere installed can make an account. lock on turns invite only on.", "muted");
+}
+
 async function launch(io: Io, p: Parsed): Promise<void> {
   const l = await io.get<Record<string, { at: string; show: boolean; saved: boolean; updatedAt: string | null }>>("/api/admin/launch");
   if (p.flags.json) return printJson(io, l);
@@ -803,6 +827,8 @@ export async function runLine(io: Io, line: string): Promise<void> {
         return await database(io, p);
       case "launch":
         return await launch(io, p);
+      case "lock":
+        return await lock(io, p);
     }
   } catch (err) {
     io.print(err instanceof Error && err.message ? err.message : "That did not work. Try again in a minute.", "error");

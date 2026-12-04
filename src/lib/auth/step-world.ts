@@ -90,6 +90,12 @@ export interface World {
   growthSignUps: Record<string, unknown>[];
   /** Makes growth_on_sign_up fail this many times. */
   growthFails: number;
+  /** The invite only switch (invite-lock-store.ts). */
+  inviteOnly: boolean;
+  /** What growth_invite_status answers for a code; absent is no invite. */
+  inviteStates: Map<string, string>;
+  /** The request headers next/headers' headers() answers, for the server action. */
+  head: Headers;
 }
 
 /** Everything a test may set or read. `reset()` puts it back before each test. */
@@ -119,6 +125,9 @@ export const world: World = {
   growthEvents: [],
   growthSignUps: [],
   growthFails: 0,
+  inviteOnly: false,
+  inviteStates: new Map(),
+  head: new Headers({ "x-forwarded-for": "203.0.113.10" }),
 };
 
 export function reset(): void {
@@ -145,6 +154,9 @@ export function reset(): void {
   world.growthEvents = [];
   world.growthSignUps = [];
   world.growthFails = 0;
+  world.inviteOnly = false;
+  world.inviteStates = new Map();
+  world.head = new Headers({ "x-forwarded-for": "203.0.113.10" });
 }
 
 /** A fresh browser: an empty cookie jar, and no record of what was set. */
@@ -237,6 +249,10 @@ const rpcs: Record<string, (a: Record<string, unknown>) => unknown> = {
   },
   growth_install_state: (a) => ok(world.installs.get(String(a.p_install)) ?? "unknown"),
   growth_code_kind: (a) => ok(world.codeKinds.get(String(a.p_code)) ?? "unknown"),
+  growth_invite_status(a) {
+    const status = world.inviteStates.get(String(a.p_code));
+    return ok(status ? [{ id: 1, name: "Cara", status }] : []);
+  },
   growth_event(a) {
     world.growthEvents.push({ kind: String(a.p_kind), reason: (a.p_reason as string | null) ?? null });
     return ok(null);
@@ -293,6 +309,9 @@ const hit = (name: LimitName, subject: string, cost = 1) => world.limiter.hit(na
 
 stub(local.resolve("server-only"), {});
 stub(local.resolve("next/headers"), {
+  async headers() {
+    return world.head;
+  },
   async cookies() {
     const jar = browsers.getStore() ?? world.jar;
     return {
@@ -304,6 +323,14 @@ stub(local.resolve("next/headers"), {
         else jar.set(name, value);
       },
     };
+  },
+});
+stub(src("lib/growth/invite-lock-store.ts"), {
+  inviteLockOn: async () => world.inviteOnly,
+});
+stub(local.resolve("next/navigation"), {
+  redirect(to: string): never {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { digest: `NEXT_REDIRECT;replace;${to};307;` });
   },
 });
 stub(local.resolve("next/server"), {

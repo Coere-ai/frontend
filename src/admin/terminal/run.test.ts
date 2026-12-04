@@ -85,6 +85,7 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     voidReferral: record("voidReferral"),
     restoreReferral: record("restoreReferral"),
     setSpendCeiling: record("setSpendCeiling"),
+    setInviteLock: record("setInviteLock"),
   };
   const io: Io = {
     get: async <T,>(path: string): Promise<T> => {
@@ -249,6 +250,33 @@ describe("what a change shows before it runs", () => {
     const same = rig({ answer: "y", routes: { "/api/admin/limits": limits } });
     await runLine(same.io, "limits set 10");
     assert.deepEqual(same.asked, []);
+  });
+
+  test("lock on asks first, says existing accounts stay, and runs only on y", async () => {
+    const off = { on: false, changedAt: null, stored: false };
+    const yes = rig({ answer: "y", routes: { "/api/admin/invite-lock": off } });
+    await runLine(yes.io, "lock on");
+    assert.match(yes.asked[0][0], /^Turn invite only on: new accounts need a live personal invite/);
+    assert.match(yes.asked[0][1], /Existing accounts keep signing in/);
+    assert.deepEqual(yes.calls, [{ name: "setInviteLock", args: [true, true] }]);
+    const no = rig({ answer: "n", routes: { "/api/admin/invite-lock": off } });
+    await runLine(no.io, "lock on");
+    assert.deepEqual(no.calls, []);
+    const same = rig({ answer: "y", routes: { "/api/admin/invite-lock": off } });
+    await runLine(same.io, "lock off");
+    assert.deepEqual([same.asked, same.calls], [[], []]);
+    assert.equal(same.printed[0].text, "Invite only is already off.");
+  });
+
+  test("lock off asks first and lock shows the state", async () => {
+    const on = { on: true, changedAt: "2026-12-04T10:00:00.000Z", stored: true };
+    const r = rig({ answer: "yes", routes: { "/api/admin/invite-lock": on } });
+    await runLine(r.io, "lock off");
+    assert.match(r.asked[0][0], /^Turn invite only off/);
+    assert.deepEqual(r.calls, [{ name: "setInviteLock", args: [false, true] }]);
+    const show = rig({ routes: { "/api/admin/invite-lock": on } });
+    await runLine(show.io, "lock");
+    assert.match(show.printed[0].text, /^Invite only is on since 2026-12-04 \d{2}:\d{2}\.$/);
   });
 
   test("a refused action prints its reason as an error", async () => {
