@@ -3,6 +3,7 @@ import { signOut } from "@/app/(app)/admin/actions";
 import { BrandLockup } from "@/site/nav/brand-lockup";
 
 import { AdminMenu, AdminNav } from "./admin-nav";
+import { AssistantSpace } from "./assistant/assistant-space";
 import { Icon } from "./nav-icons";
 import { AdminTools, ToolButtons } from "./tools/admin-tools";
 
@@ -67,9 +68,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="min-w-0 flex-1">
+      <AssistantSpace>
         <div className="mx-auto max-w-[1440px] px-4 pt-6 pb-16 sm:px-6 lg:px-8 lg:pt-8">{children}</div>
-      </main>
+      </AssistantSpace>
       <AdminTools />
     </div>
   );

@@ -1,32 +1,17 @@
-/** The personal invite page, /welcome/<code> (docs/accounts.md 17). */
+/**
+ * The personal invite page, /welcome/<code> (docs/accounts.md 17). The
+ * prices are formatted per language from US dollars (invite-price.ts).
+ */
 export const invite = {
   metaTitle: "Your invite to Coere",
-  metaDescription: "A personal invite to the Coere early users program.",
-  eyebrow: "Early users program",
+  metaDescription: "A personal invite to the Coere exclusive early user program.",
+  eyebrow: "Exclusive early user program",
   heading: "Welcome {name}!",
-  lede: "You are one of the first people to use Coere. Coere Premium is yours for free.",
-  priceName: "Coere Premium",
-  price: "$0",
-  perMonth: "a month",
-  forever: "Free for good.",
-  oneMonth: "Free for 1 month.",
-  months: "Free for {months} months.",
-  until: "Free until {date}.",
-  includesTitle: "What Premium includes",
-  includes: [
-    "Memory that follows you across ChatGPT, Claude, Gemini and six more AIs.",
-    "Your chats saved and turned into memory, in your own browser.",
-    "Your context added to new chats when you ask.",
-    "A backup of your memory on coere.ai that you control.",
-  ],
-  stepsTitle: "Get set up in three steps",
-  steps: [
-    "Install Coere from the Chrome Web Store.",
-    "Make your account from Coere. We send a code to your email.",
-    "Let Coere build your memory from your chats. You can close the tab while it works.",
-  ],
-  getStarted: "Get started",
-  forName: "This invite is for {name}. Open it by {date}.",
+  free: "Coere Premium is yours for free.",
+  perMonth: "{price} a month",
+  priceSr: "Was {was} a month, now {now}.",
+  install: "Install from the Chrome Web Store",
+  useCode: "Use a code instead",
   otherComputer: "On another computer? Type this code when you make your account:",
   copy: "Copy",
   copied: "Copied",

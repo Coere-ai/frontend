@@ -14,7 +14,7 @@ import type { AdminResult } from "@/lib/admin/action";
 import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { EmailPayload, EmailMessageRow } from "@/lib/admin/email";
 import type { GrowthPayload, ReferralsPage } from "@/lib/admin/growth";
-import type { InviteRow } from "@/lib/admin/invite-rows";
+import { claimedCell, type InviteRow } from "@/lib/admin/invite-rows";
 import type { InvitesPayload } from "@/lib/admin/invites";
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
 import type { RetentionPayload } from "@/lib/admin/retention";
@@ -47,6 +47,7 @@ export interface Actions {
   voidReferral(id: number, form: FormData): Promise<AdminResult>;
   restoreReferral(id: number): Promise<AdminResult>;
   setSpendCeiling(form: FormData): Promise<AdminResult>;
+  setInviteLock(on: boolean, confirmed: boolean): Promise<AdminResult>;
 }
 
 export interface Io {
@@ -64,6 +65,8 @@ export interface Io {
   open(href: string): void;
   /** How many characters fit on a line. */
   width: number;
+  /** Fetches an admin file and hands it to the browser to save; throws an Error that reads plainly. */
+  download(path: string): Promise<{ name: string; bytes: number }>;
 }
 
 const SOON = "It reaches every server within about 30 seconds.";
@@ -440,6 +443,7 @@ async function invites(io: Io, p: Parsed): Promise<void> {
     { label: "ID", cell: (i) => String(i.id), right: true },
     { label: "NAME", cell: (i) => i.name, max: 24 },
     { label: "STATUS", cell: (i) => i.status },
+    { label: "CLAIMED", cell: (i) => claimedCell(i, dayOf), max: 34 },
     { label: "PLAN", cell: (i) => planWords(i), max: 34 },
     { label: "USES", cell: (i) => `${i.uses}/${i.maxUses}`, right: true },
     { label: "OPENS", cell: (i) => whole(i.opens), right: true },
@@ -721,6 +725,29 @@ async function database(io: Io, p: Parsed): Promise<void> {
   ]);
 }
 
+interface LockPayload {
+  on: boolean;
+  changedAt: string | null;
+  stored: boolean;
+}
+
+async function lock(io: Io, p: Parsed): Promise<void> {
+  const l = await io.get<LockPayload>("/api/admin/invite-lock");
+  if (p.sub === "on" || p.sub === "off") {
+    const on = p.sub === "on";
+    if (l.on === on) return io.print(`Invite only is already ${p.sub}.`, "muted");
+    const lines = on
+      ? ["Turn invite only on: new accounts need a live personal invite, from its link or its code.", "A referral alone is not enough. Existing accounts keep signing in and using Coere."]
+      : ["Turn invite only off: anyone with Coere installed can make an account again.", "Invites and referrals keep working."];
+    if (!(await io.confirm(lines))) return;
+    return report(io, await io.actions.setInviteLock(on, true));
+  }
+  if (p.flags.json) return printJson(io, l);
+  const since = l.changedAt ? ` since ${when(l.changedAt)}` : l.stored ? "" : " (never changed)";
+  io.print(`Invite only is ${l.on ? "on" : "off"}${since}.`);
+  io.print(l.on ? "New accounts need a personal invite link. lock off turns it off." : "Anyone with Coere installed can make an account. lock on turns invite only on.", "muted");
+}
+
 async function launch(io: Io, p: Parsed): Promise<void> {
   const l = await io.get<Record<string, { at: string; show: boolean; saved: boolean; updatedAt: string | null }>>("/api/admin/launch");
   if (p.flags.json) return printJson(io, l);
@@ -735,6 +762,16 @@ async function launch(io: Io, p: Parsed): Promise<void> {
 async function whoami(io: Io): Promise<void> {
   const s = await io.get<{ role: string; expiresAt: string | null; address: string | null }>("/api/admin/session");
   io.print(pairs([["Signed in as", "the coere.ai admin"], ["Session ends", when(s.expiresAt)], ["Your address", s.address ?? "unknown"]]));
+}
+
+/** export pdf|xlsx: every metric of the chosen pages and range, as a file the browser saves. */
+async function exportFile(io: Io, p: Parsed): Promise<void> {
+  const format = p.sub === "xlsx" ? "xlsx" : "pdf";
+  const range = textFlag(p.flags, "range") ?? "30d";
+  const page = textFlag(p.flags, "page") ?? "all";
+  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "every page" : page} for ${range}.`, "muted");
+  const got = await io.download(`/api/admin/export?format=${format}&page=${enc(page)}&range=${enc(range)}`);
+  io.print(`Saved ${got.name}, ${bytes(got.bytes)}.`, "ok");
 }
 
 // The dispatcher -------------------------------------------------------------------------------
@@ -800,8 +837,13 @@ export async function runLine(io: Io, line: string): Promise<void> {
         return await retention(io, p);
       case "database":
         return await database(io, p);
+      case "export":
+        if (!p.sub) return io.print("export: pick pdf or xlsx. Try export pdf --range 30d.", "error");
+        return await exportFile(io, p);
       case "launch":
         return await launch(io, p);
+      case "lock":
+        return await lock(io, p);
     }
   } catch (err) {
     io.print(err instanceof Error && err.message ? err.message : "That did not work. Try again in a minute.", "error");

@@ -23,6 +23,7 @@ import { Kpi, MetricLabel, Section } from "@/stats/panel/ui";
 
 import { MetricControl } from "../activity/activity-controls";
 import { AdminPanel } from "../admin-panel";
+import { ExportLinks } from "../export-links";
 import { definitionOf } from "../metrics/registry";
 import { SERIES_COLORS } from "../day-chart";
 import { RankedBars } from "../spending/ranked-bars";
@@ -31,6 +32,7 @@ import { bucketAxis, ChartCard, GrowthRangeControl, MigrationNote, SeriesChart }
 import { ByAiSite, Funnel, Timings } from "./growth-parts";
 import { ReferralsReview } from "./referrals-review";
 import { StackedBars } from "./stacked-bars";
+import { useRememberedRange } from "../metrics/range-memory";
 
 const TILES = "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4";
 
@@ -245,7 +247,7 @@ function Cost({ d }: { d: GrowthPayload }) {
  * chart below it down. Every figure is added up in the database.
  */
 export function GrowthPanel() {
-  const [range, setRange] = useState<GrowthRange>(DEFAULT_GROWTH_RANGE);
+  const [range, setRange] = useRememberedRange<GrowthRange>("growth", DEFAULT_GROWTH_RANGE);
   const [tick, setTick] = useState(0);
   const { data, error, reload } = useAdminData<GrowthPayload>(`/api/admin/growth?range=${range}`);
   // The charts open on the first bucket with anything in it.
@@ -262,7 +264,12 @@ export function GrowthPanel() {
         reload();
         setTick((t) => t + 1);
       }}
-      control={<GrowthRangeControl value={range} onChange={setRange} />}
+      control={
+        <>
+          <GrowthRangeControl value={range} onChange={setRange} />
+          <ExportLinks page="growth" range={range} />
+        </>
+      }
     >
       {d ? (
         <>

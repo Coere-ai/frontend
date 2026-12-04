@@ -11,12 +11,14 @@ import { MultiLineChart } from "@/stats/charts/multi-line-chart";
 import { EmptyCard, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
+import { ExportLinks } from "../export-links";
 import { SERIES_COLORS } from "../day-chart";
 import { bucketAxis, ChartCard, CsvLink, GrowthRangeControl, MigrationNote, type TableView } from "../growth/chart-card";
 import { StackedBars } from "../growth/stacked-bars";
 import { RankedBars } from "../spending/ranked-bars";
 import { useAdminData } from "../use-admin-data";
 import { CohortGrid } from "./cohort-grid";
+import { useRememberedRange } from "../metrics/range-memory";
 
 const TILES = "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4";
 
@@ -205,7 +207,7 @@ function Uninstalls({ d }: { d: RetentionPayload }) {
  * figure is added up in the database.
  */
 export function RetentionPanel() {
-  const [range, setRange] = useState<GrowthRange>(DEFAULT_GROWTH_RANGE);
+  const [range, setRange] = useRememberedRange<GrowthRange>("retention", DEFAULT_GROWTH_RANGE);
   const [weeks, setWeeks] = useState(12);
   const { data, error, reload } = useAdminData<RetentionPayload>(`/api/admin/retention?range=${range}&weeks=${weeks}`);
   // The weekly charts open on the first week with anything in it, and the grid on the first cohort with anyone in it.
@@ -218,7 +220,13 @@ export function RetentionPanel() {
   const s = d?.summary;
 
   return (
-    <AdminPanel title="Retention" ready={!!d} error={error} reload={reload} control={<GrowthRangeControl value={range} onChange={setRange} />}>
+    <AdminPanel title="Retention" ready={!!d} error={error} reload={reload} control={
+        <>
+          <GrowthRangeControl value={range} onChange={setRange} />
+          <ExportLinks page="retention" range={range} />
+        </>
+      }
+    >
       {d && s ? (
         <>
           {s.from ? <p className="-mt-4 text-[14px] text-[color:var(--color-muted)]">{`${day(s.from)} to ${day(s.to)}, UTC`}</p> : null}

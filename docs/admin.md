@@ -69,7 +69,7 @@ Times are in the viewer's own time zone, written `2026-12-04 14:03`.
 
 Every command that changes something prints exactly what will change,
 then asks `Are you sure? [y/N]`. Only `y` or `yes` runs it. `users delete`
-asks for the username typed out instead (section 6). Enter on its
+asks for the username typed out instead (section 5). Enter on its
 own, any other answer, Ctrl+C and Esc cancel, and the terminal says
 `Cancelled. Nothing changed.`
 
@@ -86,11 +86,11 @@ gives its usage and flags, and marks what asks first.
 | `users show <email\|id\|username>` | One account: plan and any free plan, status, organization, dates, devices, last address and its blocks, spend, tokens saved, memory, credit. | `GET /api/admin/lookup`, `GET /api/admin/users/<id>` |
 | `users plan <who> <plan>` | Moves an account to a plan. Asks first. | `setPlan` |
 | `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
-| `users delete <username\|email\|id>` | Deletes an account for good (section 6). Prints what goes, then asks `Type the username to confirm:` and runs only on an exact match. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
+| `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Type the username to confirm:` and runs only on an exact match. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
-| `invites [list]` | Every invite with its status, plan, uses, opens and dates. Never a link or a code. | `GET /api/admin/custom` |
+| `invites [list]` | Every invite with its status, who claimed it (`no`, or the first account and its day, with `+n` for more), plan, uses, opens and dates. Never a link or a code. | `GET /api/admin/custom` |
 | `invites new <name> [--note] [--company] [--plan premium\|plus] [--months n \| --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note] [--lang en\|es\|fr\|nl\|ja]` | Makes a personal invite link with the Custom page's fields, and prints the link once. Asks first. | `createInvite` |
 | `invites link <id>` | Prints one invite's link to copy. | `GET /api/admin/custom` |
 | `invites revoke <id>` | Ends an invite link. A plan it gave stays. Asks first. | `revokeInvite` |
@@ -107,7 +107,10 @@ gives its usage and flags, and marks what asks first.
 | `spend [today\|month]` | AI spend today (UTC) and this month, by model, with the totals. | `GET /api/admin/cost` |
 | `limits [show]` | The monthly ceiling every account has, who reached it, each plan's limits and the accounts with their own. | `GET /api/admin/limits` |
 | `limits set <dollars>` | Sets the monthly ceiling. Asks first, showing the old and the new. | `setSpendCeiling` |
+| `lock` | Whether invite only is on (new accounts need a personal invite link), and since when. | `GET /api/admin/invite-lock` |
+| `lock on`, `lock off` | Turns invite only on or off. Existing accounts are never affected. Asks first. | `setInviteLock` |
 | `stats` | The product's running totals. | `GET /api/admin/statistics` |
+| `export pdf\|xlsx [--range ...] [--page all\|growth\|retention\|statistics]` | Downloads every metric of those pages as a PDF or a spreadsheet (section 7). | `GET /api/admin/export` |
 | `growth [--range 7d\|30d\|90d\|12m\|all]` | The Growth page's headline figures. | `GET /api/admin/growth` |
 | `retention [--range ...]` | The Retention page's headline figures. | `GET /api/admin/retention` |
 | `database` | Tables by size, with Row Level Security and policies. | `GET /api/admin/database` |
@@ -147,7 +150,7 @@ The arrow keys move through the results and Enter opens what can be done:
 - Lift any block that covers that address.
 - Open the account's panel.
 - Delete the account: the panel shows what goes and asks for the username
-  typed out, as the account page does (section 6).
+  typed out, as the account page does (section 5).
 
 For an address: block it, block its network, or lift a block on it.
 
@@ -167,12 +170,13 @@ Nothing in either tool reaches the database itself.
 - **Changes** go through the pages' own server actions (`adminAction`):
   each checks the admin session again, counts against the admin write
   limit (and the console's tighter one for blocks and the ceiling), and
-  logs as it does on its page. A block or an unblock writes `ip_blocked`
+  logs as it does on its page (invite only and the ceiling also count
+  against the console's tighter limit). A block or an unblock writes `ip_blocked`
   or `ip_unblocked` from the database functions; revoking devices writes
-  `device_revoked`; deleting an account writes `account_deleted` (section 6). Suspending, plans, invites, referrals and the ceiling
+  `device_revoked`; deleting an account writes `account_deleted` (section 5). Suspending, plans, invites, referrals and the ceiling
   write what their pages write.
 
-Two small routes are new:
+Three small routes serve the tools alone or with one page:
 
 - `GET /api/admin/lookup?q=` (`src/lib/admin/lookup.ts`) finds up to 20
   accounts. An id matches exactly. An IP address finds the accounts the
@@ -184,6 +188,9 @@ Two small routes are new:
   window the console reads addresses in), and the live blocks covering
   it: every manual block and the live automatic ones, as
   `active_ip_blocks()` reads them. Every read is bounded.
+- `GET /api/admin/invite-lock` answers `lock` and the invite only switch
+  on Custom and Launch: on or off, when it last changed, and whether it
+  was ever saved (`docs/accounts.md` 3.1.5).
 - `GET /api/admin/session` answers `whoami`: when the session ends and the
   caller's address. It never answers the configured username, which is
   half of the sign in.
@@ -191,7 +198,7 @@ Two small routes are new:
 The admin route test (`src/lib/admin/admin-routes.test.ts`) walks every
 route, so both are held to the 404 without a session.
 
-## 6. Deleting an account
+## 5. Deleting an account
 
 An admin deletes an account from three places, all through one server
 action:
@@ -223,7 +230,7 @@ writes `account_deleted` at route `/admin`, with the reason `Deleted by an
 admin: account <id>`; the row's time is when. Never the email. Retention
 counts it as a deleted account, as it counts a self delete.
 
-### 6.1 For the AI assistant
+### 5.1 For the AI assistant
 
 One server action, admin only:
 
@@ -243,7 +250,65 @@ as `{ ok: false }`. Before calling it, read
 have them type `confirmWord`; `confirmMatches(typed, preview)` checks it
 the way the server does. Never fill in the confirm for the admin.
 
-## 7. Files
+## 6. Short pages, definitions on the label
+
+The admin pages state figures and little else. A page has at most one
+short line under its title, a tile at most a few words under its figure,
+and no paragraph under a chart or a section; a chart keeps one line only
+where it states the figures. An empty chart or table says `Not yet.` or
+`None in this range.`
+
+What each figure means lives in one place, the admin registry
+(`src/admin/metrics/registry.ts`), which Spotlight and the assistant also
+read. A tile, a section and a card find their definition there by the
+anchor they already carry (`anchorId` in `src/admin/metrics/anchor.ts`),
+and show it in a small popover on the label when it is hovered or
+focused (`MetricLabel` in `src/admin/metrics/metric-label.tsx`). The label
+is focusable and names the popover as its description, so a keyboard and
+a screen reader get the same words. A label on a page that is not a
+registry page (an account's own page) passes its definition by id with
+`definitionOf`. To change what a figure means, change its entry; the
+page, the exports and Spotlight follow.
+
+## 7. Exporting the metrics
+
+Growth, Retention and Statistics each have **Export PDF** and **Export
+spreadsheet** beside the range, for that page and that range. The
+terminal's `export pdf|xlsx [--range 7d|30d|90d|12m|all] [--page
+all|growth|retention|statistics]` makes the same files, every page unless
+told; it prints the file's name and size once the browser has it.
+
+Both come from `GET /api/admin/export?format=pdf|xlsx&page=...&range=...`
+(`adminRoute`: a bare 404 without the session, `no-store`, never
+indexed). It reads with the pages' own readers and builds one report
+(`src/lib/admin/export/report.ts`, pure and tested), which two writers
+draw:
+
+- **The spreadsheet** (`xlsx.ts`, exceljs, MIT). An About sheet first: the
+  range, when it was made (UTC), notes, then every definition of the pages
+  in it. Then one sheet a table: each page's headline figures, the series
+  behind each chart, sign ups by utm source, the funnel, timings, by AI
+  site, cohorts, joins and leaves, uninstall reasons, activity by day,
+  what moved where, and the top lists. Each sheet has a bold, frozen,
+  filterable header row, real dates and number formats (counts, dollars,
+  shares as percent).
+- **The PDF** (`pdf.ts`, pdfkit, MIT), drawn on the server in the PDF's
+  own Helvetica, so nothing is fetched: the Coere wordmark, the range and
+  the time, each page's headline figures as tiles, every chart as a static
+  chart on a light ground with a line that states its figures, the other
+  tables as tables (40 rows and the columns that fit; the spreadsheet has
+  all), and the definitions at the end. A4, with page numbers.
+
+Both libraries load only in this route, on demand, as server external
+packages (`next.config.ts`), so no page's bundle grows.
+
+Aggregates only. No email is ever in an export; the top accounts are
+named by username, as Statistics shows them. The goodbye page's free text
+notes stay on Retention and are left out of the files. Statistics has no
+all time range, so all time reads its last 12 months, and the report says
+so. Cohorts cover 26 weeks.
+
+## 8. Files
 
 | File | Holds |
 |---|---|
@@ -258,3 +323,7 @@ the way the server does. Never fill in the confirm for the admin.
 | `src/lib/admin/account-deletion.ts` | The confirm word, the lines that say what a deletion removes, and the admin delete's steps. Pure and tested. |
 | `src/lib/admin/deletion-preview.ts`, `src/app/api/admin/users/[id]/deletion/route.ts` | What deleting one account would remove. |
 | `src/admin/users/delete-account.tsx` | The Delete account card on an account's page. |
+| `src/admin/metrics/registry.ts`, `metric-label.tsx` | Every figure's definition, and the label that shows it on hover or focus. |
+| `src/lib/admin/export/report.ts` | The export's tables, built from the readers' answers. Pure and tested. |
+| `src/lib/admin/export/xlsx.ts`, `pdf.ts`, `load.ts`, `src/app/api/admin/export/route.ts` | The two files, what they read, and the route. |
+| `src/admin/export-links.tsx` | Export PDF and Export spreadsheet on a page. |

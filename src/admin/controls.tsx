@@ -62,3 +62,22 @@ export function Card({ title, children, id, def }: { title: string; children: Re
     </section>
   );
 }
+
+/** An on and off switch in the panel's look: off white when on, with a dark knob. */
+export function Toggle({ id, on, onChange, disabled, labelledBy }: { id: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean; labelledBy?: string }) {
+  return (
+    <button
+      id={id}
+      disabled={disabled}
+      aria-labelledby={labelledBy}
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className="relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+      style={{ background: on ? "var(--color-accent)" : "var(--color-raised)", borderColor: on ? "var(--color-accent)" : "var(--color-border)" }}
+    >
+      <span className="absolute h-4 w-4 rounded-full transition-transform" style={{ background: on ? "var(--color-on-ink)" : "var(--color-muted)", transform: `translateX(${on ? 18 : 2}px)` }} />
+    </button>
+  );
+}

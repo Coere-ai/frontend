@@ -10,7 +10,9 @@ import { supabaseConfigured } from "@/lib/supabase";
 import { accountsConfigured } from "@/lib/supabase/server";
 import { normalizeTypedCode } from "@/lib/growth/codes";
 import { clearGrowth, readGrowth } from "@/lib/growth/cookie";
-import { codeKind, installState, noteGrowthEvent } from "@/lib/growth/growth-db";
+import { codeKind, installState, inviteState, noteGrowthEvent } from "@/lib/growth/growth-db";
+import { INVITE_ONLY, inviteLockAnswer } from "@/lib/growth/invite-lock";
+import { inviteLockOn } from "@/lib/growth/invite-lock-store";
 import { applyGrowth } from "@/lib/growth/redeem";
 import { resolveInstall } from "@/lib/growth/sign-up-gate";
 import type { Utm } from "@/lib/growth/utm";
@@ -117,6 +119,18 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
   }
   if (!emailStepsReady()) return { ...base, error: NO_EMAIL };
 
+  // Invite only first, then the install gate, so the refusal names the
+  // right step. Checked here, not only on the page: a post made without
+  // the page meets the same rule.
+  let early: Extract<Awaited<ReturnType<typeof growthSnapshot>>, { ok: true }> | null = null;
+  if (await inviteLockOn()) {
+    const snap = await growthSnapshot(form, headers).catch((): { ok: false } => ({ ok: false }));
+    if (!snap.ok) return { ...base, errors: { growthCode: CODE_REFUSED } };
+    const lock = inviteLockAnswer({ locked: true, invite: await inviteState(snap.invite), referral: snap.ref });
+    if (!lock.ok) return { ...base, error: INVITE_ONLY };
+    early = snap;
+  }
+
   // The gate again: the page's answer is never trusted.
   const install = await resolveInstall({ query: String(form.get("installId") ?? ""), next: prev.next, now: Date.now(), state: installState });
   if (!install.ok) return { ...base, error: INSTALL_FIRST };
@@ -124,7 +138,7 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
   if ((await overLimit(headers, username)) || (await signUpOverLimit(headers))) return { ...base, error: "Too many tries. Wait a few minutes and try again." };
 
   try {
-    const growth = await growthSnapshot(form, headers);
+    const growth = early ?? (await growthSnapshot(form, headers));
     if (!growth.ok) return { ...base, errors: { growthCode: CODE_REFUSED } };
     const snap = { installId: install.id, invite: growth.invite, ref: growth.ref, utm: growth.utm };
     const deviceId = await ensureDevice();
@@ -171,6 +185,16 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
   try {
     const checked = await checkCode({ codeId: pending.codeId, purpose: "sign_up", typed: form.get("code"), userId: null, headers, route: ROUTE });
     if (!checked.ok) return { ...base, errors: { code: codeRefusal(checked.reason) } };
+
+    // Invite only again, right before the account is made: the switch may
+    // have been turned on, or the invite used up, since the code was sent.
+    if (await inviteLockOn()) {
+      const lock = inviteLockAnswer({ locked: true, invite: await inviteState(pending.invite ?? null), referral: pending.ref ?? null });
+      if (!lock.ok) {
+        await clearPending();
+        return { ...base, step: "form", sentTo: null, error: INVITE_ONLY };
+      }
+    }
 
     // The device and the address are checked again: another sign up from them may have finished in the meantime.
     const deviceId = await currentDevice();

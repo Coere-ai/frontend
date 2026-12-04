@@ -1,6 +1,6 @@
 "use client";
 
-import { createInvite, revokeInvite } from "@/app/(app)/admin/custom/actions";
+import { createInvite, revokeInvite, setInviteLock } from "@/app/(app)/admin/custom/actions";
 import { restoreReferral, voidReferral } from "@/app/(app)/admin/growth/actions";
 import { setSpendCeiling } from "@/app/(app)/admin/limits/actions";
 import { blockAddress, unblockAddress } from "@/app/(app)/admin/security/actions";
@@ -34,6 +34,7 @@ export const ACTIONS: Actions = {
   voidReferral: safe(voidReferral),
   restoreReferral: safe(restoreReferral),
   setSpendCeiling: safe(setSpendCeiling),
+  setInviteLock: safe(setInviteLock),
 };
 
 /** GET an admin data route. A failure throws an Error whose message reads plainly. */
