@@ -606,3 +606,45 @@ one /24 is a likely false block; admins restore it.
 Admin writes on `/admin/custom` and the referral review go through
 `adminAction` (`admin_action.ip`).
 
+
+## 13. Email campaigns (2026-12-04)
+
+The admin Email page sends HTML email to lists (`docs/admin.md` 11). What
+holds it:
+
+- **Admin only.** Every data route under `/api/admin/email` goes through
+  `adminRoute` (a bare 404 without the session; the admin route test walks
+  them all), and every change is an `adminAction`: the session again, the
+  admin write limit, and for a campaign `email_campaign.ip` (20 an hour) and
+  for a check copy `email_campaign_check.ip` (30 an hour). Starting a
+  campaign writes `email_campaign_sent` with the campaign id, the count
+  and the audience, never an address. The server counts the audience again
+  and checks the typed SEND itself; the page's count is never trusted.
+- **The HTML is cleaned** on save and again on every send (scripts, event
+  attributes, `javascript:` and other links, frames, forms, external CSS,
+  unsafe styles). The preview is an `<iframe sandbox="">` with no scripts
+  and no same origin, under the admin pages' nonce policy, so a pasted
+  template cannot act in the panel even before it is cleaned. Values put
+  into a template are escaped for HTML.
+- **Unsubscribe tokens** are the address and the campaign signed with
+  HMAC-SHA256 under a key made from the server secret for this one use
+  (`email-unsubscribe`), compared in constant time. A token cannot be made
+  for an address without the secret, so nobody can unsubscribe someone else
+  in bulk. The route is held to `email_unsubscribe.ip` (60 a minute), answers
+  the same page shape for a bad token, and logs `email_unsubscribed` with the
+  campaign, never the address. A link scanner that opens the link does
+  unsubscribe the person; that is the accepted cost of one click
+  (docs/decisions.md).
+- **No double send.** Each batch goes to Resend with an Idempotency-Key per
+  campaign and batch; a retried batch is the same rows rendered from the
+  campaign's own copy, so Resend answers the first ids for 24 hours. A batch
+  is claimed under an advisory lock per campaign.
+- **The webhook** keeps its Svix signature check, 5 minute window and the
+  64 KB body cap; opens and clicks only set times and counts. Its limit is
+  raised to 3,000 a minute per address, since a campaign's opens arrive in
+  bursts and Resend retries a 429. A click's address is never stored.
+- **Addresses** live in `email_log` (90 days), the campaign recipients
+  (400 days) and the suppressions (kept, so an unsubscribe holds). All are
+  server only tables with Row Level Security on and no policy. The Outbound
+  view masks each address until the admin clicks it, and the assistant's
+  email tools hide addresses in what they read.

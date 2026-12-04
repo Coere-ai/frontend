@@ -447,6 +447,8 @@ tools cache, and so does the conversation.
 | `list_invites`, `list_referrals`, `list_blocks`, `security_events` | The Custom, Growth and Security lists. |
 | `open` | A link to a registry entry, a page or an account. |
 | `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite` | Changes. Each only makes a proposal (10.3). |
+| `list_email_templates`, `read_email_template`, `preview_email_audience` | The Email page's templates, one template whole with the image bank and the variables, and an audience's count after its exclusions (section 11.8). |
+| `draft_email_template`, `send_email_check`, `send_email_campaign` | Email changes. Each only makes a proposal; a campaign past 50 addresses asks for SEND typed on its card (section 11.8). |
 
 Each answer is compact JSON, capped in size and in list length, after
 redaction (`redact.ts`): keys named like a secret, code or link are
@@ -501,3 +503,202 @@ Text people wrote (usernames, display names, invite names and notes,
 goodbye notes, block reasons, email errors) is treated as data: the system
 prompt says so, and the approval step is the real guard. The privacy page
 says this under "What goes to coere.ai and on to Anthropic".
+
+## 11. Emails
+
+`/admin/email` (Trust, Email) is where every email the site sends is seen,
+and where the admin writes HTML emails and sends them to a list. Four tabs,
+kept in the address as `?tab=`:
+
+| Tab | What it holds |
+|---|---|
+| Outbound | The headline figures and emails by day; each campaign's totals and rates; then every email the site sent, codes and campaigns, newest first. |
+| Templates | The admin's templates, the starters and the site's own emails (read only), and the editor. |
+| Send | A template to an audience, its count and exclusions, the confirmation, and the progress of a send. |
+| Setup | How the site sends, the postal address, the Resend settings for opens and clicks, the sending domains and the check email. |
+
+### 11.1 Outbound
+
+One row per email in `email_log`: when, to whom, the subject, the kind or
+the campaign, the status and opens and clicks. The address is masked
+(`ma••@fernhillcreative.co`) until clicked. A row opens to show each event
+and its time: made, sent, delivery delayed, delivered, opened, clicked,
+bounced, marked as spam or not sent, and why. Filters: All, Campaigns or
+Account email; a status (or "bounced, spam or not sent"); a campaign; and a
+search over the address and the subject. 50 rows a page, over the window
+picked at the top (7, 30 or 90 days; the log keeps 90).
+
+Each campaign has a card: sent of its recipients, and a bar each for
+delivered, opened, clicked, bounced, marked as spam and unsubscribed, as
+shares of the emails sent on one 0 to 100% scale, with the count and rate
+written beside each bar. Opens are approximate: Apple Mail opens every
+image for privacy, which counts as an open, and apps that block images
+count none. Clicks are firmer.
+
+### 11.2 Templates and the editor
+
+A template is a name, a subject, a preheader, the HTML and an optional
+plain text part (`email_templates`). The editor:
+
+- The HTML in CodeMirror 6 (HTML highlighting, line numbers, folding,
+  history, Tab to indent), loaded with `next/dynamic` on this tab only.
+- Beside it a live preview: the template cleaned (11.3), with the
+  preheader and the footer in and the variables filled for Maya Collins, a
+  sample recipient, in an `<iframe sandbox="">` (no scripts, no same
+  origin). Desktop or phone (375 px) width; Light or Dark, which sets the
+  frame's `color-scheme` so the email's own dark mode media query shows. The
+  inbox line above shows the subject and the preheader as a mail app lists
+  them. The bank's images load from this site, so the preview works before
+  they are live at www.coere.ai.
+- Under it: Images (11.4), Variables (each with Copy and Insert), Prompt
+  for your AI (11.5) and Plain text (blank means made from the HTML; the
+  made text shows as the field's placeholder).
+- Save cleans the HTML on the server and says what it took out. Send a
+  check to me sends one copy to the address typed (`campaign_check`, 30 an
+  hour), with its subject marked `[Check]` and a working unsubscribe link.
+  Send to a list opens Send with the template picked.
+
+Variables, written `{{name}}` or `{{name|fallback}}`: `first_name`,
+`username`, `email`, `unsubscribe_url`, `postal_address`, `site_url` and
+`year`. An unknown variable is refused on save. A value is escaped for HTML
+where it goes into the HTML. A template without `{{unsubscribe_url}}` gets
+Coere's footer with the unsubscribe link and the postal address.
+
+The starters, Early users invite and Plain update, are email safe in
+Coere's look: one 600 px table, inline styles, a bulletproof button, a
+footer, and dark mode rules for the apps that know them.
+
+### 11.3 What the sanitizer takes out
+
+`src/lib/email/campaign/sanitize.ts`, on save and again on every send:
+script, iframe, frame, object, embed, applet, noscript, template, svg and
+math with what is inside them; form controls; a form tag (its words stay);
+`<link>` (external CSS) and `<base>`; every `on*` attribute, `srcdoc`,
+`formaction`, `action`, `srcset` and `http-equiv` (but Content-Type); a
+link or source that is not http, https, mailto, tel, cid, an anchor, a
+variable or a `data:` image, with entities and hidden characters decoded
+first (`jav&#x61;script:` is caught); and from styles `@import`,
+`expression()`, `behavior`, `-moz-binding` and `url()` to anything else.
+Kept: tables, inline styles, `<style>` media queries, images, colours, the
+doctype and Outlook's conditional comments, whose insides are cleaned too.
+It is a tokenizer, not a DOM, so it runs the same on the server and in the
+preview.
+
+### 11.4 The image bank
+
+Served from `public/email` at `https://www.coere.ai/email/<name>`, each a
+PNG drawn at twice its size and squeezed to a small palette
+(`scripts/email-images/make.mjs`, from the site's wordmark and mark, Cori
+and Geist). The list, with sizes, alt text and uses, is
+`src/lib/email/campaign/images.ts`.
+
+| Image | Show at | Use |
+|---|---|---|
+| `banner.png` | 600 × 200 | Header: Cori and the wordmark on Coere blue with a memory graph |
+| `banner-premium.png` | 600 × 240 | Header for the early users program and Coere Premium |
+| `banner-light.png` | 600 × 160 | A light header on pale blue |
+| `logo.png` | 64 × 64 | The mark, transparent |
+| `icon-128.png` | 64 × 64 | The app icon, white mark on Coere blue |
+| `wordmark-dark.png`, `wordmark-white.png` | 144 × 36 | The wordmark for light and dark grounds |
+| `cori.png` | 160 × 160 | Cori, transparent |
+| `divider.png` | 600 × 16 | A thin rule with a short Coere blue mark |
+
+The grid shows each on the ground it is drawn for, with its size, file
+size and use, Copy URL and Insert (an `<img>` with its size, alt text and
+the styles mail apps need, at the editor's cursor). Uploading more images
+is left out for now (docs/decisions.md).
+
+### 11.5 Copy prompt for your AI
+
+A full prompt (`src/lib/email/campaign/prompt.ts`) to paste into any AI:
+what to answer (subject, preheader, the HTML), what the email is for (typed
+in the box above it, or a line to fill), what Coere is, the voice, every
+email safe HTML rule (tables, inline CSS, 600 px, the phone media query,
+dark mode, fonts, alt text, buttons, no scripts or forms or external CSS),
+the variables, the colours, every image with its address, size and use,
+and where to paste the answer. It shows read only under the button.
+
+### 11.6 Audiences and sending
+
+Audiences (`src/lib/email/campaign/audience.ts`, read by
+`server.ts`): the waitlist (everyone, developers, Coere Connect or Coere for
+Teams), accounts (any plan or one, verified email only by default), people
+who used a personal invite, or a pasted list (up to 5,000; `Name <a@b.c>`
+reads as `a@b.c`, and a pasted address with an account gets its name). Each
+address once, lowercase. Left out, and counted by reason: unsubscribed,
+hard bounced or marked as spam (`email_suppressions`), listed twice, no
+real address (placeholder addresses at users.coere.ai), and suspended
+accounts. Send shows the count, the reasons and five masked addresses,
+and counts again on the server when the send starts.
+
+The confirmation shows the template, the subject, the sender (EMAIL_FROM),
+the audience, the count, who is left out and the postal address (in red
+when unset). Past 50 addresses it asks for SEND typed. Send starts now:
+there is no scheduling (docs/decisions.md).
+
+Starting (`startCampaign`, 20 an hour, logs `email_campaign_sent`) copies
+the template into `email_campaigns` (cleaned, the preheader and footer in,
+the postal address, site address and year filled) and writes one
+`email_campaign_recipients` row per address, then marks it sending. Then
+the Send tab sends it a chunk at a time (`sendCampaignChunk`): each call
+takes up to three batches of 100 (`email_campaign_claim`), sends each
+through Resend's batch endpoint with the Idempotency-Key
+`coere-campaign/<campaign>/<batch>`, 600 ms apart (inside Resend's 2 a
+second), marks the rows sent with Resend's ids and writes their
+`email_log` rows (`email_campaign_mark`), and stops after about 7 seconds,
+well inside a Vercel function's time. The page calls again while the
+campaign is sending, and shows the progress, Pause, Resume and Stop.
+
+Why nothing is sent twice: a batch is given out once, under a lock per
+campaign; a batch whose request died comes back after 60 seconds with the
+same key and the same rows, rendered from the same copy, so Resend answers
+the first ids without sending; marking moves only rows still in that batch.
+A failure that may pass (429, 5xx, a timeout) gives the batch back
+(`email_campaign_release`) and the page waits 5 seconds; after 5 tries the
+rows fail. When Resend refuses a batch as it is (one bad address), each
+email goes alone with a key of its own, so the bad one fails alone. With
+the page closed the send waits; opening Send carries on any campaign still
+sending. Every email gets its own unsubscribe link and the
+List-Unsubscribe and List-Unsubscribe-Post headers.
+
+### 11.7 Unsubscribe and opens
+
+`GET /api/email/unsubscribe?t=<token>` records the unsubscribe and shows a
+small page; `POST` is the one click a mail app sends (RFC 8058). The token
+is the address and the campaign, signed with a key made from SECURITY_SALT
+for this use (`unsubscribe.ts`); it never expires. An unsubscribed address
+gets no campaign mail again; sign in codes and other account email still
+go. A hard bounce (Resend's Permanent) or a spam report on a campaign
+email suppresses the address too.
+
+The Resend webhook (`/api/email/resend`, signature checked as before)
+records every event's time on the `email_log` row and the campaign
+recipient row, counts opens and clicks, and moves the status forward
+(`email_log_event`): sent, delayed, delivered, opened, clicked, then
+bounced, spam or failed. Opens and clicks need Resend's open and click
+tracking on for the domain and the two events added to the webhook
+(docs/launch.md 3).
+
+### 11.8 For the assistant
+
+The tools are in `src/lib/admin/assistant/email-tools.ts`. Reads: the
+templates, one template whole (HTML capped, addresses hidden), an
+audience's count. Changes, each a card: save a template (the card says
+what the sanitizer will take out), send a check copy to an address the
+admin gave, and send a campaign (template, subject, audience, count, who
+is left out, sender, postal address; SEND typed past 50). Allow runs
+`saveTemplate`, `sendSavedTemplateCheck` or `startCampaign` from
+`src/app/(app)/admin/email/campaign-actions.ts`, with the admin's session.
+A campaign started from a card sends once the Send tab is open.
+
+### 11.9 Files
+
+| File | Holds |
+|---|---|
+| `src/admin/email/*` | The page: tabs, Outbound, Templates and the editor, the preview, the image bank, the prompt box, Send and the progress. |
+| `src/lib/email/campaign/*` | Sanitizer, variables and rendering, plain text, audiences, the chunked sender, unsubscribe tokens and page, images, starters, the prompt, and the server side (`server.ts`, `outbound-load.ts`, `studio.ts`). |
+| `src/app/(app)/admin/email/campaign-actions.ts` | The server actions. |
+| `src/app/api/admin/email/{outbound,templates,campaigns,audience,studio}` | The data routes, each behind `adminRoute`. |
+| `src/app/api/email/unsubscribe/route.ts` | The unsubscribe link. |
+| `supabase/migrations/20261211000000_admin_round.sql`, section A | The tables and functions. |
+

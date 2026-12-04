@@ -493,3 +493,48 @@ Where the code differs from the spec:
    12 months and says so.
 9. **"Export all" is the terminal's `export`**, so the shell's foot, which
    the spotlight work also changes, keeps its three buttons.
+
+## 2026-12-04: email campaigns from the admin Email page
+
+1. **The Email page grew tabs instead of a new section.** Outbound,
+   Templates, Send and Setup sit under Trust, Email, so the sidebar keeps
+   its groups. The old Messages list is Outbound now, with campaigns,
+   opens, clicks and the time of each event.
+2. **One SQL section, A, in the round's one file**,
+   `20261211000000_admin_round.sql`. It widens `email_log`'s kind and status
+   checks and adds columns there, so Outbound is one table for codes and
+   campaigns, and adds four server only tables. It replaces no existing
+   function: opens and clicks are ordered by a new `email_event_rank`, and
+   `email_log_status` stays for a site that has not run the file.
+3. **Send now only, no scheduling.** pg_cron is optional and Vercel's Hobby
+   crons run once a day, so neither is a reliable runner. The admin's open
+   Send tab drives the chunks. A closed tab leaves the campaign waiting,
+   and opening Send carries it on.
+4. **Batches of 100 through Resend's batch endpoint, three per request,
+   600 ms apart**, under Resend's default 2 requests a second, stopping
+   after about 7 seconds so a request stays inside Vercel's time. The
+   Idempotency-Key is per batch, not per address: the batch endpoint takes
+   one key per call. Retries resend the identical batch (same rows, same
+   copy, the site wide values filled when the send starts), so the key
+   holds. A batch Resend refuses as it is goes one email at a time with a
+   key per address.
+5. **Unsubscribe on GET.** The link records the unsubscribe when opened,
+   as asked, and the one click POST does the same. A mail scanner that opens
+   links can unsubscribe someone; asking for a second click would break
+   one click unsubscribe.
+6. **Suppressions are campaign only.** A hard bounce (Resend's Permanent)
+   or a spam report on a campaign email stops campaign mail to the address;
+   sign in codes always go. A soft bounce suppresses nothing.
+7. **The postal address is a setting** (`site_settings`
+   `email.postal_address`), not an env value, so the owner can change it
+   without a deploy. Send warns while it is empty and does not block.
+8. **No image uploads yet.** A public storage bucket for uploads would need
+   its own bucket policy, a type check on the bytes (not the name), a size
+   cap and a change to the admin pages' image policy to show them. The nine
+   bank images cover the first campaigns; uploads can come with that work.
+9. **CodeMirror 6, loaded only on the Templates tab** through
+   `next/dynamic`: the state, view, commands, language, HTML and highlight
+   packages, no basic setup bundle.
+10. **The assistant's campaign card asks for SEND** past 50 addresses, as the
+    Send tab does, reusing the typed confirm of the delete card. Allow
+    starts the campaign; the Send tab sends it.
