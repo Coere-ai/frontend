@@ -77,12 +77,14 @@ export function ChartCard({
   csv,
   extra,
   empty,
+  children,
   id,
   def,
-  children,
 }: {
   title: string;
+  /** The anchor, when the title's first words change with the range (src/admin/metrics/anchor.ts). */
   id?: string;
+  /** A definition in place of the registry's. */
   def?: string;
   table?: TableView;
   summary?: ReactNode;
@@ -192,7 +194,7 @@ export function SeriesChart({
     rows: series.map((p, i) => [labels[i], ...lines.map((l) => (l.format ?? compactOrWhole)(l.value(p)))]),
   };
   return (
-    <ChartCard title={title} table={table} summary={summary} csv={csv} extra={extra} empty={any ? null : empty} id={id} def={def}>
+    <ChartCard title={title} id={id} def={def} table={table} summary={summary} csv={csv} extra={extra} empty={any ? null : empty}>
       <MultiLineChart labels={labels} ticks={ticks} series={drawn} type={type} switchable={false} height={height} legend curve="linear" />
     </ChartCard>
   );

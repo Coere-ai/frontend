@@ -8,7 +8,6 @@ import { whole } from "@/lib/dashboard/format";
 import { Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
-import { definitionOf as def } from "../metrics/definitions";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
@@ -41,7 +40,7 @@ export function LimitsPanel() {
             <EveryPlanCard data={data} reload={reload} />
             <OverridesCard data={data} reload={reload} />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div id="section-plan-limits" className="admin-anchor grid gap-4 lg:grid-cols-3">
             {data.plans.map((plan) => (
               <PlanLimitsCard key={plan.id} plan={plan} reload={reload} />
             ))}
@@ -61,7 +60,7 @@ function CeilingCard({ data, reload }: { data: LimitsPayload; reload: () => void
   const { run, pending, message } = useAction(reload);
   const { ceiling } = data;
   return (
-    <Card title="Monthly ceiling for every account" id="ceiling" def={`${def("limits.ceiling")} ${def("limits.reached")}`}>
+    <Card title="Monthly ceiling for every account">
       <form key={ceiling.micros} action={(fd) => run(() => setSpendCeiling(fd))} className="flex flex-wrap items-end gap-2">
         <div className="min-w-[160px] flex-1 sm:max-w-[320px]">
           <Label htmlFor="ceiling">$ a month, for every account</Label>
@@ -91,7 +90,7 @@ function EveryPlanCard({ data, reload }: { data: LimitsPayload; reload: () => vo
   const values = [...new Set(data.plans.map((p) => p.dailyLimitMicros))];
   const shared = values.length === 1 ? (values[0] ?? null) : null;
   return (
-    <Card title="Daily limit for everyone" id="daily" def={def("limits.daily")}>
+    <Card title="Daily limit for everyone">
       <form key={String(shared)} action={(fd) => run(() => setDailyForAllPlans(fd))} className="flex items-end gap-2">
         <div className="flex-1">
           <Label htmlFor="daily-all">Every plan, $ a day, blank for off</Label>
@@ -123,7 +122,7 @@ function OverridesCard({ data, reload }: { data: LimitsPayload; reload: () => vo
     if (window.confirm(`Clear the ${what} on ${n} ${n === 1 ? "account" : "accounts"}? Each then follows its plan's ${what}.`)) run(() => clearOverrides(kind, true));
   };
   return (
-    <Card title="Accounts with their own limits" id="overrides" def={def("limits.overrides")}>
+    <Card title="Accounts with their own limits">
       <Table
         head={["Limit", "Accounts", ""]}
         empty="No limits."

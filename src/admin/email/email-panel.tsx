@@ -10,7 +10,6 @@ import { MultiLineChart } from "@/stats/charts/multi-line-chart";
 import { Kpi, Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
-import { definitionOf as def } from "../metrics/definitions";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
@@ -113,9 +112,9 @@ export function EmailPanel() {
 
           <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Kpi label="Emails" value={whole(data.totals.all)} />
-            <Kpi label="Delivered" def={def("email.delivered")} value={whole(data.totals.delivered)} />
+            <Kpi label="Delivered" value={whole(data.totals.delivered)} />
             <Kpi label="On the way" value={whole(data.totals.onTheWay)} />
-            <Kpi label="Bounced" def={def("email.bounced")} value={whole(data.totals.bounced)} />
+            <Kpi label="Bounced" value={whole(data.totals.bounced)} />
             <Kpi label="Not sent" value={whole(data.totals.failed)} />
             <Kpi label="Delivered share" value={share === null ? "None yet" : `${share}%`} />
           </section>

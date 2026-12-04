@@ -10,7 +10,6 @@ import { ago, bytes, compact, day, dollars, whole } from "@/lib/dashboard/format
 import { headCellClass, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
-import { definitionOf as def } from "../metrics/definitions";
 import { fieldClass, fieldStyle } from "../controls";
 import { DayChart } from "../day-chart";
 import { useAdminData } from "../use-admin-data";
@@ -100,10 +99,10 @@ export function UsersPanel() {
       {data ? (
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label="Accounts" def={def("users.accounts")} value={whole(data.counts.accounts)} />
-            <Kpi label="Suspended" def={def("users.suspended")} value={whole(data.counts.suspended)} />
-            <Kpi label="Live devices" def={def("users.live-devices")} value={whole(data.counts.liveDevices)} />
-            <Kpi label="Cost this month" def={def("users.cost-this-month")} value={dollars(data.counts.monthCostMicros)} />
+            <Kpi label="Accounts" value={whole(data.counts.accounts)} />
+            <Kpi label="Suspended" value={whole(data.counts.suspended)} />
+            <Kpi label="Live devices" value={whole(data.counts.liveDevices)} />
+            <Kpi label="Cost this month" value={dollars(data.counts.monthCostMicros)} />
           </section>
           {/* The chart's own switches are wider than a phone; they scroll inside this box, not the page. */}
           <div className="overflow-x-auto">

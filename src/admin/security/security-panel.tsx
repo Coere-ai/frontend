@@ -18,10 +18,9 @@ import {
 import type { SecurityPayload } from "@/lib/admin/types";
 import { ago, whole } from "@/lib/dashboard/format";
 import { MultiLineChart } from "@/stats/charts/multi-line-chart";
-import { Kpi, MetricLabel, Section, Segmented, Table } from "@/stats/panel/ui";
+import { Kpi, Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
-import { definitionOf as def } from "../metrics/definitions";
 import {
   Button,
   Card,
@@ -274,8 +273,7 @@ export function SecurityPanel() {
                       </Button>
                     </form>
                     <p className={`mt-2 ${muted}`}>
-                      <MetricLabel label="Live within 30 seconds" def={def("security.block")} />
-                      {data.you ? `. You are ${data.you}.` : "."}
+                      Live within 30 seconds.{data.you ? ` You are ${data.you}.` : ""}
                     </p>
                   </Card>
                 </div>
@@ -417,7 +415,7 @@ export function SecurityPanel() {
                 </div>
               </Section>
 
-              <Section title="Lifts" id="lifts" def={def("security.lifts")}>
+              <Section title="Lifts">
                 <div className="space-y-4">
                   <div className="whitespace-nowrap">
                     <Table
@@ -559,10 +557,7 @@ export function SecurityPanel() {
             />
           </Section>
           <p className={muted}>
-            <MetricLabel
-              label={data.rlsOff.length ? "Row Level Security is off on the tables named above" : "Row Level Security is on for every table"}
-              def={def("security.addresses")}
-            />
+            {data.rlsOff.length ? "Row Level Security is off on the tables named above." : "Row Level Security is on for every table."}
           </p>
         </>
       ) : null}

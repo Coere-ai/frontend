@@ -7,10 +7,8 @@ import { fieldName, LIMIT_KINDS, type LimitKind } from "@/lib/admin/limit-input"
 import type { PlanRow, UserDetailPayload } from "@/lib/admin/types";
 import { dollars } from "@/lib/dashboard/format";
 
-import { MetricLabel } from "@/stats/panel/ui";
-
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
-import { definitionOf as def } from "../metrics/definitions";
+import { definitionOf } from "../metrics/registry";
 import { useAction } from "../use-action";
 
 import { DeleteAccountCard } from "./delete-account";
@@ -88,7 +86,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
             {suspended ? "Suspended: every request from this account is refused." : `Active, with ${user.devices} live ${user.devices === 1 ? "device" : "devices"}.`}
           </p>
         </Card>
-        <Card title="Set a new password">
+        <Card title="Set a new password" def={definitionOf("users.set-a-new-password")}>
           <form
             action={(fd) => {
               if (window.confirm(`Set a new password for ${user.username ?? "this account"}? Their old one stops working.`)) run(() => setPassword(user.id, fd));
@@ -103,9 +101,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
               Set password
             </Button>
           </form>
-          <p className="mt-3 text-[12px] text-[color:var(--color-muted)]">
-            <MetricLabel label="Nothing is emailed" def={def("users.set-password")} />
-          </p>
+          <p className="mt-3 text-[12px] text-[color:var(--color-muted)]">Nothing is emailed.</p>
         </Card>
         <Card title="Set the username">
           <form
@@ -126,7 +122,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
         </Card>
       </div>
 
-      <Card title="Dollar limits">
+      <Card title="Dollar limits" def={definitionOf("users.dollar-limits")}>
         <form action={(fd) => run(() => setLimits(user.id, fd))} className="space-y-3">
           <div className="grid grid-cols-2 gap-2">
             {LIMIT_KINDS.map((kind) => {
@@ -148,7 +144,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
             })}
           </div>
           <p className="text-[12px] text-[color:var(--color-muted)]">
-            <MetricLabel label={`Spent ${dollars(user.monthCostMicros)} this month, ${dollars(user.lifetimeCostMicros)} in all`} def={def("users.limits")} />
+            Spent {dollars(user.monthCostMicros)} this month, {dollars(user.lifetimeCostMicros)} in all.
           </p>
           <Button strong disabled={pending}>
             Save limits

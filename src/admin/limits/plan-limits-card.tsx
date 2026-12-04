@@ -8,7 +8,7 @@ import { dollarField } from "@/lib/admin/money";
 import type { PlanRow } from "@/lib/admin/types";
 
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
-import { definitionOf as def } from "../metrics/definitions";
+import { definitionOf } from "../metrics/registry";
 import { useAction } from "../use-action";
 
 const FIELD_LABELS: Record<LimitKind, string> = { daily: "Daily, $", first_build: "First build, $", monthly: "Monthly, $", lifetime: "Lifetime, $" };
@@ -41,7 +41,7 @@ export function PlanLimitsCard({ plan, reload }: { plan: PlanRow; reload: () => 
     });
 
   return (
-    <Card title={`${plan.name} plan`} def={`${def("limits.how")} ${def("limits.plan")}`}>
+    <Card title={`${plan.name} plan`} def={definitionOf("limits.section-plan-limits")}>
       <form key={key} action={save} onChange={() => setDirty(true)} className="space-y-3">
         <div className="grid grid-cols-2 gap-2">
           {LIMIT_KINDS.map((kind) => (

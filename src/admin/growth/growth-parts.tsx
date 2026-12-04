@@ -10,27 +10,21 @@ import { TIMING_EDGES_MS } from "@/lib/growth/savings";
 import { EmptyCard, Framed, MetricLabel, Section, Segmented, Table } from "@/stats/panel/ui";
 
 import { MetricControl } from "../activity/activity-controls";
-import { definitionOf as def } from "../metrics/definitions";
+import { slug } from "../metrics/anchor";
+import { useDefinition } from "../metrics/metric-label";
 import { Note } from "./chart-card";
-
-/** Each funnel step's definition, by the reader's step name. */
-const FUNNEL_DEF: Record<string, string> = {
-  site_visitors: "growth.funnel-visitors",
-  installs: "growth.funnel-installs",
-  extension_connected: "growth.funnel-connected",
-  first_memory: "growth.funnel-first-memory",
-  active_day_7: "growth.funnel-day-7",
-};
 
 /** One funnel bar: its name, count, share of the step before, and a thin bar against the group's largest. */
 function FunnelRow({ step, max, share }: { step: FunnelStep; max: number; share: boolean }) {
+  const anchor = `funnel-${slug(step.name)}`;
+  const definition = useDefinition(anchor);
   const width = max > 0 ? Math.max(step.value > 0 ? 1 : 0, Math.round((step.value / max) * 100)) : 0;
   return (
-    <li>
+    <li id={`funnel-${slug(step.name)}`} className="admin-anchor">
       <div className="flex items-baseline gap-3">
         <span className="w-5 shrink-0 font-mono text-[12px] text-[color:var(--color-muted-soft)]">{step.step}</span>
         <span className="min-w-0 flex-1 text-[13px] text-[color:var(--color-ink)]">
-          <MetricLabel label={step.label} def={FUNNEL_DEF[step.name] ? def(FUNNEL_DEF[step.name]!) : undefined} />
+          <MetricLabel label={step.label} def={definition} />
         </span>
         <span className="font-mono text-[12px] tabular-nums text-[color:var(--color-muted-soft)]">
           {!share || step.shareOfPrevious === null ? "" : `${pct(step.shareOfPrevious)} of step ${step.step - 1}`}
@@ -56,14 +50,14 @@ export function Funnel({ steps }: { steps: FunnelStep[] }) {
   const peopleMax = Math.max(0, ...people.map((s) => s.value));
   if (!steps.length || steps.every((s) => s.value === 0)) {
     return (
-      <Section title="Funnel" id="funnel">
+      <Section title="Funnel">
         <EmptyCard>Not yet.</EmptyCard>
       </Section>
     );
   }
   const installs = own.find((s) => s.name === "installs");
   return (
-    <Section title="Funnel" id="funnel" def={def("growth.funnel")}>
+    <Section title="Funnel">
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[2fr_3fr]">
         <div className="rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
           <h4 className="mb-4 text-[12px] text-[color:var(--color-muted)]">Counted on their own</h4>
@@ -143,7 +137,7 @@ export function Timings({ rows: all }: { rows: TimingRow[] }) {
   const picked = rows.find((r) => r.kind === shown) ?? null;
   if (!rows.length || rows.every((r) => r.runs === 0)) {
     return (
-      <Section title="Timings" id="timings">
+      <Section title="Timings">
         <EmptyCard>Not yet.</EmptyCard>
       </Section>
     );
@@ -151,8 +145,6 @@ export function Timings({ rows: all }: { rows: TimingRow[] }) {
   return (
     <Section
       title="Timings"
-      id="timings"
-      def={def("growth.timings")}
       control={
         <MetricControl
           label="Show the buckets of one timing"
@@ -198,8 +190,6 @@ export function ByAiSite({ rows }: { rows: AiBreakdownRow[] }) {
   return (
     <Section
       title="By AI site"
-      id="by-ai-site"
-      def={def("growth.by-ai-site")}
       control={
         rows.length ? (
           <div role="group" aria-label="Sort the AI sites by">

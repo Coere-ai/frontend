@@ -1,6 +1,6 @@
 "use client";
 
-import { MetricLabel } from "@/stats/panel/ui";
+import { anchorId } from "./metrics/anchor";
 
 /**
  * A headline number that also picks what the chart below it draws. Pressed
@@ -8,10 +8,11 @@ import { MetricLabel } from "@/stats/panel/ui";
  * in the brand blue. A tile with no daily line passes no `onPick` and is
  * drawn as a plain tile.
  */
-export function KpiButton({ label, value, on, onPick, def }: { label: string; value: string; on?: boolean; onPick?: () => void; def?: string }) {
+export function KpiButton({ label, value, on, onPick }: { label: string; value: string; on?: boolean; onPick?: () => void }) {
+  const id = anchorId("tile", label);
   const body = (
     <>
-      <span className="block text-[13px] text-[color:var(--color-muted)]">{onPick ? label : <MetricLabel label={label} def={def} />}</span>
+      <span className="block text-[13px] text-[color:var(--color-muted)]">{label}</span>
       <span className="mt-3 block text-[28px] leading-none font-medium tabular-nums text-[color:var(--color-ink)]">{value}</span>
     </>
   );
@@ -19,9 +20,9 @@ export function KpiButton({ label, value, on, onPick, def }: { label: string; va
     borderColor: on ? "var(--color-chart)" : "var(--color-border)",
     background: on ? "var(--color-raised)" : "var(--color-surface)",
   };
-  if (!onPick) return <div className="rounded-2xl border p-5" style={style}>{body}</div>;
+  if (!onPick) return <div id={id} className="admin-anchor rounded-2xl border p-5" style={style}>{body}</div>;
   return (
-    <button type="button" aria-pressed={on} onClick={onPick} className="rounded-2xl border p-5 text-left transition-colors hover:bg-[color:var(--color-canvas-soft)]" style={style}>
+    <button id={id} type="button" aria-pressed={on} onClick={onPick} className="admin-anchor rounded-2xl border p-5 text-left transition-colors hover:bg-[color:var(--color-canvas-soft)]" style={style}>
       {body}
     </button>
   );

@@ -3,7 +3,8 @@
 // a quiet outlined one for the rest. Shared by every admin page so each form
 // reads the same. Colours come only from the panel's tokens.
 
-import { MetricLabel } from "@/stats/panel/ui";
+import { anchorId } from "./metrics/anchor";
+import { MetricLabel, useDefinition } from "./metrics/metric-label";
 
 /** A text field or a select. */
 export const fieldClass =
@@ -48,12 +49,14 @@ export function Status({ text }: { text: string | null }) {
   );
 }
 
-/** A framed block for one group of settings or actions. `def` is how it works, shown on the title (src/admin/metrics/definitions.ts). */
-export function Card({ title, children, def, id }: { title: string; children: React.ReactNode; def?: string; id?: string }) {
+/** A framed block for one group of settings or actions. Its title shows how it works, from the registry, unless `def` gives it. */
+export function Card({ title, children, id, def }: { title: string; children: React.ReactNode; id?: string; def?: string }) {
+  const anchor = id ?? anchorId("section", title);
+  const found = useDefinition(anchor);
   return (
-    <section id={id} className="scroll-mt-20 rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <section id={anchor} className="admin-anchor rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <h3 className="mb-4 text-[15px] font-medium text-[color:var(--color-ink)]">
-        <MetricLabel label={title} def={def} />
+        <MetricLabel label={title} def={def ?? found} />
       </h3>
       {children}
     </section>

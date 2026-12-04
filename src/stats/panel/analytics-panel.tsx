@@ -14,8 +14,6 @@ import { PagePicker } from "./page-picker";
 import { ReadingSection } from "./reading-section";
 import { ScopeBar } from "./scope-bar";
 import { TrafficSection } from "./traffic-section";
-import { definitionOf as def } from "@/admin/metrics/definitions";
-
 import { Kpi, Segmented } from "./ui";
 import { usePageScope } from "./use-page-scope";
 import { POLL_MS, useSiteAnalytics } from "./use-site-analytics";
@@ -102,14 +100,14 @@ function Headline({ data }: { data: SiteAnalytics }) {
   const { totals, last24h } = data;
   return (
     <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-      <Kpi label="Total views" def={def("analytics.total-views")} value={data.lifetimeViews.toLocaleString()} />
+      <Kpi label="Total views" value={data.lifetimeViews.toLocaleString()} />
       <Kpi label="Views, last 24h" value={last24h.views.toLocaleString()} />
-      <Kpi label="Unique visitors" def={def("analytics.unique-visitors")} value={totals.uniqueVisitors.toLocaleString()} />
-      <Kpi label="Average time" def={def("analytics.average-time")} value={formatDuration(totals.avgSeconds)} />
+      <Kpi label="Unique visitors" value={totals.uniqueVisitors.toLocaleString()} />
+      <Kpi label="Average time" value={formatDuration(totals.avgSeconds)} />
       {data.scope ? (
-        <Kpi label="Scroll depth" def={def("analytics.scroll-depth")} value={`${totals.avgScroll}%`} />
+        <Kpi label="Scroll depth" value={`${totals.avgScroll}%`} />
       ) : (
-        <Kpi label="Conversion rate" def={def("analytics.conversion-rate")} value={pct(totals.conversionRate)} />
+        <Kpi label="Conversion rate" value={pct(totals.conversionRate)} />
       )}
     </section>
   );

@@ -14,7 +14,6 @@ import { avg, PeakGrid, type PeakMetric } from "../activity/peak-grid";
 import { TrendChart, type TrendMetric } from "../activity/trend-chart";
 import { YearGraph, type DayMetric } from "../activity/year-graph";
 import { AdminPanel } from "../admin-panel";
-import { definitionOf as def } from "../metrics/definitions";
 import { DayChart } from "../day-chart";
 import { KpiButton } from "../kpi-button";
 import { useAdminData } from "../use-admin-data";
@@ -44,32 +43,32 @@ const TREND_METRICS: TrendMetric[] = [
 ];
 
 /** A headline number with its change on the range before, the change tinted by direction. */
-function ChangeTile({ label, now, before, range, money, id }: { label: string; now: number; before: number; range: string; money?: boolean; id: string }) {
+function ChangeTile({ label, now, before, range, money }: { label: string; now: number; before: number; range: string; money?: boolean }) {
   const c = changeParts(now, before, range);
-  return <Kpi label={label} def={def(id)} value={money ? dollars(now) : compact(now)} change={c.change} against={c.against} tone={money ? "flat" : c.tone} />;
+  return <Kpi label={label} value={money ? dollars(now) : compact(now)} change={c.change} against={c.against} tone={money ? "flat" : c.tone} />;
 }
 
-const RANGED: Array<{ key: keyof ActivityTotals; label: string; money?: boolean; id: string }> = [
-  { key: "signUps", label: "Confirmed sign ups", id: "statistics.sign-ups" },
-  { key: "chatsSaved", label: "Chats saved", id: "statistics.chats-saved" },
-  { key: "memorySent", label: "Memory sent", id: "statistics.memory-sent" },
-  { key: "tokensSent", label: "Tokens moved", id: "statistics.tokens-moved" },
-  { key: "aiTokens", label: "AI tokens", id: "statistics.ai-tokens" },
-  { key: "aiCostMicros", label: "AI spend", money: true, id: "statistics.ai-spend" },
+const RANGED: Array<{ key: keyof ActivityTotals; label: string; money?: boolean }> = [
+  { key: "signUps", label: "Confirmed sign ups" },
+  { key: "chatsSaved", label: "Chats saved" },
+  { key: "memorySent", label: "Memory sent" },
+  { key: "tokensSent", label: "Tokens moved" },
+  { key: "aiTokens", label: "AI tokens" },
+  { key: "aiCostMicros", label: "AI spend", money: true },
 ];
 
 function ActivityTiles({ a }: { a: ActivityPayload }) {
   const range = RANGE_LABEL[a.range.key];
   const t = a.totals;
   return (
-    <section id="totals" aria-label="Totals" className="scroll-mt-20">
+    <section aria-label="Totals">
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        <Kpi label="Accounts" def={def("statistics.accounts")} value={compact(t.accounts)} line={`${compact(t.sharing)} sharing`} />
-        <Kpi label="Active today" def={def("statistics.active-today")} value={compact(t.activeToday)} />
-        <Kpi label="Active in 7 days" def={def("statistics.active-7d")} value={compact(t.active7d)} />
-        <Kpi label="Active in 30 days" def={def("statistics.active-30d")} value={compact(t.active30d)} />
+        <Kpi label="Accounts" value={compact(t.accounts)} line={`${compact(t.sharing)} sharing`} />
+        <Kpi label="Active today" value={compact(t.activeToday)} />
+        <Kpi label="Active in 7 days" value={compact(t.active7d)} />
+        <Kpi label="Active in 30 days" value={compact(t.active30d)} />
         {RANGED.map((r) => (
-          <ChangeTile key={r.key} id={r.id} label={r.label} now={t[r.key]} before={a.before[r.key]} range={range} money={r.money} />
+          <ChangeTile key={r.key} label={r.label} now={t[r.key]} before={a.before[r.key]} range={range} money={r.money} />
         ))}
       </div>
     </section>
@@ -116,7 +115,7 @@ function Downloads({ range, tz }: { range: RangeKey; tz: string }) {
   const link = "rounded-lg border px-3 py-1.5 text-[13px] transition-colors hover:bg-[color:var(--color-raised)]";
   const style = { borderColor: "var(--color-border)", background: "var(--color-canvas-soft)", color: "var(--color-ink)" };
   return (
-    <Section title="Download CSV" id="downloads" def={def("statistics.downloads")}>
+    <Section title="Download CSV">
       <div className="flex flex-wrap gap-2">
         <a className={link} style={style} href={`/api/admin/activity/csv?table=days&${q}`} download>
           Days
@@ -172,12 +171,8 @@ export function StatisticsPanel() {
           {a.ready ? (
             <>
               <ActivityTiles a={a} />
-              <div id="year" className="scroll-mt-20">
-                <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} />
-              </div>
-              <div id="peak" className="scroll-mt-20">
-                <PeakGrid title="Peak times" cells={a.peak} metrics={PEAK_METRICS} zone={a.tz} average />
-              </div>
+              <YearGraph title="The last year" days={a.year} today={a.range.to} metrics={YEAR_METRICS} />
+              <PeakGrid title="Peak times" cells={a.peak} metrics={PEAK_METRICS} zone={a.tz} average />
               <AiBreakdown title="What moved where" rows={a.breakdown} rangeLabel={RANGE_LABEL[a.range.key]} />
               <TrendChart title="Trends by day" year={a.year} from={a.range.from} metrics={TREND_METRICS} />
               <Downloads range={a.range.key} tz={a.tz} />
@@ -198,16 +193,16 @@ function Holdings({ s }: { s: StatisticsPayload }) {
   const level = (n: number | null) => (n === null ? "After the migration" : compact(n));
   return (
     <>
-      <Section title="What the product holds" id="holdings">
+      <Section title="What the product holds">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5">
           <Kpi label="Organizations" value={compact(t.organizations)} />
-          <Kpi label="Memories" def={def("statistics.memories")} value={level(t.memories)} />
-          <Kpi label="Chats in memory" def={def("statistics.chats-in-memory")} value={level(t.chats)} />
-          <Kpi label="Storage" def={def("statistics.storage")} value={bytes(t.storageBytes)} />
-          <Kpi label="Tokens saved" def={def("statistics.tokens-saved")} value={compact(t.tokensSaved)} />
-          <Kpi label="Context imports" def={def("statistics.context-imports")} value={compact(t.contextImports)} />
-          <Kpi label="Transfers" def={def("statistics.transfers")} value={compact(t.transfers)} />
-          <Kpi label="Extractions" def={def("statistics.extractions")} value={compact(t.extractions)} />
+          <Kpi label="Memories" value={level(t.memories)} />
+          <Kpi label="Chats in memory" value={level(t.chats)} />
+          <Kpi label="Storage" value={bytes(t.storageBytes)} />
+          <Kpi label="Tokens saved" value={compact(t.tokensSaved)} />
+          <Kpi label="Context imports" value={compact(t.contextImports)} />
+          <Kpi label="Transfers" value={compact(t.transfers)} />
+          <Kpi label="Extractions" value={compact(t.extractions)} />
           <Kpi label="Cori chats" value={compact(t.coriChats)} />
           <Kpi label="Actions" value={compact(t.actionRuns)} />
         </div>

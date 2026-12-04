@@ -23,7 +23,7 @@ import { Kpi, MetricLabel, Section } from "@/stats/panel/ui";
 
 import { MetricControl } from "../activity/activity-controls";
 import { AdminPanel } from "../admin-panel";
-import { definitionOf as def } from "../metrics/definitions";
+import { definitionOf } from "../metrics/registry";
 import { SERIES_COLORS } from "../day-chart";
 import { RankedBars } from "../spending/ranked-bars";
 import { useAdminData } from "../use-admin-data";
@@ -39,35 +39,31 @@ function Headline({ d }: { d: GrowthPayload }) {
   const s = d.summary;
   const thisMonth = monthName(s.thisMonth.month);
   return (
-    <section id="users" aria-label="Users and growth" className={`${TILES} scroll-mt-20`}>
-      <Kpi label="Users" def={def("growth.users")} value={whole(s.usersTotal)} line={`${whole(s.usersAtStart)} at the start`} />
-      <Kpi label="New users" def={def("growth.new-users")} value={whole(s.newUsers)} />
-      <Kpi label="New users, week over week" def={def("growth.wow")} value={signedPct(s.week.growth, "No change yet")} line={`${whole(s.week.newUsers)} vs ${whole(s.week.previous)}`} />
+    <section aria-label="Users and growth" className={TILES}>
+      <Kpi label="Users" value={whole(s.usersTotal)} line={`${whole(s.usersAtStart)} at the start`} />
+      <Kpi label="New users" value={whole(s.newUsers)} />
+      <Kpi id="tile-new-users-week-over-week" label="New users, week over week" value={signedPct(s.week.growth, "No change yet")} line={`${whole(s.week.newUsers)} vs ${whole(s.week.previous)}`} />
       <Kpi
         label="User base, week over week"
-        def={def("growth.base-wow")}
         value={signedPct(s.week.baseGrowth, "No change yet")}
         line={s.week.baseGrowth === null ? undefined : `${whole(s.week.usersWeekAgo)} a week ago`}
       />
       <Kpi
         label="Month over month"
-        def={def("growth.mom")}
         value={signedPct(s.lastMonth.growth, "No change yet")}
         line={s.thisMonth.growth === null ? undefined : `${thisMonth} so far ${signedPct(s.thisMonth.growth, "")}`}
       />
       <Kpi
         label="Compound monthly growth"
-        def={def("growth.compound")}
         value={signedPct(s.compound.rate, "Not yet")}
         line={s.compound.rate === null ? "Needs two full months" : `${whole(s.compound.start ?? 0)} to ${whole(s.compound.end ?? 0)} users`}
       />
       <Kpi
         label="Activation rate"
-        def={def("growth.activation")}
         value={pct(s.activation.rate, "None yet")}
         line={s.activation.eligible ? `${whole(s.activation.activated)} of ${whole(s.activation.eligible)} accounts` : undefined}
       />
-      <Kpi label="Deleted accounts" def={def("growth.deleted")} value={whole(sumOf(d.series, (p) => p.deleted))} />
+      <Kpi label="Deleted accounts" value={whole(sumOf(d.series, (p) => p.deleted))} />
     </section>
   );
 }
@@ -90,10 +86,9 @@ function Sources({ d, csv }: { d: GrowthPayload; csv: (t: string) => string }) {
     { id: "organic", label: "Organic", color: SERIES_COLORS[2]!, values: d.series.map((p) => p.signupsOrganic) },
   ];
   return (
-    <div id="sources" className="grid scroll-mt-20 grid-cols-1 gap-8 lg:grid-cols-[3fr_2fr]">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[3fr_2fr]">
       <ChartCard
         title="Sign ups by source"
-        def={def("growth.sources")}
         csv={csv("series")}
         empty={total ? null : "No sign ups in this range."}
         table={{ head: ["Bucket", "Invite", "Referral", "Organic"], rows: d.series.map((p, i) => [labels[i], whole(p.signupsInvite), whole(p.signupsReferral), whole(p.signupsOrganic)]) }}
@@ -101,7 +96,7 @@ function Sources({ d, csv }: { d: GrowthPayload; csv: (t: string) => string }) {
       >
         <StackedBars labels={labels} ticks={ticks} up={up} />
       </ChartCard>
-      <Section title="Sign ups by utm source" def={def("growth.utm")}>
+      <Section title="Sign ups by utm source">
         <RankedBars rows={utm} format={whole} empty="No sign ups in this range." />
       </Section>
     </div>
@@ -113,16 +108,16 @@ function InvitesAndReferrals({ d }: { d: GrowthPayload }) {
   const i = d.summary.invites;
   const r = d.summary.referrals;
   return (
-    <Section title="Invites and referrals" id="invites">
+    <Section title="Invites and referrals">
       <div className={TILES}>
-        <Kpi label="Invites created" def={def("growth.invites-created")} value={whole(i.created)} />
-        <Kpi label="Invites opened" def={def("growth.invites-opened")} value={whole(i.opened)} line={i.openRate === null ? undefined : `${pct(i.openRate)} of created`} />
-        <Kpi label="Invites redeemed" def={def("growth.invites-redeemed")} value={whole(i.redeemed)} line={i.redeemRate === null ? undefined : `${pct(i.redeemRate)} of opened`} />
-        <Kpi label="Referral links shared" def={def("growth.links-shared")} value={whole(r.linksShared)} />
-        <Kpi label="Referral link opens" def={def("growth.link-opens")} value={whole(r.linkOpens)} />
-        <Kpi label="Referral sign ups" def={def("growth.referral-sign-ups")} value={whole(r.signups)} line={r.blocked ? `${whole(r.blocked)} held back` : undefined} />
-        <Kpi label="Qualified" def={def("growth.qualified")} value={whole(r.qualified)} line={`${whole(r.rewards)} ${r.rewards === 1 ? "reward" : "rewards"} paid`} />
-        <Kpi label="Credit paid" def={def("growth.credit-paid")} value={dollars(r.creditPaidMicros)} line={`Viral ${ratioText(r.viral, "not yet")}`} />
+        <Kpi label="Invites created" value={whole(i.created)} />
+        <Kpi label="Invites opened" value={whole(i.opened)} line={i.openRate === null ? undefined : `${pct(i.openRate)} of created`} />
+        <Kpi label="Invites redeemed" value={whole(i.redeemed)} line={i.redeemRate === null ? undefined : `${pct(i.redeemRate)} of opened`} />
+        <Kpi label="Referral links shared" value={whole(r.linksShared)} />
+        <Kpi label="Referral link opens" value={whole(r.linkOpens)} />
+        <Kpi label="Referral sign ups" value={whole(r.signups)} line={r.blocked ? `${whole(r.blocked)} held back` : undefined} />
+        <Kpi label="Qualified" value={whole(r.qualified)} line={`${whole(r.rewards)} ${r.rewards === 1 ? "reward" : "rewards"} paid`} />
+        <Kpi label="Credit paid" value={dollars(r.creditPaidMicros)} line={`Viral ${ratioText(r.viral, "not yet")}`} />
       </div>
     </Section>
   );
@@ -134,16 +129,16 @@ function ActivePeople({ d, csv }: { d: GrowthPayload; csv: (t: string) => string
   const seen = d.summary.seen;
   const sticky = stickiness(d.series);
   return (
-    <Section title="Active people" id="active">
+    <Section title="Active people">
       <div className="space-y-3">
         <div className={TILES}>
-          <Kpi label="DAU" def={def("growth.dau")} value={whole(a.dau)} line={a.day ? day(a.day) : undefined} />
-          <Kpi label="WAU" def={def("growth.wau")} value={whole(a.wau)} />
-          <Kpi label="MAU" def={def("growth.mau")} value={whole(a.mau)} />
-          <Kpi label="DAU/MAU" def={def("growth.dau-mau")} value={pct(a.dauMau, "None yet")} />
+          <Kpi label="DAU" value={whole(a.dau)} line={a.day ? day(a.day) : undefined} />
+          <Kpi label="WAU" value={whole(a.wau)} />
+          <Kpi label="MAU" value={whole(a.mau)} />
+          <Kpi label="DAU/MAU" value={pct(a.dauMau, "None yet")} />
         </div>
         <p className="text-[12px] text-[color:var(--color-muted)]">
-          <MetricLabel label="Seen" def={def("growth.seen")} />: {whole(seen.day)} today, {whole(seen.week)} this week, {whole(seen.month)} this month.
+          <span id="growth-seen" className="admin-anchor"><MetricLabel label="Seen" def={definitionOf("growth.growth-seen")} /></span>: {whole(seen.day)} today, {whole(seen.week)} this week, {whole(seen.month)} this month.
         </p>
       </div>
       <div className="mt-6">
@@ -183,15 +178,16 @@ function Tokens({ d, csv }: { d: GrowthPayload; csv: (t: string) => string }) {
         ? { id: "saved", label: "Tokens saved", value: (p: GrowthPoint) => p.tokensSaved, color: SERIES_COLORS[2] }
         : { id: "time", label: "Time saved, hours", value: (p: GrowthPoint) => Math.round((p.timeSavedSeconds / 3600) * 10) / 10, color: SERIES_COLORS[3] };
   return (
-    <Section title="AI tokens, tokens saved and time saved" id="tokens">
+    <Section title="AI tokens, tokens saved and time saved">
       <div className={TILES}>
-        <Kpi label="AI tokens" def={def("growth.ai-tokens")} value={compact(t.ai)} line={dollars(t.aiCostMicros)} />
-        <Kpi label="Tokens saved" def={def("growth.tokens-saved")} value={compact(t.saved)} line={`Of ${compact(t.original)} original`} />
-        <Kpi label="Time saved" def={def("growth.time-saved")} value={hoursText(t.timeSavedSeconds)} />
+        <Kpi label="AI tokens" value={compact(t.ai)} line={dollars(t.aiCostMicros)} />
+        <Kpi label="Tokens saved" value={compact(t.saved)} line={`Of ${compact(t.original)} original`} />
+        <Kpi label="Time saved" value={hoursText(t.timeSavedSeconds)} />
       </div>
       <div className="mt-6">
         <SeriesChart
           title={`${TOKEN_METRICS.find((m) => m.value === metric)!.label} by ${GRAIN_WORD[d.grain]}`}
+          id="section-tokens-over-time"
           grain={d.grain}
           series={d.series}
           csv={csv("series")}
@@ -213,20 +209,19 @@ function Cost({ d }: { d: GrowthPayload }) {
   const per = costPerAccount(d.series, d.grain);
   const byBucket = new Map(per.map((p) => [p.bucket, p]));
   return (
-    <Section title="Cost per account" id="cost">
+    <Section title="Cost per account">
       <div className={TILES}>
         <Kpi
           label="Cost per seen account"
-          def={def("growth.cost-per-seen")}
           value={c.perSeenMicros === null ? "None yet" : dollars(c.perSeenMicros)}
           line={c.month ? `${monthName(c.month)}, ${whole(c.seen)} seen` : "No full month yet"}
         />
-        <Kpi label="Average first build cost" def={def("growth.first-build-cost")} value={fb.avgMicros === null ? "None yet" : dollars(fb.avgMicros)} line={`${whole(fb.accounts)} first builds`} />
+        <Kpi label="Average first build cost" value={fb.avgMicros === null ? "None yet" : dollars(fb.avgMicros)} line={`${whole(fb.accounts)} first builds`} />
       </div>
       <div className="mt-6">
         <SeriesChart
           title={`AI cost per account, by ${GRAIN_WORD[d.grain]}`}
-          def={def("growth.cost-per-active")}
+          id="section-ai-cost-per-account"
           grain={d.grain}
           series={d.series}
           type="bar"
@@ -292,6 +287,7 @@ export function GrowthPanel() {
                 />
                 <SeriesChart
                   title={`New users by ${GRAIN_WORD[d.grain]}`}
+                  id="section-new-users-by-period"
                   grain={d.grain}
                   series={d.series}
                   csv={csv("series")}
@@ -310,8 +306,6 @@ export function GrowthPanel() {
               <ActivePeople d={d} csv={csv} />
               <SeriesChart
                 title="Usage over time"
-                id="usage"
-                def={def("growth.usage")}
                 grain={d.grain}
                 series={d.series}
                 csv={csv("series")}

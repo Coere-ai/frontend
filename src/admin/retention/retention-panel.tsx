@@ -11,7 +11,6 @@ import { MultiLineChart } from "@/stats/charts/multi-line-chart";
 import { EmptyCard, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
-import { definitionOf as def } from "../metrics/definitions";
 import { SERIES_COLORS } from "../day-chart";
 import { bucketAxis, ChartCard, CsvLink, GrowthRangeControl, MigrationNote, type TableView } from "../growth/chart-card";
 import { StackedBars } from "../growth/stacked-bars";
@@ -22,14 +21,13 @@ import { CohortGrid } from "./cohort-grid";
 const TILES = "grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4";
 
 function DayTile({ n, r }: { n: number; r: DayRetention }) {
-  return <Kpi label={`D${n}`} def={`${def(`retention.d${n}`)} ${def("retention.active")}`} value={pct(r.rate, "Not yet")} line={r.eligible ? `${whole(r.kept)} of ${whole(r.eligible)} accounts` : undefined} />;
+  return <Kpi label={`D${n}`} value={pct(r.rate, "Not yet")} line={r.eligible ? `${whole(r.kept)} of ${whole(r.eligible)} accounts` : undefined} />;
 }
 
 function InstallTile({ n, k }: { n: number; k: InstallKept }) {
   return (
     <Kpi
       label={`Installs kept ${n} ${n === 1 ? "day" : "days"}`}
-      def={def("retention.installs-kept")}
       value={pct(k.rate, "Not yet")}
       line={k.eligible ? `${whole(k.kept)} of ${whole(k.eligible)} installs` : undefined}
     />
@@ -40,13 +38,12 @@ function InstallTile({ n, k }: { n: number; k: InstallKept }) {
 function Headline({ d }: { d: RetentionPayload }) {
   const s = d.summary;
   return (
-    <section id="figures" aria-label="Retention figures" className={`${TILES} scroll-mt-20`}>
+    <section aria-label="Retention figures" className={TILES}>
       <DayTile n={1} r={s.d1} />
       <DayTile n={7} r={s.d7} />
       <DayTile n={30} r={s.d30} />
       <Kpi
         label="Installs that made an account"
-        def={def("retention.install-account")}
         value={pct(s.installs.withAccountRate, "Not yet")}
         line={s.installs.made ? `${whole(s.installs.withAccount)} of ${whole(s.installs.made)} installs` : undefined}
       />
@@ -55,14 +52,13 @@ function Headline({ d }: { d: RetentionPayload }) {
       <InstallTile n={30} k={s.installs.kept30} />
       <Kpi
         label="Median time to first memory"
-        def={def("retention.first-memory")}
         value={waitText(s.firstMemory.medianHours)}
         line={s.firstMemory.accounts ? `${pct(s.firstMemory.share, "none")} built one` : undefined}
       />
-      <Kpi label="Memory backup on" def={def("retention.backup-on")} value={pct(s.backup.syncShare, "Not yet")} line={`${whole(s.backup.syncOn)} of ${whole(s.backup.live)} accounts`} />
-      <Kpi label="With a backup file" def={def("retention.backup-file")} value={pct(s.backup.fileShare, "Not yet")} line={`${whole(s.backup.withFile)} accounts`} />
-      <Kpi label="Average account lifetime" def={def("retention.lifetime")} value={daysText(s.lifetime.meanDays)} line={s.lifetime.goneInactive ? `${whole(s.lifetime.goneInactive)} gone inactive` : undefined} />
-      <Kpi label="Average age of live accounts" def={def("retention.age")} value={daysText(s.lifetime.meanAgeDays)} line={`${whole(s.lifetime.live)} live accounts`} />
+      <Kpi label="Memory backup on" value={pct(s.backup.syncShare, "Not yet")} line={`${whole(s.backup.syncOn)} of ${whole(s.backup.live)} accounts`} />
+      <Kpi label="With a backup file" value={pct(s.backup.fileShare, "Not yet")} line={`${whole(s.backup.withFile)} accounts`} />
+      <Kpi label="Average account lifetime" value={daysText(s.lifetime.meanDays)} line={s.lifetime.goneInactive ? `${whole(s.lifetime.goneInactive)} gone inactive` : undefined} />
+      <Kpi label="Average age of live accounts" value={daysText(s.lifetime.meanAgeDays)} line={`${whole(s.lifetime.live)} live accounts`} />
     </section>
   );
 }
@@ -85,8 +81,6 @@ function JoinsAndLeaves({ weeks, csv }: { weeks: RetentionWeek[]; csv: string })
   return (
     <ChartCard
       title="Joins and leaves by week"
-      id="joins"
-      def={`${def("retention.deleted")} ${def("retention.removed")} ${def("retention.went-inactive")}`}
       table={table}
       csv={csv}
       empty={weeks.length && any ? null : "Not yet."}
@@ -119,12 +113,8 @@ function WeekLines({
   summary,
   empty,
   csv,
-  id,
-  def: definition,
 }: {
   title: string;
-  id?: string;
-  def?: string;
   weeks: RetentionWeek[];
   lines: { id: string; label: string; value: (w: RetentionWeek) => number; text: (n: number) => string }[];
   summary?: React.ReactNode;
@@ -137,8 +127,6 @@ function WeekLines({
   return (
     <ChartCard
       title={title}
-      id={id}
-      def={definition}
       csv={csv}
       empty={weeks.length && any ? null : empty}
       summary={summary}
@@ -155,14 +143,14 @@ function Uninstalls({ d }: { d: RetentionPayload }) {
   const u = d.summary.uninstalls;
   const reasons = d.reasons.map((r) => ({ id: r.reason, label: r.label, value: r.uninstalls, color: r.reason === "none" ? "var(--color-series-other)" : "var(--color-chart)", note: r.withNote ? `${whole(r.withNote)} with a note` : undefined }));
   return (
-    <Section title="Uninstalls" id="uninstalls">
+    <Section title="Uninstalls">
       {u.count === 0 && !d.notes.length ? (
         <EmptyCard>None in this range.</EmptyCard>
       ) : (
         <div className="space-y-8">
           <div className={TILES}>
-            <Kpi label="Uninstall rate" def={def("retention.uninstall-rate")} value={pct(u.rate, "None yet")} line={`${whole(u.count)} of ${whole(u.aliveAtStart)} installs`} />
-            <Kpi label="Gave a reason" def={def("retention.reasons")} value={pct(u.count ? u.withReason / u.count : null, "None yet")} line={`${whole(u.withReason)} of ${whole(u.count)} removals`} />
+            <Kpi label="Uninstall rate" value={pct(u.rate, "None yet")} line={`${whole(u.count)} of ${whole(u.aliveAtStart)} installs`} />
+            <Kpi label="Gave a reason" value={pct(u.count ? u.withReason / u.count : null, "None yet")} line={`${whole(u.withReason)} of ${whole(u.count)} removals`} />
           </div>
           <WeekLines
             title="Uninstall rate by week, percent"
@@ -175,7 +163,7 @@ function Uninstalls({ d }: { d: RetentionPayload }) {
             <Section title="Why people removed Coere">
               <RankedBars rows={reasons} format={whole} empty="None in this range." />
             </Section>
-            <Section title="Newest notes" def={def("retention.notes")}>
+            <Section title="Newest notes">
               {d.notes.length ? (
                 <ul className="space-y-3 rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
                   {d.notes.slice(0, allNotes ? 20 : 6).map((n, i) => (
@@ -241,8 +229,6 @@ export function RetentionPanel() {
               <Headline d={d} />
               <Section
                 title="Weekly cohorts"
-                id="cohorts"
-                def={`${def("retention.cohorts")} ${def("retention.limits")}`}
                 control={
                   <div className="flex flex-wrap items-center gap-2">
                     <div role="group" aria-label="Weeks of cohorts">
@@ -255,11 +241,11 @@ export function RetentionPanel() {
                 <CohortGrid cohorts={d.cohorts} />
               </Section>
               <JoinsAndLeaves weeks={d.weekly} csv={csv("weekly")} />
-              <Section title="Churned and resurrected" id="churn">
+              <Section title="Churned and resurrected">
                 <div className={TILES}>
-                  <Kpi label="Churned" def={def("retention.churned")} value={whole(s.churned)} />
-                  <Kpi label="Resurrected" def={def("retention.resurrected")} value={whole(s.resurrected)} />
-                  <Kpi label="Quick ratio" def={def("retention.quick-ratio")} value={ratioText(s.quickRatio, "No losses yet")} line={`${whole(s.joins)} joined, ${whole(s.deleted)} deleted`} />
+                  <Kpi label="Churned" value={whole(s.churned)} />
+                  <Kpi label="Resurrected" value={whole(s.resurrected)} />
+                  <Kpi label="Quick ratio" value={ratioText(s.quickRatio, "No losses yet")} line={`${whole(s.joins)} joined, ${whole(s.deleted)} deleted`} />
                 </div>
                 <div className="mt-6">
                   <WeekLines
@@ -277,8 +263,6 @@ export function RetentionPanel() {
               </Section>
               <WeekLines
                 title="Usage per retained user"
-                id="usage"
-                def={def("retention.usage-retained")}
                 weeks={d.weekly}
                 csv={csv("weekly")}
                 lines={[{ id: "uses", label: "Feature uses per retained user", value: (w) => w.usesPerRetained ?? 0, text: (n) => compact(n) }]}
