@@ -96,7 +96,7 @@ test("a delete is only a proposal, built from the deletion preview, and changes 
   if (out.kind !== "proposal") return;
   assert.equal(out.proposal.title, "Delete the account maya");
   assert.equal(out.proposal.danger, true);
-  assert.deepEqual(out.proposal.run, { kind: "delete_account", userId: MAYA_ID, confirm: "maya" });
+  assert.deepEqual(out.proposal.run, { kind: "delete_account", userId: MAYA_ID, confirm: "maya", noun: "username" });
   assert.ok(out.proposal.lines.some((l) => /cannot be undone/.test(l)));
   // Only reads happened: the lookup and the preview.
   assert.deepEqual(deps.calls, ["lookup:maya", `preview:${MAYA_ID}`]);

@@ -19,7 +19,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 
 import { entryByHref, entryById, hrefFor, pagePath, REGISTRY, type RegistryEntry } from "@/admin/metrics/registry";
 import { searchRegistry } from "@/admin/metrics/search";
-import type { DeletionPreview } from "@/lib/admin/account-deletion";
+import { confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { GrowthPayload, ReferralsPage } from "@/lib/admin/growth";
 import { readInviteInput } from "@/lib/admin/invite-rows";
 import type { InvitesPayload } from "@/lib/admin/invites";
@@ -409,7 +409,7 @@ export async function runTool(name: string, rawInput: unknown, deps: AssistantDe
             title: `Delete the account ${who(preview)}`,
             lines: [`Account ${who(preview)}, id ${preview.id}, plan ${preview.plan}.`, ...preview.lines, "This cannot be undone."],
             danger: true,
-            run: { kind: "delete_account", userId: preview.id, confirm: preview.confirmWord },
+            run: { kind: "delete_account", userId: preview.id, confirm: preview.confirmWord, noun: confirmNoun(preview) },
             href: `/admin/users/${preview.id}`,
           },
         };
