@@ -37,8 +37,10 @@ export function MemoryResetCard({ data, pending, run }: { data: UserDetailPayloa
       ) : (
         <p className="mt-3 text-[13px] text-[color:var(--color-ink)]">
           <StatusDot tone={status === "applied" ? "positive" : "warning"}>
-            {RESET_STATUS_WORDS[status]}
-            {at ? <span className="text-[color:var(--color-muted)]">{`, ${ago(at)}`}</span> : null}
+            <span>
+              {RESET_STATUS_WORDS[status]}
+              {at ? <span className="text-[color:var(--color-muted)]">{`, ${ago(at)}`}</span> : null}
+            </span>
           </StatusDot>
         </p>
       )}
