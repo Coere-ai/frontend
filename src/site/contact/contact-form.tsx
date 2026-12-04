@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
 import { sendContactRequest } from "@/lib/requests/actions";
 import type { FieldError, FormProblem } from "@/lib/requests/fields";
 import { CONTACT_CAPS, CONTACT_TOPICS, type ContactField, type ContactTopic } from "@/lib/requests/forms";
@@ -12,7 +13,6 @@ import { useRequestForm } from "@/site/requests/use-request-form";
 import { buttonClass } from "@/site/ui/button";
 import { FormField, inputClass } from "@/site/ui/form-field";
 import { CheckIcon } from "@/site/ui/icons/interface-icons";
-import { SelectMenu } from "@/site/ui/select-menu";
 
 const ORDER: readonly ContactField[] = ["name", "email", "company", "topic", "message"];
 
@@ -68,7 +68,6 @@ export function ContactForm({ idPrefix = "contact-", subject = "", onDone }: { i
   const id = (f: ContactField) => `${idPrefix}${f}`;
   const err = (f: ContactField) => fieldLine(c, f, form.answer.status === "refused" ? form.answer.errors[f] : undefined);
   const described = (f: ContactField) => (err(f) ? `${id(f)}-error` : undefined);
-  const labels = CONTACT_TOPICS.map((t) => c.topics[t]);
 
   return (
     <form key={round} noValidate onSubmit={form.onSubmit} className="relative space-y-4">
@@ -85,20 +84,22 @@ export function ContactForm({ idPrefix = "contact-", subject = "", onDone }: { i
         <FormField id={id("company")} label={c.company} hint={c.optional} error={err("company")}>
           <input id={id("company")} name="company" autoComplete="organization" maxLength={CONTACT_CAPS.company} onChange={() => form.touch("company")} aria-invalid={Boolean(err("company"))} aria-describedby={described("company")} className={`${inputClass(Boolean(err("company")))} h-11`} />
         </FormField>
-        <div className="[&>div>span]:text-[14px] [&>div>span]:font-medium [&>div>span]:text-white">
-          <input type="hidden" name="topic" value={topic} />
-          <SelectMenu
-            label={c.topic}
-            value={c.topics[topic]}
-            options={labels}
-            onChange={(label) => {
-              const picked = CONTACT_TOPICS[labels.indexOf(label)];
-              if (picked) setTopic(picked);
+        <FormField id={id("topic")} label={c.topic} error={err("topic")}>
+          <Select
+            id={id("topic")}
+            name="topic"
+            value={topic}
+            onChange={(picked) => {
+              setTopic(picked as ContactTopic);
               form.touch("topic");
             }}
+            options={CONTACT_TOPICS.map((t) => ({ value: t, label: c.topics[t] }))}
+            invalid={Boolean(err("topic"))}
+            aria-describedby={described("topic")}
+            className="mt-2 w-full"
+            fieldClassName="h-11 gap-3 rounded-xl pr-3.5 pl-4 text-[15px]"
           />
-          {err("topic") ? <p className="mt-1.5 text-[13px] text-red-400">{err("topic")}</p> : null}
-        </div>
+        </FormField>
       </div>
       <FormField id={id("message")} label={c.message} error={err("message")}>
         <textarea id={id("message")} name="message" rows={5} required maxLength={CONTACT_CAPS.message} onChange={() => form.touch("message")} aria-invalid={Boolean(err("message"))} aria-describedby={described("message")} className={`${inputClass(Boolean(err("message")))} resize-y py-3`} />

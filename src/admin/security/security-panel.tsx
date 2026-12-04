@@ -8,6 +8,7 @@ import {
   liftLimit,
   unblockAddress,
 } from "@/app/(app)/admin/security/actions";
+import { Select } from "@/components/ui/select";
 import {
   BLOCK_FOR,
   kindLabel,
@@ -33,6 +34,12 @@ import { RlsWarning } from "../database/database-panel";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
 import { useRememberedRange } from "../metrics/range-memory";
+
+/** What a lift is for, as the form offers it. */
+const LIFT_KINDS = [
+  { value: "ip", label: "Address" },
+  { value: "device", label: "Device" },
+];
 
 /** The headline counts, each naming its security_events kind. */
 const TILES: Array<[kind: string, label: string]> = [
@@ -243,19 +250,7 @@ export function SecurityPanel() {
                       </div>
                       <div>
                         <Label htmlFor="block-for">For</Label>
-                        <select
-                          id="block-for"
-                          name="for"
-                          defaultValue="1440"
-                          className={fieldClass}
-                          style={fieldStyle}
-                        >
-                          {BLOCK_FOR.map((o) => (
-                            <option key={o.value} value={o.value}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
+                        <Select tone="panel" id="block-for" name="for" defaultValue="1440" options={BLOCK_FOR} />
                       </div>
                       <div>
                         <Label htmlFor="block-reason">Reason</Label>
@@ -458,16 +453,7 @@ export function SecurityPanel() {
                     >
                       <div>
                         <Label htmlFor="lift-kind">What</Label>
-                        <select
-                          id="lift-kind"
-                          name="kind"
-                          defaultValue="ip"
-                          className={fieldClass}
-                          style={fieldStyle}
-                        >
-                          <option value="ip">Address</option>
-                          <option value="device">Device</option>
-                        </select>
+                        <Select tone="panel" id="lift-kind" name="kind" defaultValue="ip" options={LIFT_KINDS} />
                       </div>
                       <div>
                         <Label htmlFor="lift-value">Address or device id</Label>
@@ -484,19 +470,7 @@ export function SecurityPanel() {
                       </div>
                       <div>
                         <Label htmlFor="lift-for">For</Label>
-                        <select
-                          id="lift-for"
-                          name="for"
-                          defaultValue="168"
-                          className={fieldClass}
-                          style={fieldStyle}
-                        >
-                          {LIFT_FOR.map((o) => (
-                            <option key={o.value} value={o.value}>
-                              {o.label}
-                            </option>
-                          ))}
-                        </select>
+                        <Select tone="panel" id="lift-for" name="for" defaultValue="168" options={LIFT_FOR} />
                       </div>
                       <div>
                         <Label htmlFor="lift-reason">Reason</Label>

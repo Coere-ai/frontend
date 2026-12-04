@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { Select } from "@/components/ui/select";
 import type { AdminResult } from "@/lib/admin/action";
 import { confirmMatches, confirmNoun, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { LookupAccount, LookupBlock, LookupPayload } from "@/lib/admin/lookup";
@@ -38,6 +39,7 @@ type Act =
 const PANEL_REASON = "Blocked from the quick security panel";
 
 const LENGTH_LABEL: Record<(typeof BLOCK_FOR)[number], string> = { "1h": "1 hour", "1d": "1 day", "7d": "7 days", "30d": "30 days", forever: "Until lifted" };
+const LENGTHS = BLOCK_FOR.map((l) => ({ value: l, label: LENGTH_LABEL[l] }));
 
 const rowKey = (r: Row) => (r.kind === "address" ? "address" : r.account.id);
 
@@ -219,7 +221,8 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
       trapTab(e, dialog.current);
       return;
     }
-    if (asking && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLInputElement)) {
+    // y and n answer the question, except while a field takes the letters (the length dropdown's type ahead).
+    if (asking && !(e.target instanceof HTMLElement && (e.target.getAttribute("role") === "combobox" || e.target instanceof HTMLInputElement))) {
       if (e.key === "y" || e.key === "Y") {
         e.preventDefault();
         void go();
@@ -368,21 +371,18 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                     <p className="text-[14px] leading-[1.5] text-[color:var(--color-ink)]">{confirmText(asking, length)}</p>
                   )}
                   {asking.kind === "block" ? (
-                    <label className="mt-3 flex items-center gap-2 text-[12px] text-[color:var(--color-muted)]">
-                      For
-                      <select
+                    <div className="mt-3 flex items-center gap-2 text-[12px] text-[color:var(--color-muted)]">
+                      <span id="qs-block-for">For</span>
+                      <Select
+                        tone="panel"
+                        size="sm"
+                        className="w-auto min-w-[8.5rem]"
+                        aria-labelledby="qs-block-for"
                         value={length}
-                        onChange={(e) => setLength(e.target.value as (typeof BLOCK_FOR)[number])}
-                        className="rounded-md border bg-[color:var(--color-raised)] px-2 py-1 text-[12px] text-[color:var(--color-ink)]"
-                        style={{ borderColor: "var(--color-border)" }}
-                      >
-                        {BLOCK_FOR.map((l) => (
-                          <option key={l} value={l}>
-                            {LENGTH_LABEL[l]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        onChange={(v) => setLength(v as (typeof BLOCK_FOR)[number])}
+                        options={LENGTHS}
+                      />
+                    </div>
                   ) : null}
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <button
