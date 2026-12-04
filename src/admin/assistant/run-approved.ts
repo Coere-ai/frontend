@@ -38,6 +38,8 @@ export async function runApproved(p: Proposal, actions: Actions): Promise<{ ok: 
         return actions.restoreReferral(r.referralId);
       case "create_invite":
         return actions.createInvite(form(r.fields));
+      case "approve_access":
+        return actions.approveAccess([r.requestId], { months: r.months, via: "assistant" });
     }
   })();
   if (!out.ok) return { ok: false, notice: out.error };

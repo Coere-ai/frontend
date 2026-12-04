@@ -143,3 +143,19 @@ test("bad input is refused as invalid, never run", async () => {
   assert.equal(isActTool("delete_account"), true);
   assert.equal(isActTool("read_figures"), false);
 });
+
+test("the requests tools read the tabs, hide emails unless asked, and approve only through a card", async () => {
+  const inbox = await runTool("list_contact_requests", {}, standIns());
+  assert.ok(inbox.kind === "result" && /We would like a pilot/.test(inbox.content) && !/maya@fernhill\.example/.test(inbox.content));
+  const shown = await runTool("list_contact_requests", { include_emails: true }, standIns());
+  assert.ok(shown.kind === "result" && /maya@fernhill\.example/.test(shown.content));
+  const access = await runTool("list_access_requests", {}, standIns());
+  assert.ok(access.kind === "result" && /"id":4/.test(access.content.replace(/\s/g, "")));
+  const deps = standIns();
+  const approve = await runTool("approve_access", { request_id: 4, months: 6 }, deps);
+  assert.deepEqual(approve.kind === "proposal" && approve.proposal.run, { kind: "approve_access", requestId: 4, months: 6 });
+  assert.ok(approve.kind === "proposal" && approve.proposal.lines.some((l) => /free for 6 months/.test(l)));
+  const missing = await runTool("approve_access", { request_id: 99 }, standIns());
+  assert.equal(missing.kind === "result" && missing.isError, true);
+  assert.equal(isActTool("approve_access"), true);
+});

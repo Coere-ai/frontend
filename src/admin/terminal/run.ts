@@ -27,6 +27,7 @@ import { parseIp, parseRange } from "@/lib/security/ip";
 import { NO_MATCH, typeToConfirm } from "./confirm";
 import { BLOCK_FOR_FORM, helpFor, listing, type BLOCK_FOR } from "./commands";
 import { intFlag, parse, textFlag, type Parsed } from "./parse";
+import { access, hiring, inbox } from "./requests";
 import { columns, dayOf, paginate, pairs, pct, table, when, type Column } from "./table";
 
 /** How a line is drawn. "table" keeps its lines and scrolls sideways; the rest wrap at the edge. */
@@ -48,6 +49,8 @@ export interface Actions {
   restoreReferral(id: number): Promise<AdminResult>;
   setSpendCeiling(form: FormData): Promise<AdminResult>;
   setInviteLock(on: boolean, confirmed: boolean): Promise<AdminResult>;
+  approveAccess(ids: number[], o: { months?: number | null; via?: string }): Promise<AdminResult>;
+  declineAccess(ids: number[], o: { email?: boolean; via?: string }): Promise<AdminResult>;
 }
 
 export interface Io {
@@ -815,6 +818,12 @@ export async function runLine(io: Io, line: string): Promise<void> {
         return await interested(io, p);
       case "invites":
         return await invites(io, p);
+      case "inbox":
+        return await inbox(io, p);
+      case "access":
+        return await access(io, p);
+      case "hiring":
+        return await hiring(io, p);
       case "referrals":
         return await referrals(io, p);
       case "security":

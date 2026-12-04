@@ -31,6 +31,7 @@ export type ProposalRun =
   | { kind: "revoke_invite"; inviteId: number }
   | { kind: "void_referral"; referralId: number; note: string }
   | { kind: "restore_referral"; referralId: number }
+  | { kind: "approve_access"; requestId: number; months: number | null }
   | {
       kind: "create_invite";
       fields: Record<string, string>;
