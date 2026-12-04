@@ -76,9 +76,11 @@ Set `SHOTS_VERBOSE=1` to see the dev server's log, and
 4. **The dashboard.** Chromium with the fake v4 build, with `www.coere.ai`
    mapped to a local proxy in front of the dev server (`lib/host-proxy.mjs`)
    and every other name going nowhere. Install opens `/connect`; the tool
-   signs in as Maya and presses Connect Coere, puts her chats in the Library
-   through the extension's engine, chooses her AIs on Home, and imports her
-   memory file on the Memory page, as a person imports one. The file is
+   signs in as Maya, and the page connects Coere with no press, since Coere
+   opened it (the tool fails if the button shows instead). It puts her
+   chats in the Library through the extension's engine, chooses her AIs on
+   Home, and imports her memory file on the Memory page, as a person
+   imports one. The file is
    written by `maya/memory.mjs` with coere-v2's own memory code, from the
    chats in `maya/chats.mjs`, so every memory points at a chat in her
    Library. The import ends by linking her memory, which calls the Claude

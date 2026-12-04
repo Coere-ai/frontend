@@ -1,6 +1,6 @@
 // The welcome pictures: coere.ai/welcome framing the extension's own
 // onboarding (the fake v4 build from coere-v2), first its one choice as
-// Connect Coere leaves it, then the working screen while Maya's chats are
+// connecting leaves it, then the working screen while Maya's chats are
 // in and her memory builds in the background, with its small live card.
 // It runs in a browser of its own, after every other area, since a second
 // browser joins Maya's account. The AI behind the build is coere-v2's
@@ -60,7 +60,7 @@ export async function shootWelcome(playwright, shooter, { coereV2, proxy, supaba
     const { consoleUrl, welcome } = await signInAndConnect(browser.context, sinkDir);
     await shooter.prepare(welcome);
     const ob = welcome.frameLocator('iframe[title="Coere"]');
-    // The onboarding's first step, as Connect Coere leaves it, with the AIs she uses chosen.
+    // The onboarding's first step, as connecting leaves it, with the AIs she uses chosen.
     await ob.getByRole("heading").first().waitFor({ timeout: 60_000 });
     for (const id of ["chatgpt", "claude", "gemini"]) await ob.locator(`.cx-ai[data-platform="${id}"]`).getByRole("checkbox").check();
     await welcome.waitForTimeout(3000);
