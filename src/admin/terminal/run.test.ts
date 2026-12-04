@@ -81,6 +81,7 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     setPlan: record("setPlan"),
     revokeAllDevices: record("revokeAllDevices"),
     deleteAccount: record("deleteAccount", ok("Deleted maya.")),
+    resetMemory: record("resetMemory", ok("Memory reset for maya. Waiting for the extension.")),
     createInvite: record("createInvite", { ok: true, notice: "Send it to Julie." }),
     revokeInvite: record("revokeInvite"),
     voidReferral: record("voidReferral"),
@@ -351,6 +352,39 @@ describe("reads", () => {
     assert.match(r.printed[0].text, /^ls\s+List every command\./);
     assert.match(r.printed[1].text, /^users: List, search, show and delete accounts\./);
     assert.deepEqual(r.printed[2], { text: "help: no command nope. Type ls to list the commands.", tone: "error" });
+  });
+});
+
+describe("memory reset", () => {
+  const routes = () => ({ "/api/admin/lookup": lookup([account()], null, "email") });
+
+  test("names the account, says what goes and stays, asks Are you sure? [y/N], and runs on y with an explicit confirm", async () => {
+    for (const answer of ["y", "yes", " Y "]) {
+      const r = rig({ answer, routes: routes() });
+      await runLine(r.io, "memory reset maya@fernhillcreative.co");
+      assert.equal(r.asked.length, 1);
+      assert.equal(r.asked[0][0], `Reset the memory of maya (${account().id}).`);
+      assert.match(r.asked[0][1], /^Goes: /);
+      assert.match(r.asked[0][2], /^Stays: .*spend and usage\.$/);
+      assert.deepEqual(r.calls, [{ name: "resetMemory", args: [{ userId: account().id, confirm: true }] }], answer);
+      assert.deepEqual(r.printed.at(-1), { text: "Memory reset for maya. Waiting for the extension.", tone: "ok" });
+    }
+  });
+
+  test("Enter, n or anything else never resets", async () => {
+    for (const answer of ["", "n", "no", "maya", "yes please"]) {
+      const r = rig({ answer, routes: routes() });
+      await runLine(r.io, "memory reset maya@fernhillcreative.co");
+      assert.deepEqual(r.calls, [], answer);
+    }
+  });
+
+  test("an account that matches nothing is never asked about", async () => {
+    const r = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([], null, "email") } });
+    await runLine(r.io, "memory reset nobody@example.com");
+    assert.deepEqual(r.asked, []);
+    assert.deepEqual(r.calls, []);
+    assert.equal(r.printed.at(-1)?.tone, "error");
   });
 });
 

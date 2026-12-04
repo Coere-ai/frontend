@@ -17,6 +17,7 @@ import type { GrowthPayload, ReferralsPage } from "@/lib/admin/growth";
 import { claimedCell, type InviteRow } from "@/lib/admin/invite-rows";
 import type { InvitesPayload } from "@/lib/admin/invites";
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
+import { RESET_LINES } from "@/lib/admin/memory-reset";
 import type { RetentionPayload } from "@/lib/admin/retention";
 import type { SecurityEventView } from "@/lib/admin/security-view";
 import type { CostPayload, DatabasePayload, InterestedPayload, LimitsPayload, OrgDetailPayload, OrgsPayload, SecurityPayload, StatisticsPayload, UserDetailPayload, UsersPayload } from "@/lib/admin/types";
@@ -43,6 +44,7 @@ export interface Actions {
   setPlan(userId: string, form: FormData): Promise<AdminResult>;
   revokeAllDevices(userId: string): Promise<AdminResult>;
   deleteAccount(input: { userId: string; confirm: true }): Promise<AdminResult>;
+  resetMemory(input: { userId: string; confirm: true }): Promise<AdminResult>;
   createInvite(form: FormData): Promise<InviteMade>;
   revokeInvite(id: number): Promise<AdminResult>;
   voidReferral(id: number, form: FormData): Promise<AdminResult>;
@@ -255,6 +257,17 @@ async function usersDelete(io: Io, p: Parsed): Promise<void> {
   if (answer === null) return;
   if (!isYes(answer)) return io.print(CANCELLED, "muted");
   report(io, await io.actions.deleteAccount({ userId: d.id, confirm: true }));
+}
+
+/**
+ * memory reset: prints which account and what goes and stays, then asks
+ * "Are you sure? [y/N]" as every other change asks. Only y or yes runs it;
+ * the action is sent an explicit confirm.
+ */
+async function memoryReset(io: Io, p: Parsed): Promise<void> {
+  const a = await resolveAccount(io, p.args[0]);
+  if (!(await io.confirm([`Reset the memory of ${who(a)} (${a.id}).`, ...RESET_LINES]))) return;
+  report(io, await io.actions.resetMemory({ userId: a.id, confirm: true }));
 }
 
 // Blocks ---------------------------------------------------------------------------------------
@@ -814,6 +827,9 @@ export async function runLine(io: Io, line: string): Promise<void> {
         if (p.sub === "revoke-devices") return await usersRevoke(io, p);
         if (p.sub === "delete") return await usersDelete(io, p);
         return await usersList(io, p);
+      case "memory":
+        if (p.sub !== "reset") return io.print("memory: try memory reset <email|id|username>.", "error");
+        return await memoryReset(io, p);
       case "emails":
         return await emails(io, p);
       case "orgs":
