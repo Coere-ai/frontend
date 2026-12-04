@@ -256,7 +256,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   // Custom
   page("custom", "Personal invite links: make one, copy it, revoke it, see opens and redemptions.", ["invites", "invite links", "personal links"]),
   setting("custom", "New invite", "Make a personal invite link with plan, duration, ceiling and expiry.", { keywords: ["make invite", "create invite", "invite link"] }),
-  table("custom", "Invites", "Every invite with its status, opens and who used it.", { keywords: ["invite list", "revoke invite"] }),
+  table("custom", "Invites", "Every invite, newest first. Green once the link was opened, red before, grey when it expired or was revoked. Joined means an account holds it. Press a row for its details.", { keywords: ["invite list", "revoke invite"] }),
 
   // Requests: /admin/inbox, /admin/access, /admin/hiring
   page("inbox", "Messages from the site's Contact form: read them, reply by email, mark replied or archive.", ["contact", "messages", "contact us", "support", "requests"]),

@@ -247,6 +247,9 @@ try {
   const LANGUAGE = { en: "English", es: "Español" };
   const makeInvite = async (o) => {
     await ap.fill("#inv-name", o.name);
+    // Everything but the name is folded under More options.
+    const more = ap.getByRole("button", { name: "More options" });
+    if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
     if (o.company) await ap.fill("#inv-company", o.company);
     if (o.note) await ap.fill("#inv-note", o.note);
     await choose("inv-lang", LANGUAGE[o.lang]);
@@ -269,11 +272,11 @@ try {
     links.maya = await makeInvite({ name: "Maya", company: "Fernhill Creative", lang: "en", months: 12, note: "Thank you for all the early feedback on Coere.\nThis one is on us. Tell me what you build with it." });
     links.sam = await makeInvite({ name: "Sam", company: "Fernhill Creative", lang: "es", months: 3, ceiling: "25", note: "Bienvenido a Coere." });
     await ap.reload();
-    await ap.getByRole("cell", { name: /^Sam/ }).first().waitFor({ timeout: 30_000 });
+    await ap.locator("[data-invite-row]").filter({ hasText: "Sam" }).first().waitFor({ timeout: 30_000 });
     const rows = await sql("select name, lang, opens, uses, plan_id, ceiling_micros from public.growth_invites order by id");
     assert.deepEqual(rows.map((r) => [r.name, r.lang, r.opens, r.uses, r.plan_id]), [["Maya", "en", 0, 0, "premium"], ["Sam", "es", 0, 0, "premium"]]);
     assert.equal(Number(rows[1].ceiling_micros), 25_000_000);
-    assert.equal(await ap.getByRole("cell", { name: "Created", exact: true }).count(), 2);
+    assert.equal(await ap.locator('[data-invite-row="Not opened"]').count(), 2);
   });
 
   // Maya's referral link ------------------------------------------------------------------
@@ -499,9 +502,11 @@ try {
     await openTo(sp, `${base}/account`, (p) => p.getByText("Coere Premium, free until"));
   });
 
-  await step("the invite reads Redeemed by Sam on Custom", async () => {
-    await openTo(ap, `${base}/admin/custom`, (p) => p.getByRole("link", { name: SAM.username }));
-    await ap.getByRole("cell", { name: "Redeemed", exact: true }).waitFor();
+  await step("the invite reads Joined on Custom, and its details name Sam", async () => {
+    const row = (p) => p.locator('[data-invite-row="Joined"]').filter({ hasText: "Sam" });
+    await openTo(ap, `${base}/admin/custom`, row);
+    await row(ap).getByRole("button", { expanded: false }).first().click();
+    await ap.getByRole("link", { name: SAM.username }).waitFor();
   });
 
   await step("the operator restores the blocked referral, which then waits to qualify", async () => {
@@ -683,7 +688,7 @@ try {
         console.log(`   picture account-refer-${tag}.png`);
 
         await ap.setViewportSize({ width, height: width < 600 ? 844 : 900 });
-        await openTo(ap, `${base}/admin/custom`, (p) => p.getByRole("cell", { name: "Redeemed", exact: true }));
+        await openTo(ap, `${base}/admin/custom`, (p) => p.locator('[data-invite-row="Joined"]'));
         await shot(ap, `custom-${tag}`);
       }
     });

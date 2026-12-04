@@ -42,6 +42,9 @@
   /* Changes that mean something, toned to sit in the ramp. */
   --color-positive: #4cc38a;
   --color-negative: #e5484d;
+  /* A state still to come rather than a fault (an invite not opened yet):
+     the red toned down so it does not alarm. */
+  --color-negative-soft: #c9746f;
 
   /* Marks. Coere's brand blue leads, in the steps of its ramp that read on
      the dark card. */

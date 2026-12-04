@@ -118,54 +118,45 @@ export const isClaimed = (r: Pick<InviteRow, "redemptions">): boolean => r.redem
 /** Expired or revoked: the link no longer works for a reason other than its uses running out. */
 export const isEnded = (r: Pick<InviteRow, "status">): boolean => r.status === "expired" || r.status === "revoked";
 
-export const INVITE_FILTERS = ["all", "claimed", "unclaimed", "ended"] as const;
-export type InviteFilter = (typeof INVITE_FILTERS)[number];
+// The Custom list's dot ----------------------------------------------------------------------
 
-export const INVITE_FILTER_LABEL: Record<InviteFilter, string> = {
-  all: "All",
-  claimed: "Claimed",
-  unclaimed: "Not claimed",
-  ended: "Expired or revoked",
-};
+export type DotTone = "green" | "red" | "grey";
+
+export interface InviteDot {
+  tone: DotTone;
+  /** What the dot says to a screen reader, or null when the word beside the name says it. */
+  label: string | null;
+  /** The small word after the name, or null. */
+  word: "Joined" | "Expired" | "Revoked" | null;
+}
 
 /**
- * One filter of the Custom list. Not claimed is an invite nobody holds yet
- * whose link still works; Expired or revoked is every invite whose link
- * ended that way, claimed or not.
+ * The one mark each invite gets on the Custom list. Green once the link
+ * was opened, red before, and Joined after the name once an account holds
+ * it. Joined wins over the link ending later, since the person is in. An
+ * invite nobody holds whose link expired or was revoked is grey, with the
+ * word saying which.
  */
-export function filterInvites(rows: readonly InviteRow[], filter: InviteFilter): InviteRow[] {
-  if (filter === "claimed") return rows.filter(isClaimed);
-  if (filter === "unclaimed") return rows.filter((r) => !isClaimed(r) && !isEnded(r) && r.status !== "used_up");
-  if (filter === "ended") return rows.filter(isEnded);
-  return [...rows];
+export function inviteDot(r: Pick<InviteRow, "status" | "opens" | "redemptions">): InviteDot {
+  if (isClaimed(r)) return { tone: "green", label: "Opened", word: "Joined" };
+  if (r.status === "revoked") return { tone: "grey", label: null, word: "Revoked" };
+  if (r.status === "expired") return { tone: "grey", label: null, word: "Expired" };
+  if (r.opens > 0) return { tone: "green", label: "Opened", word: null };
+  return { tone: "red", label: "Not opened", word: null };
 }
 
-export interface InviteSummary {
-  made: number;
-  opened: number;
-  claimed: number;
-  openNotClaimed: number;
+/** The Custom list's order: newest first, with the grey ones (expired or revoked, nobody joined) newest first under the rest. */
+export function orderInvites<T extends Pick<InviteRow, "id" | "createdAt" | "status" | "opens" | "redemptions">>(rows: readonly T[]): T[] {
+  const grey = (r: T) => (inviteDot(r).tone === "grey" ? 1 : 0);
+  return [...rows].sort((a, b) => grey(a) - grey(b) || b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
 }
 
-/** The line above the Custom list: invites made, opened at least once, claimed, and opened but not claimed. */
-export function inviteSummary(rows: readonly InviteRow[]): InviteSummary {
-  let opened = 0;
-  let claimed = 0;
-  let openNotClaimed = 0;
-  for (const r of rows) {
-    const open = r.opens > 0;
-    const held = isClaimed(r);
-    if (open) opened += 1;
-    if (held) claimed += 1;
-    if (open && !held) openNotClaimed += 1;
-  }
-  return { made: rows.length, opened, claimed, openNotClaimed };
-}
-
-/** The summary as one plain line. */
-export function inviteSummaryLine(s: InviteSummary): string {
-  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-  return `${n(s.made, "invite", "invites")} made, ${s.opened} opened, ${s.claimed} claimed, ${s.openNotClaimed} opened but not claimed.`;
+/** The details' Link line: until when it works, or how it ended. */
+export function linkLine(r: Pick<InviteRow, "status" | "expiresAt" | "revokedAt" | "uses" | "maxUses">, day: (iso: string) => string): string {
+  if (r.status === "revoked") return r.revokedAt ? `Revoked ${day(r.revokedAt)}` : "Revoked";
+  if (r.status === "used_up" || (r.maxUses > 0 && r.uses >= r.maxUses)) return r.maxUses === 1 ? "Used" : "Every use taken";
+  if (r.status === "expired") return `Expired ${day(r.expiresAt)}`;
+  return `Works until ${day(r.expiresAt)}`;
 }
 
 /** The terminal's CLAIMED cell: "no", or the first account and its day, with how many more. */

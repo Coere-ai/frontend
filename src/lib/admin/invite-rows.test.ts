@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { claimedCell, filterInvites, inviteSummary, inviteSummaryLine, isClaimed, toInviteRows } from "./invite-rows";
+import { claimedCell, inviteDot, isClaimed, linkLine, orderInvites, toInviteRows } from "./invite-rows";
 
 const at = "2026-12-02T10:00:00.000Z";
 const rows = toInviteRows([
@@ -23,20 +23,32 @@ test("claimed means an account holds the invite, by sign up or given by an admin
   assert.deepEqual(rows.map(isClaimed), [true, false, false, false, true, true]);
 });
 
-test("the summary counts made, opened, claimed, and opened but not claimed", () => {
-  const s = inviteSummary(rows);
-  assert.deepEqual(s, { made: 6, opened: 4, claimed: 3, openNotClaimed: 2 });
-  assert.equal(inviteSummaryLine(s), "6 invites made, 4 opened, 3 claimed, 2 opened but not claimed.");
-  assert.equal(inviteSummaryLine(inviteSummary([])), "0 invites made, 0 opened, 0 claimed, 0 opened but not claimed.");
-  assert.equal(inviteSummaryLine(inviteSummary(rows.slice(0, 1))), "1 invite made, 1 opened, 1 claimed, 0 opened but not claimed.");
+test("the dot: red not opened, green opened, green with Joined, grey with Expired or Revoked", () => {
+  const dot = (status: string, opens: number, joined = false) =>
+    inviteDot(toInviteRows([{ id: 9, code: "G".repeat(22), name: "X", status, opens, redemptions: joined ? [{ userId: "u9", username: "x", at, via: "sign_up" }] : [] }])[0]!);
+  assert.deepEqual(dot("created", 0), { tone: "red", label: "Not opened", word: null });
+  assert.deepEqual(dot("opened", 2), { tone: "green", label: "Opened", word: null });
+  assert.deepEqual(dot("redeemed", 1, true), { tone: "green", label: "Opened", word: "Joined" });
+  assert.deepEqual(dot("expired", 2), { tone: "grey", label: null, word: "Expired" });
+  assert.deepEqual(dot("revoked", 0), { tone: "grey", label: null, word: "Revoked" });
+  // Joined stays once the person is in, even after the link ended or was given without an open.
+  assert.deepEqual(rows.map((r) => inviteDot(r).word), ["Joined", null, null, "Expired", "Joined", "Joined"]);
 });
 
-test("the filters: claimed, not claimed while the link works, and expired or revoked", () => {
-  const ids = (f: Parameters<typeof filterInvites>[1]) => filterInvites(rows, f).map((r) => r.id);
-  assert.deepEqual(ids("all"), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(ids("claimed"), [1, 5, 6]);
-  assert.deepEqual(ids("unclaimed"), [2, 3]);
-  assert.deepEqual(ids("ended"), [4, 5]);
+test("the list is newest first, with the grey ones under the rest", () => {
+  const dated = rows.map((r, i) => ({ ...r, createdAt: `2026-11-0${i + 1}T10:00:00.000Z` }));
+  assert.deepEqual(orderInvites(dated).map((r) => r.id), [6, 5, 3, 2, 1, 4]);
+});
+
+test("the details' link line says until when it works or how it ended", () => {
+  const day = (iso: string) => iso.slice(0, 10);
+  const base = { expiresAt: "2027-01-02T00:00:00.000Z", revokedAt: null, uses: 0, maxUses: 1 };
+  assert.equal(linkLine({ ...base, status: "opened" }, day), "Works until 2027-01-02");
+  assert.equal(linkLine({ ...base, status: "expired" }, day), "Expired 2027-01-02");
+  assert.equal(linkLine({ ...base, status: "revoked", revokedAt: at }, day), "Revoked 2026-12-02");
+  assert.equal(linkLine({ ...base, status: "redeemed", uses: 1 }, day), "Used");
+  assert.equal(linkLine({ ...base, status: "redeemed", uses: 1, maxUses: 3 }, day), "Works until 2027-01-02");
+  assert.equal(linkLine({ ...base, status: "used_up", uses: 2, maxUses: 2 }, day), "Every use taken");
 });
 
 test("the terminal's claimed cell names the first account and how many more", () => {
