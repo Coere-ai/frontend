@@ -2350,6 +2350,11 @@ The README's "What each version sends" gains a v4 paragraph:
   copy already names, which parts were read and how they were sorted, as
   hashes, positions and category names, and counts of what is left. Never
   chat text or a title. It follows the same sensitive rule as the copy.
+- When the person who runs Coere resets the memory at the person's request
+  (6.11), coere.ai deletes the copy and where its build stood, and Coere in
+  the browser empties its memory, keeps the saved chats and settings, asks
+  the person to start again, and tells coere.ai it did with the reset's
+  time and nothing else.
 
 ## 14. Organizations
 
