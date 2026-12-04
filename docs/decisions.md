@@ -4,6 +4,47 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: the admin terminal and the quick security panel
+
+1. **Both tools reach the server only through what the pages already
+   use.** Reads go to the admin data routes; changes go through the pages'
+   own server actions, so the session check, the admin write limits and
+   the events each page writes apply unchanged. The terminal holds no
+   database path of its own (docs/admin.md).
+2. **One new reader, `GET /api/admin/lookup`**, since no reader found an
+   account by email, display name or address: `admin_people` searches
+   username prefixes only. It reads the tables the Users and Security
+   pages read, each read bounded (20 accounts, one indexed read per
+   account for its last address). No migration.
+3. **The tools show an account's real email**, which the Users pages never
+   show, because the owner asked to search and act by email. Placeholder
+   addresses are never matched and never shown.
+4. **"Block an email" suspends the account that uses it.** The Security
+   console blocks addresses and networks only, and an email block list
+   would need a table. Blocking a user is the Users page's suspend.
+5. **The last known address** is the newest one the security log kept for
+   the account, under 30 days old, the window the console reads
+   addresses in. Its network is the /24 for IPv4 and the /64 for IPv6.
+   The block state reads every manual block and the live automatic ones,
+   as `active_ip_blocks()` does.
+6. **`whoami` never prints the configured username**, which is half of the
+   admin sign in; it says the session is the admin's, when it ends and
+   the caller's address (`GET /api/admin/session`).
+7. **Left out of the terminal on purpose:** setting a password (it would
+   sit in the scrollback and history), usernames, plan and account
+   limits, organization edits, launch moments and lifts. The invite list
+   never prints a link or a code; `invites link <id>` does, on purpose.
+8. **Every change asks `Are you sure? [y/N]`** with exactly what changes;
+   only y or yes runs it. The quick panel confirms in place with Cancel
+   focused. A block from either tool carries the reason "Blocked from the
+   admin terminal" or "Blocked from the quick security panel", unless the
+   operator gives one.
+9. **Keys count only outside fields** (inputs that take text, text areas,
+   selects, anything editable), without Ctrl, Cmd or Alt, and never while
+   a dialog is open. Both tools load on first use, so no admin page grows.
+10. **Scrollback and history last for the page session** and are never
+    stored in the browser, since lines can hold emails.
+
 ## 2026-12-04: the invite page's flower of letters
 
 1. **The art is a text object, a flower of type** (`premium-bloom.ts`,
