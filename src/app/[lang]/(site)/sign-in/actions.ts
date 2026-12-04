@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { safeNext } from "@/lib/auth/next-path";
+import { rememberConnectIntent } from "@/lib/connect/intent-cookie";
 import type { SignInState } from "@/lib/auth/sign-in-state";
 import { finishAddEmail, finishSignIn, passwordSignIn, resendSignInCode, restartSignIn, startAddEmail } from "@/lib/auth/sign-in-steps";
 import { supabaseConfigured } from "@/lib/supabase";
@@ -34,5 +35,7 @@ export async function signIn(prev: SignInState, form: FormData): Promise<SignInS
   else if (intent === "add_email_code") answer = await finishAddEmail(state, form, head);
   else answer = await passwordSignIn(state, form.get("username"), form.get("password"), head);
   if (answer) return answer;
+  // Signed in on the way to /connect: that page may now connect this request without a press.
+  await rememberConnectIntent(next);
   redirect(next);
 }

@@ -74,6 +74,14 @@ export const cookieRows: CookieRow[] = [
     lasts: "15 minutes, or until the step is done",
   },
   {
+    name: "coere_connect",
+    kind: "cookie",
+    category: "necessary",
+    purpose: "Notes that you just signed in or made your account on the way to connect Coere, so the connect page can finish without a press. It holds the connect request's random state and nothing about you. Scripts cannot read it.",
+    setBy: "coere.ai, when you sign in or sign up from the page Coere opens to connect",
+    lasts: "15 minutes, or until Coere connects",
+  },
+  {
     name: "coere_growth",
     kind: "cookie",
     category: "necessary",
@@ -111,6 +119,14 @@ export const cookieRows: CookieRow[] = [
     category: "necessary",
     purpose: "Notes that the dashboard page already reloaded once to find the extension, so it never reloads in a loop.",
     setBy: "coere.ai, on the dashboard",
+    lasts: "Until you close the tab",
+  },
+  {
+    name: "coere.connect.auto",
+    kind: "sessionStorage",
+    category: "necessary",
+    purpose: "Notes which connect request this tab already connected on its own, so reloading the connect page never connects twice. It holds only that request's random state.",
+    setBy: "coere.ai, on the page Coere opens to connect",
     lasts: "Until you close the tab",
   },
   {
