@@ -68,7 +68,8 @@ Times are in the viewer's own time zone, written `2026-12-04 14:03`.
 ### 2.2 Asking first
 
 Every command that changes something prints exactly what will change,
-then asks `Are you sure? [y/N]`. Only `y` or `yes` runs it. Enter on its
+then asks `Are you sure? [y/N]`. Only `y` or `yes` runs it. `users delete`
+asks for the username typed out instead (section 6). Enter on its
 own, any other answer, Ctrl+C and Esc cancel, and the terminal says
 `Cancelled. Nothing changed.`
 
@@ -85,6 +86,7 @@ gives its usage and flags, and marks what asks first.
 | `users show <email\|id\|username>` | One account: plan and any free plan, status, organization, dates, devices, last address and its blocks, spend, tokens saved, memory, credit. | `GET /api/admin/lookup`, `GET /api/admin/users/<id>` |
 | `users plan <who> <plan>` | Moves an account to a plan. Asks first. | `setPlan` |
 | `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
+| `users delete <username\|email\|id>` | Deletes an account for good (section 6). Prints what goes, then asks `Type the username to confirm:` and runs only on an exact match. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
@@ -144,6 +146,8 @@ The arrow keys move through the results and Enter opens what can be done:
   address, the /64 of an IPv6 one).
 - Lift any block that covers that address.
 - Open the account's panel.
+- Delete the account: the panel shows what goes and asks for the username
+  typed out, as the account page does (section 6).
 
 For an address: block it, block its network, or lift a block on it.
 
@@ -165,7 +169,7 @@ Nothing in either tool reaches the database itself.
   limit (and the console's tighter one for blocks and the ceiling), and
   logs as it does on its page. A block or an unblock writes `ip_blocked`
   or `ip_unblocked` from the database functions; revoking devices writes
-  `device_revoked`. Suspending, plans, invites, referrals and the ceiling
+  `device_revoked`; deleting an account writes `account_deleted` (section 6). Suspending, plans, invites, referrals and the ceiling
   write what their pages write.
 
 Two small routes are new:
@@ -187,7 +191,59 @@ Two small routes are new:
 The admin route test (`src/lib/admin/admin-routes.test.ts`) walks every
 route, so both are held to the 404 without a session.
 
-## 5. Files
+## 6. Deleting an account
+
+An admin deletes an account from three places, all through one server
+action:
+
+- the account's page, `/admin/users/<id>`: the Delete account card;
+- the terminal: `users delete <username|email|id>`;
+- the quick security panel: Delete the account.
+
+Each first reads `GET /api/admin/users/<id>/deletion`, which answers what
+goes (one short line each), the word to type and whether the deletion
+would be refused. The admin types the account's username. An account with
+no username takes its email, and one with neither takes its id. The button
+reads Delete account and works only on an exact match; the terminal asks
+`Type the username to confirm:` and runs only on an exact match. The server
+checks the match again.
+
+The deletion is the self service one, `deleteAccount` in
+`src/lib/account/delete-account.ts`, so an admin delete and a person's own
+Delete account leave the same state: the person leaves their organization
+and their part of its graph goes, the memory backup goes off, every device
+is revoked, the memory copy and every file in the folder go, then Supabase
+Auth deletes the user and the foreign keys remove or detach the rest. Its
+one rule applies too: the only admin of an organization is refused until
+another member is made an admin.
+
+The action counts against the console's tighter write limit
+(`admin_security.ip`, 30 a minute) as well as the admin write limit. It
+writes `account_deleted` at route `/admin`, with the reason `Deleted by an
+admin: account <id>`; the row's time is when. Never the email. Retention
+counts it as a deleted account, as it counts a self delete.
+
+### 6.1 For the AI assistant
+
+One server action, admin only:
+
+```ts
+import { deleteAccount } from "@/app/(app)/admin/users/actions";
+
+// confirm: the account's username, else its real email, else its id.
+const r = await deleteAccount({ userId, confirm });
+// r: { ok: true, notice } | { ok: false, error }
+```
+
+From a client component, `ACTIONS.deleteAccount` in
+`src/admin/tools/server.ts` is the same action with a network failure read
+as `{ ok: false }`. Before calling it, read
+`GET /api/admin/users/<id>/deletion` (`DeletionPreview` in
+`src/lib/admin/account-deletion.ts`), show its `lines` to the admin and
+have them type `confirmWord`; `confirmMatches(typed, preview)` checks it
+the way the server does. Never fill in the confirm for the admin.
+
+## 7. Files
 
 | File | Holds |
 |---|---|
@@ -199,3 +255,6 @@ route, so both are held to the 404 without a session.
 | `src/admin/terminal/commands.ts` | Every command, subcommand and flag, read by the parser, completion, `ls` and `help`. |
 | `src/admin/terminal/tokenize.ts`, `parse.ts`, `complete.ts`, `confirm.ts`, `table.ts` | Words, parsing, Tab completion, the confirmation step, tables and pages. Pure and tested. |
 | `src/admin/terminal/run.ts` | What each command does, with the routes and actions handed in, so the tests drive it. |
+| `src/lib/admin/account-deletion.ts` | The confirm word, the lines that say what a deletion removes, and the admin delete's steps. Pure and tested. |
+| `src/lib/admin/deletion-preview.ts`, `src/app/api/admin/users/[id]/deletion/route.ts` | What deleting one account would remove. |
+| `src/admin/users/delete-account.tsx` | The Delete account card on an account's page. |

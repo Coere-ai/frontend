@@ -130,8 +130,9 @@ describe("tab completion", () => {
   });
 
   test("subcommands after the command", () => {
-    assert.deepEqual(tab("users ").options, ["list", "plan", "revoke-devices", "search", "show"]);
+    assert.deepEqual(tab("users ").options, ["delete", "list", "plan", "revoke-devices", "search", "show"]);
     assert.equal(tab("users sh").line, "users show ");
+    assert.equal(tab("users d").line, "users delete ");
     assert.equal(tab("block e").line, "block email ");
     assert.equal(tab("invites r").line, "invites revoke ");
   });
@@ -223,7 +224,7 @@ describe("ls and help", () => {
     const mutating = COMMANDS.flatMap((c) => (c.subs ?? []).filter((s) => s.mutates).map((s) => `${c.name} ${s.name}`));
     assert.deepEqual(mutating.sort(), [
       "block email", "block ip", "block net", "block user", "invites new", "invites revoke", "limits set", "referrals restore", "referrals void",
-      "unblock email", "unblock ip", "unblock net", "unblock user", "users plan", "users revoke-devices",
+      "unblock email", "unblock ip", "unblock net", "unblock user", "users delete", "users plan", "users revoke-devices",
     ]);
   });
 });

@@ -24,32 +24,41 @@ export interface Ask {
  * while one waits cancels the first, so a stale answer never runs anything.
  */
 export class Confirmer {
-  private waiting: ((yes: boolean) => void) | null = null;
+  private waiting: ((typed: string | null) => void) | null = null;
 
   get pending(): boolean {
     return this.waiting !== null;
   }
 
+  /** A y/N question: true only on y or yes. */
   ask(): Promise<boolean> {
+    return this.askText().then((typed) => typed !== null && isYes(typed));
+  }
+
+  /** A question answered with text, such as a username to type: the line typed, or null when cancelled. */
+  askText(): Promise<string | null> {
     this.cancel();
-    return new Promise<boolean>((resolve) => {
+    return new Promise<string | null>((resolve) => {
       this.waiting = resolve;
     });
   }
 
-  /** Settles the question with what was typed. Returns whether it ran. */
+  /** Settles the question with what was typed. Returns whether it was a yes. */
   answer(typed: string): boolean {
     const settle = this.waiting;
     this.waiting = null;
     if (!settle) return false;
-    const yes = isYes(typed);
-    settle(yes);
-    return yes;
+    settle(typed);
+    return isYes(typed);
   }
 
   cancel(): void {
     const settle = this.waiting;
     this.waiting = null;
-    settle?.(false);
+    settle?.(null);
   }
 }
+
+/** The question a deletion asks, naming what to type. */
+export const typeToConfirm = (noun: string) => `Type the ${noun} to confirm:`;
+export const NO_MATCH = "That does not match. Nothing changed.";
