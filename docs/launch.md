@@ -121,7 +121,7 @@ What the email steps refuse, so a support message makes sense:
 
 ### 4.2 Run the migrations, in order
 
-The database is fourteen files in `supabase/migrations`. Run them in this
+The database is fifteen files in `supabase/migrations`. Run them in this
 order, oldest first:
 
 | # | File | What it adds |
@@ -140,6 +140,7 @@ order, oldest first:
 | 12 | `20261203300000_admin_readers.sql` | The admin Spending page's split of AI cost by kind of call (messages, batch results, token counts, Jev), which gives the batch share |
 | 13 | `20261204000000_audit_fixes.sql` | The security audit's database fixes: the site's first build budget counts the calls in flight under one lock, counts a batch only in its first day and each account's batches at most its own allowance, and the Security console's counts are added up in the database (`docs/security.md` 11). Runs after file 12 |
 | 14 | `20261210000000_growth.sql` | Coere Premium, personal invites and the free plans they give, referrals with their checks and the credit ledger, installs and removals, sign up sources, growth events, active days with DAU, WAU and MAU read from them, timings from the extension, a per account ceiling an invite may raise, the readers behind Growth, Retention and Custom, and an hourly upkeep (`docs/accounts.md` 17). Runs after file 13 |
+| 15 | `20261211000000_admin_round.sql` | The admin round, one marked section per part. Section A, email campaigns: the email log learns campaigns, opens and clicks; HTML templates; campaigns sent a batch at a time with one row per address, resumable; the addresses that never get campaign mail again (unsubscribed, hard bounced, marked as spam); and their functions (`docs/admin.md`, Emails). Runs after file 14 |
 
 For each file, in order:
 
