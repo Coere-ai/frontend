@@ -41,7 +41,14 @@ here. Newest first.
    createInvite reads the same fields. A folded field the browser refuses
    (an empty last free day) opens the options, so the refusal shows. A
    made link folds them again.
-7. **docs/accounts.md 17.2 still describes the old table.** It must stay
+7. **The shared parts where they fit.** The row's menu is the panel's
+   `MoreMenu` (src/stats/panel/parts.tsx, from "the admin pages, clean by
+   default"), with Revoke in its danger tone. The dot stays the list's
+   own: it is larger than `StatusDot`, carries a spoken label, and uses
+   the soft red the owner asked for. More options is a button rather than
+   `Disclosure`, since it must open when a folded field is refused and
+   fold again once a link is made; it is drawn the same.
+8. **docs/accounts.md 17.2 still describes the old table.** It must stay
    byte identical to coere-v2's docs/design/v4-account.md, and this change
    touched no extension file, so both are updated together in a later
    docs pass. docs/admin.md 6 describes the list as it is now.

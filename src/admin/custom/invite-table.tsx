@@ -6,11 +6,11 @@ import { editInvite, giveInvite, revokeInvite } from "@/app/(app)/admin/custom/a
 import { inviteDot, linkLine, orderInvites, planLength, type DotTone, type InviteRow } from "@/lib/admin/invite-rows";
 import { ago, day } from "@/lib/dashboard/format";
 import { localeLabels } from "@/site/i18n/locales";
+import { MoreMenu } from "@/stats/panel/parts";
 import { EmptyCard, Section } from "@/stats/panel/ui";
 
 import { Button, fieldClass, fieldStyle, Label, Status } from "../controls";
 import { useAction } from "../use-action";
-import { RowMenu } from "./row-menu";
 
 const quiet = "text-[12px] text-[color:var(--color-muted)]";
 const linkClass = "text-[color:var(--color-ink)] underline decoration-[color:var(--color-muted-soft)] underline-offset-[3px] hover:decoration-[color:var(--color-ink)]";
@@ -158,24 +158,27 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
                   >
                     {copied === inv.id ? "Copied" : "Copy link"}
                   </button>
-                  <RowMenu
-                    label={`More for ${inv.name}`}
-                    items={[
-                      { key: "edit", text: "Edit notes", onSelect: () => openForm(inv.id, "edit") },
-                      { key: "give", text: "Give to an account", disabled: !live, onSelect: () => openForm(inv.id, "give") },
-                      {
-                        key: "revoke",
-                        text: "Revoke",
-                        disabled: inv.status === "revoked" || action.pending,
-                        onSelect: () => {
-                          if (window.confirm(`Revoke the invite for ${inv.name}? The link stops working. A plan it already gave stays.`)) {
-                            setForm(null);
-                            action.run(() => revokeInvite(inv.id));
-                          }
+                  {/* The ... shows while the row is hovered or focused, while open, and always on a phone width or where nothing hovers. */}
+                  <span className="shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
+                    <MoreMenu
+                      label={`More for ${inv.name}`}
+                      items={[
+                        { label: "Edit notes", onSelect: () => openForm(inv.id, "edit") },
+                        { label: "Give to an account", disabled: !live, onSelect: () => openForm(inv.id, "give") },
+                        {
+                          label: "Revoke",
+                          danger: true,
+                          disabled: inv.status === "revoked" || action.pending,
+                          onSelect: () => {
+                            if (window.confirm(`Revoke the invite for ${inv.name}? The link stops working. A plan it already gave stays.`)) {
+                              setForm(null);
+                              action.run(() => revokeInvite(inv.id));
+                            }
+                          },
                         },
-                      },
-                    ]}
-                  />
+                      ]}
+                    />
+                  </span>
                 </div>
 
                 {open ? <Details inv={inv} id={detailsId} /> : null}
