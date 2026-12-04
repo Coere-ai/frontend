@@ -82,7 +82,7 @@ export const STARTERS: readonly Starter[] = [
   {
     id: "early-users",
     name: "Early users invite",
-    subject: "{{first_name|You}}, your place in the early users program",
+    subject: "Your place in the Coere early users program",
     preheader: "You are one of the first to try Coere.",
     html: shell({
       title: "Coere early users program",

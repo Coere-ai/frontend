@@ -92,14 +92,14 @@ function Recipient({ email }: { email: string }) {
 
 function OutboundTable({ rows }: { rows: OutboundRow[] }) {
   const [open, setOpen] = useState<number | null>(null);
-  const head = ["When", "To", "Subject", "Kind", "Status", "Opens", "Clicks"];
+  const head = ["When", "To", "Email", "Status", "Opens", "Clicks"];
   return (
     <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <table className="w-full text-[13px]">
         <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={h} className={`${headCellClass} whitespace-nowrap ${i >= 5 ? "text-right" : "text-left"}`}>
+              <th key={h} className={`${headCellClass} whitespace-nowrap ${i >= 4 ? "text-right" : "text-left"}`}>
                 {h}
               </th>
             ))}
@@ -121,10 +121,11 @@ function OutboundTable({ rows }: { rows: OutboundRow[] }) {
                   <td className="px-3 py-2.5">
                     <Recipient email={r.to} />
                   </td>
-                  <td className="max-w-[320px] truncate px-3 py-2.5 text-[color:var(--color-ink)]" title={r.subject ?? ""}>
-                    {r.subject ?? <span className="text-[color:var(--color-muted-soft)]">{emailKindLabel(r.kind)}</span>}
+                  <td className="max-w-[420px] px-3 py-2" title={r.subject ?? emailKindLabel(r.kind)}>
+                    {/* A campaign shows its subject and its name; an account email its kind, since its subject holds a code and is never kept. */}
+                    <span className="block truncate text-[color:var(--color-ink)]">{r.subject ?? emailKindLabel(r.kind)}</span>
+                    <span className="block truncate text-[12px] text-[color:var(--color-muted)]">{r.campaign ? `Campaign: ${r.campaign}` : r.kind === "campaign_check" ? "Check copy" : "Account email"}</span>
                   </td>
-                  <td className="px-3 py-2.5 whitespace-nowrap text-[color:var(--color-muted)]">{r.campaign ?? emailKindLabel(r.kind)}</td>
                   <td className="px-3 py-2.5 whitespace-nowrap">
                     <span style={{ color: PROBLEM.has(r.status) ? "var(--color-negative)" : "var(--color-ink)" }}>{statusLabel(r.status)}</span>
                     {last ? <span className="ml-1.5 text-[12px] text-[color:var(--color-muted-soft)] tabular-nums">{new Date(last.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span> : null}

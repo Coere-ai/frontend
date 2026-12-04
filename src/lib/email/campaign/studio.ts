@@ -32,7 +32,7 @@ export async function loadStudio(): Promise<StudioPayload> {
   return {
     migrated: !(probe.error && MISSING.has(probe.error.code ?? "")),
     mode: setup.mode,
-    from: setup.mode === "resend" ? fromAddress(setup.from) : setup.mode === "sink" ? "the local sink" : null,
+    from: setup.mode === "resend" ? fromAddress(setup.from) : null,
     missing: setup.mode === "off" ? setup.missing : [],
     canSign: Boolean(authSecret()),
     postalAddress: postal,

@@ -14,6 +14,7 @@ import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls
 import { useAdminData } from "../use-admin-data";
 
 import { CampaignFunnel } from "./campaign-funnel";
+import { EmailPreview } from "./preview";
 
 /**
  * The Send tab: pick a template and an audience, see how many it reaches
@@ -39,6 +40,13 @@ const LISTS: { value: WaitlistList; label: string; description: string }[] = [
 ];
 
 const muted = "text-[12px] text-[color:var(--color-muted)]";
+
+/** Who the emails come from: EMAIL_FROM, or in a local run where they stay. */
+function fromLine(studio: StudioPayload | null): string {
+  if (!studio) return "";
+  if (studio.mode === "sink") return "A local run: emails stay on this machine";
+  return studio.from ?? "Not set up";
+}
 
 interface TemplatesList {
   needsMigration: boolean;
@@ -115,6 +123,7 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
   }, [kind, specKey, check]);
 
   const picked = templates.data?.templates.find((t) => t.id === template) ?? null;
+  const full = useAdminData<{ html: string; preheader: string | null; subject: string }>(template ? `/api/admin/email/templates/${template}` : null, { poll: false });
   const canSend = Boolean(picked && preview && preview.count > 0 && studio && studio.mode !== "off" && studio.migrated && studio.canSign);
 
   if (running) return <CampaignProgress id={running} onDone={() => setRunning(null)} />;
@@ -140,9 +149,11 @@ export function SendTab({ studio, templateId, onSetup }: { studio: StudioPayload
               </p>
             ) : null}
             <p className={muted}>
-              From: <span className="text-[color:var(--color-ink)]">{studio?.from ?? "not set up"}</span>
-              {studio?.mode === "sink" ? ". This is a local run, so emails stay on this machine." : ""}
+              From: <span className="text-[color:var(--color-ink)]">{fromLine(studio)}</span>
             </p>
+            {full.data && full.current ? (
+              <EmailPreview subject={full.data.subject} preheader={full.data.preheader ?? ""} html={full.data.html} postal={studio?.postalAddress ?? ""} height={760} controls={false} inbox={false} />
+            ) : null}
           </div>
         </Card>
 
@@ -302,7 +313,7 @@ function ConfirmDialog({
         <dl className="rounded-xl border px-4 py-1" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
           <Fact label="Template">{template?.name}</Fact>
           <Fact label="Subject">{template?.subject}</Fact>
-          <Fact label="From">{studio?.from ?? "not set up"}</Fact>
+          <Fact label="From">{fromLine(studio)}</Fact>
           <Fact label="Audience">{preview?.label}</Fact>
           <Fact label="Recipients">{whole(count)}</Fact>
           <Fact label="Left out">{preview ? `${whole(preview.excludedTotal)} (unsubscribed, bounced, spam, listed twice, no address or suspended)` : ""}</Fact>

@@ -11,6 +11,7 @@ import { STARTERS } from "@/lib/email/campaign/starters";
 import { VARIABLES } from "@/lib/email/campaign/variables";
 import type { StudioPayload } from "@/lib/email/campaign/studio";
 import { ago } from "@/lib/dashboard/format";
+import { Select } from "@/components/ui/select";
 import { Segmented } from "@/stats/panel/ui";
 
 import { Button, fieldClass, fieldStyle, Label, Status } from "../controls";
@@ -63,21 +64,6 @@ const TOOLS = [
 ];
 
 const muted = "text-[12px] text-[color:var(--color-muted)]";
-
-function ListButton({ on, title, line, onClick }: { on: boolean; title: string; line: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={on ? "true" : undefined}
-      className="w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-[color:var(--color-canvas-soft)]"
-      style={on ? { background: "var(--color-raised)", boxShadow: "inset 0 1px 0 var(--color-highlight), 0 0 0 1px var(--color-border)" } : undefined}
-    >
-      <span className="block truncate text-[13px] text-[color:var(--color-ink)]">{title}</span>
-      <span className="mt-0.5 block truncate text-[12px] text-[color:var(--color-muted)]">{line}</span>
-    </button>
-  );
-}
 
 export function TemplatesTab({ studio, onSendTemplate }: { studio: StudioPayload | null; onSendTemplate: (id: string) => void }) {
   const list = useAdminData<ListPayload>("/api/admin/email/templates", { poll: false });
@@ -145,36 +131,34 @@ export function TemplatesTab({ studio, onSendTemplate }: { studio: StudioPayload
   const postal = studio?.postalAddress ?? "";
   const readOnly = draft.readOnly;
   const needsMigration = list.data?.needsMigration ?? studio?.migrated === false;
+  const pickValue = picked === "new" ? `starter:${Math.max(0, STARTERS.findIndex((st) => st.name === draft.name))}` : picked;
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="min-w-0 space-y-5">
-        <div className="space-y-2">
-          <p className="px-1 text-[12px] text-[color:var(--color-muted)]">Your templates</p>
-          <div className="space-y-1">
-            {(list.data?.templates ?? []).map((t) => (
-              <ListButton key={t.id} on={picked === t.id} title={t.name} line={`Changed ${ago(t.updatedAt)}`} onClick={() => void open(t.id)} />
-            ))}
-            {list.data && list.data.templates.length === 0 ? <p className={`px-3 py-2 ${muted}`}>None yet. Start from one below.</p> : null}
-          </div>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full sm:w-[360px]">
+          <Label htmlFor="tpl-pick">Template</Label>
+          <Select
+            tone="panel"
+            id="tpl-pick"
+            value={pickValue}
+            onChange={(v) => {
+              if (v.startsWith("starter:")) startNew(Number(v.slice(8)));
+              else void open(v);
+            }}
+            options={[
+              ...(list.data && list.data.templates.length
+                ? [{ label: "Your templates", options: list.data.templates.map((t) => ({ value: t.id, label: t.name, description: `Changed ${ago(t.updatedAt)}` })) }]
+                : []),
+              { label: "Start a new one from", options: STARTERS.map((st, i) => ({ value: `starter:${i}`, label: st.name, description: "A starter in Coere's look" })) },
+              { label: "Sent by the site, read only", options: (list.data?.builtIn ?? []).map((t) => ({ value: t.id, label: t.name, description: t.line })) },
+            ]}
+          />
         </div>
-        <div className="space-y-2">
-          <p className="px-1 text-[12px] text-[color:var(--color-muted)]">New template</p>
-          <div className="space-y-1">
-            {STARTERS.map((s, i) => (
-              <ListButton key={s.id} on={picked === "new" && draft.name === s.name && !draft.id} title={`From ${s.name}`} line={s.subject.replace(/\{\{[^}]+\}\}/g, "…")} onClick={() => startNew(i)} />
-            ))}
-          </div>
-        </div>
-        <div className="space-y-2">
-          <p className="px-1 text-[12px] text-[color:var(--color-muted)]">Sent by the site, read only</p>
-          <div className="space-y-1">
-            {(list.data?.builtIn ?? []).map((t) => (
-              <ListButton key={t.id} on={picked === t.id} title={t.name} line={t.line} onClick={() => void open(t.id)} />
-            ))}
-          </div>
-        </div>
-      </aside>
+        <p className="pb-1.5 text-[12px] text-[color:var(--color-muted)]">
+          {readOnly ? "The site sends this one on its own; it is shown to read." : draft.id ? (dirty ? "Changes not saved yet." : "Saved.") : "A new template, not saved yet."}
+        </p>
+      </div>
 
       <div className="min-w-0 space-y-5">
         {needsMigration ? (
@@ -198,13 +182,13 @@ export function TemplatesTab({ studio, onSendTemplate }: { studio: StudioPayload
           </div>
         </div>
 
-        <div className="grid gap-4 2xl:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2">
           <section aria-label="HTML" className="flex min-w-0 flex-col">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-[13px] text-[color:var(--color-muted)]">HTML</h3>
               <span className="text-[12px] text-[color:var(--color-muted-soft)] tabular-nums">{(new Blob([draft.html]).size / 1024).toFixed(1)} KB</span>
             </div>
-            <div className="h-[560px] overflow-hidden rounded-xl border 2xl:h-[812px]" style={{ borderColor: "var(--color-border)", background: "var(--color-sidebar)" }}>
+            <div className="h-[560px] overflow-hidden rounded-xl border xl:h-[812px]" style={{ borderColor: "var(--color-border)", background: "var(--color-sidebar)" }}>
               <HtmlEditor key={`${picked}-${readOnly}`} value={draft.html} onChange={onHtml} label="Template HTML" readOnly={readOnly} onReady={onEditor} />
             </div>
             {removed.length ? <p className="mt-2 text-[12px] text-[color:var(--color-muted)]">Coere takes these out before saving and sending: {removed.join(", ")}.</p> : null}
