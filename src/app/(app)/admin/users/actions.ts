@@ -97,7 +97,7 @@ export async function revokeAllDevices(userId: string): Promise<AdminResult> {
 
 /**
  * Makes an account a developer account, or an ordinary one again
- * (docs/admin.md 5). A developer account sees the extension's developer
+ * (docs/admin.md 15). A developer account sees the extension's developer
  * views: AI cost, the speed benchmark, the token and time figures and
  * Restart onboarding. The extension reads the flag from GET /api/v1/account
  * when its dashboard opens, so the change shows there the next time it

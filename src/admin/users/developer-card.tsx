@@ -8,7 +8,7 @@ import { definitionOf } from "../metrics/registry";
 
 /**
  * Developer account, under More actions on an account's page (docs/admin.md
- * 5): one switch, asked once with a plain confirm. A developer account sees
+ * 15): one switch, asked once with a plain confirm. A developer account sees
  * the extension's developer views; every other account never does. Before
  * the dev round's migration there is no flag to set, and the card says so.
  */

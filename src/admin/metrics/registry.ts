@@ -356,6 +356,14 @@ export const REGISTRY: readonly RegistryEntry[] = [
   table("database", "Storage buckets", "Each bucket with files and size."),
   table("database", "Largest folders in memory", "The memory bucket's largest folders.", { keywords: ["folders"] }),
 
+  // Dev
+  page("dev", "Errors, promise rejections and console warnings from browsers on coere.ai and in Coere's own extension pages, grouped by fault, to resolve.", ["errors", "bugs", "console", "warnings", "exceptions", "crashes", "logs", "debug"]),
+  tile("dev", "Errors today", "Uncaught errors, unhandled promise rejections and console errors reported since midnight UTC, with repeats.", { keywords: ["exceptions today", "crashes"] }),
+  tile("dev", "Warnings today", "Console warnings reported since midnight UTC, with repeats.", { keywords: ["console warn"] }),
+  tile("dev", "Signed in / anonymous", "Today's reports from browsers signed in to an account, and from visitors who were not.", { keywords: ["users vs anonymous", "who"] }),
+  tile("dev", "Open groups", "Faults not yet resolved. A resolved fault reported again opens by itself and says Came back.", { keywords: ["unresolved", "open errors"] }),
+  section("dev", "Errors and warnings", "One line a fault, grouped by its fingerprint: the message with numbers and quoted values set aside, and the top frame. Group same errors off lists every report. Kept 30 days.", { keywords: ["group same errors", "fingerprint", "stack", "resolve", "reopen", "came back", "copy all", "download", "export json", "txt"] }),
+
   // Actions
   action("security", "Block an address", "Opens the block form on Security.", "section-block-an-address", { keywords: ["block ip", "ban"], id: "security.action-block-an-address" }),
   action("custom", "Make an invite", "Opens the new invite form on Custom.", "section-new-invite", { keywords: ["create invite", "invite link", "new invite"] }),

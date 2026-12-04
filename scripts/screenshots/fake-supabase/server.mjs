@@ -15,7 +15,7 @@ import { createRest, restError } from "./rest.mjs";
 import { createStorage } from "./storage.mjs";
 
 // Every migration, in the order they run (as scripts/db/check-migration.mjs lists them).
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261203000000_security_core.sql", "20261203100000_email_auth.sql", "20261203200000_spend_cap.sql", "20261203300000_admin_readers.sql", "20261204000000_audit_fixes.sql", "20261210000000_growth.sql", "20261211000000_admin_round.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261203000000_security_core.sql", "20261203100000_email_auth.sql", "20261203200000_spend_cap.sql", "20261203300000_admin_readers.sql", "20261204000000_audit_fixes.sql", "20261210000000_growth.sql", "20261211000000_admin_round.sql", "20261212000000_dev_round.sql"].map((name) =>
   fileURLToPath(new URL(`../../../supabase/migrations/${name}`, import.meta.url)),
 );
 

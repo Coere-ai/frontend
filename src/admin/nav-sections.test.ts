@@ -13,7 +13,7 @@ test("every section is listed once, under one group, in the owner's groups", () 
       ["Requests", ["Inbox", "Access", "Hiring"]],
       ["Money", ["Spending", "Limits"]],
       ["Trust", ["Security", "Email"]],
-      ["Site", ["Launch", "Database"]],
+      ["Site", ["Launch", "Database", "Dev"]],
     ],
   );
   const hrefs = ADMIN_SECTIONS.map((s) => s.href);
@@ -25,6 +25,10 @@ test("the Requests pages light their own rows", () => {
   assert.equal(sectionFor("/admin/inbox")?.label, "Inbox");
   assert.equal(sectionFor("/admin/access")?.label, "Access");
   assert.equal(sectionFor("/admin/hiring")?.label, "Hiring");
+});
+
+test("the Dev row lights the Dev page", () => {
+  assert.deepEqual([sectionFor("/admin/dev")?.id, sectionFor("/admin/dev")?.href], ["dev", "/admin/dev"]);
 });
 
 test("the Email row points at the panel id email", () => {

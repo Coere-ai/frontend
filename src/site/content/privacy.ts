@@ -216,6 +216,23 @@ export const privacySections: PrivacySection[] = [
     ],
   },
   {
+    id: "errors",
+    title: "Error reports",
+    paragraphs: [
+      "When something on coere.ai or in Coere's own pages goes wrong in your browser, such as a script error or a warning the browser prints, a short report goes to coere.ai so the faults can be found and fixed. This happens whether you are signed in or not, and needs no cookie. It never comes from a chat site, so it never holds your chats, your memory, chat titles, codes or keys. Each report is cleaned in your browser and again on coere.ai: web addresses lose everything after the page's path, and emails, long numbers and anything that looks like a key or a token are taken out. A report holds:",
+    ],
+    list: [
+      "whether it was an error or a warning, its message and where in the code it happened, cut short",
+      "the page of coere.ai, or which Coere page, it came from",
+      "the browser and operating system, such as Chrome on macOS, worked out from your browser's user agent; the user agent itself is not stored",
+      "the version of the site or of Coere",
+      "your account, if you were signed in; nothing that identifies you if you were not",
+    ],
+    after: [
+      "No network address is stored with a report. Only the Coere team reads them, in the admin panel. They are deleted after 30 days.",
+    ],
+  },
+  {
     id: "lists",
     title: "The waitlist and interest emails",
     paragraphs: [
@@ -268,6 +285,7 @@ export const privacySections: PrivacySection[] = [
     list: [
       "To give you what you signed up for: your account, the model requests that build your memory and run Cori, the memory backup, synced settings, your organization's shared memory, and the usage records that bill and limit your use.",
       "Coere's legitimate interest in keeping accounts safe: the security records, the email codes, trusted devices, and the limits on sign in and sign up.",
+      "Coere's legitimate interest in keeping coere.ai and Coere working: error reports, which hold no network address and are kept 30 days.",
       "Coere's legitimate interest in knowing how Coere is used, so it can be made better: usage statistics. They are counts only, the sign up page says they are on, and you can turn them off in one click.",
       "Your consent: site statistics and the Cal.com booking calendar, which run only after you allow them and stop when you withdraw.",
       "Your request: the waitlist and interest lists, the emails about them, the contact form, Request access, and anything you write to us about.",
@@ -287,6 +305,7 @@ export const privacySections: PrivacySection[] = [
       "Site statistics, feature counts and security records are deleted 25 months after they were made. The network address in a security record is deleted after 30 days. A blocked or excepted address is deleted 30 days after the block or exception ends.",
       "The usage statistics kept for you, by day and by hour, and the days you used Coere, are deleted after 25 months, with your account, or when you press Delete my usage statistics.",
       "Install records are deleted 25 months after Coere was removed, and a removal note after 12 months. Growth records (opens, sign ups and referral steps) are deleted after 25 months. Referrals, credit and free plans stay with your account.",
+      "Error reports are deleted after 30 days. Deleting your account removes your account from them.",
       "The usage records of model requests are kept as billing records.",
       "The waitlist and interest lists are kept until you ask to be taken off.",
       "Contact requests are deleted 12 months after they arrive, access requests 12 months after the decision, and job applications with their resumes 12 months after they arrive.",

@@ -1357,7 +1357,7 @@ switches read it and turning the backup off stays in reach (8.12).
 
 Beside these the answer carries `"shareUsage": true` (6.7) and
 `"developer": false`. `developer` is `profiles.developer`, which only an
-admin sets (docs/admin.md 14, migration `20261212000000_dev_round`); it is
+admin sets (docs/admin.md 15, migration `20261212000000_dev_round`); it is
 read on its own and answers false on any failure, so it never fails the
 account. The v4 extension keeps it with the account and shows its
 developer views (AI cost, the speed benchmark, the token and time figures
@@ -2029,6 +2029,29 @@ address, no user agent. Answers `204` stored or already known, `400`,
 id is logged. Anyone can post made up ids; that inflates the installs
 reported and opens nothing, and the admin pages say "installs reported".
 
+### 8.14 Browser errors: `POST /api/dev-errors`
+
+The site's own pages and the v4 extension's pages, worker and offscreen
+document report their uncaught errors, unhandled promise rejections and
+console errors and warnings here, for the admin Dev page (docs/security.md
+17 in the site repository). Never a content script on a chat site. The
+extension posts from its worker with a keepalive fetch, `credentials:
+"omit"`, and the device token as `Authorization: Bearer` when the browser
+is connected; the pages hand their reports to the worker by message.
+Body at most 16 KiB:
+`{ v: 1, source: "site" | "extension", page, app, events: [{ kind, message, stack, repeats, page? }] }`,
+with `kind` one of `error`, `rejection`, `warning`, 1 to 20 events, and
+`page` a site path or, for the extension, one of `worker`, `offscreen`,
+`console`, `onboarding`, `popup`. `app` is the extension's version. Both
+sides scrub each report first (no query or hash in a URL, no email, no
+long number, nothing shaped like a key, short message and stack); the
+route scrubs it again. It stores the kind, message, stack, source, page,
+browser and OS family, version, the account or none, and a fingerprint,
+for 30 days. Answers `204`, `400`, `403` for a bot or a wrong origin,
+`413`, `429` past 60 a minute from one address (`dev_error.ip`, with
+`Retry-After`), `503` with no database or before migration file 16. The
+extension never retries.
+
 ## 9. The admin panel
 
 `/statistics` becomes `/admin`, and `/statistics` redirects there. The guard
@@ -2260,6 +2283,13 @@ The README's "What each version sends" gains a v4 paragraph:
   (section 6.9).
 - The build speed benchmark in Dev Tools (evals-page.md 11) sends what a
   memory build sends, the same way, only when the person presses its Start.
+- When something in a Coere page, its worker or its offscreen document
+  fails, v4 sends coere.ai the error or warning: its kind, a short message
+  and stack with addresses, emails, long numbers and anything shaped like
+  a key taken out, which Coere page it was, the browser and system
+  family, the version and the account when you are signed in (8.14). Never
+  from a chat site, and never chat text, memory text, titles, codes or
+  keys. coere.ai keeps them 30 days to fix faults.
 - Add memory on any website (6.10) sends coere.ai nothing: the field's
   words, the page's address and the memory chosen stay in the browser,
   and no usage kind counts it yet.

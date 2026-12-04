@@ -844,3 +844,57 @@ most powerful page of the panel, so:
   the server checks everything whatever the page sends.
 - **No new public route.** Everything is under `/api/admin` and the admin
   pages.
+
+## 17. Browser errors (dev round)
+
+The admin Dev page (`docs/admin.md` 14) collects errors and warnings
+from browsers. Anyone can post to its route, so:
+
+- **What is captured.** Uncaught errors, unhandled promise rejections,
+  `console.error` and `console.warn`, on coere.ai's pages and in Coere's
+  own extension pages, service worker and offscreen document (v4 only).
+  Never in a content script on a chat site. Nothing patches `fetch`,
+  `XMLHttpRequest` or `WebSocket`. A console argument that is not a
+  string, a number or an Error is written `<object>`, never its contents.
+  An error thrown by another extension's script on the site is dropped.
+- **Scrubbed twice.** In the page before it is sent, and again on the
+  server before it is stored (`src/lib/dev-errors/scrub.ts`): a URL loses
+  its query and hash, ids in a path become `:id`, emails, uuids, runs of
+  six or more digits and anything shaped like a key or a token (Coere's
+  device token, `sk-` keys, JWTs, bearer values, long mixes of letters
+  and digits) are replaced, a quoted run of 25 characters or more becomes
+  `<text>`, and the message is cut to 300 characters and the stack to 8
+  frames of 1,500. A site page is stored as its scrubbed path; an
+  extension page only as one of five names (worker, offscreen, console,
+  onboarding, popup).
+- **Bounded in the page.** One batch at most 5 seconds after its first
+  report, or as the page hides; 20 reports a batch, 30 a minute, 100 a
+  page load, and one fault at most 5 times a load. Repeats fold into one
+  report's count. The site sends with `sendBeacon` (a keepalive fetch
+  where it is missing); the extension with a keepalive fetch from its
+  worker, to the site it already talks to, with no new permission.
+- **The route.** `POST /api/dev-errors` refuses a missing user agent and
+  any bot (`botFromUa`) with 403, then counts the address: a first filter
+  in the instance's memory (30 a minute), then the shared limiter,
+  `dev_error.ip`, 60 a minute (429). The body is read under 16 KB (413)
+  and checked: version 1, a source of `site` or `extension`, a page,
+  between 1 and 20 events of a known kind with a message (400). A site
+  batch with an Origin must come from this host; an extension batch from
+  `chrome-extension://` or with no Origin (403).
+- **Who.** A site batch carries the session cookie as any request does;
+  the route reads the account from it with `getClaims`, checked by its
+  signature. An extension batch carries the device token from the worker
+  and goes through `device_auth`. Anything else, and any lookup that
+  fails, is stored as anonymous. No address, user agent or visitor id is
+  stored: only the browser and operating system families read from the
+  user agent, and the app's version.
+- **Stored and kept.** Section E of migration file 16:
+  `dev_error_groups` and `dev_error_events`, Row Level Security on and no
+  policy, written by `dev_error_record` with the server key alone. A fault
+  past 200 reports an hour stops adding rows; the newest row's count takes
+  the rest. Reports older than 30 days are deleted by
+  `dev_errors_upkeep`, which the proxy's hourly turn calls, then the
+  groups left empty. Deleting an account leaves its reports, anonymous.
+- **Admin only to read.** `GET /api/admin/dev` is an `adminRoute`, and
+  Resolve and Reopen are an `adminAction` (`setDevErrorStatus`). A resolve
+  is not a security event, so it writes none.
