@@ -46,8 +46,9 @@ test("read_figures reads the page's reader at the range and writes money as doll
   const deps = standIns();
   const out = await result("read_figures", { source: "growth", range: "90d" }, deps);
   assert.deepEqual(deps.calls, ["growth:90d"]);
-  const body = JSON.parse(out.content) as { asOf: string; summary: { referrals: { creditPaidUsd: number } } };
+  const body = JSON.parse(out.content) as { asOf: string; summary: { referrals: { creditPaidUsd: number }; tokens: { saved: number } } };
   assert.equal(body.asOf, "2026-12-04");
+  assert.equal(body.summary.tokens.saved, 400);
   assert.equal(body.summary.referrals.creditPaidUsd, 5);
   assert.deepEqual(inDollars({ costMicros: 1_234_500, n: 1 }), { costUsd: 1.2345, n: 1 });
 });
@@ -96,7 +97,7 @@ test("a delete is only a proposal, built from the deletion preview, and changes 
   if (out.kind !== "proposal") return;
   assert.equal(out.proposal.title, "Delete the account maya");
   assert.equal(out.proposal.danger, true);
-  assert.deepEqual(out.proposal.run, { kind: "delete_account", userId: MAYA_ID, confirm: "maya" });
+  assert.deepEqual(out.proposal.run, { kind: "delete_account", userId: MAYA_ID, confirm: "maya", noun: "username" });
   assert.ok(out.proposal.lines.some((l) => /cannot be undone/.test(l)));
   // Only reads happened: the lookup and the preview.
   assert.deepEqual(deps.calls, ["lookup:maya", `preview:${MAYA_ID}`]);
