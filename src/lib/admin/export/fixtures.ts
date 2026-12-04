@@ -165,7 +165,14 @@ export const COST = {
   byKind: [{ kind: "batch_result", label: "Batch results", requests: 100, inputTokens: 1, outputTokens: 1, costMicros: 4_000_000 }],
   kindState: "ok",
   kindFrom: "2026-11-05",
-  modelDays: [{ model: "claude-sonnet", label: "Claude Sonnet", points: [{ date: "2026-12-04", count: 1_750_000 }] }],
+  spent: { micros: 10_750_000, beforeMicros: 9_000_000, firstDay: null },
+  chart: {
+    from: "2026-11-05",
+    to: "2026-12-04",
+    days: [{ date: "2026-12-04", count: 1_750_000 }],
+    models: [{ model: "claude-sonnet", label: "Claude Sonnet", points: [{ date: "2026-12-04", count: 1_750_000 }] }],
+    hours: null,
+  },
 } as unknown as CostPayload;
 
 export const LIMITS = { plans: PLANS, accounts: 312, firstBuildsUsed: 152, overrides: { monthly: 1, daily: 0, first_build: 0, lifetime: 0 }, ceiling: { micros: 10_000_000, stored: true, enforced: true, reached: 0, near: 3 } } as unknown as LimitsPayload;

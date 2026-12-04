@@ -4,6 +4,38 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: one range for the whole Spending page
+
+1. **The range picker sets everything.** The title names the range
+   ("All time", "Last 30 days", "Today"; "December 2026" only for this
+   month), Spent covers it and the chart draws the same days. The splits
+   and tables already did.
+2. **Spent is compared only where it means something:** this month
+   against the same days of last month, the last 30 days against the 30
+   before. Today names yesterday's whole spend instead of a change, since
+   part of a day against a whole one reads as a fall every morning; the
+   Today tile does the same. All time has no comparison and names its
+   first day of spend instead.
+3. **Today stays as its own tile beside any other range**, as the live
+   figure while the page polls; for Today it would repeat Spent, so it
+   folds in.
+4. **The batch share keeps all time to the last 90 days**, labelled
+   "90 days" on the tile. Its reader adds up the call log, a row per call
+   with no rollup, and the page polls each minute.
+5. **The chart's window switch became a bucket switch** (Day, Week, and
+   Month for all time past a month) inside the range. Defaults: Today by
+   hour up to the current one, else one bar; this month and 30 days by
+   day; all time by day up to 92 days of history, by week up to two
+   years, then by month. All time starts at the first day with spend.
+6. **No SQL.** All time reads every row of `daily_totals` and
+   `usage_model_daily` (a row a day, and a row a day and model), so it
+   stays a few thousand rows. Today's hours add up that day's
+   `usage_events` rows in TypeScript, capped at 20,000; past the cap, or
+   when the read fails, the day is one bar.
+7. **`docs/accounts.md`'s Spending row waits for a paired edit.** It
+   must stay byte identical with coere-v2's `docs/design/v4-account.md`,
+   and this change touched only the site.
+
 ## 2026-12-04: Contact, Request access and Careers, with three admin tabs
 
 1. **Access is a tab of its own**, beside Inbox and Hiring in a new
@@ -616,3 +648,35 @@ Where the code differs from the spec:
     delete card stopped asking for a typed name), so the card carries SEND
     for a send past 50 addresses and states the count, the audience and who
     is left out. Allow starts the campaign; the Send tab sends it.
+
+## 2026-12-04: the email code as six boxes
+
+1. **One input for every code step**, `CodeInput` in
+   src/site/account/code-input.tsx, with its rules in
+   code-input-state.ts so the tests drive them without a browser. Sign up,
+   sign in on a new device, adding an email at sign in and the password
+   reset use it. The old single field and its lock icon are gone.
+2. **The boxes send nothing themselves.** One hidden input carries the
+   joined code as `code`, so the server actions read the same field as
+   before and did not change.
+3. **The sixth digit sends the form once**, through the form's first
+   submit button, so the intent and the button's Checking state are the
+   ones a press gives. Only a code that just became whole is sent, and
+   the boxes hold while the form is pending, so it cannot go twice. The
+   button stays for people who press it.
+4. **The password reset does not send itself.** Its code step also asks
+   for the new password twice, and the server checks the password before
+   the code, so a code sent alone would only be refused for the empty
+   password. When its sixth digit lands the focus moves to the new
+   password instead.
+5. **A refused code clears the boxes** and puts the focus on the first,
+   with the error under them in a polite live region; the error hides as
+   soon as the person edits. A small shake marks it, drawn with the Web
+   Animations API and skipped under reduced motion, since the site's
+   reduced motion CSS does not reach script animations.
+6. **The site's tabular numerals, not Geist Mono.** The public pages load
+   only Geist, and its tabular figures keep the digits even in each box,
+   so no second font is fetched for one field.
+7. **The first box keeps the id `code`**, so the screenshot tool and the
+   walkthroughs still find the step; they now type the code into the boxes
+   and let the sixth digit send it.

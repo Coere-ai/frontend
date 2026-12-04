@@ -269,11 +269,11 @@ export const REGISTRY: readonly RegistryEntry[] = [
 
   // Spending
   page("spending", "AI spend by day, model, kind of call and account, and storage's cost.", ["cost", "money", "bill"]),
-  tile("spending", "Spent this month", "AI spend this UTC month so far, against the same days of last month.", { keywords: ["month spend", "cost"], value: v("cost", "monthMicros", "money") }),
-  tile("spending", "Today", "AI spend since midnight UTC, against yesterday.", { keywords: ["spend today"], value: v("cost", "todayMicros", "money") }),
-  tile("spending", "Batch share", "The share of cost from calls answered through the Message Batches API, at the batch rate. For all time it covers the last 90 days."),
+  tile("spending", "Spent", "AI spend over the range picked. This month is against the same days of last month, the last 30 days against the 30 before; today names yesterday's whole spend and all time its first day of spend.", { keywords: ["month spend", "spent this month", "all time spend", "cost"], value: v("cost", "spent.micros", "money") }),
+  tile("spending", "Today", "AI spend since midnight UTC, with yesterday's whole spend under it. Shown beside any range but Today.", { keywords: ["spend today"], value: v("cost", "todayMicros", "money") }),
+  tile("spending", "Batch share", "The share of the range's cost from calls answered through the Message Batches API, at the batch rate. For all time it covers the last 90 days, since it adds up the call log itself."),
   tile("spending", "Storage a month", "What the buckets hold now, priced at $0.021 per GB a month.", { value: v("cost", "storageMonthMicros", "money") }),
-  chart("spending", "Cost per day", "AI spend by UTC day. All models is the whole spend of each day, kept for deleted accounts too.", { keywords: ["spend chart", "daily cost"] }),
+  chart("spending", "Cost per day", "AI spend over the range picked, by UTC hour, day, week or month. All models is the whole spend of each bucket, kept for deleted accounts too.", { keywords: ["spend chart", "daily cost", "cost per week", "cost per month", "cost per hour"] }),
   chart("spending", "Cost per model", "The range's spend by model.", { keywords: ["sonnet", "opus", "haiku", "models"] }),
   chart("spending", "Cost per kind of call", "The range's spend by kind of call.", { keywords: ["kinds", "batch", "messages"] }),
   table("spending", "By model in full", "Each model's requests, tokens and cost over the range.", { keywords: ["model table"] }),

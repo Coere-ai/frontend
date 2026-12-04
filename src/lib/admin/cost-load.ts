@@ -4,7 +4,8 @@ import { supabase } from "@/lib/supabase";
 
 import { windowStart } from "./by-day";
 import { readCeilingInForce, withCeiling } from "./ceiling-read";
-import { kindSplit, kindStart, modelDayLines, modelName, monthCompare, parseCostRange, rangeStart, toAccountUsage, toModelUsage, totalUsage } from "./cost";
+import { hourLines, kindSplit, kindStart, modelName, monthCompare, parseCostRange, rangeStart, toAccountUsage, toModelUsage, totalUsage } from "./cost";
+import { costView } from "./cost-range";
 import { storageMonthMicros } from "./money";
 import { readAll } from "./read-all";
 import { STAT_DAYS } from "./statistics";
@@ -28,31 +29,68 @@ import { monthKey } from "./user-rows";
  * time reads only its last days (kindStart). The split is optional: before
  * the migration, or when the read fails, it is null and the page says so,
  * and every other figure still shows.
+ *
+ * The range drives the whole page: Spent and the chart cover the range's
+ * own days (cost-range.ts). All time reads every row of daily_totals and
+ * usage_model_daily, a row a day and a row a day and model, so it stays a
+ * few thousand rows; its chart starts at the first day with spend. Today
+ * adds up its own calls by hour from usage_events, capped, and falls back
+ * to one bar for the day when the read fails or reaches the cap.
  */
 
 /** How many accounts the database sends for each of cost, tokens and requests. */
 const TOP_ACCOUNTS = 50;
 
+/** The most calls today's hourly chart adds up; past it the day is one bar. */
+const HOUR_EVENTS = 20_000;
+
+/** Today's calls by hour, or null when there are none, the read fails or it reaches the cap. */
+async function readTodayHours(db: ReturnType<typeof supabase>, day: string) {
+  try {
+    const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString();
+    const rows = await readAll<Record<string, unknown>>(
+      (a, b) => db.from("usage_events").select("id, created_at, model, cost_micros").gte("created_at", `${day}T00:00:00Z`).lt("created_at", next).order("id").range(a, b),
+      HOUR_EVENTS,
+    );
+    if (!rows.length || rows.length >= HOUR_EVENTS) return null;
+    return hourLines(rows, day, modelName);
+  } catch (e) {
+    console.error("[/api/admin/cost] hourly read failed:", e instanceof Error ? e.message : "unknown");
+    return null;
+  }
+}
+
 export async function loadCost(rawRange: string | null): Promise<CostPayload> {
   const db = supabase();
   const range = parseCostRange(rawRange);
-  const from = rangeStart(range);
-  const kindFrom = kindStart(from);
-  const first = windowStart(STAT_DAYS).slice(0, 10);
-  const [days, models, accounts, storage, kinds, modelRows, ceiling] = await Promise.all([
-    readAll<DailyTotalsRow>((a, b) => db.from("daily_totals").select("day, cost_micros").gte("day", first).order("day").range(a, b), 1000),
+  const now = Date.now();
+  const from = rangeStart(range, now);
+  const kindFrom = kindStart(from, now);
+  const first = windowStart(STAT_DAYS, now).slice(0, 10);
+  const today = new Date(now).toISOString().slice(0, 10);
+  // All time reads every day; any other range the last STAT_DAYS, which hold its comparison too.
+  const daysFrom = range === "all" ? null : first;
+  const [days, models, accounts, storage, kinds, modelRows, ceiling, hours] = await Promise.all([
+    readAll<DailyTotalsRow>((a, b) => {
+      const q = db.from("daily_totals").select("day, cost_micros");
+      return (daysFrom ? q.gte("day", daysFrom) : q).order("day").range(a, b);
+    }),
     db.rpc("admin_usage_by_model", { p_from: from }),
     db.rpc("admin_top_accounts", { p_from: from, p_limit: TOP_ACCOUNTS }),
     readStorageTotals(),
     db.rpc("admin_usage_by_kind", { p_from: kindFrom }),
-    readAll<Record<string, unknown>>((a, b) => db.from("usage_model_daily").select("day, model, cost_micros").gte("day", first).order("day").order("model").range(a, b), 1000),
+    readAll<Record<string, unknown>>((a, b) => {
+      const q = db.from("usage_model_daily").select("day, model, cost_micros");
+      return (from ? q.gte("day", from) : q).order("day").order("model").range(a, b);
+    }),
     readCeilingInForce(),
+    range === "today" ? readTodayHours(db, today) : Promise.resolve(null),
   ]);
   if (models.error) throw new Error(`admin_usage_by_model failed: ${models.error.code}`);
   if (accounts.error) throw new Error(`admin_top_accounts failed: ${accounts.error.code}`);
   const split = kindSplit(kinds);
   if (split.kindState === "failed") console.error("[/api/admin/cost] admin_usage_by_kind failed:", kinds.error?.code ?? "unknown");
-  const daily = dailySeries(days, STAT_DAYS).map((d) => ({ date: d.date, count: d.costMicros }));
+  const daily = dailySeries(days, STAT_DAYS, now).map((d) => ({ date: d.date, count: d.costMicros }));
   const byModel = toModelUsage((models.data ?? []) as Record<string, unknown>[]);
   const accountRows = (accounts.data ?? []) as Record<string, unknown>[];
   const ids = [...new Set(accountRows.map((r) => r.user_id).filter((id): id is string => typeof id === "string"))];
@@ -72,7 +110,8 @@ export async function loadCost(rawRange: string | null): Promise<CostPayload> {
   const usernames = new Map((people.data ?? []).map((p) => [p.id as string, (p.username as string | null) ?? null]));
   const monthCost = new Map((months.data ?? []).map((m) => [m.user_id as string, Number(m.cost_micros) || 0]));
   const storageBytes = storage.reduce((s, b) => s + b.bytes, 0);
-  const month = monthCompare(daily);
+  const month = monthCompare(daily, now);
+  const view = costView(range, days, modelRows, hours, now);
 
   return {
     range,
@@ -86,7 +125,8 @@ export async function loadCost(rawRange: string | null): Promise<CostPayload> {
     byKind: split.byKind,
     kindState: split.kindState,
     kindFrom,
-    modelDays: modelDayLines(modelRows, STAT_DAYS, Date.now(), modelName),
+    spent: view.spent,
+    chart: view.chart,
     byModel,
     total: totalUsage(byModel),
     accounts: toAccountUsage(accountRows, usernames).map((a) => ({ ...a, spend: withCeiling(a.spend, { ...ceiling, micros: ownCeiling.get(a.id) ?? ceiling.micros }, monthCost.get(a.id) ?? 0) })),

@@ -6,6 +6,7 @@ import type { SecurityBlockView, SecurityEventView, SecurityIpView, SecurityLift
 import type { ActivityDay, ActivityTotals, BreakdownRow, PeakCell, PeopleSort, PeopleWindow, RangeDates } from "./activity";
 import type { DayPoint } from "./by-day";
 import type { AccountUsage, CostRange, KindState, KindUsage, ModelDayLine, ModelUsage, TokenCounts } from "./cost";
+import type { SpentFigures } from "./cost-range";
 import type { LimitKind } from "./limit-input";
 import type { DayTotals } from "./totals";
 
@@ -314,8 +315,22 @@ export interface CostPayload {
   kindState: KindState;
   /** The first UTC day the split by kind covers: the range's own, or the last 90 days for all time. */
   kindFrom: string;
-  /** Each model's spend by day over the last year, the largest first, the rest folded into Other. */
-  modelDays: ModelDayLine[];
+  /** Spend over the range, what it is compared with, and all time's first day of spend (cost-range.ts). */
+  spent: SpentFigures;
+  /** The main chart, over the range's own days. */
+  chart: CostChart;
+}
+
+/** The Spending chart's data: the range's days, from its first (all time: the first day with spend) to today. */
+export interface CostChart {
+  from: string;
+  to: string;
+  /** The whole spend of each day, every day present. */
+  days: DayPoint[];
+  /** Each model's spend by day, the largest first, the rest folded into Other. */
+  models: ModelDayLine[];
+  /** Today by UTC hour, keyed "2026-12-04T13", for the today range when the day's calls were read; else null. */
+  hours: { total: DayPoint[]; models: ModelDayLine[] } | null;
 }
 
 /** /admin/limits: each plan's limits, and how many accounts override each with their own. */
