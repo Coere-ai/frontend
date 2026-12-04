@@ -4,6 +4,86 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: the admin round's security review fixes
+
+1. **Invite only takes the invite's use before the account is made.** A
+   claim and release pair in file 15 (section I, `growth_invite_claim`,
+   `growth_invite_release`) holds one use in `growth_invite_holds` under
+   the same `uses < max_uses` update the redeem uses, and
+   `growth_sign_up_settle` gives the held use back and lets
+   `growth_on_sign_up` take it again in one transaction, so it is counted
+   once. Rather than change file 14's redeem, the settle wraps it: file 15
+   still replaces no function of an earlier file. The claim runs after the
+   device and address checks, right before `createAccount`, so a refusal
+   there holds nothing. A hold whose sign up died goes back after 30
+   minutes, at the next claim on that invite, with no job to run.
+2. **The fallback stays as a second line.** With the lock on, an account
+   whose invite did not redeem is removed again, as the device claim
+   failure path does: the invite ended in the seconds after the claim, the
+   redeem failed twice, or the database is waiting for this version of file
+   15. Its device stays marked, as for any deleted account; an admin lift
+   frees it. The `sign_up` security event is now written after this check,
+   so a removed account logs none.
+3. **Email card previews reuse the Templates tab's frame.** The draft card
+   carries the cleaned HTML and draws it in `EmailPreview` (sandbox with no
+   tokens, the panel's nonce policy, bank images served from this site),
+   and lists link and image hosts. An assistant drafted template must use
+   the bank's exact files: a variable, a `data:` image or any other address
+   is refused, so an approved template cannot carry a tracking pixel.
+4. **SEND is typed on the card.** This replaces decision 10 of "email
+   campaigns from the admin Email page": past 50 addresses the card has a
+   field, Allow stays off until it reads SEND, and only what the admin
+   typed goes to `startCampaign`. The card's count goes too, and the action
+   refuses when the rebuilt audience is larger (`startProblem` in
+   audience.ts). The Send tab passes its count the same way. A smaller
+   audience still sends: fewer people than confirmed is never a surprise.
+5. **Aborted and failed assistant rounds are metered.** The loop listens to
+   the stream's raw events and keeps the message so far; on an abort (499)
+   or an error (the API's status) that message is recorded, with the
+   output counted as at least the streamed characters over 4, since a cut
+   off stream never sends its final output count. A round that failed
+   before anything streamed records nothing: the API bills nothing for it.
+6. **A usage row that cannot be written fails closed.** It stays in memory
+   on that server instance and counts against the ceiling, and the next
+   check writes it first and refuses while it cannot. A row whose write
+   failed but went through counts twice, which errs toward the ceiling.
+   The memory is per instance; a restart forgets it, which is the one gap.
+7. **Suppressions are checked at send time** in `email_campaign_claim`, a
+   batch's worth of queued rows at a time until the next batch holds none,
+   so a 100,000 row campaign never scans every row for each batch. Such
+   rows fail with the reason `suppressed` and get their `email_log` row, so
+   Outbound and the totals show them. A batch already given out is left as
+   it is, since it must go again with the same rows under its
+   Idempotency-Key.
+8. **Unsubscribe confirms on GET.** This replaces decision 5 of "email
+   campaigns from the admin Email page". GET shows a Confirm unsubscribe
+   button; POST records, the button's `confirm=1` with the page, or the
+   RFC 8058 one click with a plain 200. Mail apps' own Unsubscribe still
+   works in one click; only the link in the body asks for the press, and a
+   scanner opening it changes nothing. A POST with neither field also
+   records, so a client that sends the one click without its body still
+   works.
+9. **A pasted list is held on the server**: 5,000 addresses (every
+   address read counts, repeats and broken ones too) and 320,000
+   characters, 64 a line on average. `readAudience` refuses past either,
+   and the route and `startCampaign` say which with a sentence.
+10. **A variable as a whole address only for the two site variables.**
+    `{{unsubscribe_url}}` and `{{site_url}}` are filled with Coere's own
+    https addresses, so they may stand for or start an address (a fallback
+    must be http or https). Any other variable in an address must follow a
+    written out scheme. Refusing beats checking after filling: the stored
+    template is then safe whatever values come later, and the editor says
+    what it took out. CSS escapes are decoded before the `@import` test,
+    and any at rule with an escaped name goes, since no real email needs
+    one.
+11. **The reset script locks auth.users and counts what it deletes.** It
+    takes `share row exclusive` on auth.users (the postgres role holds
+    DELETE there, which that lock needs), builds the account list in one
+    statement and counts that list, so the guard and the deletions see the
+    same accounts. Its header now says plainly that installs, growth events
+    (invite opens), app events and activity go for everyone, signed up or
+    not, and it clears `growth_invite_holds`.
+
 ## 2026-12-04: /connect connects with no press when Coere vouches for it
 
 The owner: "this step can be skipped, there is no need for the user to

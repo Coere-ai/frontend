@@ -606,6 +606,20 @@ one /24 is a likely false block; admins restore it.
 Admin writes on `/admin/custom` and the referral review go through
 `adminAction` (`admin_action.ip`).
 
+**Invite only and shared links.** While invite only is on, a sign up takes
+one use of its invite in the database (`growth_invite_claim`, a
+conditional `uses < max_uses` update, file 15 section I) right before its
+account is made, so people who share a one use link cannot all get an
+account: exactly one gets the use and the rest are refused with no account
+made. The use goes back if the account is not made, and
+`growth_sign_up_settle` turns it into the redemption in one transaction so
+it is counted once. A hold left by a sign up that died goes back after 30
+minutes. As a second line, an account made while the lock is on is removed
+again (as when the device claim fails) when its invite did not redeem:
+the invite ended in the seconds between, the redeem failed twice, or the
+database does not have section I yet. Its device stays marked, as for any
+deleted account.
+
 ## 13. The request forms (admin round)
 
 Three public forms write to the database without an account: Contact (the
@@ -684,22 +698,37 @@ holds it:
   for a check copy `email_campaign_check.ip` (30 an hour). Starting a
   campaign writes `email_campaign_sent` with the campaign id, the count
   and the audience, never an address. The server counts the audience again
-  and checks the typed SEND itself; the page's count is never trusted.
+  and checks the typed SEND itself; the page's count is never trusted, and
+  when the page or the assistant's card passes the count it showed, a
+  rebuilt audience larger than that is refused. A pasted list is held to
+  5,000 addresses and 320,000 characters on the server.
 - **The HTML is cleaned** on save and again on every send (scripts, event
   attributes, `javascript:` and other links, frames, forms, external CSS,
   unsafe styles). The preview is an `<iframe sandbox="">` with no scripts
   and no same origin, under the admin pages' nonce policy, so a pasted
   template cannot act in the panel even before it is cleaned. Values put
-  into a template are escaped for HTML.
+  into a template are escaped for HTML. A variable may be a whole address
+  only as `{{unsubscribe_url}}` or `{{site_url}}`; any other in a link or
+  source must follow a written out http, https or mailto start, so a name
+  or username filled in later can never become a `javascript:` link. CSS
+  escapes are decoded before the `@import` test (`@\69mport` is caught),
+  and an at rule with an escaped name goes.
 - **Unsubscribe tokens** are the address and the campaign signed with
   HMAC-SHA256 under a key made from the server secret for this one use
   (`email-unsubscribe`), compared in constant time. A token cannot be made
   for an address without the secret, so nobody can unsubscribe someone else
-  in bulk. The route is held to `email_unsubscribe.ip` (60 a minute), answers
-  the same page shape for a bad token, and logs `email_unsubscribed` with the
-  campaign, never the address. A link scanner that opens the link does
-  unsubscribe the person; that is the accepted cost of one click
-  (docs/decisions.md).
+  in bulk. Opening the link (GET) records nothing: it shows a Confirm
+  unsubscribe button that posts. A POST records it, the page's button or
+  the RFC 8058 one click (`List-Unsubscribe=One-Click`) a mail app sends,
+  so a link scanner that opens every link unsubscribes nobody. Recording is
+  held to `email_unsubscribe.ip` (60 a minute), a bad token gets the same
+  page shape, and `email_unsubscribed` is logged with the campaign, never
+  the address. The page sets its own policy: `default-src 'none'`, inline
+  styles only, `form-action 'self'`.
+- **Suppressions hold at send time.** `email_campaign_claim` fails any
+  queued row whose address was suppressed after the campaign started (an
+  unsubscribe while it was paused, say) before it takes a batch, so it is
+  never sent.
 - **No double send.** Each batch goes to Resend with an Idempotency-Key per
   campaign and batch; a retried batch is the same rows rendered from the
   campaign's own copy, so Resend answers the first ids for 24 hours. A batch
@@ -713,6 +742,15 @@ holds it:
   server only tables with Row Level Security on and no policy. The Outbound
   view masks each address until the admin clicks it, and the assistant's
   email tools hide addresses in what they read.
+- **The assistant's cards show what Allow sends.** A template card shows
+  the cleaned HTML in the same sandboxed frame and lists every link and
+  image host; an assistant drafted template may load images only from the
+  image bank. A campaign card shows the count, who is left out and, for a
+  pasted list, the first 5 addresses masked; past 50 addresses the admin
+  types SEND on the card, which the proposal never fills in. The access
+  approval card shows the masked email and the company. The assistant's
+  own AI spend counts aborted and failed rounds, and stops new calls while
+  a usage row cannot be written (`docs/admin.md` 10.4).
 
 ## 15. Connect with no press (2026-12-04)
 

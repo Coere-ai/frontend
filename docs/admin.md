@@ -544,6 +544,18 @@ does not take a per call hold as the extension's calls do, because it has
 no account to hold against; one turn can spend at most six calls of 16,000
 output tokens, under a dollar.
 
+A round that is aborted (the admin closes the panel) or fails after its
+stream began is metered too, from what the stream reported: the input and
+cache counts of `message_start`, the output count of `message_delta` when
+it came, and at least the output that streamed (text, thinking and tool
+input at about 4 characters a token), with status 499 for an abort or the
+API's status for an error. A round that failed before anything streamed
+costs nothing and writes nothing. When the usage row cannot be written,
+the server instance keeps it in memory, counts it against the ceiling, and
+starts no further call until it is written: the next check tries to write
+it first and stops with a plain sentence while it cannot. The rules are in
+`src/lib/admin/assistant/spend-ledger.ts`.
+
 ### 10.5 What goes to Anthropic
 
 The question, the conversation so far, and what the tools read: mostly
@@ -687,10 +699,18 @@ script, iframe, frame, object, embed, applet, noscript, template, svg and
 math with what is inside them; form controls; a form tag (its words stay);
 `<link>` (external CSS) and `<base>`; every `on*` attribute, `srcdoc`,
 `formaction`, `action`, `srcset` and `http-equiv` (but Content-Type); a
-link or source that is not http, https, mailto, tel, cid, an anchor, a
-variable or a `data:` image, with entities and hidden characters decoded
-first (`jav&#x61;script:` is caught); and from styles `@import`,
-`expression()`, `behavior`, `-moz-binding` and `url()` to anything else.
+link or source that is not http, https, mailto, tel, cid, an anchor or a
+`data:` image, with entities and hidden characters decoded first
+(`jav&#x61;script:` is caught). A variable may be a whole address, or start
+one, only as `{{unsubscribe_url}}` or `{{site_url}}` (with no fallback or
+an http or https one), which Coere fills with its own https addresses. Any
+other variable in a link, a source or a CSS `url()` must come after a
+written out `https://`, `http://` or (for links) `mailto:`, so a value
+filled in later never picks the scheme: `href="{{first_name}}"` and
+`href="java{{username}}script:x"` go. From styles: `@import`, also spelled
+with CSS escapes (`@\69mport` is decoded before the test), any at rule
+whose name is escaped, `expression()`, `behavior`, `-moz-binding` and
+`url()` to anything else.
 Kept: tables, inline styles, `<style>` media queries, images, colours, the
 doctype and Outlook's conditional comments, whose insides are cleaned too.
 It is a tokenizer, not a DOM, so it runs the same on the server and in the
@@ -735,8 +755,10 @@ and where to paste the answer. It shows read only under the button.
 Audiences (`src/lib/email/campaign/audience.ts`, read by
 `server.ts`): the waitlist (everyone, developers, Coere Connect or Coere for
 Teams), accounts (any plan or one, verified email only by default), people
-who used a personal invite, or a pasted list (up to 5,000; `Name <a@b.c>`
-reads as `a@b.c`, and a pasted address with an account gets its name). Each
+who used a personal invite, or a pasted list (up to 5,000 addresses and
+320,000 characters, held on the server by `readAudience`, the audience
+route, `startCampaign` and `buildAudience`; `Name <a@b.c>` reads as `a@b.c`,
+and a pasted address with an account gets its name). Each
 address once, lowercase. Left out, and counted by reason: unsubscribed,
 hard bounced or marked as spam (`email_suppressions`), listed twice, no
 real address (placeholder addresses at users.coere.ai), and suspended
@@ -745,8 +767,10 @@ and counts again on the server when the send starts.
 
 The confirmation shows the template, the subject, the sender (EMAIL_FROM),
 the audience, the count, who is left out and the postal address (in red
-when unset). Past 50 addresses it asks for SEND typed. Send starts now:
-there is no scheduling (docs/decisions.md).
+when unset). Past 50 addresses it asks for SEND typed. The count shown
+goes to `startCampaign`, which builds the audience again and refuses when
+it is larger than the count confirmed. Send starts now: there is no
+scheduling (docs/decisions.md).
 
 Starting (`startCampaign`, 20 an hour, logs `email_campaign_sent`) copies
 the template into `email_campaigns` (cleaned, the preheader and footer in,
@@ -773,15 +797,29 @@ the page closed the send waits; opening Send carries on any campaign still
 sending. Every email gets its own unsubscribe link and the
 List-Unsubscribe and List-Unsubscribe-Post headers.
 
+Suppressions hold at send time too: before `email_campaign_claim` takes a
+new batch, a queued row whose address is now in `email_suppressions` (an
+unsubscribe while the campaign was paused, a bounce or spam report from an
+earlier batch) fails with the reason `suppressed`, gets its `email_log`
+row, and is never sent. A batch already given out keeps its rows, since it
+goes again under the same Idempotency-Key.
+
 ### 12.7 Unsubscribe and opens
 
-`GET /api/email/unsubscribe?t=<token>` records the unsubscribe and shows a
-small page; `POST` is the one click a mail app sends (RFC 8058). The token
+`GET /api/email/unsubscribe?t=<token>` checks the token and shows a small
+page with a Confirm unsubscribe button; it records nothing, so a mail
+scanner or link preview that opens every link unsubscribes nobody. The
+button posts back to the same link (`confirm=1`) and the page then says it
+is done. `POST` with `List-Unsubscribe=One-Click` is the one click a mail
+app sends from the List-Unsubscribe-Post header (RFC 8058); it records the
+unsubscribe and answers a plain 200 with no page. The page has its own
+policy (no scripts, nothing loaded, forms post only to the site). The
+handlers are in `src/lib/email/campaign/unsubscribe-route.ts`. The token
 is the address and the campaign, signed with a key made from SECURITY_SALT
-for this use (`unsubscribe.ts`); it never expires. An unsubscribed address
-gets no campaign mail again; sign in codes and other account email still
-go. A hard bounce (Resend's Permanent) or a spam report on a campaign
-email suppresses the address too.
+for this use and compared in constant time (`unsubscribe.ts`); it never
+expires. An unsubscribed address gets no campaign mail again; sign in
+codes and other account email still go. A hard bounce (Resend's Permanent)
+or a spam report on a campaign email suppresses the address too.
 
 The Resend webhook (`/api/email/resend`, signature checked as before)
 records every event's time on the `email_log` row and the campaign
@@ -795,10 +833,26 @@ tracking on for the domain and the two events added to the webhook
 
 The tools are in `src/lib/admin/assistant/email-tools.ts`. Reads: the
 templates, one template whole (HTML capped, addresses hidden), an
-audience's count. Changes, each a card: save a template (the card says
-what the sanitizer will take out), send a check copy to an address the
-admin gave, and send a campaign (template, subject, audience, count, who
-is left out, sender, postal address). Allow runs
+audience's count. Changes, each a card that shows what it sends:
+
+- Save a template. The card shows the cleaned HTML in the Templates tab's
+  own preview frame (sandboxed, no scripts, no same origin, under the
+  panel's policy), says what the sanitizer takes out, and lists every host
+  its links go to and its images load from. An assistant drafted template
+  may load images only from the image bank (`https://www.coere.ai/email/`,
+  the exact files in `images.ts`): an `img`, a `background` attribute or a
+  CSS `url()` to anything else, a `data:` image or a variable is refused
+  before any card is made.
+- Send a check copy to an address the admin gave.
+- Send a campaign: template, subject, audience, count, who is left out,
+  sender, postal address, and for a pasted list its first 5 addresses
+  masked. Past 50 addresses the card has a field where the admin types
+  SEND; Allow stays off until it matches, and the proposal never fills it
+  in. The card's count goes to `startCampaign`, which refuses when the
+  audience it builds again is larger.
+
+The access request card (`approve_access`) shows the masked email and the
+company, not only the name. Allow runs
 `saveTemplate`, `sendSavedTemplateCheck` or `startCampaign` from
 `src/app/(app)/admin/email/campaign-actions.ts`, with the admin's session.
 A campaign started from a card sends once the Send tab is open.
