@@ -96,6 +96,6 @@ export async function loadRow(req: Request): Promise<Response | RowPayload> {
     return json(500, { error: "Could not read the row." });
   }
   const list = (data ?? []) as unknown as Record<string, unknown>[];
-  if (list.length !== 1) return json(404, { error: "That row is gone." });
+  if (list.length !== 1) return json(410, { error: "That row is gone." });
   return { table: t.name, key: match, cells: shapeRow(t, list[0]!, { whole: true, reveal }).cells };
 }
