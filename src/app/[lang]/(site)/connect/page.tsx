@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { currentDevice, deviceKey } from "@/lib/auth/device";
 import { usernameOf } from "@/lib/auth/lookup";
 import { getUser } from "@/lib/auth/user";
+import { CONNECT_INTENT_COOKIE, intentFor } from "@/lib/connect/intent";
 import { checkConnectParams, connectPath, type ConnectRefusal } from "@/lib/connect/params";
 import { ipHash, logSecurityEvent } from "@/lib/security/events";
 import { securityOnce } from "@/lib/security/once";
@@ -44,7 +45,9 @@ async function deviceMadeAccount(): Promise<boolean> {
 /**
  * The page the extension opens to get a device token (docs/accounts.md
  * section 4). The address is checked before anything else, then the person
- * signs in if they need to, then they confirm.
+ * signs in or makes an account if they need to, then the page connects:
+ * on its own when Coere in this browser says the request is its own, and
+ * with the Connect Coere button otherwise (connect-card.tsx).
  */
 export default async function ConnectPage({ searchParams }: PageProps<"/[lang]/connect">) {
   // In English only for now; /es/sign-in and the rest are a 404.
@@ -71,17 +74,22 @@ export default async function ConnectPage({ searchParams }: PageProps<"/[lang]/c
   }
 
   const back = connectPath(checked.params);
-  // A new install brings its install id: a signed out visitor goes on to make
-  // an account, unless this browser already made one, then to sign in as before.
-  if (!user) redirect(`${checked.params.i && !(await deviceMadeAccount()) ? "/sign-up" : "/sign-in"}?next=${encodeURIComponent(back)}`);
+  // A signed out visitor goes on to make an account, with Sign in a link
+  // away, unless this browser already made one: then to sign in.
+  if (!user) redirect(`${(await deviceMadeAccount()) ? "/sign-in" : "/sign-up"}?next=${encodeURIComponent(back)}`);
 
   const username = await usernameOf(user.id).catch(() => null);
+  const intent = intentFor((await cookies()).get(CONNECT_INTENT_COOKIE)?.value, checked.params.state);
   return (
-    <AuthShell eyebrow="Connect Coere" title="Connect Coere to your account" lede="One press links Coere in this browser to your account.">
-      <ConnectCard username={username} params={checked.params} />
-      <div className="mt-6 flex justify-center">
-        <SignOutButton variant="text" label="Use another account" next={`/sign-in?next=${encodeURIComponent(back)}`} />
-      </div>
+    <AuthShell eyebrow="Connect Coere">
+      <ConnectCard
+        username={username}
+        userId={user.id}
+        params={checked.params}
+        intent={intent}
+        switchBefore={<SignOutButton variant="text" label="Use another account" next={`/sign-in?next=${encodeURIComponent(back)}`} />}
+        switchAfter={<SignOutButton variant="text" label="Use another account" next="/sign-in" coere />}
+      />
     </AuthShell>
   );
 }

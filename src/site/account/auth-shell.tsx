@@ -14,9 +14,11 @@ const CORI = "/preview/images/agents/cori-general.svg";
  * dark page theme like the rest of the site. On a wide screen it is two
  * halves under the navbar: Coere's brand on a blue background, and the
  * page's one task on the near black. On a phone the brand is a short band
- * above the form.
+ * above the form. With no `title`, the children draw their own heading
+ * with `authTitleClass` and `authLedeClass`, for a page whose heading
+ * changes as it works (/connect).
  */
-export function AuthShell({ eyebrow, title, lede, children }: { eyebrow: string; title: string; lede?: ReactNode; children: ReactNode }) {
+export function AuthShell({ eyebrow, title, lede, children }: { eyebrow: string; title?: string; lede?: ReactNode; children: ReactNode }) {
   return (
     <DarkPage>
       {/* Runs up under the floating glass navbar, as the home hero does, so the brand image starts at the very top. */}
@@ -25,9 +27,15 @@ export function AuthShell({ eyebrow, title, lede, children }: { eyebrow: string;
         <div className="flex items-center justify-center px-4 pt-10 pb-20 sm:px-6 lg:px-12 lg:pt-[152px] lg:pb-20">
           <div className="w-full max-w-[440px]">
             <p className="text-sm font-medium text-brand-600 dark:text-brand-300">{eyebrow}</p>
-            <h1 className="mt-3 text-[2rem] leading-[1.1] font-medium tracking-[-0.04em] text-neutral-950 text-balance dark:text-white md:text-[2.5rem]">{title}</h1>
-            {lede ? <p className="mt-4 text-[17px] leading-relaxed text-neutral-500 text-pretty dark:text-white/65">{lede}</p> : null}
-            <div className="mt-8">{children}</div>
+            {title === undefined ? (
+              children
+            ) : (
+              <>
+                <h1 className={authTitleClass}>{title}</h1>
+                {lede ? <p className={authLedeClass}>{lede}</p> : null}
+                <div className="mt-8">{children}</div>
+              </>
+            )}
           </div>
         </div>
       </section>
@@ -72,6 +80,12 @@ function BrandPanel() {
     </div>
   );
 }
+
+/** The page's one heading under the eyebrow. */
+export const authTitleClass = "mt-3 text-[2rem] leading-[1.1] font-medium tracking-[-0.04em] text-neutral-950 text-balance dark:text-white md:text-[2.5rem]";
+
+/** The line under the heading. */
+export const authLedeClass = "mt-4 text-[17px] leading-relaxed text-neutral-500 text-pretty dark:text-white/65";
 
 /** The card a form sits in, alone on the page's side: dark glass on the near black. */
 export const authCardClass =
