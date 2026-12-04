@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 
 import { standIns } from "./fixtures";
 import { roundParams, runTurn, type StreamParams, type TurnClient } from "./loop";
@@ -27,8 +27,16 @@ const message = (content: Block[], stop: Anthropic.Beta.BetaMessage["stop_reason
 const text = (t: string) => ({ type: "text", text: t, citations: null }) as unknown as Block;
 const use = (id: string, name: string, input: unknown) => ({ type: "tool_use", id, name, input }) as unknown as Block;
 
+/** A reply that streams part of a message (message_start and some text), then fails with `error`. */
+interface Broken {
+  partial: Anthropic.Beta.BetaMessage;
+  error: Error;
+  /** Aborts the turn's signal before it fails, as the admin closing the tab does. */
+  abort?: AbortController;
+}
+
 /** A stand in client that answers the scripted messages in turn and keeps every request. */
-function scripted(replies: Anthropic.Beta.BetaMessage[]): TurnClient & { requests: StreamParams[] } {
+function scripted(replies: (Anthropic.Beta.BetaMessage | Broken)[]): TurnClient & { requests: StreamParams[] } {
   const requests: StreamParams[] = [];
   return {
     requests,
@@ -37,12 +45,21 @@ function scripted(replies: Anthropic.Beta.BetaMessage[]): TurnClient & { request
       const reply = replies.shift();
       if (!reply) throw new Error("no more replies");
       let onText: ((d: string) => void) | null = null;
+      let onEvent: ((e: unknown, snapshot: Anthropic.Beta.BetaMessage) => void) | null = null;
       return {
-        on(_e: "text", l: (d: string) => void) {
-          onText = l;
+        on(e: "text" | "streamEvent", l: never) {
+          if (e === "text") onText = l;
+          else onEvent = l;
           return this;
         },
         async finalMessage() {
+          if ("error" in reply) {
+            onEvent?.({ type: "message_start", message: reply.partial }, reply.partial);
+            for (const b of reply.partial.content) if (b.type === "text") onText?.(b.text);
+            reply.abort?.abort();
+            throw reply.error;
+          }
+          onEvent?.({ type: "message_start", message: reply }, reply);
           for (const b of reply.content) if (b.type === "text") onText?.(b.text);
           return reply;
         },
@@ -60,8 +77,21 @@ function collect() {
 
 const freeSpend = () => {
   const recorded: string[] = [];
-  return { recorded, refusal: async () => null, record: async (m: Anthropic.Beta.BetaMessage) => void recorded.push(m.id) };
+  const rows: { id: string; output: number; input: number; status: number }[] = [];
+  return {
+    recorded,
+    rows,
+    refusal: async () => null,
+    record: async (m: Anthropic.Beta.BetaMessage, _ms: number, o: { status?: number } = {}) => {
+      recorded.push(m.id);
+      rows.push({ id: m.id, output: m.usage.output_tokens, input: m.usage.input_tokens, status: o.status ?? 200 });
+    },
+  };
 };
+
+/** A message cut off after message_start: the input and cache counts are known, output_tokens is message_start's 1. */
+const partialOf = (text: string): Anthropic.Beta.BetaMessage =>
+  ({ ...message([{ type: "text", text, citations: null } as unknown as Block], null), usage: { input_tokens: 4000, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 } }) as Anthropic.Beta.BetaMessage;
 
 test("each round asks Sonnet with adaptive thinking, the cached prompt and the tools, and a refusal fallback", () => {
   const p = roundParams(ask("hi"));
@@ -132,6 +162,58 @@ test("the spending ceiling stops the turn before any call", async () => {
   await runTurn({ client, deps: standIns(), spend: { refusal: async () => "The assistant has used this month's AI ceiling of $10.00.", record: async () => undefined }, messages: ask("hi"), emit });
   assert.equal(client.requests.length, 0);
   assert.deepEqual(events[0], { type: "error", error: "The assistant has used this month's AI ceiling of $10.00." });
+});
+
+test("an aborted round still records what the stream reported", async () => {
+  const abort = new AbortController();
+  const partial = partialOf("x".repeat(400));
+  const err = Object.assign(new Error("Request was aborted."), { name: "AbortError" });
+  const spend = freeSpend();
+  const { emit } = collect();
+  await runTurn({ client: scripted([{ partial, error: err, abort }]), deps: standIns(), spend, messages: ask("hi"), emit, signal: abort.signal });
+  assert.equal(spend.rows.length, 1, "the aborted round is counted");
+  assert.equal(spend.rows[0]!.id, partial.id);
+  assert.equal(spend.rows[0]!.input, 4000, "the input message_start reported");
+  assert.equal(spend.rows[0]!.output, 1, "handed over as streamed; the ledger counts the output that streamed (spend-ledger.test.ts)");
+  assert.equal(spend.rows[0]!.status, 499);
+});
+
+test("a round that fails with an API error still records what the stream reported", async () => {
+  const partial = partialOf("Half an answer");
+  const err = new Anthropic.InternalServerError(500, { type: "error", error: { type: "api_error", message: "x" } }, "x", new Headers());
+  const spend = freeSpend();
+  const { events, emit } = collect();
+  await runTurn({ client: scripted([{ partial, error: err }]), deps: standIns(), spend, messages: ask("hi"), emit });
+  assert.deepEqual(spend.rows.map((r) => [r.id, r.status]), [[partial.id, 500]]);
+  assert.ok(events.some((e) => e.type === "error"));
+});
+
+test("a dropped connection is tried again, and both calls are counted", async () => {
+  const partial = partialOf("Hel");
+  const spend = freeSpend();
+  const { emit } = collect();
+  await runTurn({ client: scripted([{ partial, error: new Error("socket hang up") }, message([text("Hello.")], "end_turn")]), deps: standIns(), spend, messages: ask("hi"), emit });
+  assert.equal(spend.rows.length, 2);
+  assert.equal(spend.rows[0]!.id, partial.id);
+});
+
+test("a round that failed before anything streamed records nothing", async () => {
+  const spend = freeSpend();
+  const { emit } = collect();
+  const client: TurnClient = {
+    stream() {
+      return {
+        on() {
+          return this;
+        },
+        async finalMessage(): Promise<Anthropic.Beta.BetaMessage> {
+          throw new Anthropic.RateLimitError(429, { type: "error", error: { type: "rate_limit_error", message: "x" } }, "x", new Headers());
+        },
+      };
+    },
+  };
+  await runTurn({ client, deps: standIns(), spend, messages: ask("hi"), emit });
+  assert.equal(spend.rows.length, 0);
 });
 
 test("a refusal or a cut off answer ends the turn plainly, and no tool of that round runs", async () => {

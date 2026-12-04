@@ -2,13 +2,14 @@ import "server-only";
 
 import type Anthropic from "@anthropic-ai/sdk";
 
-import { costMicros } from "@/lib/v1/prices";
 import { supabase } from "@/lib/supabase";
 
 import { readCeilingInForce } from "../ceiling-read";
 import { readAll } from "../read-all";
 
 import { ASSISTANT_TAG } from "./model";
+
+import { createSpendLedger, type UsageRow } from "./spend-ledger";
 
 /**
  * The assistant's AI spend. Each call is one usage row through the same
@@ -17,7 +18,9 @@ import { ASSISTANT_TAG } from "./model";
  * totals, by day and by model, without new SQL. Before each call the route
  * holds the assistant to the site's monthly ceiling, the one every account
  * has: when this UTC month's tagged rows reach it, the assistant stops
- * until the 1st.
+ * until the 1st. An aborted or failed round is a row too, from what its
+ * stream reported, and a row that cannot be written stops the next call
+ * until it is (spend-ledger.ts). The ledger lives per server instance.
  */
 
 const monthStart = (now = new Date()): string => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
@@ -37,35 +40,35 @@ export async function assistantMonthMicros(): Promise<number> {
   return rows.reduce((s, r) => s + (Number(r.cost_micros) || 0), 0);
 }
 
-/** Null when the assistant may call, else the sentence that says why not. */
-export async function assistantSpendRefusal(): Promise<string | null> {
-  const [spent, ceiling] = await Promise.all([assistantMonthMicros(), readCeilingInForce()]);
-  if (spent < ceiling.micros) return null;
-  const dollars = (ceiling.micros / 1e6).toFixed(2);
-  return `The assistant has used this month's AI ceiling of $${dollars}. It works again on the 1st, or raise the ceiling on Limits.`;
-}
-
-/** One call's usage row. A failure is logged by its code and never fails the answer. */
-export async function recordAssistantUsage(msg: Anthropic.Beta.BetaMessage, durationMs: number): Promise<void> {
-  const u = msg.usage;
-  const tokens = { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
+/** One usage row through record_usage. A failure is logged by its code; the ledger keeps the row and tries again. */
+async function writeUsage(row: UsageRow): Promise<boolean> {
   try {
     const { error } = await supabase().rpc("record_usage", {
       p_user: null,
       p_device: null,
       p_kind: "message",
-      p_model: msg.model,
-      p_input: tokens.input,
-      p_output: tokens.output,
-      p_cache_write: tokens.cacheWrite,
-      p_cache_read: tokens.cacheRead,
-      p_cost_micros: costMicros(msg.model, tokens, "direct"),
-      p_status: 200,
-      p_duration_ms: Math.max(0, Math.round(durationMs)),
-      p_request_id: `${ASSISTANT_TAG}:${msg.id}`.slice(0, 120),
+      p_model: row.model,
+      p_input: row.input,
+      p_output: row.output,
+      p_cache_write: row.cacheWrite,
+      p_cache_read: row.cacheRead,
+      p_cost_micros: row.costMicros,
+      p_status: row.status,
+      p_duration_ms: row.durationMs,
+      p_request_id: row.requestId,
     });
     if (error) console.error("[admin/assistant] usage row failed", error.code);
+    return !error;
   } catch {
     console.error("[admin/assistant] usage row failed");
+    return false;
   }
 }
+
+const ledger = createSpendLedger({ write: writeUsage, monthMicros: assistantMonthMicros, ceilingMicros: async () => (await readCeilingInForce()).micros });
+
+/** Null when the assistant may call, else the sentence that says why not. */
+export const assistantSpendRefusal = (): Promise<string | null> => ledger.refusal();
+
+/** One call's usage row, whole or cut off. False when it could not be written yet. */
+export const recordAssistantUsage = (msg: Anthropic.Beta.BetaMessage, durationMs: number, o?: { status?: number }): Promise<boolean> => ledger.record(msg, durationMs, o);

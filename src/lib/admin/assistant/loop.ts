@@ -22,6 +22,8 @@ export type StreamParams = BetaMessageStreamParams;
 /** The part of a message stream the loop uses. */
 export interface TurnStream {
   on(event: "text", listener: (delta: string) => void): unknown;
+  /** Each raw event with the message so far: its usage is what message_start and message_delta reported. */
+  on(event: "streamEvent", listener: (event: unknown, snapshot: Anthropic.Beta.BetaMessage) => void): unknown;
   finalMessage(): Promise<Anthropic.Beta.BetaMessage>;
 }
 
@@ -32,7 +34,18 @@ export interface TurnClient {
 export interface SpendGate {
   /** Null when a call may go out, else why not. */
   refusal(): Promise<string | null>;
-  record(msg: Anthropic.Beta.BetaMessage, durationMs: number): Promise<void>;
+  /**
+   * One call's usage. A round cut off by an abort (status 499) or an error
+   * (the API's status) is recorded too, from the message as streamed so far.
+   */
+  record(msg: Anthropic.Beta.BetaMessage, durationMs: number, o?: { status?: number }): Promise<unknown>;
+}
+
+/** The status a cut off round is recorded with. */
+function cutStatus(err: unknown, aborted: boolean): number {
+  if (aborted) return 499;
+  if (err instanceof Anthropic.APIError && typeof err.status === "number") return err.status;
+  return 502;
 }
 
 const STEP: Record<string, string> = {
@@ -111,12 +124,20 @@ export async function runTurn(o: { client: TurnClient; deps: AssistantDeps; spen
     if (round > 0) o.emit({ type: "text", text: "\n\n" });
     const started = now();
     let msg: Anthropic.Beta.BetaMessage;
+    // The message as the stream reported it so far, so a round cut off by an
+    // abort or an error is still counted against the ceiling.
+    let sofar: Anthropic.Beta.BetaMessage | null = null;
     try {
       const stream = o.client.stream(roundParams([...o.messages, ...added]), { signal: o.signal });
       stream.on("text", (delta) => o.emit({ type: "text", text: delta }));
+      stream.on("streamEvent", (_event, snapshot) => {
+        sofar = snapshot;
+      });
       msg = await stream.finalMessage();
       retries = 0;
     } catch (err) {
+      const cut = sofar as Anthropic.Beta.BetaMessage | null;
+      if (cut) await o.spend.record(cut, now() - started, { status: cutStatus(err, Boolean(o.signal?.aborted)) }).catch(() => undefined);
       // A tool input that could not be parsed at all, or a dropped connection, is tried again once; API errors are not.
       if (!(err instanceof Anthropic.APIError) && !o.signal?.aborted && retries++ < 1) {
         round--;
