@@ -1,6 +1,5 @@
 import Link from "@/site/i18n/link";
 import { JoinVisual } from "@/site/careers/join-visual";
-import { emailHref } from "@/site/content/navigation";
 import { useMessages } from "@/site/i18n/client";
 import { Underlined } from "@/site/ui/underlined";
 
@@ -27,7 +26,7 @@ export function AboutPanel() {
           </li>
         ))}
       </ul>
-      <JoinVisual href={emailHref} label={t.contactUs} line={t.join} />
+      <JoinVisual href="/careers" label={t.openRoles} line={t.join} />
     </div>
   );
 }
