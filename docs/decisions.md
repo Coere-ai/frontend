@@ -57,6 +57,60 @@ docs/admin.md section 6.1, and every new page must too.
     address, the check email, the void form, the AI limits card and the
     campaigns became their card's definition; the year graph's and peak
     grid's instructions went, their readout stays for the keyboard.
+## 2026-12-04: the database map and the table browser
+
+1. **The schema comes from PostgREST, not from SQL.** `GET /rest/v1/`
+   with the server key answers PostgREST's OpenAPI description: every
+   exposed table and view, each column's type, NOT NULL (`required`),
+   default and enum values, and PostgREST's own notes for primary keys
+   (`<pk/>`) and foreign keys (`<fk table= column=/>`). That is all the
+   map and the browser need. The existing `admin_table_stats()` adds rows,
+   size and Row Level Security and tells a table from a view. No catalog
+   reader was added. What the description does not carry is left out:
+   indexes, check constraints, triggers, and whether an integer key is an
+   identity (an integer primary key gets the `#` mark).
+2. **One small SQL section after all: three security kinds.** Every row
+   write is logged, and `security_events` only takes kinds listed in
+   `security_event_kinds`. File 15 section D adds `admin_row_updated`,
+   `admin_row_inserted` and `admin_row_deleted`, nothing else. Until the
+   file runs again the schema route says so and every write is refused,
+   since a write whose log row is refused never runs.
+3. **Log first, then write.** A row changed here without a trace is worse
+   than a logged try that failed. The log line is the table, the row's key
+   and the column names; a delete logs one line per row.
+4. **Hidden means never selected.** A column whose name holds hash,
+   secret, token, key, code, password, salt, seal or signature is left out
+   of every select list, so its value never leaves the database, when it
+   holds text, bytes, JSON, a uuid, a list or an address. Counts and times
+   (`tokens_saved`, `code_sent_at`) are not secrets and show. `key` spares
+   foreign keys and names ending in `_id`. One exception by table:
+   `site_settings.key` is a setting's name. A hidden column is not sorted
+   or filtered on either, so it cannot be guessed by asking.
+5. **A table whose key is hidden or an email is read only** (rate_limits,
+   device_codes, email_suppressions and the like): the browser would have
+   to send the key back, and it never sees it. The security log and its
+   kinds and secret are read only too: the place that audits writes does
+   not let them be rewritten. A view is read only. Accounts are deleted
+   only from their page (`deleteAccount`), and made only by signing up.
+6. **Read only is page state, not a stored setting.** It is on each time
+   the page opens and guards against a slip, not an attacker; the server
+   actions check everything again whatever the page says.
+7. **The map is HTML cards on one transformed layer, lines in SVG under
+   them.** Pan and zoom write one CSS transform from a ref, so a move
+   never re-renders the cards; a drag re-renders one card and the lines.
+   Lines keep their width on screen at any zoom (`vector-effect`), and a
+   group's name keeps about 13 px however far out the map is.
+8. **Layout.** Tables group by area (`src/admin/database/areas.ts`, held
+   to schema.sql by a test). The busiest group, accounts around profiles,
+   sits in the middle; each next group goes to the side holding the
+   groups it links to most, less a small cost per table already there so
+   both sides fill. Lines are orthogonal with rounded corners and each
+   line into a busy key gets its own lane. Dragged cards are kept in
+   localStorage, wrapped in try and catch.
+9. **Spotlight finds every table from a static list**, the same list the
+   areas come from, so search costs no network. Jumping to a table lights
+   its row in the browser's list, and the row opens it (`admin-jump`, a
+   DOM event jump.ts now sends to the spot it lights).
 
 ## 2026-12-04: the admin round's security review fixes
 

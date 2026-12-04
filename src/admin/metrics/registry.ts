@@ -15,6 +15,8 @@
 
 import { ADMIN_SECTIONS, type NavIcon } from "../nav-sections";
 
+import { areaLabel, KNOWN_TABLES, tableAnchor } from "../database/areas";
+
 import { anchorId, slug } from "./anchor";
 
 export type AdminPageId = NavIcon;
@@ -339,12 +341,17 @@ export const REGISTRY: readonly RegistryEntry[] = [
   setting("launch", "Coere Teams countdown", "The moment Teams opens and whether /try-teams shows the timer.", { anchor: "section-launch-teams", keywords: ["teams launch"] }),
 
   // Database
-  page("database", "Tables by size with Row Level Security, storage buckets and the largest folders.", ["postgres", "supabase", "tables"]),
+  page("database", "The map of every table, a browser to read and edit rows, tables by size with Row Level Security, storage buckets and the largest folders.", ["postgres", "supabase", "tables", "schema"]),
+  section("database", "Map", "Every table PostgREST exposes as a card with its columns and types, and a line from each foreign key to the column it points at. Click a table to light its links.", { keywords: ["schema", "visualizer", "diagram", "erd", "relations", "foreign keys", "database map"] }),
+  table("database", "Table browser", "Read any table 50 rows a page, sort and filter, and edit, add or delete rows with Read only off. Hidden columns never leave the server.", { keywords: ["rows", "edit rows", "delete rows", "table editor", "records"] }),
+  ...Object.entries(KNOWN_TABLES).map(([name, t]) =>
+    table("database", name, `${areaLabel(t.area)}. ${t.about}`, { anchor: tableAnchor(name), id: `database.table-${name}`, keywords: [name.replace(/_/g, " "), "table", areaLabel(t.area).toLowerCase()] }),
+  ),
   tile("database", "Database size", "Bytes the tables hold."),
   tile("database", "Tables", "How many tables there are."),
   tile("database", "Rows, estimated", "Rows across every table, estimated."),
   tile("database", "Storage", "Bytes held in storage buckets."),
-  table("database", "Tables", "Each table with rows, size, Row Level Security and policies.", { keywords: ["rls", "policies"] }),
+  table("database", "Tables", "Each table with rows, size, Row Level Security and policies, under Sizes and Row Level Security. Rows are Postgres's own estimates, refreshed when it analyzes a table.", { keywords: ["rls", "policies", "sizes"] }),
   table("database", "Storage buckets", "Each bucket with files and size."),
   table("database", "Largest folders in memory", "The memory bucket's largest folders.", { keywords: ["folders"] }),
 

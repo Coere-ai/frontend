@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { bootDatabase } from "../../db/harness.mjs";
 import { runCert } from "../lib/tls.mjs";
 import { createAuth, verify } from "./auth.mjs";
+import { openApi } from "./openapi.mjs";
 import { createRest, restError } from "./rest.mjs";
 import { createStorage } from "./storage.mjs";
 
@@ -90,6 +91,7 @@ export async function startFakeSupabase({ port = 0 } = {}) {
       const answer = one(async () => {
         const p = url.pathname;
         try {
+          if ((p === "/rest/v1/" || p === "/rest/v1") && method === "GET") return { status: 200, body: await openApi(db, who.role) };
           if (p.startsWith("/rest/v1/rpc/")) return await rest.rpc(p.slice("/rest/v1/rpc/".length), body, who);
           if (p.startsWith("/rest/v1/")) return await rest.table(method, decodeURIComponent(p.slice("/rest/v1/".length)), url, headers, body, who);
           if (p.startsWith("/auth/v1/")) return await auth(method, p.slice("/auth/v1".length), url, headers, body);
