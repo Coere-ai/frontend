@@ -256,6 +256,15 @@ export const REGISTRY: readonly RegistryEntry[] = [
   setting("custom", "New invite", "Make a personal invite link with plan, duration, ceiling and expiry.", { keywords: ["make invite", "create invite", "invite link"] }),
   table("custom", "Invites", "Every invite with its status, opens and who used it.", { keywords: ["invite list", "revoke invite"] }),
 
+  // Requests: /admin/inbox, /admin/access, /admin/hiring
+  page("inbox", "Messages from the site's Contact form: read them, reply by email, mark replied or archive.", ["contact", "messages", "contact us", "support", "requests"]),
+  table("inbox", "Contact requests", "Each message with who sent it, its topic and status. Open hides the archived.", { keywords: ["contact list", "messages", "reply"] }),
+  page("access", "Requests for access to Coere while it is invite only: approve to send a personal Coere Premium invite, or decline.", ["request access", "waitlist", "approve", "invite only", "early access"]),
+  setting("access", "Decide", "Approve or decline the picked requests. An approval makes a personal invite on Custom and emails its link.", { keywords: ["approve access", "decline access", "send invite"] }),
+  table("access", "Access requests", "Each request with its status, when it came and when it was decided.", { keywords: ["access list", "pending requests"] }),
+  page("hiring", "Job applications for Software Engineer Intern and Marketing Officer, with resumes, status and the team's notes.", ["careers", "jobs", "applications", "resumes", "candidates", "recruiting"]),
+  table("hiring", "Applications", "Each application with its role, status and resume. Kept 12 months.", { keywords: ["candidates", "resume", "cv"] }),
+
   // Spending
   page("spending", "AI spend by day, model, kind of call and account, and storage's cost.", ["cost", "money", "bill"]),
   tile("spending", "Spent this month", "AI spend this UTC month so far, against the same days of last month.", { keywords: ["month spend", "cost"], value: v("cost", "monthMicros", "money") }),
@@ -333,6 +342,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   // Actions
   action("security", "Block an address", "Opens the block form on Security.", "section-block-an-address", { keywords: ["block ip", "ban"], id: "security.action-block-an-address" }),
   action("custom", "Make an invite", "Opens the new invite form on Custom.", "section-new-invite", { keywords: ["create invite", "invite link", "new invite"] }),
+  action("access", "Approve access", "Opens the access requests to approve.", "section-decide", { keywords: ["approve request", "let someone in", "grant access"] }),
   action("limits", "Change the monthly ceiling", "Opens the monthly ceiling on Limits.", "section-monthly-ceiling-for-every-account", { keywords: ["set ceiling", "spend cap"] }),
   action("growth", "Void a referral", "Opens the referral list on Growth.", "section-referrals", { keywords: ["void referral", "restore referral"] }),
   action("statistics", "Open terminal", "Opens the admin terminal (t).", null, { keywords: ["shell", "console", "command line"], tool: "terminal" }),

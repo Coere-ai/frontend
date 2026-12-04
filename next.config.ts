@@ -32,6 +32,12 @@ const nextConfig: NextConfig = {
     resolveAlias: { "motion/react": "framer-motion" },
   },
   poweredByHeader: false,
+  experimental: {
+    // A careers application carries a resume of at most 4 MB through a
+    // server action (src/lib/requests/resume.ts), with room for the form's
+    // other fields. Vercel takes 4.5 MB a request at most.
+    serverActions: { bodySizeLimit: "4.4mb" },
+  },
   // The admin exports' two libraries read their own files at run time (pdfkit its font metrics),
   // so they load with Node's require on the server rather than bundled; only the export route uses them.
   serverExternalPackages: ["pdfkit", "exceljs"],
