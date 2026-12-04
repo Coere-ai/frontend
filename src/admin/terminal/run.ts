@@ -727,9 +727,12 @@ export async function runLine(io: Io, line: string): Promise<void> {
   try {
     switch (p.command) {
       case "ls":
-        return io.print(listing(), "table");
+        return io.print(listing(io.width), "table");
       case "help": {
-        if (!p.args[0]) return io.print(`${listing()}\n\nhelp <command> shows how to use one. Tab completes. Times are in your own time zone.`);
+        if (!p.args[0]) {
+          io.print(listing(io.width), "table");
+          return io.print("help <command> shows how to use one. Tab completes. Times are in your own time zone.", "muted");
+        }
         const h = helpFor(p.args[0].toLowerCase());
         return io.print(h ?? `help: no command ${p.args[0]}. Type ls to list the commands.`, h ? "out" : "error");
       }

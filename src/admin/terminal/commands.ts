@@ -6,6 +6,8 @@
 
 import { locales } from "@/site/i18n/locales";
 
+import { wrapWords } from "./table";
+
 export interface FlagSpec {
   name: string;
   /** What the value is, as help prints it; absent for a switch such as --json. */
@@ -243,10 +245,18 @@ export function allFlags(cmd: CommandSpec): FlagSpec[] {
   return [...out.values()];
 }
 
-/** `ls` and bare `help`: every command with one line each, the names lined up. */
-export function listing(): string {
+/**
+ * `ls` and bare `help`: every command with one line each, the names lined
+ * up. On a screen narrower than a line, a summary wraps under itself.
+ */
+export function listing(columns = Infinity): string {
   const width = Math.max(...COMMANDS.map((c) => c.name.length)) + 2;
-  return COMMANDS.map((c) => `${c.name.padEnd(width)}${c.summary}`).join("\n");
+  const room = Math.max(16, columns - width);
+  return COMMANDS.map((c) =>
+    wrapWords(c.summary, room)
+      .map((line, i) => `${(i === 0 ? c.name : "").padEnd(width)}${line}`)
+      .join("\n"),
+  ).join("\n");
 }
 
 /** `help <command>`: its summary, usage and flags. */

@@ -66,6 +66,20 @@ export function table<T>(columns: readonly Column<T>[], rows: readonly T[]): str
   return [line(columns.map((c) => c.label)), line(widths.map((w) => "-".repeat(w))), ...cells.map(line)].join("\n");
 }
 
+/** Words filled into lines of at most `width` columns; a word longer than a line gets one to itself. */
+export function wrapWords(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let cur = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (cur && textWidth(cur) + 1 + textWidth(word) > width) {
+      lines.push(cur);
+      cur = word;
+    } else cur = cur ? `${cur} ${word}` : word;
+  }
+  if (cur || !lines.length) lines.push(cur);
+  return lines;
+}
+
 /** Label and value pairs, the labels lined up. */
 export function pairs(rows: readonly (readonly [string, string])[]): string {
   const w = Math.max(...rows.map(([k]) => textWidth(k))) + 2;

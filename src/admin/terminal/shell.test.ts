@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import { COMMANDS, helpFor, listing } from "./commands";
 import { complete, pressTab } from "./complete";
 import { parse } from "./parse";
-import { clip, columns, paginate, table, textWidth } from "./table";
+import { clip, columns, paginate, table, textWidth, wrapWords } from "./table";
 import { quoteWord, tokenize } from "./tokenize";
 
 const words = (line: string) => tokenize(line).tokens.map((t) => t.value);
@@ -194,6 +194,15 @@ describe("ls and help", () => {
     }
   });
 
+  test("on a narrow screen a summary wraps under itself", () => {
+    const lines = listing(40).split("\n");
+    assert.ok(lines.length > COMMANDS.length);
+    assert.ok(lines.every((l) => l.length <= 40), lines.find((l) => l.length > 40));
+    const at = lines[0].indexOf("List");
+    for (const l of lines) assert.match(l.slice(0, at), /^(\S+ *| +)$/);
+    assert.equal(lines.filter((l) => !l.startsWith(" ")).length, COMMANDS.length);
+  });
+
   test("the owner's commands are all there", () => {
     const names = COMMANDS.map((c) => c.name);
     for (const n of ["ls", "help", "users", "emails", "orgs", "interested", "invites", "referrals", "security", "blocks", "block", "unblock", "spend", "limits", "stats", "growth", "whoami", "clear", "exit"]) {
@@ -246,6 +255,11 @@ describe("tables and pages", () => {
     assert.match(paginate(rows, 20, 9).footer, /^There is no page 9\. Rows 41 to 45/);
     assert.equal(paginate([], 20, 1).footer, "No rows.");
     assert.equal(paginate(rows, 50, 1, true).footer, "Rows 1 to 45 of 45 read so far.");
+  });
+
+  test("words fill lines", () => {
+    assert.deepEqual(wrapWords("Block an address, a network or an account.", 16), ["Block an", "address, a", "network or an", "account."]);
+    assert.deepEqual(wrapWords("", 10), [""]);
   });
 
   test("choices read down the columns that fit", () => {
