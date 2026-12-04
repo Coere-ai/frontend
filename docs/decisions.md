@@ -4,6 +4,41 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: the invite page's flower of letters
+
+1. **The art is a text object, a flower of type** (`premium-bloom.ts`,
+   started from the dot-art skill's bloom scene), beside the welcome on a
+   wide screen and above it on a phone, never behind the copy. "Welcome
+   to Coere Premium" types itself, folds into a seed, buds and opens into a
+   flower in Coere blue (deep indigo throat, brand blue, periwinkle, a near
+   white tip, one small pale gold heart), its petals set in the phrase
+   "Welcome to Coere Premium sponsored by Coere".
+2. **The opening plays once, then only the calm loops.** The engine gained
+   `intro` (types.ts, renderer.ts): time before it plays once, then wraps
+   over the rest. The 30 second calm is one slow whole turn, six breaths, a
+   light sweep and now and then a letter drifting off a petal; nothing is
+   in the air where it wraps. A flower that blew away every ten seconds
+   would pull the eye from the copy.
+3. **The phrase stays English in every language.** It is a brand line, and
+   the glyph look is set in Latin type. Once the flower has opened, the same
+   words and "Sponsored by Coere" settle under it as real text (`lang="en"`),
+   which screen readers read; the canvas is hidden from them. Reduced
+   motion shows a still of the open flower and the line at once.
+4. **It stays light.** The art loads in its own chunk (53 KiB,
+   `next/dynamic`, no server render) only once the page has loaded and the
+   browser is idle, starts when it nears the screen, draws half the points
+   on a phone sized screen and 30 frames a second at a pixel ratio of at
+   most 1.5, pauses off
+   screen and in a hidden tab, and downloads nothing. Its frame has a fixed
+   height, so nothing moves when it comes in (measured CLS 0.0001). A mask
+   softens the frame's edges into the page, so its glow never ends in a
+   line.
+5. **The rest of the page got a light polish**: a two column welcome, the
+   note as a quote with a fine blue rule, a price card with a fine blue top
+   edge, the includes as ruled rows, the steps as one panel in three, and
+   Get started with an arrow beside the invite's date. Everything the page
+   did stays: the open count, the cookie, the typed code line and noindex.
+
 ## 2026-12-03: the growth round's review fixes
 
 1. **The sign up gate never reloads itself twice.** A refused visit says

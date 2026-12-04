@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { INVITE_CODE } from "@/lib/growth/codes";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { CopyButton } from "@/site/growth/copy-button";
+import { InviteArt } from "@/site/growth/invite-art";
 import { InviteOpen } from "@/site/growth/invite-open";
 import { PriceCard } from "@/site/growth/price-card";
 import { SetupSteps } from "@/site/growth/setup-steps";
@@ -13,6 +14,7 @@ import { getLocale, getMessages } from "@/site/i18n/server";
 import { format } from "@/site/i18n/types";
 import { UNDER_NAV } from "@/site/nav/nav-space";
 import { buttonClass } from "@/site/ui/button";
+import { ArrowRightIcon } from "@/site/ui/icons/interface-icons";
 import { Container } from "@/site/ui/container";
 import { DarkPage } from "@/site/ui/page-theme";
 import { Underlined } from "@/site/ui/underlined";
@@ -66,7 +68,10 @@ const longDate = (iso: string, locale: Locale) =>
 /**
  * A personal invite to the early users program (docs/accounts.md 17):
  * "Welcome Maya!", the note the team wrote, Coere Premium at $0, what it
- * includes, the three setup steps and Get started. It opens in the invite's
+ * includes, the three setup steps and Get started. Beside the welcome (above
+ * it on a phone) "Welcome to Coere Premium" opens into a flower of letters,
+ * "sponsored by Coere" under it (invite-art.tsx); the words are said in text
+ * for screen readers. It opens in the invite's
  * language: the English address goes to the invite's own unless ?stay=1.
  * The page shows no account data, and the open is counted by script only.
  */
@@ -111,46 +116,52 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/[
   return (
     <DarkPage>
       <InviteOpen code={code} />
-      <section className={`pt-[152px] pb-28 md:pt-[184px] md:pb-40 ${UNDER_NAV}`}>
+      <section className={`pt-[88px] pb-28 md:pt-[136px] md:pb-40 ${UNDER_NAV}`}>
         <Container>
-          <div className="mx-auto max-w-[880px]">
-            <p className="text-sm font-medium text-brand-300">{t.eyebrow}</p>
-            <h1 className="mt-4 text-[2.5rem] leading-[1.05] font-medium tracking-[-0.045em] text-white text-balance md:text-[3.75rem]">{format(t.heading, { name: inv.name })}</h1>
-            {inv.company ? <p className="mt-3 text-[17px] text-white/55">{inv.company}</p> : null}
-            <p className="mt-6 max-w-[56ch] text-[19px] leading-relaxed text-white/75 text-pretty">{t.lede}</p>
-
-            {inv.note ? (
-              <div className="mt-10 max-w-[64ch] rounded-3xl border border-white/10 bg-white/[0.03] px-7 py-6">
-                <p className="text-[16px] leading-relaxed whitespace-pre-line text-white/85">{inv.note}</p>
+          <div className="mx-auto max-w-[1160px]">
+            <div className="grid items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)] lg:gap-x-10">
+              <InviteArt className="-mx-6 md:mx-0 lg:order-2" frameClassName="h-[330px] md:h-[440px] lg:h-[540px]" />
+              <div className="mt-12 lg:order-1 lg:mt-0">
+                <p className="text-sm font-medium text-brand-300">{t.eyebrow}</p>
+                <h1 className="mt-4 text-[2.75rem] leading-[1.02] font-medium tracking-[-0.05em] text-white text-balance md:text-[4.5rem]">{format(t.heading, { name: inv.name })}</h1>
+                {inv.company ? <p className="mt-4 text-[17px] text-white/55">{inv.company}</p> : null}
+                <p className="mt-6 max-w-[46ch] text-[19px] leading-relaxed text-white/75 text-pretty md:text-[20px]">{t.lede}</p>
+                {inv.note ? (
+                  <blockquote className="mt-10 max-w-[52ch] border-l border-brand-400 pl-6">
+                    <p className="text-[17px] leading-relaxed whitespace-pre-line text-white/85">{inv.note}</p>
+                  </blockquote>
+                ) : null}
               </div>
-            ) : null}
+            </div>
 
-            <div className="mt-14 grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-10">
+            <div className="mt-16 grid gap-10 md:mt-24 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-14">
               <PriceCard name={t.priceName} price={t.price} perMonth={t.perMonth} length={length} />
-              <section className="md:pt-2">
-                <h2 className="text-[22px] font-medium tracking-[-0.02em] text-white">{t.includesTitle}</h2>
-                <ul className="mt-5 space-y-4">
+              <section className="md:pt-1">
+                <h2 className="text-[22px] font-medium tracking-[-0.02em] text-white md:text-[26px]">{t.includesTitle}</h2>
+                <ul className="mt-6 divide-y divide-white/[0.08] border-y border-white/[0.08]">
                   {t.includes.map((line) => (
-                    <li key={line} className="border-l border-brand-400/60 pl-4 text-[16px] leading-relaxed text-white/80">
-                      {line}
+                    <li key={line} className="flex gap-4 py-4 text-[16px] leading-relaxed text-white/80">
+                      <span aria-hidden="true" className="mt-[0.62em] size-1.5 shrink-0 bg-brand-400" />
+                      <span>{line}</span>
                     </li>
                   ))}
                 </ul>
               </section>
             </div>
 
-            <div className="mt-16">
+            <div className="mt-20 md:mt-28">
               <SetupSteps title={t.stepsTitle} steps={t.steps} />
             </div>
 
-            <div className="mt-10">
-              <a href={start} className={buttonClass("primary", "h-14 px-8 text-[16px]")}>
+            <div className="mt-10 flex flex-col items-start gap-5 md:flex-row md:items-center md:gap-8">
+              <a href={start} className={buttonClass("primary", "group h-14 gap-2.5 px-8 text-[16px]")}>
                 {t.getStarted}
+                <ArrowRightIcon size={18} className="transition-transform group-hover:translate-x-0.5" />
               </a>
+              <p className="text-[14px] leading-relaxed text-white/55">{format(t.forName, { name: inv.name, date: longDate(inv.expiresAt, locale) })}</p>
             </div>
 
-            <div className="mt-14 space-y-3 text-[14px] leading-relaxed text-white/55">
-              <p>{format(t.forName, { name: inv.name, date: longDate(inv.expiresAt, locale) })}</p>
+            <div className="mt-14 space-y-3 border-t border-white/[0.08] pt-8 text-[14px] leading-relaxed text-white/55">
               <p className="flex flex-wrap items-center gap-x-3 gap-y-2" data-invite-code>
                 <span>{t.otherComputer}</span>
                 <code className="rounded-lg border border-white/10 px-2.5 py-1 font-mono text-[13px] text-white/85">{code}</code>

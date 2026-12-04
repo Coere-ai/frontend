@@ -176,6 +176,12 @@ export interface Scene {
   pointer?: { mode: "glow" | "lens" | "ripple"; radius?: number; strength?: number };
   /** Frame used for posters and reduced motion, in seconds. Default loop * 0.5. */
   poster?: number;
+  /**
+   * Seconds at the start that play once, such as a flower opening. After
+   * them time wraps over intro to loop, so only that part repeats; its
+   * motion must loop over loop minus intro. Default 0: the whole loop repeats.
+   */
+  intro?: number;
 }
 
 export function defineScene(s: Scene): Scene { return s; }

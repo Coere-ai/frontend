@@ -208,7 +208,8 @@ export class DotRenderer {
   render(time: number) {
     if (this.disposed || !this.sceneT || this.gl.isContextLost()) return;
     const { gl, scene } = this;
-    const loop = scene.loop, t = ((time % loop) + loop) % loop, phase = t / loop;
+    const loop = scene.loop, intro = Math.min(Math.max(scene.intro ?? 0, 0), loop * 0.95);
+    const t = intro > 0 ? (time < intro ? Math.max(0, time) : intro + ((time - intro) % (loop - intro))) : ((time % loop) + loop) % loop, phase = t / loop;
     const W = this.cols * this.cw, H = this.rows * this.ch, aspect = W / H;
     const cam = resolveCamera(typeof scene.camera === "function" ? scene.camera(t, aspect) : scene.camera, aspect);
 
