@@ -14,6 +14,7 @@ import { definitionOf } from "../metrics/registry";
 import { useAction } from "../use-action";
 
 import { DeleteAccountCard } from "./delete-account";
+import { MemoryResetCard } from "./memory-reset";
 import { SpendCard } from "./spend-card";
 
 const LABELS: Record<LimitKind, string> = { daily: "Daily, $", first_build: "First build, $", monthly: "Monthly, $", lifetime: "Lifetime, $" };
@@ -150,6 +151,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
             {user.username ? null : <p className="mt-3 text-[12px] text-[color:var(--color-ink)]">No username yet, so it cannot sign in.</p>}
           </Card>
           <SpendCard data={data} pending={pending} run={run} />
+          <MemoryResetCard data={data} pending={pending} run={run} />
           <DeleteAccountCard userId={user.id} />
         </div>
       </Disclosure>
