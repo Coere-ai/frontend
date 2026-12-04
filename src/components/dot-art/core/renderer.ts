@@ -17,6 +17,8 @@ interface LoadedSource {
 export interface RendererOptions {
   /** Multiplies point counts and supersampling. 1 = full. 0.5 suits phones. */
   quality?: number;
+  /** False when the pointer never reaches the scene (a touch screen), so its shader code is left out. */
+  interactive?: boolean;
   onError?: (e: Error) => void;
 }
 
@@ -50,16 +52,31 @@ export class DotRenderer {
     gl.getExtension("OES_texture_float_linear");
     this.scene = scene;
     this.pResolve = createProgram(gl, VS_FULL, RESOLVE_FS, "resolve");
-    this.pCell = createProgram(gl, VS_FULL, CELL_FS, "cell");
+    const st = scene.style, g = st.glyph ?? {};
+    this.pCell = createProgram(gl, VS_FULL, CELL_FS({
+      mark: Math.max(0, MARKS.indexOf(st.mark)), edges: (g.edges ?? 0) > 0, glitch: (g.glitch ?? 0) > 0,
+      detail: (g.detail ?? 0) > 0 || (g.under ?? 0) > 0, irid: (st.color?.iridescence ?? 0) > 0,
+      pointer: !!scene.pointer && opts.interactive !== false, overlay: !!scene.overlay, fade: !!scene.fade,
+    }), "cell");
     this.pBlur = createProgram(gl, VS_FULL, BLUR_FS, "blur");
     this.pCompose = createProgram(gl, VS_FULL, COMPOSE_FS, "compose");
     this.pAge = createProgram(gl, VS_FULL, AGE_FS, "age");
     this.empty = gl.createVertexArray()!;
     this.sources = scene.sources.map((s) => this.loadSource(s));
+    // Wait for the shaders without blocking: a check every frame until the driver is done.
+    const progs = [this.pResolve, this.pCell, this.pBlur, this.pCompose, this.pAge, ...this.sources.map((s) => s.prog)];
+    this.ready = Promise.all([this.ready, new Promise<void>((ok, fail) => {
+      const poll = () => {
+        if (this.disposed) return ok();
+        if (!progs.every((p) => p.done())) { setTimeout(poll, 16); return; }
+        try { progs.forEach((p) => p.verify()); ok(); } catch (e) { fail(e); }
+      };
+      poll();
+    })]).then(() => undefined);
   }
 
   get grid() { return { cols: this.cols, rows: this.rows }; }
-  /** Resolves once every texture has loaded. */
+  /** Resolves once every texture has loaded and every shader has compiled. Render only after it. */
   ready: Promise<void> = Promise.resolve();
 
   private loadSource(src: Source): LoadedSource {
@@ -318,7 +335,6 @@ export class DotRenderer {
     this.bind(0, GT.tex[0], L("u_color")); this.bind(1, GT.tex[1], L("u_data"));
     gl.uniform2f(L("u_res"), this.w, this.h); gl.uniform2f(L("u_cell"), this.cw, this.ch); gl.uniform2f(L("u_grid"), this.cols, this.rows);
     gl.uniform1f(L("u_time"), t); gl.uniform1f(L("u_phase"), phase); gl.uniform1f(L("u_dpr"), this.dpr);
-    gl.uniform1i(L("u_mark"), MARKS.indexOf(st.mark));
     const size = st.size ?? (st.mark === "hex" || st.mark === "octagon" ? [0.9, 0.9] : st.mark === "pixel" ? [1, 1] : [0.72, 0.72]);
     gl.uniform2f(L("u_size"), size[0], size[1]); gl.uniform1f(L("u_round"), st.round ?? 0);
     gl.uniform1f(L("u_stagger"), staggered(st) ? 1 : 0);

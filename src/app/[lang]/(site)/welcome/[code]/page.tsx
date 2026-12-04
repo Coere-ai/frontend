@@ -120,8 +120,8 @@ export default async function InvitePage({ params, searchParams }: PageProps<"/[
         <Container>
           <div className="mx-auto max-w-[1160px]">
             <div className="grid items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,600px)] lg:gap-x-10">
-              <InviteArt className="-mx-6 md:mx-0 lg:order-2" frameClassName="h-[330px] md:h-[440px] lg:h-[540px]" />
-              <div className="mt-12 lg:order-1 lg:mt-0">
+              <InviteArt className="-mx-6 md:mx-0 lg:order-2" frameClassName="h-[184px] md:h-[440px] lg:h-[540px]" />
+              <div className="mt-8 md:mt-12 lg:order-1 lg:mt-0">
                 <p className="text-sm font-medium text-brand-300">{t.eyebrow}</p>
                 <h1 className="mt-4 text-[2.75rem] leading-[1.02] font-medium tracking-[-0.05em] text-white text-balance md:text-[4.5rem]">{format(t.heading, { name: inv.name })}</h1>
                 {inv.company ? <p className="mt-4 text-[17px] text-white/55">{inv.company}</p> : null}

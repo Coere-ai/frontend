@@ -49,7 +49,8 @@ export function DotArt({
   useEffect(() => {
     const el = host.current; if (!el) return;
     let dead = false, renderer: DotRenderer | null = null, raf = 0, clock = 0, last = 0, drawn = 0;
-    let visible = false, started = false, resolved: Scene | null = "sources" in scene ? scene : null;
+    // compiled: the renderer's shaders are done, so a draw never waits on the driver.
+    let visible = false, started = false, compiled = false, resolved: Scene | null = "sources" in scene ? scene : null;
     const ptr = { x: 0, y: 0, tx: 0, ty: 0, on: 0, ton: 0 };
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     let canvas: HTMLCanvasElement | null = null, idle: ReturnType<typeof setTimeout> | undefined;
@@ -64,13 +65,13 @@ export function DotArt({
     const now = () => live.current.time ?? (reduce.matches ? resolved?.poster ?? (resolved?.loop ?? 0) / 2 : clock);
 
     const draw = () => {
-      if (!renderer) return;
+      if (!renderer || !compiled) return;
       const k = 0.14; ptr.x += (ptr.tx - ptr.x) * k; ptr.y += (ptr.ty - ptr.y) * k; ptr.on += (ptr.ton - ptr.on) * 0.08;
       renderer.setPointer(ptr.x, ptr.y, ptr.on);
       try { renderer.render(now()); } catch (e) { fail(e); }
     };
     const tick = (ts: number) => {
-      raf = 0; if (dead || !renderer) return;
+      raf = 0; if (dead || !renderer || !compiled) return;
       const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0; last = ts;
       if (!still()) clock += dt * live.current.speed;
       const cap = live.current.fps;
@@ -89,7 +90,7 @@ export function DotArt({
     const lost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; };
     const restored = () => { release(); void start(); };
     const release = () => {
-      cancelAnimationFrame(raf); raf = 0; started = false; if (!canvas) return;
+      cancelAnimationFrame(raf); raf = 0; started = false; compiled = false; if (!canvas) return;
       canvas.removeEventListener("webglcontextlost", lost); canvas.removeEventListener("webglcontextrestored", restored);
       const gl = renderer?.gl; renderer?.dispose(); renderer = null; gl?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove(); canvas = null;
@@ -105,9 +106,11 @@ export function DotArt({
         el.appendChild(canvas);
         const s: Scene = style ? { ...resolved, style: { ...resolved.style, ...style } } : resolved;
         const small = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
-        renderer = new DotRenderer(canvas, s, { quality: quality ?? (small ? 0.6 : 1), onError: fail });
+        // A screen with no hover never sends the pointer here, so the shader leaves that code out.
+        const pointer = live.current.interactive && !matchMedia("(hover: none)").matches;
+        renderer = new DotRenderer(canvas, s, { quality: quality ?? (small ? 0.6 : 1), interactive: pointer, onError: fail });
         const mine = renderer; resize(); await mine.ready; if (dead || renderer !== mine) return;
-        draw(); setShown(true); live.current.onReady?.(); kick();
+        compiled = true; draw(); setShown(true); live.current.onReady?.(); kick();
         // Web fonts usually land after first paint; redraw the glyph atlas once they do.
         if (s.style.mark === "glyph") document.fonts?.ready.then(() => { if (renderer === mine) { mine.refresh(); draw(); } });
       } catch (e) { fail(e); }

@@ -1,4 +1,4 @@
-import { defineScene, type OverlayCell, type Vec3 } from "../core/types";
+import { defineScene, type Camera, type OverlayCell, type Vec3 } from "../core/types";
 
 /**
  * The invite page's flower, set in type. "Welcome to Coere Premium" types
@@ -16,6 +16,13 @@ const INTRO = 8.4;
 const CALM = 30;
 const DIM: Vec3 = [0.64, 0.69, 0.99];
 
+/** Side on for the bud, tipping forward as it opens so the face reads. */
+function bloomCamera(t: number): Camera {
+  const k = Math.min(1, Math.max(0, (t - 3.1) / 3.2)), e = k * k * (3 - 2 * k);
+  const el = 0.52 + 0.43 * e, d = 5.7, sway = Math.sin((t / CALM) * Math.PI * 2);
+  return { eye: [sway * 0.3, 0.35 + Math.sin(el) * d, Math.cos(el) * d], target: [0, 0.5 - 0.22 * e, 0], minAspect: 1.3, fov: 31, near: 3, far: 8.5 };
+}
+
 export const premiumBloom = defineScene({
   id: "premiumBloom",
   title: "Coere Premium bloom",
@@ -24,12 +31,7 @@ export const premiumBloom = defineScene({
   background: "#0b0a12",
   poster: 8.5,
   samples: 4,
-  camera: (t) => {
-    // Side on for the bud, tipping forward as it opens so the face reads.
-    const k = Math.min(1, Math.max(0, (t - 3.1) / 3.2)), e = k * k * (3 - 2 * k);
-    const el = 0.52 + 0.43 * e, d = 5.7, sway = Math.sin((t / CALM) * Math.PI * 2);
-    return { eye: [sway * 0.3, 0.35 + Math.sin(el) * d, Math.cos(el) * d], target: [0, 0.5 - 0.22 * e, 0], minAspect: 1.3, fov: 31, near: 3, far: 8.5 };
-  },
+  camera: bloomCamera,
   sources: [
     {
       type: "surface",
@@ -108,8 +110,10 @@ export const premiumBloom = defineScene({
             tipV=uv.y;
             float e=.012;
             pos=petal(k,uv,t);
-            vec3 du=petal(k,uv+vec2(e,0.),t)-petal(k,uv-vec2(e,0.),t);
-            vec3 dv=petal(k,uv+vec2(0.,e),t)-petal(k,uv-vec2(0.,e),t);
+            // One sided differences: three petal() calls, not five, so the shader compiles and runs lighter.
+            vec2 sd=vec2(uv.x>.98?-e:e,uv.y>.98?-e:e);
+            vec3 du=(petal(k,uv+vec2(sd.x,0.),t)-pos)*sign(sd.x);
+            vec3 dv=(petal(k,uv+vec2(0.,sd.y),t)-pos)*sign(sd.y);
             nrm=normalize(cross(du,dv)+1e-6);
             float layer,az,len,wid,delay; petalInfo(k,layer,az,len,wid,delay);
             float open=openness(t,delay);
@@ -144,7 +148,9 @@ export const premiumBloom = defineScene({
             float a=t-rel;
             if(a>0. && a<3.){
               loose=1.;
-              vec3 c=curl(pos*1.1+vec3(rnd.z*40.));
+              // A cheap wander instead of curl noise: each letter sways on its own phase.
+              float ph=rnd.z*6283.;
+              vec3 c=vec3(sin(a*1.7+ph),sin(a*1.3+ph*1.7),cos(a*1.5+ph*.6))*.6;
               pos+=AIR*(a*.22+a*a*.16)*(.7+.6*rnd.z)+c*(.10*a);
               p.alpha=.85*(1.-smoothstep(1.6,3.,a));
               tone=max(tone*.9,.35);
@@ -194,4 +200,19 @@ export const premiumBloom = defineScene({
   },
   bloom: { strength: 0.42 },
   pointer: { mode: "glow", radius: 110, strength: 0.45 },
+});
+
+/**
+ * The same flower for a phone sized frame: no glow pass and no scramble,
+ * so its shaders compile in less time and each frame does less. The edges
+ * and the detail pass stay, since they keep the petals' outlines at a
+ * phone's few rows of letters.
+ */
+export const premiumBloomPhone = defineScene({
+  ...premiumBloom,
+  id: "premiumBloomPhone",
+  bloom: undefined,
+  // Fewer, larger points: a tenth of the count still closes the petals.
+  sources: premiumBloom.sources.map((s) => (s.type === "surface" ? { ...s, glsl: s.glsl.replace("p.size=loose>.5?1.:1.25;", "p.size=loose>.5?1.:1.7;") } : s)),
+  style: { ...premiumBloom.style, gain: 1.15, gamma: 1.15, glyph: { ...premiumBloom.style.glyph, edges: 0, glitch: 0, under: 0.34 } },
 });

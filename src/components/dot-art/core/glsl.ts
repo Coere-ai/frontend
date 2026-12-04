@@ -182,12 +182,31 @@ void main(){
   o=vec4(on?(prev<0.?u_now+1.:prev):-1.);
 }`;
 
-export const CELL_FS = `#version 300 es
+/** What a scene's cells use, so the cell shader compiles only that. */
+export interface CellFeatures { mark: number; edges: boolean; glitch: boolean; detail: boolean; irid: boolean; pointer: boolean; overlay: boolean; fade: boolean }
+
+/**
+ * The cell shader, built for one scene: the mark is a constant and only its
+ * branch is compiled, and so are glyph edges, glitch, detail,
+ * iridescence, the pointer, typed overlay and fades only when the scene
+ * uses them. A page pays for one look's
+ * code, not all of it, which cuts the first frame's shader compile (one
+ * long task) by more than half.
+ */
+export const CELL_FS = (f: CellFeatures) => `#version 300 es
+#define MARK ${f.mark}
+#define EDGES ${f.edges ? 1 : 0}
+#define GLITCH ${f.glitch ? 1 : 0}
+#define DETAIL ${f.detail ? 1 : 0}
+#define IRID ${f.irid ? 1 : 0}
+#define POINTER ${f.pointer ? 1 : 0}
+#define OVERLAY ${f.overlay ? 1 : 0}
+#define FADE ${f.fade ? 1 : 0}
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D u_color,u_data,u_age,u_atlas,u_overlay;
 uniform vec2 u_res; uniform vec2 u_cell; uniform vec2 u_grid;
 uniform float u_time,u_phase,u_dpr;
-uniform int u_mark; uniform vec2 u_size; uniform float u_round; uniform float u_stagger; uniform vec2 u_rotCS;
+const int u_mark=MARK; uniform vec2 u_size; uniform float u_round; uniform float u_stagger; uniform vec2 u_rotCS;
 uniform vec3 u_curve; // gain, lift, gamma
 uniform float u_ghost; uniform vec3 u_ghostColor;
 uniform int u_by; uniform int u_nStops; uniform vec3 u_stops[8]; uniform vec2 u_dir; uniform float u_highlight,u_shade,u_irid;
@@ -215,23 +234,27 @@ struct S { vec3 col; float tone; float cov; float depth; float flag; vec2 ctr; }
 vec2 cellUV(vec2 ctr){ return vec2(ctr.x,u_grid.y*u_cell.y-ctr.y)/(u_grid*u_cell); }
 float maskAt(vec2 f){
   float m=1.;
+#if FADE
   if(u_fade.x>0.) m*=smoothstep(0.,u_fade.x,f.x);
   if(u_fade.y>0.) m*=smoothstep(0.,u_fade.y,1.-f.x);
   if(u_fade.z>0.) m*=smoothstep(0.,u_fade.z,f.y);
   if(u_fade.w>0.) m*=smoothstep(0.,u_fade.w,1.-f.y);
   if(u_hole.z>0.){ float d=length((f-u_hole.xy)/u_hole.zw); m*=mix(1.,smoothstep(.35,1.15,d),u_fadeStrength); }
+#endif
   return m;
 }
 S fetchCell(vec2 id){
   S s; vec2 q=id+.5; if(u_stagger>.5 && mod(id.y,2.)>.5) q.x+=.5;
   q*=u_cell; vec2 ctr=mat2(u_rotCS.x,-u_rotCS.y,u_rotCS.y,u_rotCS.x)*q; s.ctr=ctr;
   vec2 at=ctr; float boost=0.;
+#if POINTER
   if(u_ptr.z>.001 && u_ptrMode>0){
     vec2 d=ctr-u_ptr.xy; float l=length(d)+1e-3, k=exp(-l*l/(u_ptrCfg.x*u_ptrCfg.x))*u_ptr.z;
     if(u_ptrMode==1) boost=k*u_ptrCfg.y;
     else if(u_ptrMode==2) at-=d*k*u_ptrCfg.y*.6;
     else { float w=sin(l/u_ptrCfg.x*9.-u_time*6.)*exp(-l/u_ptrCfg.x)*u_ptr.z; at+=d/l*w*u_cell.y*2.*u_ptrCfg.y; boost=w*.15*u_ptrCfg.y; }
   }
+#endif
   vec2 uv=cellUV(u_stagger>.5&&mod(id.y,2.)>.5?at-vec2(u_cell.x*.5,0.):at);
   vec4 c=texture(u_color,uv), d=texture(u_data,uv);
   float a=max(c.a,1e-4), b=max(d.a,1e-4);
@@ -278,7 +301,8 @@ void main(){
   S s=fetchCell(id);
   float m=maskAt(s.ctr/u_res);
   vec3 col; float ink=0.;
-  if(u_mark==7){ // pixel / dither
+#if MARK==7
+  { // pixel / dither
     float t=s.tone*m*float(u_nStops-1); int i=int(min(floor(t),float(u_nStops-2))); float f=t-float(i);
     float thr=u_dither==1?bayer8(ivec2(id)):hash12(id+.5);
     thr=mix(thr,hash12(id*1.7+3.1),u_jitter); thr=thr*.94+.03;
@@ -288,7 +312,9 @@ void main(){
     vec2 e=abs(l-.5)*u_cell; float gap=u_size.y<1.?1.-smoothstep(-.5,.5,max(e.x-u_cell.x*.5*u_size.y,e.y-u_cell.y*.5*u_size.y)):1.;
     ink*=gap;
     if(i==0) col=u_stops[1];
-  } else if(u_mark==8){ // glyph
+  }
+#elif MARK==8
+  { // glyph
     int wt=s.tone>.72?2:s.tone>.34?1:0; wt=min(wt,u_at.w-1);
     int t=lut(0,int(clamp(floor(s.tone*float(u_nRamp-1)+.5),0.,float(u_nRamp-1))));
     ivec2 ii=ivec2(id);
@@ -299,6 +325,7 @@ void main(){
     col=colorOf(s,fr);
     float lum=u_shade>0.?mix(1.,s.tone,u_shade):1.;
     bool boxed=s.tone>u_box;
+#if EDGES
     if(u_edge>0. && lit && s.flag<.6){
       vec2 px=1./u_grid, uv=cellUV(s.ctr);
       #define CV(o) texture(u_color,uv+vec2(o)*px).a
@@ -313,7 +340,9 @@ void main(){
         col=col*1.25+.06; lum=max(lum,.55); boxed=false; wt=min(1,u_at.w-1);
       }
     }
+#endif
     if(s.flag>.6 && u_nLoose>0){ t=lut(3,int(hash12(id+floor(s.flag*97.)+floor(u_time*6.))*float(u_nLoose))); boxed=false; lum=max(lum,.35); }
+#if GLITCH
     if(u_glitch>0. && s.cov>.12){
       float on=texelFetch(u_age,ivec2(int(id.x),int(u_grid.y)-1-int(id.y)),0).r-1.;
       float age=u_time-on;
@@ -323,14 +352,20 @@ void main(){
         col=col*.5+.45; lum=max(lum,.85); wt=min(2,u_at.w-1); boxed=false;
       }
     }
+#endif
+#if OVERLAY
     if(u_hasOverlay>.5){
       vec4 ov=texelFetch(u_overlay,ivec2(id),0);
       if(ov.a>.002){ t=int(ov.r*255.+.5)+256*int(ov.g*255.+.5); int oc=int(ov.a*255.+.5); col=oc==255?vec3(1.):vec3(float((oc-1)/36),float(((oc-1)/6)%6),float((oc-1)%6))/5.; lum=ov.b; boxed=false; wt=min(2,u_at.w-1); lit=true; }
     }
+#endif
     float g=lit?tile(t,wt,l):0.;
+#if IRID
     if(u_irid>0. && (boxed || s.flag>.2&&s.flag<.6)) col=mix(col,iridAt(boxed?fr:s.ctr)*mix(.75,1.,s.tone),u_irid);
+#endif
     if(boxed) g=1.-g;
     ink=g*lum*m;
+#if DETAIL
     if((u_detail>0.||u_under>0.) && s.flag<.6){
       // Letters carry the texture; the full-resolution render underneath carries the form.
       vec2 huv=cellUV(fr); vec4 hc=texture(u_hiC,huv), hd=texture(u_hiD,huv); float cov=sat(hc.a);
@@ -339,7 +374,10 @@ void main(){
       ink*=k; if(hc.a>.02) col=u_by==0?mix(col,hc.rgb/hc.a,u_detail*.8):col;
       ink=max(ink,u_under*ht*m*smoothstep(0.,.5,cov));
     }
-  } else { // SDF marks
+#endif
+  }
+#else
+  { // SDF marks
     float r0=(u_mark==1?u_cell.x:min(u_cell.x,u_cell.y))*.5; ink=0.; col=vec3(0.);
     int R=u_size.y>1.||u_mark==1?1:0; float gst=0.;
     for(int y=-R;y<=R;y++)for(int x=-R;x<=R;x++){
@@ -349,13 +387,17 @@ void main(){
       float r=r0*mix(u_size.x,u_size.y,sqrt(sat(tt)));
       vec2 dq=fr-n.ctr; dq=mat2(u_rotCS.x,u_rotCS.y,-u_rotCS.y,u_rotCS.x)*dq;
       float k=1.-smoothstep(-.5,.5,shape(dq,r)); if(u_size.x<=0.) k*=smoothstep(0.,.03,tt);
-      vec3 nc=colorOf(n,fr); if(u_irid>0.&&n.flag>.2&&n.flag<.6) nc=mix(nc,iridAt(n.ctr),u_irid);
+      vec3 nc=colorOf(n,fr);
+#if IRID
+      if(u_irid>0.&&n.flag>.2&&n.flag<.6) nc=mix(nc,iridAt(n.ctr),u_irid);
+#endif
       float b=k*mix(step(.004,tt),tt,u_shade)*mm;
       if(b>ink||R==0){ ink=b; col=nc; }
       if(u_ghost>0.&&(x==0&&y==0||u_mark==1)){ float gr=r0*mix(u_size.x,u_size.y,u_size.x==u_size.y?1.:.35); gst=max(gst,(1.-smoothstep(-.5,.5,shape(dq,gr)))*u_ghost); }
     }
     if(gst>ink){ col=mix(u_ghostColor,col,sat(ink/gst)); ink=gst; }
   }
+#endif
   // Emissive look on dark grounds, opaque ink on light ones.
   ink=sat(ink);
   vec3 rgb=mix(u_bg.rgb*u_bg.a,col,ink); float al=mix(u_bg.a,1.,ink);

@@ -67,9 +67,9 @@ here. Newest first.
    motion shows a still of the open flower and the line at once.
 4. **It stays light.** The art loads in its own chunk (53 KiB,
    `next/dynamic`, no server render) only once the page has loaded and the
-   browser is idle, starts when it nears the screen, draws half the points
-   on a phone sized screen and 30 frames a second at a pixel ratio of at
-   most 1.5, pauses off
+   browser is idle, starts when it nears the screen, draws 30 frames a
+   second at a pixel ratio of at most 1.5 (a lighter flower on a phone, see
+   7), pauses off
    screen and in a hidden tab, and downloads nothing. Its frame has a fixed
    height, so nothing moves when it comes in (measured CLS 0.0001). A mask
    softens the frame's edges into the page, so its glow never ends in a
@@ -79,6 +79,31 @@ here. Newest first.
    edge, the includes as ruled rows, the steps as one panel in three, and
    Get started with an arrow beside the invite's date. Everything the page
    did stays: the open count, the cookie, the typed code line and noindex.
+6. **On a phone the art is a short band** (184 px, about 210 px with its
+   words), so the eyebrow, the name and the first line of copy show on the
+   first screen of a 390 by 844 phone. Desktop is unchanged.
+7. **On a phone it draws a lighter flower** (`premiumBloomPhone`): a tenth
+   of the points, drawn larger, at 20 frames a second, with no glow pass,
+   no letter edges and no scramble; a stronger glow under the letters keeps
+   the petals' shapes. Measured with Playwright at 390 by 844, CPU slowed 4
+   times, first 10 s, art on against its chunk blocked (3 runs each): long
+   tasks add 187 ms (was 6.2 s with the desktop settings), all in the first
+   1.3 s; after that no frame is a long task. Main thread time still adds
+   about 4.6 s, because headless Chrome here draws WebGL in software on the
+   main thread (SwiftShader); a phone's GPU does that work off it.
+8. **The engine compiles less and never waits on the driver** (gl.ts,
+   glsl.ts, renderer.ts, DotArt.tsx), which helps the home page and the
+   blog too:
+   - The cell shader is built for the scene's mark, and only with the
+     glyph edges, glitch, detail, iridescence, pointer, overlay and fades
+     the scene uses. The first frame's compile here fell from about 1 s to
+     about 0.45 s for the flower, and to about 0.3 s for the home page.
+   - Every uniform's location is read right after linking, so no draw
+     makes a round trip that waits for the GPU.
+   - Shaders compile in parallel where the browser offers
+     KHR_parallel_shader_compile, and the renderer draws only once they
+     are done.
+   - Pictures rendered before and after these changes are pixel identical.
 
 ## 2026-12-03: the growth round's review fixes
 

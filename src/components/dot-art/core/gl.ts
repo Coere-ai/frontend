@@ -2,21 +2,28 @@
 
 export type GL = WebGL2RenderingContext;
 
-export interface Program { program: WebGLProgram; loc: (name: string) => WebGLUniformLocation | null }
+export interface Program {
+  program: WebGLProgram;
+  loc: (name: string) => WebGLUniformLocation | null;
+  /** True once the driver has finished compiling and linking (always true without KHR_parallel_shader_compile). */
+  done: () => boolean;
+  /** Throws the compile or link log if it failed. Call once `done` is true. */
+  verify: () => void;
+}
+
+/** Programs compile off the main thread where the browser offers KHR_parallel_shader_compile. */
+const COMPLETION_STATUS_KHR = 0x91b1;
 
 function numbered(src: string) { return src.split("\n").map((l, i) => `${String(i + 1).padStart(4)} ${l}`).join("\n"); }
 
 export function createProgram(gl: GL, vs: string, fs: string, label: string): Program {
+  // With the extension, compile and link run on the driver's own threads, and asking for their
+  // status right away would wait for them on the main thread. So the checks wait for verify().
+  const parallel = !!gl.getExtension("KHR_parallel_shader_compile");
   const make = (type: number, src: string) => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-      const log = gl.getShaderInfoLog(s) ?? "";
-      const line = Number(log.match(/ERROR: \d+:(\d+)/)?.[1] ?? 1);
-      const near = numbered(src).split("\n").slice(Math.max(0, line - 4), line + 3).join("\n");
-      throw new Error(`dot-art: ${label} ${type === gl.VERTEX_SHADER ? "vertex" : "fragment"} shader failed\n${log}\n${near}`);
-    }
     return s;
   };
   const program = gl.createProgram()!;
@@ -24,13 +31,39 @@ export function createProgram(gl: GL, vs: string, fs: string, label: string): Pr
   gl.attachShader(program, v); gl.attachShader(program, f);
   ["a_pos", "a_nrm", "a_col", "a_extra"].forEach((n, i) => gl.bindAttribLocation(program, i, n));
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost())
-    throw new Error(`dot-art: ${label} link failed\n${gl.getProgramInfoLog(program)}`);
-  gl.deleteShader(v); gl.deleteShader(f);
+  let checked = false;
+  const verify = () => {
+    if (checked) return; checked = true;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+      for (const [s, src] of [[v, vs], [f, fs]] as const) {
+        if (gl.getShaderParameter(s, gl.COMPILE_STATUS)) continue;
+        const log = gl.getShaderInfoLog(s) ?? "";
+        const line = Number(log.match(/ERROR: \d+:(\d+)/)?.[1] ?? 1);
+        const near = numbered(src).split("\n").slice(Math.max(0, line - 4), line + 3).join("\n");
+        throw new Error(`dot-art: ${label} ${s === v ? "vertex" : "fragment"} shader failed\n${log}\n${near}`);
+      }
+      throw new Error(`dot-art: ${label} link failed\n${gl.getProgramInfoLog(program)}`);
+    }
+    gl.deleteShader(v); gl.deleteShader(f);
+    // Every uniform's location now, before any draw: asking for one later is a round trip that
+    // waits for all queued GPU work, so the first frame would sit on the main thread while the
+    // driver builds its pipelines. A name the program does not use reads as null, no round trip.
+    const n = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number;
+    for (let i = 0; i < n; i++) {
+      const name = gl.getActiveUniform(program, i)?.name; if (!name) continue;
+      const at = gl.getUniformLocation(program, name);
+      cache.set(name, at); if (name.endsWith("[0]")) cache.set(name.slice(0, -3), at);
+    }
+    known = true;
+  };
   const cache = new Map<string, WebGLUniformLocation | null>();
+  let known = false;
+  if (!parallel) verify();
   return {
     program,
-    loc: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(program, n)); return cache.get(n)!; },
+    loc: (n) => { if (!cache.has(n)) cache.set(n, known ? null : gl.getUniformLocation(program, n)); return cache.get(n)!; },
+    done: () => checked || !parallel || gl.isContextLost() || !!gl.getProgramParameter(program, COMPLETION_STATUS_KHR),
+    verify,
   };
 }
 
