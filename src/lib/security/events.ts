@@ -72,7 +72,8 @@ export type SecurityKind =
   | "email_unsubscribed"
   | "admin_row_updated"
   | "admin_row_inserted"
-  | "admin_row_deleted";
+  | "admin_row_deleted"
+  | "admin_reset_memory";
 
 /** The first 16 hex characters of HMAC-SHA256(address, SECURITY_SALT). Null with no address. */
 export function ipHash(headers: Headers): string | null {
