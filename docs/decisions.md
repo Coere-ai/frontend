@@ -4,6 +4,38 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: one range for the whole Spending page
+
+1. **The range picker sets everything.** The title names the range
+   ("All time", "Last 30 days", "Today"; "December 2026" only for this
+   month), Spent covers it and the chart draws the same days. The splits
+   and tables already did.
+2. **Spent is compared only where it means something:** this month
+   against the same days of last month, the last 30 days against the 30
+   before. Today names yesterday's whole spend instead of a change, since
+   part of a day against a whole one reads as a fall every morning; the
+   Today tile does the same. All time has no comparison and names its
+   first day of spend instead.
+3. **Today stays as its own tile beside any other range**, as the live
+   figure while the page polls; for Today it would repeat Spent, so it
+   folds in.
+4. **The batch share keeps all time to the last 90 days**, labelled
+   "90 days" on the tile. Its reader adds up the call log, a row per call
+   with no rollup, and the page polls each minute.
+5. **The chart's window switch became a bucket switch** (Day, Week, and
+   Month for all time past a month) inside the range. Defaults: Today by
+   hour up to the current one, else one bar; this month and 30 days by
+   day; all time by day up to 92 days of history, by week up to two
+   years, then by month. All time starts at the first day with spend.
+6. **No SQL.** All time reads every row of `daily_totals` and
+   `usage_model_daily` (a row a day, and a row a day and model), so it
+   stays a few thousand rows. Today's hours add up that day's
+   `usage_events` rows in TypeScript, capped at 20,000; past the cap, or
+   when the read fails, the day is one bar.
+7. **`docs/accounts.md`'s Spending row waits for a paired edit.** It
+   must stay byte identical with coere-v2's `docs/design/v4-account.md`,
+   and this change touched only the site.
+
 ## 2026-12-04: Contact, Request access and Careers, with three admin tabs
 
 1. **Access is a tab of its own**, beside Inbox and Hiring in a new

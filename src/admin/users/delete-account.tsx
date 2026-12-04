@@ -100,7 +100,7 @@ export function DeleteDialog({ preview, pending, onCancel, onDelete }: { preview
           type="button"
           autoFocus
           onClick={onCancel}
-          className="rounded-lg border px-3 py-1.5 text-[13px] text-[color:var(--color-ink)] hover:bg-[color:var(--color-raised)]"
+          className="rounded-lg border px-3 py-1.5 text-[13px] text-[color:var(--color-ink)] outline-none hover:bg-[color:var(--color-raised)] focus:ring-2 focus:ring-[color:var(--color-chart)]"
           style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}
         >
           {preview.refusal ? "Close" : "Cancel"}
