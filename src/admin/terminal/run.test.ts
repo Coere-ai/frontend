@@ -1,0 +1,281 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import type { AdminResult } from "@/lib/admin/action";
+import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
+
+import { CANCELLED, Confirmer, isYes, QUESTION } from "./confirm";
+import { DEFAULT_REASON, readTarget, runLine, type Actions, type Io } from "./run";
+
+describe("the confirmation step", () => {
+  test("only y or yes goes ahead", () => {
+    for (const a of ["y", "Y", "yes", "YES", " y ", "Yes"]) assert.equal(isYes(a), true, a);
+    for (const a of ["", "n", "no", "yy", "yes please", "sure", "1", "ok"]) assert.equal(isYes(a), false, a);
+    assert.equal(QUESTION, "Are you sure? [y/N]");
+    assert.match(CANCELLED, /Nothing changed/);
+  });
+
+  test("a question is settled by the next answer, once", async () => {
+    const c = new Confirmer();
+    const asked = c.ask();
+    assert.equal(c.pending, true);
+    assert.equal(c.answer("y"), true);
+    assert.equal(await asked, true);
+    assert.equal(c.pending, false);
+    // An answer with no question runs nothing.
+    assert.equal(c.answer("y"), false);
+  });
+
+  test("a new question or a cancel settles the old one as no", async () => {
+    const c = new Confirmer();
+    const first = c.ask();
+    const second = c.ask();
+    assert.equal(await first, false);
+    c.cancel();
+    assert.equal(await second, false);
+  });
+});
+
+// A stand in for the screen, the routes and the actions -----------------------------------------
+
+const ok = (notice: string): AdminResult => ({ ok: true, notice });
+
+function account(over: Partial<LookupAccount> = {}): LookupAccount {
+  return {
+    id: "6f1d7a52-1c1e-4f0b-9a55-0b8d7c0e5a11",
+    username: "maya",
+    displayName: "Maya Collins",
+    email: "maya@fernhillcreative.co",
+    plan: "plus",
+    status: "active",
+    createdAt: "2026-10-02T09:00:00.000Z",
+    lastSeenAt: "2026-12-03T17:20:00.000Z",
+    devices: 2,
+    lastIp: "198.51.100.23",
+    lastIpAt: "2026-12-03T17:20:00.000Z",
+    lastNetwork: "198.51.100.0/24",
+    ipBlocks: [],
+    ...over,
+  };
+}
+
+function rig(o: { answer?: string; routes?: Record<string, unknown>; fail?: string } = {}) {
+  const printed: { text: string; tone: string }[] = [];
+  const asked: string[][] = [];
+  const calls: { name: string; args: unknown[] }[] = [];
+  const confirmer = new Confirmer();
+  const record =
+    (name: string, result: AdminResult = ok(`${name} done`)) =>
+    async (...args: unknown[]) => {
+      calls.push({ name, args: args.map((a) => (a instanceof FormData ? Object.fromEntries(a.entries()) : a)) });
+      return result;
+    };
+  const actions: Actions = {
+    blockAddress: record("blockAddress"),
+    unblockAddress: record("unblockAddress"),
+    setStatus: record("setStatus"),
+    setPlan: record("setPlan"),
+    revokeAllDevices: record("revokeAllDevices"),
+    createInvite: record("createInvite", { ok: true, notice: "Send it to Julie." }),
+    revokeInvite: record("revokeInvite"),
+    voidReferral: record("voidReferral"),
+    restoreReferral: record("restoreReferral"),
+    setSpendCeiling: record("setSpendCeiling"),
+  };
+  const io: Io = {
+    get: async <T,>(path: string): Promise<T> => {
+      if (o.fail) throw new Error(o.fail);
+      const key = Object.keys(o.routes ?? {}).find((k) => path.startsWith(k));
+      if (!key) throw new Error(`no stand in for ${path}`);
+      return o.routes![key] as T;
+    },
+    actions,
+    confirm: async (lines) => {
+      asked.push(lines);
+      const p = confirmer.ask();
+      confirmer.answer(o.answer ?? "");
+      return p;
+    },
+    print: (text, tone = "out") => printed.push({ text, tone }),
+    clear: () => undefined,
+    close: () => undefined,
+    open: () => undefined,
+    width: 80,
+  };
+  return { io, printed, asked, calls };
+}
+
+const lookup = (accounts: LookupAccount[], address: LookupPayload["address"] = null, kind: LookupPayload["kind"] = "name"): LookupPayload => ({ query: "", kind, accounts, address });
+
+describe("what a change shows before it runs", () => {
+  test("block ip prints exactly what changes and runs only on y", async () => {
+    const now = Date.now();
+    const yes = rig({ answer: "y" });
+    await runLine(yes.io, "block ip 203.0.113.7 --for 7d --reason 'card testing'");
+    assert.equal(yes.asked.length, 1);
+    assert.match(yes.asked[0][0], /^Block the address 203\.0\.113\.7 from the whole site for 7 days \(until \d{4}-\d{2}-\d{2} \d{2}:\d{2}\)\.$/);
+    assert.equal(yes.asked[0][1], "Reason: card testing");
+    assert.deepEqual(yes.calls, [{ name: "blockAddress", args: [{ target: "203.0.113.7", for: "10080", reason: "card testing" }] }]);
+    assert.deepEqual(yes.printed.at(-1), { text: "blockAddress done", tone: "ok" });
+    assert.ok(Date.now() - now < 5000);
+
+    for (const answer of ["", "n", "no", "yes please"]) {
+      const no = rig({ answer });
+      await runLine(no.io, "block ip 203.0.113.7");
+      assert.equal(no.asked.length, 1, answer);
+      assert.deepEqual(no.calls, [], answer);
+    }
+  });
+
+  test("a bare target is read as an address, a network, an email or an account", async () => {
+    assert.equal(readTarget(null, "203.0.113.7").kind, "ip");
+    assert.equal(readTarget(null, "203.0.113.0/24").kind, "net");
+    assert.equal(readTarget(null, "2001:db8::1").kind, "ip");
+    assert.equal(readTarget(null, "maya@fernhillcreative.co").kind, "email");
+    assert.equal(readTarget(null, "maya").kind, "user");
+    assert.throws(() => readTarget("net", "203.0.113.7"), /not a network/);
+    assert.throws(() => readTarget("net", "10.0.0.0/4"), /no wider than \/8/);
+    assert.throws(() => readTarget("ip", "maya"), /not one IP address/);
+
+    const r = rig({ answer: "y" });
+    await runLine(r.io, "block 203.0.113.0/24");
+    assert.match(r.asked[0][0], /^Block the network 203\.0\.113\.0\/24 from the whole site for 1 day/);
+    assert.deepEqual(r.calls[0].args, [{ target: "203.0.113.0/24", for: "1440", reason: DEFAULT_REASON }]);
+  });
+
+  test("a network too wide is refused before anything is asked", async () => {
+    const r = rig({ answer: "y" });
+    await runLine(r.io, "block net 10.0.0.0/4");
+    assert.deepEqual(r.asked, []);
+    assert.equal(r.printed.at(-1)?.tone, "error");
+  });
+
+  test("block email finds the account and suspends it, naming its devices", async () => {
+    const r = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([account()], null, "email") } });
+    await runLine(r.io, "block email maya@fernhillcreative.co");
+    assert.deepEqual(r.asked, [["Suspend the account maya (maya@fernhillcreative.co).", "Its 2 live devices stop working at the next request. unblock user restores it."]]);
+    assert.deepEqual(r.calls, [{ name: "setStatus", args: [account().id, "suspended"] }]);
+  });
+
+  test("an account already blocked is not asked about again", async () => {
+    const r = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([account({ status: "suspended" })], null, "email") } });
+    await runLine(r.io, "block user maya");
+    assert.deepEqual(r.asked, []);
+    assert.deepEqual(r.calls, []);
+    assert.match(r.printed.at(-1)!.text, /already suspended/);
+  });
+
+  test("several accounts matching is a plain error, never a guess", async () => {
+    const r = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([account({ username: "mayab", id: "a" }), account({ username: "mayac", id: "b" })]) } });
+    await runLine(r.io, "block user may");
+    assert.deepEqual(r.calls, []);
+    assert.match(r.printed.at(-1)!.text, /^Several accounts match may: mayab, mayac\./);
+  });
+
+  test("unblock ip lifts the block on exactly that address", async () => {
+    const blocks = [
+      { id: 41, target: "203.0.113.7", source: "manual" as const, expiresAt: null },
+      { id: 42, target: "203.0.113.0/24", source: "auto" as const, expiresAt: "2026-12-05T10:00:00.000Z" },
+    ];
+    const address = { ip: "203.0.113.7", network: "203.0.113.0/24", blocks, events: 9 };
+    const r = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([], address, "ip") } });
+    await runLine(r.io, "unblock ip 203.0.113.7");
+    assert.equal(r.asked[0][0], "Lift the manual block on 203.0.113.7, set until lifted.");
+    assert.deepEqual(r.calls, [{ name: "unblockAddress", args: [41] }]);
+
+    const net = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([], address, "ip") } });
+    await runLine(net.io, "unblock net 203.0.113.0/24");
+    assert.deepEqual(net.calls, [{ name: "unblockAddress", args: [42] }]);
+  });
+
+  test("an address covered only by a network says which to lift", async () => {
+    const address = { ip: "203.0.113.9", network: "203.0.113.0/24", blocks: [{ id: 42, target: "203.0.113.0/24", source: "manual" as const, expiresAt: null }], events: 0 };
+    const r = rig({ answer: "y", routes: { "/api/admin/lookup": lookup([], address, "ip") } });
+    await runLine(r.io, "unblock 203.0.113.9");
+    assert.deepEqual(r.asked, []);
+    assert.match(r.printed.at(-1)!.text, /covered by 203\.0\.113\.0\/24\. Unblock that with unblock net 203\.0\.113\.0\/24/);
+  });
+
+  test("invites revoke names the invite, its state and what stays", async () => {
+    const invite = { id: 7, name: "Julie", status: "opened", uses: 0, maxUses: 1, revokedAt: null };
+    const r = rig({ answer: "yes", routes: { "/api/admin/custom": { invites: [invite], site: "", needsMigration: false } } });
+    await runLine(r.io, "invites revoke 7");
+    assert.deepEqual(r.asked, [["Revoke invite 7 for Julie (opened, 0 of 1 use).", "The link stops working. A plan it already gave stays."]]);
+    assert.deepEqual(r.calls, [{ name: "revokeInvite", args: [7] }]);
+  });
+
+  test("invites new sends every field the Custom page's form sends", async () => {
+    const r = rig({ answer: "y" });
+    await runLine(r.io, "invites new Julie Smith --months 3 --ceiling 25 --lang fr --note 'Welcome aboard' --uses 2");
+    assert.deepEqual(r.asked[0].slice(0, 3), [
+      "Make a personal invite link for Julie Smith.",
+      "Plan: Coere Premium, free 3 months.",
+      "The link works 30 days for 2 accounts. Their page is in French.",
+    ]);
+    assert.deepEqual(r.calls[0].args[0], { name: "Julie Smith", note: "Welcome aboard", plan: "premium", lang: "fr", duration: "months", months: "3", ceiling: "25", linkDays: "30", maxUses: "2" });
+  });
+
+  test("limits set shows the ceiling before and after", async () => {
+    const limits = { plans: [], accounts: 312, firstBuildsUsed: 200, overrides: { daily: 0, first_build: 0, monthly: 0, lifetime: 0 }, ceiling: { micros: 10_000_000, stored: true, enforced: true, reached: 4, near: 9 } };
+    const r = rig({ answer: "y", routes: { "/api/admin/limits": limits } });
+    await runLine(r.io, "limits set $25");
+    assert.equal(r.asked[0][0], "Set the monthly AI ceiling every account has from $10.00 to $25.00.");
+    assert.deepEqual(r.calls, [{ name: "setSpendCeiling", args: [{ ceiling: "25" }] }]);
+    const same = rig({ answer: "y", routes: { "/api/admin/limits": limits } });
+    await runLine(same.io, "limits set 10");
+    assert.deepEqual(same.asked, []);
+  });
+
+  test("a refused action prints its reason as an error", async () => {
+    const r = rig({ answer: "y" });
+    r.io.actions.blockAddress = async () => ({ ok: false, error: "That covers your own address, so it would block you from the site. Use a narrower range." });
+    await runLine(r.io, "block net 198.51.100.0/24");
+    assert.deepEqual(r.printed.at(-1), { text: "That covers your own address, so it would block you from the site. Use a narrower range.", tone: "error" });
+  });
+});
+
+describe("reads", () => {
+  test("a failed read prints plainly", async () => {
+    const r = rig({ fail: "Not found. If the session ended, reload the page to sign in again." });
+    await runLine(r.io, "stats");
+    assert.deepEqual(r.printed, [{ text: "Not found. If the session ended, reload the page to sign in again.", tone: "error" }]);
+  });
+
+  test("users search prints an aligned table and the address's state", async () => {
+    const address = { ip: "198.51.100.23", network: "198.51.100.0/24", blocks: [], events: 14 };
+    const r = rig({ routes: { "/api/admin/lookup": lookup([account()], address, "ip") } });
+    await runLine(r.io, "users search 198.51.100.23");
+    assert.match(r.printed[0].text, /^198\.51\.100\.23: not blocked\. 14 security events/);
+    const [head, rule, row] = r.printed[1].text.split("\n");
+    assert.match(head, /^USERNAME\s+EMAIL\s+PLAN\s+STATUS\s+JOINED\s+LAST SEEN\s+DEVICES\s+LAST IP$/);
+    assert.match(rule, /^-+ +-+/);
+    assert.match(row, /^maya\s+maya@fernhillcreative\.co\s+plus\s+active\s+2026-10-02/);
+    assert.equal(head.indexOf("EMAIL"), row.indexOf("maya@"));
+  });
+
+  test("--json prints the raw answer", async () => {
+    const totals = { accounts: 312, organizations: 6 };
+    const r = rig({ routes: { "/api/admin/statistics": { totals } } });
+    await runLine(r.io, "stats --json");
+    assert.deepEqual(JSON.parse(r.printed[0].text), totals);
+  });
+
+  test("the invite list never prints a link or a code", async () => {
+    const invite = { id: 7, name: "Julie", status: "opened", uses: 0, maxUses: 1, opens: 2, planId: "premium", grantMonths: null, grantUntil: null, expiresAt: "2027-01-01T00:00:00Z", createdAt: "2026-12-01T00:00:00Z", code: "SECRETCODE123", link: "https://www.coere.ai/welcome/SECRETCODE123" };
+    const r = rig({ routes: { "/api/admin/custom": { invites: [invite], site: "", needsMigration: false } } });
+    await runLine(r.io, "invites");
+    const all = r.printed.map((p) => p.text).join("\n");
+    assert.ok(!all.includes("SECRETCODE123"));
+    assert.match(all, /Coere Premium, free for good/);
+  });
+
+  test("ls and help need no server", async () => {
+    const r = rig();
+    await runLine(r.io, "ls");
+    await runLine(r.io, "help users");
+    await runLine(r.io, "help nope");
+    assert.match(r.printed[0].text, /^ls\s+List every command\./);
+    assert.match(r.printed[1].text, /^users: List, search and show accounts\./);
+    assert.deepEqual(r.printed[2], { text: "help: no command nope. Type ls to list the commands.", tone: "error" });
+  });
+});

@@ -4,6 +4,7 @@ import { BrandLockup } from "@/site/nav/brand-lockup";
 
 import { AdminMenu, AdminNav } from "./admin-nav";
 import { Icon } from "./nav-icons";
+import { AdminTools, ToolButtons } from "./tools/admin-tools";
 
 /** The site navbar's text logo, white since the panel is always dark. */
 function Brand() {
@@ -30,7 +31,7 @@ function SignOut() {
 
 /**
  * The frame of every signed in admin page: a sidebar with the product name,
- * the grouped sections and the way out, and the page beside it. On a phone
+ * the grouped sections, the keyboard tools and the way out, and the page beside it. On a phone
  * the sidebar folds into a top bar with one menu button. Server rendered;
  * each page checks the admin session itself before it renders this.
  */
@@ -47,6 +48,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             <AdminNav />
           </div>
           <div className="border-t p-3" style={{ borderColor: "var(--color-border)" }}>
+            <ToolButtons />
             <SignOut />
           </div>
         </aside>
@@ -55,7 +57,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <header className="border-b px-4 py-3 lg:hidden" style={{ background: "var(--color-sidebar)", borderColor: "var(--color-border)" }}>
         <div className="flex h-10 items-center justify-between gap-3">
           <Brand />
-          <div className="w-auto">
+          <div className="flex w-auto items-center gap-1">
+            <ToolButtons compact />
             <SignOut />
           </div>
         </div>
@@ -67,6 +70,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <main className="min-w-0 flex-1">
         <div className="mx-auto max-w-[1440px] px-4 pt-6 pb-16 sm:px-6 lg:px-8 lg:pt-8">{children}</div>
       </main>
+      <AdminTools />
     </div>
   );
 }

@@ -1,0 +1,45 @@
+/* The admin terminal's caret and its working line. Scoped to the terminal. */
+
+.admin-terminal .terminal-caret {
+  outline: 1px solid var(--color-muted);
+  outline-offset: -1px;
+}
+
+.admin-terminal .terminal-caret.is-on {
+  outline: none;
+  background: var(--color-ink);
+  color: #0a0a0b;
+  animation: terminal-blink 1.06s steps(1, end) infinite;
+}
+
+.admin-terminal .terminal-wait::after {
+  content: "...";
+  display: inline-block;
+  width: 3ch;
+  overflow: hidden;
+  vertical-align: bottom;
+  animation: terminal-dots 1.2s steps(4, end) infinite;
+}
+
+@keyframes terminal-blink {
+  50% {
+    background: transparent;
+    color: var(--color-ink);
+  }
+}
+
+@keyframes terminal-dots {
+  from {
+    width: 0;
+  }
+  to {
+    width: 4ch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-terminal .terminal-caret.is-on,
+  .admin-terminal .terminal-wait::after {
+    animation: none;
+  }
+}
