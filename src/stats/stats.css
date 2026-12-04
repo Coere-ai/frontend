@@ -180,3 +180,104 @@ html:has(.stats) {
 .stats .spotlight [role="listbox"]:focus-visible {
   outline: none;
 }
+
+/* The Database page's map (src/admin/database/map). A near black canvas
+   with a quiet dot grid that moves with the camera, cards one surface step
+   up, and lines in a low ink that turn brand blue for the picked table. */
+.stats .db-map {
+  background-color: var(--color-sidebar);
+  background-image: radial-gradient(circle, rgba(237, 237, 237, 0.075) 1px, transparent 1.2px);
+  touch-action: none;
+  cursor: grab;
+}
+.stats .db-map[data-panning] {
+  cursor: grabbing;
+}
+.stats .db-card {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  cursor: default;
+  transition: opacity 160ms ease, border-color 160ms ease;
+}
+.stats .db-card:hover,
+.stats .db-card[data-tone="linked"] {
+  border-color: rgba(237, 237, 237, 0.18);
+}
+.stats .db-card[data-tone="picked"] {
+  border-color: var(--color-chart);
+  box-shadow: 0 0 0 3px rgba(127, 139, 250, 0.16);
+}
+.stats .db-card:focus-visible {
+  outline: 2px solid var(--color-chart);
+  outline-offset: 2px;
+}
+.stats .db-card-dim {
+  opacity: 0.28;
+}
+.stats .db-card-more {
+  opacity: 0;
+}
+.stats .db-card:hover .db-card-more,
+.stats .db-card:focus-within .db-card-more,
+.stats .db-card[data-tone="picked"] .db-card-more {
+  opacity: 1;
+}
+.stats .db-row:hover {
+  background: rgba(237, 237, 237, 0.035);
+}
+.stats .db-row[data-lit] {
+  background: rgba(127, 139, 250, 0.12);
+}
+.stats .db-row[data-lit] > span:nth-child(2) {
+  color: var(--color-ink);
+}
+.stats .db-row[data-found] {
+  box-shadow: inset 2px 0 0 var(--color-chart);
+}
+/* A group's name keeps about 13px on screen however far out the map is,
+   growing up from just above the group's first cards. */
+.stats .db-area {
+  font-size: clamp(13px, calc(13px / var(--k, 1)), 64px);
+  line-height: 1.1;
+  transform: translateY(-100%);
+  white-space: normal;
+}
+.stats .db-edge {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke: rgba(237, 237, 237, 0.24);
+  stroke-width: 1.25;
+  transition: stroke 160ms ease, opacity 160ms ease;
+}
+.stats .db-edge[data-tone="lit"] {
+  stroke: var(--color-chart);
+  stroke-width: 1.75;
+  stroke-dasharray: 6 5;
+  animation: db-flow 0.9s linear infinite;
+}
+.stats .db-edge[data-tone="dim"] {
+  opacity: 0.12;
+}
+.stats .db-end {
+  vector-effect: non-scaling-stroke;
+  fill: var(--color-sidebar);
+  stroke: rgba(237, 237, 237, 0.32);
+  stroke-width: 1.25;
+}
+.stats .db-end[data-tone="lit"] {
+  stroke: var(--color-chart);
+  fill: var(--color-chart);
+}
+.stats .db-end[data-tone="dim"] {
+  opacity: 0.12;
+}
+@keyframes db-flow {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stats .db-edge[data-tone="lit"] {
+    animation: none;
+  }
+}

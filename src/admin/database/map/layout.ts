@@ -18,6 +18,8 @@ export const CARD_PAD = 6;
 export const COL_GAP = 104;
 export const ROW_GAP = 32;
 export const AREA_GAP = 168;
+/** What one table already on a side weighs against putting another group there, in links. */
+const SIDE_COST = 0.12;
 /** Room above a group for its label. */
 export const AREA_HEAD = 40;
 
@@ -79,8 +81,10 @@ export function areaOrder(tables: LayoutTable[], links: LayoutLink[]): AreaId[] 
     const next = rest.shift()!;
     // The side whose groups it links to more, by nearness; a tie goes to the shorter side.
     const pull = (side: AreaId[]) => side.reduce((s, p, i) => s + weight(next, p) / (side.length - i), 0) + weight(next, hub);
-    const l = pull(left);
-    const r = pull([...right].reverse());
+    // Each table already on a side costs a little, so both sides fill and the busiest group stays near the middle.
+    const size = (side: AreaId[]) => tables.filter((t) => side.includes(t.area)).length;
+    const l = pull(left) - SIDE_COST * size(left);
+    const r = pull([...right].reverse()) - SIDE_COST * size(right);
     if (l > r || (l === r && left.length < right.length)) left.unshift(next);
     else right.push(next);
   }
@@ -185,7 +189,7 @@ function findHub(order: AreaId[], tables: LayoutTable[], links: LayoutLink[]): A
 }
 
 /** The layout whose width to height is nearest `aspect` (a wide screen's), trying column heights from the tallest card up. */
-export function layoutMap(tables: LayoutTable[], links: LayoutLink[], aspect = 2.1): Layout {
+export function layoutMap(tables: LayoutTable[], links: LayoutLink[], aspect = 1.8): Layout {
   if (tables.length === 0) return { cards: {}, areas: [], bounds: { x: 0, y: 0, w: 0, h: 0 } };
   const tallest = Math.max(...tables.map((t) => cardHeight(t.columns)));
   const sum = tables.reduce((s, t) => s + cardHeight(t.columns) + ROW_GAP, 0);
