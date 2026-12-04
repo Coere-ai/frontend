@@ -7,8 +7,8 @@
  * it (docs/admin.md, the assistant).
  */
 
-/** Keys whose value is never sent, whatever it holds. */
-const SECRET_KEYS = /^(code|codes|link|links|token|tokens|secret|secrets|password|passwords|cookie|cookies|session|apikey|api_key|key|keyhash|key_hash|confirmword|signature|hash)$/i;
+/** Keys whose value is never sent, whatever it holds. Not "tokens": the figures count tokens, and a token's value is caught by its shape. */
+const SECRET_KEYS = /^(code|codes|link|links|secret|secrets|password|passwords|cookie|cookies|session|sessiontoken|accesstoken|access_token|refreshtoken|refresh_token|apikey|api_key|keyhash|key_hash|confirmword|signature|hash)$/i;
 
 /** An invite or referral link, with or without the host. */
 const CODE_LINK = /(\/(?:welcome|r)\/)[A-Za-z0-9_-]{6,}/g;
@@ -59,8 +59,21 @@ export function forModel(value: unknown, o: RedactOptions = {}, depth = 0): unkn
   return null;
 }
 
-/** The answer as the compact JSON a tool result carries, cut at `maxChars`. */
+/**
+ * The answer as the compact JSON a tool result carries, under `maxChars`.
+ * Too long, it keeps fewer items in each list and shorter strings until it
+ * fits, so the model always reads whole JSON; only as a last resort does it
+ * send a cut piece, marked as cut.
+ */
 export function toolJson(value: unknown, o: RedactOptions = {}, maxChars = 12_000): string {
-  const text = JSON.stringify(forModel(value, o));
-  return text.length > maxChars ? `${text.slice(0, maxChars)}…(cut)` : text;
+  let items = o.maxItems ?? 25;
+  let chars = o.maxString ?? 300;
+  for (let i = 0; i < 6; i++) {
+    const text = JSON.stringify(forModel(value, { ...o, maxItems: items, maxString: chars }));
+    if (text.length <= maxChars) return text;
+    items = Math.max(1, Math.floor(items / 2));
+    chars = Math.max(40, Math.floor(chars / 2));
+  }
+  const text = JSON.stringify(forModel(value, { ...o, maxItems: 1, maxString: 40 }));
+  return JSON.stringify({ cut: true, note: "Too long to send whole. Ask for one part, or a narrower range.", start: text.slice(0, Math.max(0, maxChars - 200)) });
 }

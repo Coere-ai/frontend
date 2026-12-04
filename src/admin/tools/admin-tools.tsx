@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { setAssistantOpen, toggleAssistant, useAssistant } from "../assistant/store";
 
+import { Icon, type ToolIcon } from "../nav-icons";
+
 import { trapTab } from "./focus";
 import { comboLabel, isMacPlatform, OPEN_TOOL_EVENT, toolForCombo, toolForKey, type AdminTool } from "./hotkeys";
 
@@ -192,33 +194,48 @@ export function AdminTools() {
 
 const openTool = (tool: AdminTool) => window.dispatchEvent(new CustomEvent(OPEN_TOOL_EVENT, { detail: tool }));
 
+/** The look of a button in the sidebar's foot: a calm outlined tile with its icon on the left, lit on hover and focus. */
+export const TOOL_TILE_CLASS =
+  "flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border px-2.5 text-[13px] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)] focus-visible:text-[color:var(--color-ink)]";
+export const TOOL_TILE_STYLE = { borderColor: "var(--color-border)" } as const;
+
+type ToolEntry = { tool: AdminTool; label: string; icon: ToolIcon | "security"; keys: string; shortcut: string };
+
+function toolEntries(mac: boolean): ToolEntry[] {
+  return [
+    { tool: "spotlight", label: "Search", icon: "search", keys: `${comboLabel("I", mac)} or /`, shortcut: mac ? "Meta+I /" : "Control+I /" },
+    { tool: "assistant", label: "Assistant", icon: "assistant", keys: `${comboLabel("U", mac)} or a`, shortcut: mac ? "Meta+U A" : "Control+U A" },
+    { tool: "terminal", label: "Terminal", icon: "terminal", keys: "t", shortcut: "T" },
+    { tool: "security", label: "Security", icon: "security", keys: "s", shortcut: "S" },
+    { tool: "keys", label: "Keys", icon: "keys", keys: "?", shortcut: "Shift+?" },
+  ];
+}
+
 /**
- * The quiet way in by mouse, in the sidebar's foot: Search and Assistant,
- * then Terminal, Security and Keys, each with its key. `compact` is the
- * phone's top bar. The buttons are also the way in where a browser keeps
- * Cmd+I or Cmd+U for itself.
+ * The way in by mouse, in the sidebar's foot: Search, Assistant, Terminal,
+ * Security and Keys, as even tiles in two columns, each with its icon; the
+ * frame adds Sign out as the sixth. Each names its shortcut in its tooltip.
+ * `compact` is the phone's top bar: the first four, as icons with their
+ * names for screen readers. The buttons are also the way in where a browser
+ * keeps Cmd+I or Cmd+U for itself.
  */
 export function ToolButtons({ compact = false }: { compact?: boolean }) {
   const mac = useMac();
-  const all: { tool: AdminTool; label: string; key: string; shortcut: string }[] = [
-    { tool: "spotlight", label: "Search", key: comboLabel("I", mac), shortcut: mac ? "Meta+I /" : "Control+I /" },
-    { tool: "assistant", label: "Assistant", key: comboLabel("U", mac), shortcut: mac ? "Meta+U A" : "Control+U A" },
-    { tool: "terminal", label: "Terminal", key: "t", shortcut: "T" },
-    { tool: "security", label: "Security", key: "s", shortcut: "S" },
-    { tool: "keys", label: "Keys", key: "?", shortcut: "Shift+?" },
-  ];
+  const all = toolEntries(mac);
   if (compact) {
-    // On a phone's top bar, with no keyboard to speak of: the tools alone, without their keys.
     return (
-      <div className="flex gap-0.5">
+      <div className="flex gap-1">
         {all.slice(0, 4).map((i) => (
           <button
             key={i.tool}
             type="button"
             onClick={() => openTool(i.tool)}
-            className="flex h-8 items-center justify-center rounded-lg px-1.5 text-[12px] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"
+            aria-label={i.label}
+            title={i.label}
+            className="flex size-9 items-center justify-center rounded-lg border text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"
+            style={TOOL_TILE_STYLE}
           >
-            {i.tool === "assistant" ? "Ask" : i.label}
+            <Icon name={i.icon} />
           </button>
         ))}
       </div>
@@ -226,46 +243,21 @@ export function ToolButtons({ compact = false }: { compact?: boolean }) {
   }
   return (
     <>
-      <div className="mb-1 grid grid-cols-2 gap-1">
-        {all.slice(0, 2).map((i) => (
-          <button
-            key={i.tool}
-            type="button"
-            onClick={() => openTool(i.tool)}
-            aria-label={i.label}
-            aria-keyshortcuts={i.shortcut}
-            className="flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"
-          >
-            <span>{i.label}</span>
-            <span className="text-[11px] text-[color:var(--color-muted-soft)]" style={{ fontFamily: "var(--font-geist-mono), monospace" }} aria-hidden="true">
-              {i.key}
-            </span>
-          </button>
-        ))}
-      </div>
-      <ToolRow items={all.slice(2)} />
-    </>
-  );
-}
-
-function ToolRow({ items }: { items: { tool: AdminTool; label: string; key: string; shortcut: string }[] }) {
-  return (
-    <div className="mb-1 grid grid-cols-3 gap-1">
-      {items.map((i) => (
+      {all.map((i) => (
         <button
           key={i.tool}
           type="button"
           onClick={() => openTool(i.tool)}
           aria-label={i.label}
           aria-keyshortcuts={i.shortcut}
-          className="flex h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-[12px] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"
+          title={`${i.label} (${i.keys})`}
+          className={TOOL_TILE_CLASS}
+          style={TOOL_TILE_STYLE}
         >
-          <span>{i.label}</span>
-          <span className="text-[11px] text-[color:var(--color-muted-soft)]" style={{ fontFamily: "var(--font-geist-mono), monospace" }} aria-hidden="true">
-            {i.key}
-          </span>
+          <Icon name={i.icon} />
+          <span className="truncate">{i.label}</span>
         </button>
       ))}
-    </div>
+    </>
   );
 }

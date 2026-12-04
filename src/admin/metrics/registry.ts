@@ -52,6 +52,8 @@ export interface RegistryEntry {
   definition: string;
   value?: LiveValue;
   tool?: EntryTool;
+  /** An action that downloads a file: the admin route to fetch. */
+  download?: string;
 }
 
 const PAGE_PATH = new Map(ADMIN_SECTIONS.map((s) => [s.id, s.href]));
@@ -153,7 +155,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   // On one account's own page, /admin/users/<id>, so they carry no anchor on /admin/users.
   entry("users", "setting", "Dollar limits", "A blank field follows the plan. Until the free first build finishes, the first build allowance applies in place of the monthly and daily limits; after it, the month counts only spend after the build.", null, { id: "users.dollar-limits", keywords: ["account limits", "own limits"] }),
   entry("users", "setting", "Set a new password", "For a person who wrote to the contact email. Nothing is emailed, and Coere browsers stay connected until Revoke every device.", null, { id: "users.set-a-new-password", keywords: ["reset password", "forgot password"] }),
-  entry("users", "setting", "Delete account", "Deletes the account as its own Delete account does. Type the username to confirm; the only admin of an organization is refused.", null, { id: "users.delete-account", keywords: ["delete user", "remove account", "users delete"] }),
+  entry("users", "setting", "Delete account", "Deletes the account as its own Delete account does, after a confirm that shows what goes. The only admin of an organization is refused.", null, { id: "users.delete-account", keywords: ["delete user", "remove account", "users delete"] }),
   table("users", "Accounts", "Accounts with plan, organization, devices, spend and activity, 50 a page.", { keywords: ["user list", "search users"] }),
 
   // Organizations
@@ -256,6 +258,15 @@ export const REGISTRY: readonly RegistryEntry[] = [
   setting("custom", "New invite", "Make a personal invite link with plan, duration, ceiling and expiry.", { keywords: ["make invite", "create invite", "invite link"] }),
   table("custom", "Invites", "Every invite with its status, opens and who used it.", { keywords: ["invite list", "revoke invite"] }),
 
+  // Requests: /admin/inbox, /admin/access, /admin/hiring
+  page("inbox", "Messages from the site's Contact form: read them, reply by email, mark replied or archive.", ["contact", "messages", "contact us", "support", "requests"]),
+  table("inbox", "Contact requests", "Each message with who sent it, its topic and status. Open hides the archived.", { keywords: ["contact list", "messages", "reply"] }),
+  page("access", "Requests for access to Coere while it is invite only: approve to send a personal Coere Premium invite, or decline.", ["request access", "waitlist", "approve", "invite only", "early access"]),
+  setting("access", "Decide", "Approve or decline the picked requests. An approval makes a personal invite on Custom and emails its link.", { keywords: ["approve access", "decline access", "send invite"] }),
+  table("access", "Access requests", "Each request with its status, when it came and when it was decided.", { keywords: ["access list", "pending requests"] }),
+  page("hiring", "Job applications for Software Engineer Intern and Marketing Officer, with resumes, status and the team's notes.", ["careers", "jobs", "applications", "resumes", "candidates", "recruiting"]),
+  table("hiring", "Applications", "Each application with its role, status and resume. Kept 12 months.", { keywords: ["candidates", "resume", "cv"] }),
+
   // Spending
   page("spending", "AI spend by day, model, kind of call and account, and storage's cost.", ["cost", "money", "bill"]),
   tile("spending", "Spent this month", "AI spend this UTC month so far, against the same days of last month.", { keywords: ["month spend", "cost"], value: v("cost", "monthMicros", "money") }),
@@ -302,7 +313,7 @@ export const REGISTRY: readonly RegistryEntry[] = [
   table("security", "Your recent memory views", "The memories you opened lately.", { keywords: ["audit"] }),
 
   // Email
-  page("email", "The email log: delivered, bounced and failed messages, by kind and by day, and the sending setup.", ["mail", "resend", "deliverability"]),
+  page("email", "Every email the site sends, codes and campaigns, with each status; the HTML templates and their image bank; sending a template to a list; and the sending setup.", ["mail", "resend", "deliverability", "campaigns", "newsletter", "outreach"]),
   tile("email", "Emails", "Emails sent in the window.", { value: v("email", "totals.all", "count") }),
   tile("email", "Delivered", "Emails Resend reported as delivered. Needs the bounce webhook.", { value: v("email", "totals.delivered", "count") }),
   tile("email", "On the way", "Emails not delivered yet.", { value: v("email", "totals.onTheWay", "count") }),
@@ -311,7 +322,14 @@ export const REGISTRY: readonly RegistryEntry[] = [
   tile("email", "Delivered share", "Delivered over sent."),
   chart("email", "Emails by day", "Emails sent by day.", { keywords: ["email chart"] }),
   table("email", "By kind", "Emails by kind with delivered and problem counts.", { keywords: ["email kinds"] }),
-  table("email", "Messages", "The newest messages, or the ones that bounced or failed.", { keywords: ["email log", "bounces"] }),
+  table("email", "Outbound", "Every email the site sent, codes and campaigns: when, to whom (masked until clicked), the subject, and each status with its time. Filter by kind, status and campaign, or search.", { keywords: ["email log", "bounces", "opens", "clicks", "messages", "sent emails"] }),
+  section("email", "Campaigns", "Each campaign's totals: sent, delivered, opened, clicked, bounced, marked as spam and unsubscribed, as shares of the emails sent. Opens are approximate.", { keywords: ["open rate", "click rate", "campaign stats"] }),
+  section("email", "Templates", "The HTML email editor: name, subject, preheader, the HTML beside a live preview at desktop and phone width, in light and dark, and a check copy to yourself.", { anchor: "email-tab-templates", keywords: ["email template", "html email", "editor", "drafter"] }),
+  section("email", "Email image bank", "The images an email may use, served from www.coere.ai/email, with Copy URL and Insert. On the Templates tab.", { anchor: "email-template-tools", id: "email.image-bank", keywords: ["logo", "banner", "images", "pictures"] }),
+  action("email", "Copy prompt for your AI", "A full prompt to have your own AI write an email for Coere, with the rules, colours, variables and image bank. On the Templates tab.", "email-template-tools", { id: "email.ai-prompt", keywords: ["chatgpt", "claude", "prompt", "write email"] }),
+  section("email", "Send", "Send a template to the waitlist, all accounts, a plan, invited people or a pasted list, with the count, the exclusions and a confirmation.", { anchor: "email-tab-send", keywords: ["send campaign", "email the waitlist", "mass email", "broadcast"] }),
+  setting("email", "Postal address", "The postal address every campaign email carries, as the law asks.", { keywords: ["can-spam", "footer", "address"] }),
+  section("email", "Resend settings", "What to turn on in Resend for opens and clicks.", { keywords: ["open tracking", "click tracking", "webhook"] }),
   section("email", "Sending domains", "The domains the site sends from and their status.", { keywords: ["dns", "domain"] }),
   setting("email", "Send a check email", "Send a check email to see delivery work.", { keywords: ["test email"] }),
 
@@ -333,8 +351,12 @@ export const REGISTRY: readonly RegistryEntry[] = [
   // Actions
   action("security", "Block an address", "Opens the block form on Security.", "section-block-an-address", { keywords: ["block ip", "ban"], id: "security.action-block-an-address" }),
   action("custom", "Make an invite", "Opens the new invite form on Custom.", "section-new-invite", { keywords: ["create invite", "invite link", "new invite"] }),
+  action("access", "Approve access", "Opens the access requests to approve.", "section-decide", { keywords: ["approve request", "let someone in", "grant access"] }),
   action("limits", "Change the monthly ceiling", "Opens the monthly ceiling on Limits.", "section-monthly-ceiling-for-every-account", { keywords: ["set ceiling", "spend cap"] }),
   action("growth", "Void a referral", "Opens the referral list on Growth.", "section-referrals", { keywords: ["void referral", "restore referral"] }),
+  { ...action("statistics", "Export everything as PDF", "Downloads every figure every admin page shows for the last 30 days, every table in full with the definitions, as a PDF of text. Export on Statistics picks another range; the terminal has export all pdf.", null, { keywords: ["export", "export everything", "export all", "pdf", "download", "report", "all metrics", "raw data"] }), download: "/api/admin/export?format=pdf&page=all&range=30d" },
+  { ...action("statistics", "Export everything as a spreadsheet", "Downloads every figure every admin page shows for the last 30 days as an .xlsx, one sheet a table, with the definitions. Export on Statistics picks another range; the terminal has export all xlsx.", null, { keywords: ["export", "export everything", "export all", "xlsx", "spreadsheet", "excel", "download", "raw data"] }), download: "/api/admin/export?format=xlsx&page=all&range=30d" },
+  action("statistics", "Export this page", "Downloads one page's figures in full for its range, from Export on Statistics, Growth or Retention.", null, { keywords: ["export page", "pdf", "spreadsheet", "download"] }),
   action("statistics", "Open terminal", "Opens the admin terminal (t).", null, { keywords: ["shell", "console", "command line"], tool: "terminal" }),
   action("statistics", "Quick security", "Finds an account or address to block (s).", null, { keywords: ["find and block", "lookup"], tool: "security" }),
   action("statistics", "Ask the assistant", "Opens the AI assistant (Cmd+U).", null, { keywords: ["ai", "chat", "help", "claude"], tool: "assistant" }),

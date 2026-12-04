@@ -1,6 +1,5 @@
 import Link from "@/site/i18n/link";
 import { guidesIn } from "@/site/content/guides";
-import { emailHref } from "@/site/content/navigation";
 import { productsIn } from "@/site/content/products";
 import { getMessages } from "@/site/i18n/server";
 import type { Messages } from "@/site/i18n/messages/types";
@@ -21,7 +20,8 @@ function columnsIn({ chrome: { footer: t }, catalog }: Messages) {
       links: [
         { href: "/about", label: t.about },
         { href: "/blog", label: t.blog },
-        { href: emailHref, label: t.contact },
+        { href: "/careers", label: t.careers },
+        { href: "/contact", label: t.contact },
       ],
     },
     {

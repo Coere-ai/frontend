@@ -4,6 +4,152 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: Contact, Request access and Careers, with three admin tabs
+
+1. **Access is a tab of its own**, beside Inbox and Hiring in a new
+   Requests group, rather than a section of Custom. The owner asked for two
+   tabs; a third reads clearer than a list of strangers under the invite
+   maker, and Custom still shows each invite an approval made.
+2. **An approval goes through `createInvite` itself**, the Custom page's
+   server action, so an approval's invite is made, checked and listed
+   exactly as one made by hand. Up to 25 at once, since each counts
+   against the admin write limit.
+3. **"Who approved" is where it was approved**: panel, terminal or
+   assistant, with the admin's address hash. The panel has one admin login,
+   so there is no person to name.
+4. **Resumes are 4 MB at most, not 5.** They go through the server, as
+   asked, and a Vercel function takes at most 4.5 MB in one request.
+   `serverActions.bodySizeLimit` is 4.4 MB.
+5. **Emails to the person who filled a form carry fixed words only**, so
+   the forms cannot be used to send a stranger a message of someone else's
+   choosing. Request access thanks an address once; a repeat stores
+   nothing. The notice to `ADMIN_NOTIFY_EMAIL` (new, optional, off when
+   unset; no admin notice variable existed) carries what was typed,
+   escaped.
+6. **The minimum fill time is a signed token** the form asks for when it
+   opens, not a time the browser reports, so it costs a bot a request and
+   a wait.
+7. **Start for free goes through `/start`**, a page that redirects to
+   `/request-access` while invite only is on and to `/install` otherwise.
+   The home page stays static and the switch takes effect within its 10
+   second cache.
+8. **The footer's Contact opens `/contact`**, a page with the same form as
+   the pop up; links that write to the team still open the pop up, now the
+   form, with the address and Copy under it. The Gmail and Outlook rows are
+   gone.
+9. **Careers is linked** from the footer and the About menu, still out of
+   the sitemap and search (`hiddenPage`) until the owner decides. The
+   board lost its search and filters, which two roles do not need. The
+   location stays San Francisco, as the site already says.
+10. **Retention**: 12 months for each kind of request, kept by
+    `requests_upkeep()` in the proxy's hourly turn, which also removes the
+    resume files no row points to through the Storage API (Storage keeps
+    the file, so SQL alone cannot).
+11. **The resumes bucket is inserted with `on conflict do nothing`**, as
+    asked, so a bucket of that name made by hand is left alone; db:check
+    and docs/launch.md 4.5 say to check it is private.
+
+## 2026-12-04: one dropdown in place of the browser's select
+
+1. **Built here, on the WAI-ARIA select only combobox.** The repo depends
+   on no headless primitive (no Radix, Headless UI, React Aria or Base UI),
+   and one field does not earn a new dependency, so
+   `src/components/ui/select.tsx` is our own. Focus stays on the field and
+   `aria-activedescendant` names the lit option, so a screen reader hears
+   the label, the value and each option as the arrows move.
+2. **The keys follow the pattern, with two choices of ours.** Arrows,
+   Enter and Space open it; arrows, Home, End and the Page keys move; type
+   ahead jumps, and a repeated letter steps through the options that start
+   with it, as a native select does; Enter and Space pick; Escape closes
+   and keeps focus on the field. Moving stops at the ends rather than
+   wrapping, as a native select does. Tab closes the list and moves on
+   without picking the lit option: the pattern allows either, and a value
+   that changes because the pointer last rested on a row is a surprise.
+3. **The list is drawn on the body, or in the open native dialog the
+   field sits in**, since a modal dialog makes the rest of the page inert
+   and covers it. The body is outside the admin panel's `.stats` scope and
+   the site's `data-theme`, so the list's wrapper copies both from the
+   field (`display: contents`, so it adds no box). It opens below the
+   field, or above where there is more room, at most 320 pixels tall and
+   never past the screen's edges; scrolling moves it with the field.
+4. **Forms see a native select.** A hidden input carries the value under
+   `name`, so FormData, server actions and React's form reset behave as
+   before. With `required` the input is a visually hidden text input
+   instead, since the browser skips hidden inputs when it checks a form;
+   a failed check draws the field in its error state until a pick.
+   Without a placeholder, nothing given means the first option, again as a
+   native select does.
+5. **Two tones, one component.** `tone="site"` matches the site's inputs
+   (`inputClass`: the same height, radius, border, dark glass and Coere
+   blue focus ring); `tone="panel"` matches the admin panel's fields
+   (`fieldClass`) and its tokens. Motion is a 140 ms fade and lift in and
+   90 ms out, through the Web Animations API, so no stylesheet changes; with
+   reduced motion it opens and closes at once.
+6. **Tested in two layers.** The keys, type ahead and placement are pure
+   functions in `select-core.ts` with unit tests; the form value, required,
+   disabled and controlled mode are pinned on the server rendered markup.
+   The repo has no DOM test environment, so the clicks and keys themselves
+   were checked in Chromium with Playwright.
+
+## 2026-12-04: Spotlight, the admin assistant and one registry
+
+1. **One registry, `src/admin/metrics/registry.ts`,** holds every admin
+   page, section, figure, chart, table, setting and action with its
+   anchor, kind, keywords, definition and live figure. Spotlight searches
+   it, the assistant's system prompt is built from it, and the pages'
+   hover definitions read it. The shared Kpi, KpiButton, Section and Card
+   set their DOM id from their label, so anchors come for free and a test
+   checks the source builds each one.
+2. **Spotlight searches in the browser.** The registry is small, so each
+   keystroke costs no network; only the account lookup waits for a pause.
+3. **Each page remembers its range for the page session,** in memory, so a
+   jump keeps the admin's range and live figures read the same one.
+   Nothing goes into the URL or the browser's storage.
+4. **Cmd+I and Cmd+U on a Mac, Ctrl+I and Ctrl+U elsewhere,** caught in the
+   capture phase and cancelled. No current browser reserves them, so the
+   cancel wins over View Source. The single keys `/` and `a` and the
+   sidebar's Search and Assistant buttons are the fallbacks. The other
+   platform's modifier does nothing, so Ctrl+U on a Mac and Ctrl+U in the
+   terminal stay as they were.
+5. **The assistant is Claude Sonnet (`claude-sonnet-5-5`, one constant in
+   `src/lib/admin/assistant/model.ts`),** as the owner asked, with adaptive
+   thinking at medium effort, streaming, and the API's default refusal
+   fallback (beta `server-side-fallback-2026-07-01`). A manual tool loop,
+   since act tools must stop the loop for the admin, which the SDK's tool
+   runner would not.
+6. **Act tools only propose.** The model's call becomes a card with exactly
+   what will happen; only the admin's Allow runs the panel's own server
+   action, from the browser with the admin's session. For a delete, Allow
+   is the confirm, as the plain yes is everywhere else (docs/admin.md 5).
+   One card per change, and Deny tells the model it was refused.
+7. **The conversation lives in the browser's memory only,** posted whole
+   each turn, so the server keeps nothing. Thinking blocks go back as the
+   API sent them. The route checks the shape and size of what it is sent.
+8. **Spend without SQL.** Each call is a `record_usage` row with no account
+   and a request id tagged `admin_assistant:`, so it counts on Spending by
+   day and by model. The assistant's own month is held to the site's
+   monthly ceiling before each call. There is no per call hold, since
+   there is no account to hold against; a turn is capped at six calls.
+   The provider gate test lists the route as the third way to a provider.
+9. **What the model sees is redacted** on the way out: secret, code and
+   link keys dropped, codes cut from invite and referral links, anything
+   shaped like a key or a token replaced, emails hidden unless the
+   admin's question needs one. People's text is data, and the system
+   prompt says so; the approval card is the real guard.
+10. **`@anthropic-ai/sdk` 1.11.0, pinned,** the newest release at least two
+    weeks old. It is the site's first use of the SDK; the extension's
+    proxy keeps its own forwarding.
+11. **The admin frame moved into the admin layout.** Each page drew its
+    own frame, so every navigation remounted the sidebar and reset its
+    scroll. The layout now draws it when the admin is signed in; signing in
+    or out sets a cookie in a server action, which renders the layout
+    again. `AdminShell`, which the pages still wrap themselves in, now only
+    passes the page through, so a page from another branch never draws a
+    second frame.
+12. **The sidebar's foot is six even buttons in two columns** with line
+    icons and no key labels, the shortcut in each tooltip, and no divider
+    above them, as the owner asked.
+
 ## 2026-12-04: Claimed on Custom, and invite only
 
 1. **"Use the product" is enforced by gating account creation.** Every
@@ -374,10 +520,12 @@ Where the code differs from the spec:
    user id column cannot hold it, since it is set null when the profile
    goes. Retention already counts `account_deleted` as a deleted account,
    so an admin delete counts the same as a self delete.
-3. **The confirm is the username typed out**, else the real email, else
-   the id for an account with neither. The terminal's question is the
-   only one that is not y/N; `Confirmer.askText` settles it with the line
-   typed. The server checks the match again.
+3. **The confirm is a plain yes, not the username typed out** (owner, the
+   same day). The page and the quick security panel open a confirm with
+   what goes, Cancel focused and Delete account; the terminal asks
+   `Delete <username>? [y/N]`; the assistant's card is its Allow. The
+   action needs an explicit `confirm: true`, so a call without it deletes
+   nothing.
 4. **Admin deletes count against the console's tighter write limit**
    (`admin_security.ip`), as blocks and the ceiling do. No new limit name.
 5. **The definitions live in the spotlight registry, not a list of their
@@ -403,6 +551,71 @@ Where the code differs from the spec:
    12 months and says so.
 9. **"Export all" is the terminal's `export`**, so the shell's foot, which
    the spotlight work also changes, keeps its three buttons.
+10. **The export is the full record, made to hand to an AI** (owner, the
+    same day). Every figure every admin page shows for the range, every
+    chart as its full table, the definitions with every registry id. The
+    PDF is a document of text tables (no charts): a key: value summary,
+    captions naming page, section, period and units, plain numbers, ISO
+    dates, units in headers, wide tables split into parts that repeat the
+    first column. Per page exports are full for their page. A test reads
+    the PDF's text back (unpdf, a dev dependency) for known figures and
+    every metric id.
+11. **What stays out of the full export**: emails, invite codes, links,
+    names and notes, the security log's addresses (the blocks the page
+    lists are in), and uninstall notes. Interested is counts only.
+12. **Each page keeps the period its reader has.** Security and Email read
+    at most 90 days, Analytics at most 400, Spending's split by model the
+    page's nearest range; the report's notes say so rather than pretend.
+13. **Spotlight's Export everything downloads at once** (the last 30
+    days), through a `download` field on the registry entry; the page's
+    Export menu picks the range.
+
+## 2026-12-04: email campaigns from the admin Email page
+
+1. **The Email page grew tabs instead of a new section.** Outbound,
+   Templates, Send and Setup sit under Trust, Email, so the sidebar keeps
+   its groups. The old Messages list is Outbound now, with campaigns,
+   opens, clicks and the time of each event.
+2. **One SQL section, A, in the round's one file**,
+   `20261211000000_admin_round.sql`. It widens `email_log`'s kind and status
+   checks and adds columns there, so Outbound is one table for codes and
+   campaigns, and adds four server only tables. It replaces no existing
+   function: opens and clicks are ordered by a new `email_event_rank`, and
+   `email_log_status` stays for a site that has not run the file.
+3. **Send now only, no scheduling.** pg_cron is optional and Vercel's Hobby
+   crons run once a day, so neither is a reliable runner. The admin's open
+   Send tab drives the chunks. A closed tab leaves the campaign waiting,
+   and opening Send carries it on.
+4. **Batches of 100 through Resend's batch endpoint, three per request,
+   600 ms apart**, under Resend's default 2 requests a second, stopping
+   after about 7 seconds so a request stays inside Vercel's time. The
+   Idempotency-Key is per batch, not per address: the batch endpoint takes
+   one key per call. Retries resend the identical batch (same rows, same
+   copy, the site wide values filled when the send starts), so the key
+   holds. A batch Resend refuses as it is goes one email at a time with a
+   key per address.
+5. **Unsubscribe on GET.** The link records the unsubscribe when opened,
+   as asked, and the one click POST does the same. A mail scanner that opens
+   links can unsubscribe someone; asking for a second click would break
+   one click unsubscribe.
+6. **Suppressions are campaign only.** A hard bounce (Resend's Permanent)
+   or a spam report on a campaign email stops campaign mail to the address;
+   sign in codes always go. A soft bounce suppresses nothing.
+7. **The postal address is a setting** (`site_settings`
+   `email.postal_address`), not an env value, so the owner can change it
+   without a deploy. Send warns while it is empty and does not block.
+8. **No image uploads yet.** A public storage bucket for uploads would need
+   its own bucket policy, a type check on the bytes (not the name), a size
+   cap and a change to the admin pages' image policy to show them. The nine
+   bank images cover the first campaigns; uploads can come with that work.
+9. **CodeMirror 6, loaded only on the Templates tab** through
+   `next/dynamic`: the state, view, commands, language, HTML and highlight
+   packages, no basic setup bundle.
+10. **The assistant's campaign card needs no typed word.** The assistant's
+    cards take the admin's Allow as the confirm (the panel's rule since the
+    delete card stopped asking for a typed name), so the card carries SEND
+    for a send past 50 addresses and states the count, the audience and who
+    is left out. Allow starts the campaign; the Send tab sends it.
 
 ## 2026-12-04: the email code as six boxes
 

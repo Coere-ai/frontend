@@ -3,11 +3,11 @@
 import { useMemo, useState } from "react";
 
 import { sevenDayAverage, type ActivityDay } from "@/lib/admin/activity";
+import { Select } from "@/components/ui/select";
 import { day } from "@/lib/dashboard/format";
 import { MultiLineChart } from "@/stats/charts/multi-line-chart";
 import { Framed, Section } from "@/stats/panel/ui";
 
-import { fieldClass, fieldStyle } from "../controls";
 
 export interface TrendMetric {
   key: string;
@@ -50,13 +50,7 @@ export function TrendChart({ title, year, from, metrics }: { title: string; year
     <Section
       title={title}
       control={
-        <select aria-label="What the trend shows" value={key} onChange={(e) => setKey(e.target.value)} className={fieldClass.replace("w-full ", "w-auto ")} style={fieldStyle}>
-          {metrics.map((m) => (
-            <option key={m.key} value={m.key}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+        <Select tone="panel" size="sm" className="w-auto min-w-[11rem]" aria-label="What the trend shows" value={key} onChange={setKey} options={metrics.map((m) => ({ value: m.key, label: m.label }))} />
       }
     >
       <Framed>

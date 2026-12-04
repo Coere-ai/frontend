@@ -1,5 +1,6 @@
 "use client";
 
+import { Select } from "@/components/ui/select";
 import type { PageOption } from "@/lib/analytics/types";
 
 /** The value the select uses for the whole site. Not a path, so it cannot
@@ -9,9 +10,9 @@ const ALL = "*";
 /**
  * Choose which page the dashboard is about.
  *
- * A native select, styled like the switches beside it: it is keyboard and
- * screen-reader friendly for free, and a page list can grow long without
- * needing a custom popover. Each option shows its view count in the window,
+ * The site's dropdown in the panel's compact size, beside the switches: a
+ * page list can grow long, so it scrolls past its height and type ahead
+ * jumps to a page by name. Each option shows its view count in the window,
  * so the busy pages are easy to spot.
  */
 export function PagePicker({
@@ -29,33 +30,15 @@ export function PagePicker({
   const all: PageOption[] = listed ? options : [{ path: value, label: value, views: 0 }, ...options];
 
   return (
-    <label className="relative inline-flex items-center">
-      <span className="sr-only">Page</span>
-      <select
-        value={value ?? ALL}
-        onChange={(e) => onChange(e.target.value === ALL ? null : e.target.value)}
-        className="appearance-none rounded-md border bg-transparent py-1 pr-7 pl-2.5 text-[11.5px] text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-canvas-soft)]"
-        style={{ borderColor: "var(--color-border)" }}
-      >
-        <option value={ALL}>All pages</option>
-        {all.map((o) => (
-          <option key={o.path} value={o.path}>
-            {o.label} ({o.views.toLocaleString()})
-          </option>
-        ))}
-      </select>
-      {/* The select's own arrow is hidden by appearance-none so the control
-          matches its neighbours; this is the replacement. */}
-      <svg
-        aria-hidden
-        viewBox="0 0 10 6"
-        className="pointer-events-none absolute right-2.5 h-1.5 w-2.5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      >
-        <path d="M1 1l4 4 4-4" />
-      </svg>
-    </label>
+    <Select
+      tone="panel"
+      size="sm"
+      className="w-auto max-w-[16rem] min-w-[9rem]"
+      fieldClassName="gap-1.5 rounded-md py-1 pr-2 pl-2.5 text-[11.5px]"
+      aria-label="Page"
+      value={value ?? ALL}
+      onChange={(path) => onChange(path === ALL ? null : path)}
+      options={[{ value: ALL, label: "All pages" }, ...all.map((o) => ({ value: o.path, label: `${o.label} (${o.views.toLocaleString()})` }))]}
+    />
   );
 }

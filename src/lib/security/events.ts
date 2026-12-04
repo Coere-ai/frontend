@@ -67,7 +67,9 @@ export type SecurityKind =
   | "email_set"
   | "device_trusted"
   | "email_bounced"
-  | "email_failed";
+  | "email_failed"
+  | "email_campaign_sent"
+  | "email_unsubscribed";
 
 /** The first 16 hex characters of HMAC-SHA256(address, SECURITY_SALT). Null with no address. */
 export function ipHash(headers: Headers): string | null {

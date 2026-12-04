@@ -5,8 +5,9 @@
 -- 15. Paste into the Supabase SQL editor and run. Safe to run again: create
 -- if not exists, create or replace, drop before add, and inserts that keep
 -- what is there. It changes no existing row and replaces no existing
--- function. It adds tables, columns and functions, and widens two checks on
--- email_log (more kinds, and the statuses opened and clicked).
+-- function. It adds tables, columns, functions and the private bucket
+-- `resumes`, and widens two checks on email_log (more kinds, and the
+-- statuses opened and clicked).
 -- The site works before this runs: every caller treats a missing table or
 -- function (42P01, PGRST202, PGRST205, 42883) as "not yet" and says so.
 --
@@ -27,6 +28,17 @@
 --          Resend event, unsubscribe, the campaign totals, and the upkeep.
 --      A6. The security kinds the campaign steps write.
 --
+--   R. Requests: contact, access and hiring (docs/admin.md, Requests;
+--      docs/security.md 13):
+--      R1. contact_requests: the Contact form, with its status.
+--      R2. access_requests: Request access, who decided and the invite an
+--          approval made.
+--      R3. job_applications: the careers form, with the team's notes.
+--      R4. The private bucket `resumes`.
+--      R5. Add an access request once per address, the tabs' counts, and
+--          the upkeep (12 months for each, then the resume files no row
+--          points to, for the server to remove).
+--
 -- Every new table has Row Level Security on and no policy: only the
 -- server's secret key reads or writes them. Every function runs for
 -- service_role only.
@@ -45,7 +57,10 @@ alter table public.email_log drop constraint if exists email_log_kind_known;
 alter table public.email_log add constraint email_log_kind_known check (kind in (
   'sign_up_code', 'sign_in_code', 'reset_code', 'add_email_code', 'already_registered', 'admin_check',
   -- Section A: a campaign email, and the copy an admin sends themselves to check a template.
-  'campaign', 'campaign_check'
+  'campaign', 'campaign_check',
+  -- Section R: the thank you for an access request, the approval and the
+  -- optional decline, the careers thank you, and the notice to the admin.
+  'access_received', 'access_approved', 'access_declined', 'application_received', 'admin_notice'
 ));
 
 alter table public.email_log drop constraint if exists email_log_status_known;
@@ -580,6 +595,282 @@ grant execute on function public.email_event_rank(text) to service_role;
 
 -- ===========================================================================
 -- END of section A
+-- ===========================================================================
+
+
+-- ===========================================================================
+-- R. Requests: contact, access and hiring
+-- ===========================================================================
+--
+-- Three public forms and the admin tabs that read them (docs/admin.md,
+-- Requests; docs/security.md 13):
+--
+--   R1. contact_requests: the Contact form. Status New, Read, Replied or
+--       Archived. Kept 12 months after it arrives.
+--   R2. access_requests: Request access. Status Pending, Approved or
+--       Declined, who decided and when, and the personal invite an
+--       approval made (growth_invites). Kept 12 months after the decision,
+--       or after it arrives while it waits.
+--   R3. job_applications: the careers form, with the resume's path in the
+--       private bucket `resumes`. Status New, Reviewing, Interview, Offer
+--       or Rejected, and the team's notes. Deleted with its resume 12
+--       months after it arrives (delete_after).
+--   R4. The private bucket `resumes`: PDF, DOC or DOCX, at most 4 MB, no
+--       policy, so only the server's secret key reads or writes it. Admins
+--       download through short lived signed addresses.
+--   R5. The functions: add an access request once per address, the counts
+--       for the tabs, and the upkeep that keeps the promises on how long
+--       each is kept and lists resume files no row points to, for the
+--       server to remove through the Storage API.
+--
+-- Every table has Row Level Security on and no policy. Every function runs
+-- for service_role only.
+
+
+-- R1. Contact requests --------------------------------------------------------------
+
+create table if not exists public.contact_requests (
+  id          bigint      generated always as identity primary key,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  name        text        not null,
+  email       text        not null,
+  company     text,
+  topic       text        not null default 'general',
+  message     text        not null,
+  status      text        not null default 'new',
+  read_at     timestamptz,
+  replied_at  timestamptz,
+  ip_hash     text,
+
+  constraint contact_requests_name_sane check (char_length(btrim(name)) between 1 and 100),
+  constraint contact_requests_email_sane check (char_length(email) between 3 and 254 and email = lower(email) and email like '%_@_%'),
+  constraint contact_requests_company_sane check (company is null or char_length(company) <= 120),
+  constraint contact_requests_topic_known check (topic in ('general', 'sales', 'press', 'support', 'partnership')),
+  constraint contact_requests_message_sane check (char_length(btrim(message)) between 1 and 5000),
+  constraint contact_requests_status_known check (status in ('new', 'read', 'replied', 'archived')),
+  constraint contact_requests_ip_sane check (ip_hash is null or ip_hash ~ '^[0-9a-f]{16}$')
+);
+
+create index if not exists contact_requests_created_idx on public.contact_requests (created_at desc);
+create index if not exists contact_requests_status_idx on public.contact_requests (status, created_at desc);
+
+
+-- R2. Access requests ---------------------------------------------------------------
+
+-- One request per address: email is stored lowercase and unique, so a second
+-- try from the same address is answered the same thanks and stores nothing
+-- (access_request_add). name fits an invite's name (60), since an approval
+-- makes the invite with it.
+create table if not exists public.access_requests (
+  id              bigint      generated always as identity primary key,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  name            text        not null,
+  email           text        not null unique,
+  company         text,
+  use_case        text,
+  status          text        not null default 'pending',
+  decided_at      timestamptz,
+  decided_by      text,
+  decided_ip_hash text,
+  invite_id       bigint      references public.growth_invites (id) on delete set null,
+  emailed_at      timestamptz,
+  ip_hash         text,
+
+  constraint access_requests_name_sane check (char_length(btrim(name)) between 1 and 60),
+  constraint access_requests_email_sane check (char_length(email) between 3 and 254 and email = lower(email) and email like '%_@_%'),
+  constraint access_requests_company_sane check (company is null or char_length(company) <= 120),
+  constraint access_requests_use_sane check (use_case is null or char_length(use_case) <= 1000),
+  constraint access_requests_status_known check (status in ('pending', 'approved', 'declined')),
+  constraint access_requests_decided check ((status = 'pending') = (decided_at is null)),
+  constraint access_requests_by_known check (decided_by is null or decided_by in ('panel', 'terminal', 'assistant')),
+  constraint access_requests_ip_sane check (ip_hash is null or ip_hash ~ '^[0-9a-f]{16}$'),
+  constraint access_requests_decided_ip_sane check (decided_ip_hash is null or decided_ip_hash ~ '^[0-9a-f]{16}$')
+);
+
+create index if not exists access_requests_created_idx on public.access_requests (created_at desc);
+create index if not exists access_requests_status_idx on public.access_requests (status, created_at desc);
+create index if not exists access_requests_invite_idx on public.access_requests (invite_id) where invite_id is not null;
+
+
+-- R3. Job applications --------------------------------------------------------------
+
+-- resume_path is the object's name in the bucket `resumes`: a random id the
+-- server made and the type it found in the file's first bytes, never the
+-- name the person's computer gave it.
+create table if not exists public.job_applications (
+  id            bigint      generated always as identity primary key,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now(),
+  role          text        not null,
+  name          text        not null,
+  email         text        not null,
+  link          text,
+  why           text,
+  resume_path   text        not null unique,
+  resume_type   text        not null,
+  resume_bytes  integer     not null,
+  consent_at    timestamptz not null,
+  status        text        not null default 'new',
+  notes         text,
+  delete_after  timestamptz not null default now() + interval '12 months',
+  ip_hash       text,
+
+  constraint job_applications_role_known check (role in ('software-engineer-intern', 'marketing-officer')),
+  constraint job_applications_name_sane check (char_length(btrim(name)) between 1 and 100),
+  constraint job_applications_email_sane check (char_length(email) between 3 and 254 and email = lower(email) and email like '%_@_%'),
+  constraint job_applications_link_sane check (link is null or (char_length(link) <= 300 and link ~ '^https?://')),
+  constraint job_applications_why_sane check (why is null or char_length(why) <= 2000),
+  constraint job_applications_path_shape check (resume_path ~ '^[0-9a-f]{32}\.(pdf|doc|docx)$'),
+  constraint job_applications_type_known check (resume_type in ('application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
+  constraint job_applications_bytes_sane check (resume_bytes between 1 and 4194304),
+  constraint job_applications_status_known check (status in ('new', 'reviewing', 'interview', 'offer', 'rejected')),
+  constraint job_applications_notes_sane check (notes is null or char_length(notes) <= 4000),
+  constraint job_applications_kept check (delete_after <= created_at + interval '12 months 1 day'),
+  constraint job_applications_ip_sane check (ip_hash is null or ip_hash ~ '^[0-9a-f]{16}$')
+);
+
+create index if not exists job_applications_created_idx on public.job_applications (created_at desc);
+create index if not exists job_applications_role_idx on public.job_applications (role, status, created_at desc);
+create index if not exists job_applications_delete_idx on public.job_applications (delete_after);
+
+-- When the upkeep last ran, so it runs at most once an hour across every server.
+create table if not exists public.requests_upkeep_state (
+  id     boolean     primary key default true,
+  ran_at timestamptz not null default '-infinity',
+
+  constraint requests_upkeep_state_one check (id)
+);
+
+insert into public.requests_upkeep_state (id) values (true) on conflict (id) do nothing;
+
+alter table public.contact_requests      enable row level security;
+alter table public.access_requests       enable row level security;
+alter table public.job_applications      enable row level security;
+alter table public.requests_upkeep_state enable row level security;
+
+revoke all on public.contact_requests, public.access_requests, public.job_applications, public.requests_upkeep_state from anon, authenticated;
+grant select, insert, update, delete on public.contact_requests, public.access_requests, public.job_applications, public.requests_upkeep_state to service_role;
+
+
+-- R4. The resume bucket -------------------------------------------------------------
+
+-- Private, 4 MB, three types. No policy on storage.objects names it, so
+-- only the secret key reaches it. A bucket that already exists is left as
+-- it is; db:check and the admin Database page show whether it is private.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('resumes', 'resumes', false, 4194304,
+        array['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
+on conflict (id) do nothing;
+
+
+-- R5. Functions ---------------------------------------------------------------------
+
+-- Adds a request for an address that has none. Answers 'added', or 'exists'
+-- when the address already asked, whatever came of it, so the form can
+-- answer the same thanks either way and send the thank you email once.
+create or replace function public.access_request_add(p_name text, p_email text, p_company text, p_use_case text, p_ip_hash text)
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  insert into public.access_requests (name, email, company, use_case, ip_hash)
+  values (btrim(p_name), lower(btrim(p_email)), nullif(btrim(p_company), ''), nullif(btrim(p_use_case), ''), p_ip_hash)
+  on conflict (email) do nothing;
+  return case when found then 'added' else 'exists' end;
+end;
+$$;
+
+-- Each tab's rows by status, for the filters.
+create or replace function public.admin_request_counts()
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'contact', coalesce((select jsonb_object_agg(status, n) from (select status, count(*)::int as n from public.contact_requests group by status) c), '{}'::jsonb),
+    'access',  coalesce((select jsonb_object_agg(status, n) from (select status, count(*)::int as n from public.access_requests group by status) a), '{}'::jsonb),
+    'hiring',  coalesce((select jsonb_object_agg(role || ':' || status, n) from (select role, status, count(*)::int as n from public.job_applications group by role, status) h), '{}'::jsonb)
+  );
+$$;
+
+-- Keeps the promises the privacy policy makes, a few thousand rows a run:
+-- a contact request goes 12 months after it arrives, an access request 12
+-- months after its decision (or after it arrives while it waits), and an
+-- application on its delete_after. Then it lists, up to 200, the files in
+-- `resumes` that no application points to and that are older than an hour:
+-- the resumes of the applications it just deleted, and any upload whose row
+-- was never written. The server removes those through the Storage API,
+-- since Storage keeps the file itself, and the next run lists any it missed.
+create or replace function public.requests_upkeep_run()
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_contact      integer;
+  v_access       integer;
+  v_applications integer;
+  v_orphans      text[];
+begin
+  delete from public.contact_requests c where c.ctid = any(array(
+    select x.ctid from public.contact_requests x where x.created_at < now() - interval '12 months' limit 5000));
+  get diagnostics v_contact = row_count;
+  delete from public.access_requests a where a.ctid = any(array(
+    select x.ctid from public.access_requests x where coalesce(x.decided_at, x.created_at) < now() - interval '12 months' limit 5000));
+  get diagnostics v_access = row_count;
+  delete from public.job_applications j where j.ctid = any(array(
+    select x.ctid from public.job_applications x where x.delete_after < now() limit 5000));
+  get diagnostics v_applications = row_count;
+  select coalesce(array_agg(o.name order by o.name), '{}') into v_orphans
+    from (select s.name from storage.objects s
+           where s.bucket_id = 'resumes' and s.created_at < now() - interval '1 hour'
+             and not exists (select 1 from public.job_applications j where j.resume_path = s.name)
+           order by s.created_at limit 200) o;
+  return jsonb_build_object('due', true, 'contact', v_contact, 'access', v_access,
+                            'applications', v_applications, 'orphans', to_jsonb(v_orphans));
+end;
+$$;
+
+-- Runs the upkeep at most once an hour, whoever asks (the proxy's hourly
+-- turn on each server instance). Two callers at once cannot both run it.
+create or replace function public.requests_upkeep()
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  update public.requests_upkeep_state u set ran_at = now()
+   where u.id and u.ran_at < now() - interval '1 hour';
+  if not found then
+    return jsonb_build_object('due', false);
+  end if;
+  return public.requests_upkeep_run();
+end;
+$$;
+
+
+-- R6. Who may run what -------------------------------------------------------------
+
+revoke all on function public.access_request_add(text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.admin_request_counts() from public, anon, authenticated;
+revoke all on function public.requests_upkeep_run() from public, anon, authenticated;
+revoke all on function public.requests_upkeep() from public, anon, authenticated;
+
+grant execute on function public.access_request_add(text, text, text, text, text) to service_role;
+grant execute on function public.admin_request_counts() to service_role;
+grant execute on function public.requests_upkeep_run() to service_role;
+grant execute on function public.requests_upkeep() to service_role;
+
+-- ===========================================================================
+-- END of section R
 -- ===========================================================================
 
 

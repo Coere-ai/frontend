@@ -3,11 +3,23 @@
 import { useState, useTransition } from "react";
 
 import { createInvite, type InviteMade } from "@/app/(app)/admin/custom/actions";
+import { Select } from "@/components/ui/select";
 import { localeLabels, locales } from "@/site/i18n/locales";
 
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
 
 const muted = "text-[12px] text-[color:var(--color-muted)]";
+
+const PLANS = [
+  { value: "premium", label: "Coere Premium" },
+  { value: "plus", label: "Plus" },
+];
+const LANGUAGES = locales.map((l) => ({ value: l, label: localeLabels[l] }));
+const DURATIONS = [
+  { value: "forever", label: "For good" },
+  { value: "months", label: "A number of months" },
+  { value: "until", label: "Until a date" },
+];
 
 /**
  * New invite: who it is for and what they get. The full link shows once
@@ -53,28 +65,15 @@ export function InviteForm({ onMade, disabled }: { onMade: () => void; disabled:
         </div>
         <div>
           <Label htmlFor="inv-plan">Plan</Label>
-          <select id="inv-plan" name="plan" defaultValue="premium" className={fieldClass} style={fieldStyle}>
-            <option value="premium">Coere Premium</option>
-            <option value="plus">Plus</option>
-          </select>
+          <Select tone="panel" id="inv-plan" name="plan" defaultValue="premium" options={PLANS} />
         </div>
         <div>
           <Label htmlFor="inv-lang">Language of their page</Label>
-          <select id="inv-lang" name="lang" defaultValue="en" className={fieldClass} style={fieldStyle}>
-            {locales.map((l) => (
-              <option key={l} value={l}>
-                {localeLabels[l]}
-              </option>
-            ))}
-          </select>
+          <Select tone="panel" id="inv-lang" name="lang" defaultValue="en" options={LANGUAGES} />
         </div>
         <div>
           <Label htmlFor="inv-duration">How long it is free</Label>
-          <select id="inv-duration" name="duration" value={duration} onChange={(e) => setDuration(e.target.value)} className={fieldClass} style={fieldStyle}>
-            <option value="forever">For good</option>
-            <option value="months">A number of months</option>
-            <option value="until">Until a date</option>
-          </select>
+          <Select tone="panel" id="inv-duration" name="duration" value={duration} onChange={setDuration} options={DURATIONS} />
         </div>
         <div>
           {duration === "months" ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import { revokeAllDevices, setLimits, setPassword, setPlan, setStatus, setUsername } from "@/app/(app)/admin/users/actions";
+import { Select } from "@/components/ui/select";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/auth/identity";
 import { dollarField } from "@/lib/admin/money";
 import { fieldName, LIMIT_KINDS, type LimitKind } from "@/lib/admin/limit-input";
@@ -54,13 +55,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
           <form action={(fd) => run(() => setPlan(user.id, fd))} className="flex items-end gap-2">
             <div className="flex-1">
               <Label htmlFor="plan">Plan</Label>
-              <select id="plan" name="plan" defaultValue={user.plan} className={fieldClass} style={fieldStyle}>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({dollars(p.monthlyLimitMicros)} a month)
-                  </option>
-                ))}
-              </select>
+              <Select tone="panel" id="plan" name="plan" defaultValue={user.plan} options={plans.map((p) => ({ value: p.id, label: `${p.name} (${dollars(p.monthlyLimitMicros)} a month)` }))} />
             </div>
             <Button strong disabled={pending}>
               Save

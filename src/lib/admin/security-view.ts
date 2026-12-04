@@ -44,6 +44,8 @@ export const KIND_LABEL: Record<string, string> = {
   email_set: "Email added",
   device_trusted: "Device trusted",
   email_bounced: "Email bounced",
+  email_campaign_sent: "Email campaign started",
+  email_unsubscribed: "Unsubscribed from campaign email",
   email_failed: "Email not sent",
 };
 

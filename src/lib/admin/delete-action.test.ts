@@ -41,7 +41,7 @@ declare global {
 const ID = "6f1d7a52-1c1e-4f0b-9a55-0b8d7c0e5a11";
 
 describe("deleteAccount, the admin server action", () => {
-  let deleteAccount: (input: { userId: string; confirm: string }) => Promise<{ ok: boolean; error?: string }>;
+  let deleteAccount: (input: { userId: string; confirm: true }) => Promise<{ ok: boolean; error?: string }>;
 
   before(async () => {
     process.env.USER = "operator";
@@ -54,7 +54,7 @@ describe("deleteAccount, the admin server action", () => {
   for (const cookie of [undefined, "forged.value", "e30.AAAA"]) {
     it(`refuses without the admin session (${cookie ?? "no cookie"})`, async () => {
       globalThis.__deleteCookie = cookie;
-      const r = await deleteAccount({ userId: ID, confirm: "maya" });
+      const r = await deleteAccount({ userId: ID, confirm: true });
       assert.deepEqual(r, { ok: false, error: "You were signed out. Reload the page to sign in again." });
     });
   }
@@ -62,7 +62,7 @@ describe("deleteAccount, the admin server action", () => {
   it("with the session it gets past the gate and stops at the unconfigured database", async () => {
     const { issueSessionToken } = await import("@/lib/auth/session-token");
     globalThis.__deleteCookie = issueSessionToken();
-    const r = await deleteAccount({ userId: ID, confirm: "maya" });
+    const r = await deleteAccount({ userId: ID, confirm: true });
     assert.deepEqual(r, { ok: false, error: "Storage is not configured." });
     globalThis.__deleteCookie = undefined;
   });
