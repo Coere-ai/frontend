@@ -11,6 +11,8 @@ export const EMAIL_KIND_LABEL: Record<string, string> = {
   add_email_code: "Add an email code",
   already_registered: "Already has an account",
   admin_check: "Admin check",
+  campaign: "Campaign",
+  campaign_check: "Campaign check copy",
 };
 
 export const EMAIL_STATUS_LABEL: Record<string, string> = {
@@ -18,6 +20,8 @@ export const EMAIL_STATUS_LABEL: Record<string, string> = {
   sent: "Sent",
   delayed: "Delayed",
   delivered: "Delivered",
+  opened: "Opened",
+  clicked: "Clicked",
   bounced: "Bounced",
   complained: "Marked as spam",
   failed: "Not sent",
@@ -25,6 +29,9 @@ export const EMAIL_STATUS_LABEL: Record<string, string> = {
 
 export const emailKindLabel = (k: string): string => EMAIL_KIND_LABEL[k] ?? k.replace(/_/g, " ");
 export const emailStatusLabel = (s: string): string => EMAIL_STATUS_LABEL[s] ?? s;
+
+/** Statuses that mean the email reached its inbox: an open or a click comes after a delivery. */
+export const REACHED = new Set(["delivered", "opened", "clicked"]);
 
 /** Statuses that mean the email did not reach its inbox. */
 export const PROBLEM_STATUSES = new Set(["bounced", "complained", "failed"]);
@@ -67,7 +74,8 @@ export function summarizeEmail(rows: EmailCountRow[]): { totals: EmailTotals; by
   for (const r of rows) {
     const n = Math.max(0, Math.floor(Number(r.messages) || 0));
     totals.all += n;
-    if (r.status === "delivered") totals.delivered += n;
+    const reached = REACHED.has(r.status);
+    if (reached) totals.delivered += n;
     else if (r.status === "bounced") totals.bounced += n;
     else if (r.status === "complained") totals.complained += n;
     else if (r.status === "failed") totals.failed += n;
@@ -76,7 +84,7 @@ export function summarizeEmail(rows: EmailCountRow[]): { totals: EmailTotals; by
     const k = kinds.get(r.kind) ?? { kind: r.kind, label: emailKindLabel(r.kind), all: 0, delivered: 0, problems: 0 };
     k.all += n;
     k.problems += problem;
-    if (r.status === "delivered") k.delivered += n;
+    if (reached) k.delivered += n;
     kinds.set(r.kind, k);
     const day = String(r.day).slice(0, 10);
     const d = days.get(day) ?? { day, all: 0, problems: 0 };

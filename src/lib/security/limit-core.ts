@@ -112,8 +112,14 @@ export const LIMITS = {
   "reset.ip": { max: 10, windowSeconds: 3600 },
   /** The admin Email page's check email, per address. */
   "email_check.ip": { max: 5, windowSeconds: 3600 },
-  /** Resend's delivery webhook, per address. */
-  "email_webhook.ip": { max: 600, windowSeconds: 60 },
+  /** Resend's webhook, per address. Opens and clicks of a campaign come in bursts, and Resend retries a 429 later. */
+  "email_webhook.ip": { max: 3000, windowSeconds: 60 },
+  /** Campaigns started from the admin Email page, per address (docs/admin.md, Emails). */
+  "email_campaign.ip": { max: 20, windowSeconds: 3600 },
+  /** Check copies of a template the admin sends to their own address, per address. */
+  "email_campaign_check.ip": { max: 30, windowSeconds: 3600 },
+  /** The unsubscribe link and its one click post, per address. */
+  "email_unsubscribe.ip": { max: 60, windowSeconds: 60 },
   /** The extension's anonymous install ping, per address (docs/accounts.md 8.13). */
   "install.ip": { max: 30, windowSeconds: 3600 },
   /** Invite opens, Get started and referral links, per address. Past it nothing is counted or set. */

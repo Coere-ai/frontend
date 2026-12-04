@@ -136,8 +136,10 @@ describe("Resend webhooks", () => {
   });
 
   it("read the delivery status and a short bounce reason", () => {
-    assert.deepEqual(readDeliveryEvent(JSON.parse(body)), { providerId: "re_123", status: "bounced", detail: "Mailbox does not exist" });
-    assert.equal(readDeliveryEvent({ type: "email.opened", data: { email_id: "re_1" } }), null);
+    assert.deepEqual(readDeliveryEvent(JSON.parse(body)), { providerId: "re_123", status: "bounced", detail: "Mailbox does not exist", hardBounce: false });
+    // Opens and clicks are read since the campaign round (src/lib/email/campaign/campaign.test.ts).
+    assert.equal(readDeliveryEvent({ type: "email.opened", data: { email_id: "re_1" } })?.status, "opened");
+    assert.equal(readDeliveryEvent({ type: "contact.updated", data: { email_id: "re_1" } }), null);
     assert.equal(readDeliveryEvent({ type: "email.delivered", data: { email_id: "../x" } }), null);
     assert.equal(readDeliveryEvent({ type: "email.bounced", data: { email_id: "re_1", bounce: { message: "x\u0000\ny".repeat(100) } } })?.detail?.length, 200);
   });
