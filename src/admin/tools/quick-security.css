@@ -1,0 +1,12 @@
+/* The quick security panel. The search field's caret and the highlighted
+   row already show where the keyboard is, so neither draws the panel's
+   focus ring, which would sit off the row's edges. */
+
+.stats .quick-security input[role="combobox"]:focus-visible,
+.stats .quick-security [role="listbox"]:focus-visible {
+  outline: none;
+}
+
+.stats .quick-security [role="listbox"]:focus-visible [aria-selected="true"] {
+  box-shadow: inset 0 0 0 1px var(--color-chart);
+}

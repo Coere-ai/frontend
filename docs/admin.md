@@ -1,0 +1,201 @@
+# The admin panel's keyboard tools
+
+Two tools sit over every signed in page of `/admin`: a terminal and a
+quick security panel. Both only read and change what the panel's own
+pages already read and change. The pages themselves are described in
+docs/accounts.md section 9 and docs/security.md section 5.
+
+## 1. Keys
+
+| Key | What it does |
+|---|---|
+| `t` | Opens the terminal. |
+| `s` | Opens the quick security panel. |
+| `?` | Shows the list of keys. |
+| `Esc` | Closes whichever is open. |
+
+A key counts only when the person is not typing: never while the focus is
+in a text field, a text area, a select or anything editable, never with
+Ctrl, Cmd or Alt held, never as a held key repeats, and never while a
+dialog is open. The rules are `src/admin/tools/hotkeys.ts`.
+
+By mouse, the sidebar's foot has **Terminal**, **Security** and **Keys**,
+each with its key beside it, above Sign out. On a phone the top bar has
+Terminal and Security.
+
+Both tools load on first use (`next/dynamic`), so no admin page grows
+until a key opens one. Each is a dialog with a label. Focus stays inside
+it while it is open and goes back to where it was when it closes. The
+page behind does not scroll.
+
+## 2. The terminal
+
+A dark full screen dialog on a phone, a large window on a wide screen, in
+Geist Mono. The prompt is `admin@coere:~$` with a blinking block caret
+(steady when the system asks for less motion).
+
+| Key | What it does |
+|---|---|
+| Enter | Runs the line. |
+| Tab | Completes a command, a subcommand, a flag or a flag's value. With more than one choice it completes as far as they agree. |
+| Tab Tab | Lists the choices, in columns, as a shell does. |
+| Up, Down | Walk the history. |
+| Ctrl+L | Clears the screen (`clear` does too). |
+| Ctrl+C | Drops the line, answers no to a question, or stops waiting for a command. A change the server already started may still finish. With text picked, it copies. |
+| Ctrl+U | Deletes up to the caret. |
+| Esc | Closes (`exit` does too). |
+
+The scrollback (up to 2,000 lines) and the history (up to 200 lines) last
+for the page's session: closing and opening again, or moving between admin
+pages, keeps them. Nothing is stored in the browser.
+
+The output is a log region that a screen reader reads politely. Tables
+keep their lines and scroll sideways on a narrow screen; every other line
+wraps at the edge.
+
+### 2.1 Words, flags and quotes
+
+Words are split as a shell splits them. Single quotes keep everything
+inside; double quotes let a backslash escape a quote; outside quotes a
+backslash keeps the next character. Flags are `--name value` or
+`--name=value`. Every list takes `--limit n` (20 unless set, at most 500),
+`--page n` and `--json`, which prints the raw answer. A table ends with a
+line such as `Rows 1 to 20 of 45. Page 1 of 3: --page 2 for more.` Errors
+read plainly, with the usage to try.
+
+Times are in the viewer's own time zone, written `2026-12-04 14:03`.
+
+### 2.2 Asking first
+
+Every command that changes something prints exactly what will change,
+then asks `Are you sure? [y/N]`. Only `y` or `yes` runs it. Enter on its
+own, any other answer, Ctrl+C and Esc cancel, and the terminal says
+`Cancelled. Nothing changed.`
+
+### 2.3 The commands
+
+`ls` and `help` list every command with one line each. `help <command>`
+gives its usage and flags, and marks what asks first.
+
+| Command | What it does | Reads or calls |
+|---|---|---|
+| `ls`, `help [command]` | The commands, or one command's usage. | Nothing |
+| `users [list] [--sort joined\|last_active\|spend\|chats\|tokens] [--window all\|30d]` | Accounts with plan, status, joined, last seen, devices and this month's cost, and the counts above the Users table. | `GET /api/admin/users` |
+| `users search <query>`, `users <query>` | Accounts by email, name, username, id or IP address (section 4), with plan, joined, last seen, devices and last address. For an address, its block state and its events. | `GET /api/admin/lookup` |
+| `users show <email\|id\|username>` | One account: plan and any free plan, status, organization, dates, devices, last address and its blocks, spend, tokens saved, memory, credit. | `GET /api/admin/lookup`, `GET /api/admin/users/<id>` |
+| `users plan <who> <plan>` | Moves an account to a plan. Asks first. | `setPlan` |
+| `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
+| `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
+| `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
+| `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
+| `invites [list]` | Every invite with its status, plan, uses, opens and dates. Never a link or a code. | `GET /api/admin/custom` |
+| `invites new <name> [--note] [--company] [--plan premium\|plus] [--months n \| --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note] [--lang en\|es\|fr\|nl\|ja]` | Makes a personal invite link with the Custom page's fields, and prints the link once. Asks first. | `createInvite` |
+| `invites link <id>` | Prints one invite's link to copy. | `GET /api/admin/custom` |
+| `invites revoke <id>` | Ends an invite link. A plan it gave stays. Asks first. | `revokeInvite` |
+| `referrals [list] [--status ...]` | Referrals, newest first. | `GET /api/admin/growth/referrals` |
+| `referrals void <id> [--note]`, `referrals restore <id>` | Voids a referral (credit it paid is taken back) or restores a voided or blocked one. Asks first. | `voidReferral`, `restoreReferral` |
+| `security [events] [--kind kind]` | The newest 200 security events. | `GET /api/admin/security` |
+| `security probes` | Scanner probes, suspicious and blocked requests among them. | `GET /api/admin/security` |
+| `security ips` | The last 30 days' addresses, most suspicious first. | `GET /api/admin/security` |
+| `security summary [--days n]` | Counts by kind. | `GET /api/admin/security` |
+| `blocks [--all]` | Live address and network blocks, or with the ones that ended. | `GET /api/admin/security` |
+| `block ip <address>`, `block net <address/bits>` `[--for 1h\|1d\|7d\|30d\|forever] [--reason text]` | Blocks an address or a network from the whole site, a day unless set. A network is no wider than /8 (IPv4) or /32 (IPv6). Asks first. | `blockAddress` |
+| `block email <email>`, `block user <id\|username\|email>` | Suspends the account. Its devices stop working at their next request. Asks first. | `setStatus` |
+| `unblock ip\|net\|email\|user <target>` | Lifts the block on exactly that address or network, or restores the account. Asks first. | `unblockAddress`, `setStatus` |
+| `spend [today\|month]` | AI spend today (UTC) and this month, by model, with the totals. | `GET /api/admin/cost` |
+| `limits [show]` | The monthly ceiling every account has, who reached it, each plan's limits and the accounts with their own. | `GET /api/admin/limits` |
+| `limits set <dollars>` | Sets the monthly ceiling. Asks first, showing the old and the new. | `setSpendCeiling` |
+| `stats` | The product's running totals. | `GET /api/admin/statistics` |
+| `growth [--range 7d\|30d\|90d\|12m\|all]` | The Growth page's headline figures. | `GET /api/admin/growth` |
+| `retention [--range ...]` | The Retention page's headline figures. | `GET /api/admin/retention` |
+| `database` | Tables by size, with Row Level Security and policies. | `GET /api/admin/database` |
+| `launch` | Each product's launch moment. | `GET /api/admin/launch` |
+| `whoami` | That this is the admin session, when it ends and the address it comes from. | `GET /api/admin/session` |
+| `clear`, `exit` | Clear the screen, close. | Nothing |
+
+`block` and `unblock` also take a bare target and tell what it is: an
+address, `address/bits` for a network, anything with `@` for an email,
+anything else for an account. An account is named by id, by its full
+email or by its exact username; when a name matches several accounts the
+terminal lists them and changes nothing. An address covered only by a
+wider block is not unblocked by `unblock ip`: the terminal names the block
+that covers it.
+
+There is no email block list: a blocked email is the account that uses
+it, suspended. The Security console blocks addresses and networks only.
+
+Left out on purpose: setting a password or a username (the password would
+sit in the scrollback and the history), each plan's limits and an
+account's own limits, organizations' members and settings, launch moments,
+and lifts from the sign up limits. Those stay on their pages.
+
+## 3. The quick security panel
+
+A command palette. Type an email, a name, a username, an account id or an
+IP address. Each result shows the plan, the day it joined, when it was
+last seen, its live devices, whether it is blocked, and the last address
+the security log kept for it, marked when a block covers it. An address
+also gets a row of its own with its events and its block state.
+
+The arrow keys move through the results and Enter opens what can be done:
+
+- Block or unblock the account (suspend or restore).
+- Block the account's last address, or its network (the /24 of an IPv4
+  address, the /64 of an IPv6 one).
+- Lift any block that covers that address.
+- Open the account's panel.
+
+For an address: block it, block its network, or lift a block on it.
+
+Every block and unblock asks first, in the panel, with Cancel focused. `y`
+goes ahead and `n` cancels. A block's length is picked there: an hour, a
+day (the default), 7 days, 30 days or until lifted. After a change the
+panel reads the result again, so it shows what the server now holds.
+Backspace or Left goes back to the results; Esc closes.
+
+## 4. On the server
+
+Nothing in either tool reaches the database itself.
+
+- **Reads** go to the admin data routes the pages read. Each checks the
+  admin session (`adminRoute`), answers a bare 404 without it, and logs a
+  failure's code only.
+- **Changes** go through the pages' own server actions (`adminAction`):
+  each checks the admin session again, counts against the admin write
+  limit (and the console's tighter one for blocks and the ceiling), and
+  logs as it does on its page. A block or an unblock writes `ip_blocked`
+  or `ip_unblocked` from the database functions; revoking devices writes
+  `device_revoked`. Suspending, plans, invites, referrals and the ceiling
+  write what their pages write.
+
+Two small routes are new:
+
+- `GET /api/admin/lookup?q=` (`src/lib/admin/lookup.ts`) finds up to 20
+  accounts. An id matches exactly. An IP address finds the accounts the
+  security log saw at it in the last 30 days. Anything with `@` matches
+  part of a real email; placeholder addresses never match and are never
+  shown. Anything else matches the start of a username, part of a display
+  name, or the start of an email. For each account it reads the live
+  devices, the newest address the log kept (under 30 days old, the same
+  window the console reads addresses in), and the live blocks covering
+  it: every manual block and the live automatic ones, as
+  `active_ip_blocks()` reads them. Every read is bounded.
+- `GET /api/admin/session` answers `whoami`: when the session ends and the
+  caller's address. It never answers the configured username, which is
+  half of the sign in.
+
+The admin route test (`src/lib/admin/admin-routes.test.ts`) walks every
+route, so both are held to the 404 without a session.
+
+## 5. Files
+
+| File | Holds |
+|---|---|
+| `src/admin/tools/admin-tools.tsx` | The keys, the mouse buttons, the keys list, and where the two tools mount. |
+| `src/admin/tools/hotkeys.ts` | When a key counts. |
+| `src/admin/tools/quick-security.tsx` | The quick security panel. |
+| `src/admin/tools/server.ts` | The server actions both tools call, and the reader for the data routes. |
+| `src/admin/terminal/terminal.tsx` | The terminal's screen and keys. |
+| `src/admin/terminal/commands.ts` | Every command, subcommand and flag, read by the parser, completion, `ls` and `help`. |
+| `src/admin/terminal/tokenize.ts`, `parse.ts`, `complete.ts`, `confirm.ts`, `table.ts` | Words, parsing, Tab completion, the confirmation step, tables and pages. Pure and tested. |
+| `src/admin/terminal/run.ts` | What each command does, with the routes and actions handed in, so the tests drive it. |

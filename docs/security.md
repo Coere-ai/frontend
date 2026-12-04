@@ -301,6 +301,17 @@ counts by kind and day come from `admin_security_counts` (migration
 flood of rows never cuts them short; before that migration the page reads
 the rows, up to 200,000.
 
+### 5.1 The quick security panel and the terminal
+
+Press `s` anywhere in the panel for the quick security panel: find an
+account by email, name, username, id or IP address, then block or unblock
+it, block its last address or network, or lift a block, each after a
+confirmation. Press `t` for the terminal, whose `security`, `blocks`,
+`block` and `unblock` commands do the same from the keyboard. Both call
+this console's own server actions, so the same session check, write limit
+and events apply. The account search is `GET /api/admin/lookup`. docs/admin.md
+describes both.
+
 ## 6. Headers
 
 Every answer: `X-Content-Type-Options: nosniff`, `Referrer-Policy:

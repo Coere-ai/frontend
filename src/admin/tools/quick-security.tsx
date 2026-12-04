@@ -12,6 +12,8 @@ import { BLOCK_FOR, BLOCK_FOR_FORM } from "../terminal/commands";
 import { trapTab } from "./focus";
 import { ACTIONS, getJson } from "./server";
 
+import "./quick-security.css";
+
 /**
  * The quick security panel (docs/admin.md): a command palette. Type an
  * email, a name, a username, an account id or an IP address; arrows move
@@ -240,7 +242,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="qs-title"
         onKeyDown={onDialogKey}
-        className="flex max-h-[76vh] w-full max-w-[680px] flex-col overflow-hidden rounded-xl border"
+        className="quick-security flex max-h-[76vh] w-full max-w-[680px] flex-col overflow-hidden rounded-xl border"
         style={{ background: "var(--color-surface)", borderColor: "var(--color-border)", boxShadow: "0 24px 64px rgba(0,0,0,0.5)" }}
       >
         <h2 id="qs-title" className="sr-only">
@@ -397,9 +399,12 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                         <Meta>
                           <span style={{ color: r.account.status === "suspended" ? "var(--color-negative)" : undefined }}>{r.account.status === "suspended" ? "Blocked" : "Active"}</span>
                         </Meta>
-                        {r.account.ipBlocks.length ? (
+                        {r.account.lastIp ? (
                           <Meta>
-                            <span style={{ color: "var(--color-negative)" }}>Address blocked</span>
+                            <span style={{ fontFamily: "var(--font-geist-mono), monospace", color: r.account.ipBlocks.length ? "var(--color-negative)" : undefined }}>
+                              {r.account.lastIp}
+                              {r.account.ipBlocks.length ? " blocked" : ""}
+                            </span>
                           </Meta>
                         ) : null}
                       </p>

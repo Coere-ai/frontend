@@ -26,6 +26,8 @@ interface Entry {
   id: number;
   text: string;
   tone: Tone | "input";
+  /** For a line typed: the prompt it was typed at, drawn in its colours. */
+  at?: "shell" | "question";
 }
 
 const PROMPT_USER = "admin@coere";
@@ -35,6 +37,9 @@ const WELCOME = "Coere admin terminal. Type ls for the commands and help <comman
 
 // The page session's scrollback and history.
 const session = { entries: [{ id: 0, text: WELCOME, tone: "muted" as const }] as Entry[], history: [] as string[], seq: 1 };
+
+/** The question's colour: the panel's amber series hue, so a pending change stands out. */
+const ASK = "var(--color-series-4)";
 
 const TONE_COLOR: Record<Entry["tone"], string> = {
   out: "var(--color-ink)",
@@ -75,9 +80,9 @@ export function Terminal({ onClose }: { onClose: () => void }) {
   const runId = useRef(0);
   const wantCursor = useRef<number | null>(null);
 
-  const push = useCallback((text: string, tone: Entry["tone"]) => {
+  const push = useCallback((text: string, tone: Entry["tone"], at?: Entry["at"]) => {
     setEntries((prev) => {
-      const next = [...prev, { id: session.seq++, text, tone }].slice(-MAX_LINES);
+      const next = [...prev, { id: session.seq++, text, tone, at }].slice(-MAX_LINES);
       session.entries = next;
       return next;
     });
@@ -180,7 +185,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
       // With text picked in the input, Ctrl+C copies as usual.
       if (el.selectionStart !== el.selectionEnd) return;
       e.preventDefault();
-      push(`${asking ? QUESTION : `${PROMPT_USER}:~$`} ${value}^C`, "input");
+      push(`${value}^C`, "input", asking ? "question" : "shell");
       if (asking) confirmer.current.cancel();
       else if (busy) {
         runId.current++;
@@ -207,7 +212,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
       const r = pressTab(value, at, lastWasTab.current);
       lastWasTab.current = true;
       if (r.list) {
-        push(`${PROMPT_USER}:~$ ${value}`, "input");
+        push(value, "input", "shell");
         push(choiceColumns(r.list, width), "out");
       }
       if (r.line !== value || r.cursor !== at) setLine(r.line, r.cursor);
@@ -237,14 +242,14 @@ export function Terminal({ onClose }: { onClose: () => void }) {
     if (e.key === "Enter") {
       e.preventDefault();
       if (asking) {
-        push(`${QUESTION} ${value}`, "input");
+        push(value, "input", "question");
         setLine("");
         confirmer.current.answer(value);
         return;
       }
       if (busy) return;
       const line = value;
-      push(`${PROMPT_USER}:~$ ${line}`, "input");
+      push(line, "input", "shell");
       setLine("");
       historyAt.current = null;
       if (line.trim()) {
@@ -319,10 +324,18 @@ export function Terminal({ onClose }: { onClose: () => void }) {
             {entries.map((e) => (
               <pre
                 key={e.id}
-                className={`m-0 font-[inherit] ${e.tone === "out" ? "whitespace-pre" : "whitespace-pre-wrap break-words"}`}
+                // Tables keep their lines and scroll sideways; everything else wraps at the edge, as a terminal does.
+                className={`m-0 font-[inherit] ${e.tone === "out" ? "whitespace-pre" : "whitespace-pre-wrap break-all"}`}
                 style={{ color: TONE_COLOR[e.tone] }}
               >
-                {e.text || " "}
+                {e.at === "shell" ? (
+                  <>
+                    <Prompt />{" "}
+                  </>
+                ) : e.at === "question" ? (
+                  <span style={{ color: ASK }}>{QUESTION} </span>
+                ) : null}
+                {e.text || (e.at ? "" : " ")}
               </pre>
             ))}
           </div>
@@ -334,7 +347,7 @@ export function Terminal({ onClose }: { onClose: () => void }) {
               </span>
             ) : (
               <>
-                {label ? <span style={{ color: "var(--color-ink)" }}>{label}</span> : <Prompt />}
+                {label ? <span style={{ color: ASK }}>{label}</span> : <Prompt />}
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-all" style={{ color: "var(--color-ink)" }} aria-hidden="true">
                   {before}
                   <span className={`terminal-caret ${focused ? "is-on" : ""}`}>{under || " "}</span>
