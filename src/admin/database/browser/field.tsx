@@ -4,6 +4,8 @@ import { useId } from "react";
 
 import type { BrowserColumn } from "@/lib/admin/db/types";
 
+import { Select } from "@/components/ui/select";
+
 import { fieldClass, fieldStyle, Toggle } from "../../controls";
 import { LockIcon } from "../map/icons";
 
@@ -76,16 +78,7 @@ export function Field({ column: c, value, onChange, disabled, required, error, d
       );
       break;
     case "enum":
-      input = (
-        <select {...common} value={text} onChange={(e) => onChange(e.target.value)} className={`${fieldClass} ${mono}`}>
-          {text === "" ? <option value="">Pick one</option> : null}
-          {(c.enumValues ?? []).map((v) => (
-            <option key={v} value={v}>
-              {v}
-            </option>
-          ))}
-        </select>
-      );
+      input = <Select tone="panel" id={id} value={text || undefined} placeholder="Pick one" disabled={disabled || isNull} invalid={!!error} onChange={(v) => onChange(v)} options={(c.enumValues ?? []).map((v) => ({ value: v, label: v }))} />;
       break;
     case "timestamp":
       input = <input {...common} type="datetime-local" step={1} value={text} onChange={(e) => onChange(e.target.value)} className={`${fieldClass} ${mono} [color-scheme:dark]`} />;

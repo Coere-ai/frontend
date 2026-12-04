@@ -7,6 +7,8 @@ import { opsFor } from "@/lib/admin/db/rows-query";
 import type { BrowserRow, Cell, FilterOp, RowKey, RowPayload, RowsPayload, SchemaPayload, SchemaTable } from "@/lib/admin/db/types";
 import { whole } from "@/lib/dashboard/format";
 
+import { Select } from "@/components/ui/select";
+
 import { Button, fieldClass, fieldStyle, Toggle } from "../../controls";
 import { getJson } from "../../tools/server";
 import { useAdminData } from "../../use-admin-data";
@@ -287,20 +289,8 @@ function FilterBar({ table, value, onApply }: { table: SchemaTable; value: { col
         if (col) onApply({ column: col.name, op: theOp, value: needsValue ? text : "" });
       }}
     >
-      <select aria-label="Column" value={col?.name ?? ""} onChange={(e) => setColumn(e.target.value)} className={`${fieldClass} w-auto font-mono`} style={fieldStyle}>
-        {columns.map((c) => (
-          <option key={c.name} value={c.name}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-      <select aria-label="Operator" value={theOp} onChange={(e) => setOp(e.target.value as FilterOp)} className={`${fieldClass} w-auto`} style={fieldStyle}>
-        {ops.map((o) => (
-          <option key={o} value={o}>
-            {OP_LABEL[o]}
-          </option>
-        ))}
-      </select>
+      <Select tone="panel" size="sm" className="w-48" aria-label="Column" value={col?.name ?? ""} onChange={setColumn} options={columns.map((c) => ({ value: c.name, label: c.name }))} />
+      <Select tone="panel" size="sm" className="w-40" aria-label="Operator" value={theOp} onChange={(v) => setOp(v as FilterOp)} options={ops.map((o) => ({ value: o, label: OP_LABEL[o] }))} />
       {needsValue ? <input aria-label="Value" value={text} onChange={(e) => setText(e.target.value)} className={`${fieldClass} w-[min(260px,100%)] font-mono`} style={fieldStyle} placeholder={col?.kind === "timestamp" ? "2026-12-04" : "Value"} /> : null}
       <Button type="submit">Apply</Button>
       {value ? (
