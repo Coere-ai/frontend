@@ -37,9 +37,10 @@ export async function sinkEmail(to: string, kind: string, message: EmailMessage)
 
 /** The newest message the sink holds for this address, for the screenshot and check runs. */
 export async function lastSunk(to: string, dir = sinkDir()): Promise<SunkEmail | null> {
-  const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).sort().reverse();
+  // Only the screenshot and check runs read the sink; the comments keep the build from tracing the whole project for it.
+  const names = (await readdir(/*turbopackIgnore: true*/ dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).sort().reverse();
   for (const name of names) {
-    const mail = JSON.parse(await readFile(join(dir, name), "utf8")) as SunkEmail;
+    const mail = JSON.parse(await readFile(/*turbopackIgnore: true*/ join(dir, name), "utf8")) as SunkEmail;
     if (mail.to === to) return mail;
   }
   return null;
