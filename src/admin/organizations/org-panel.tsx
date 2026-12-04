@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { deleteOrganization } from "@/app/(app)/admin/organizations/actions";
 import { addMember, revokeInvite } from "@/app/(app)/admin/organizations/member-actions";
+import { Select } from "@/components/ui/select";
 import type { OrgDetailPayload } from "@/lib/admin/types";
 import { compact, day, dollars, whole } from "@/lib/dashboard/format";
 import { Kpi, Section, Table } from "@/stats/panel/ui";
@@ -17,6 +18,11 @@ import { useAdminData } from "../use-admin-data";
 
 import { MemberTable } from "./member-table";
 import { OrgSettings } from "./org-settings";
+
+const ADD_ROLES = [
+  { value: "member", label: "Member" },
+  { value: "admin", label: "Admin" },
+];
 
 /**
  * One organization: its totals, members, settings, open invites and graph,
@@ -63,10 +69,7 @@ export function OrgPanel({ id }: { id: string }) {
               </div>
               <div>
                 <Label htmlFor="add-role">Role</Label>
-                <select id="add-role" name="role" defaultValue="member" className={fieldClass} style={fieldStyle}>
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
-                </select>
+                <Select tone="panel" id="add-role" name="role" defaultValue="member" options={ADD_ROLES} />
               </div>
               <Button strong disabled={pending}>
                 Add

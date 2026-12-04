@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "./nav-icons";
 import { ADMIN_GROUPS, isActive, sectionFor } from "./nav-sections";
@@ -18,8 +18,21 @@ export { ADMIN_SECTIONS, isActive } from "./nav-sections";
  */
 export function AdminNav({ onPick }: { onPick?: () => void }) {
   const pathname = usePathname();
+  const nav = useRef<HTMLElement>(null);
+  // The frame stays mounted across admin pages, so the sidebar keeps its own
+  // scroll. On a fresh load only, the page's row is brought into view when
+  // it sits outside the scrolled part, without moving anything else.
+  useEffect(() => {
+    const row = nav.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const box = nav.current?.parentElement;
+    if (!row || !box || box.scrollHeight <= box.clientHeight) return;
+    const r = row.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
+    // Once per mount: a navigation keeps the scroll the admin left.
+  }, []);
   return (
-    <nav aria-label="Admin sections">
+    <nav ref={nav} aria-label="Admin sections">
       {ADMIN_GROUPS.map((g, gi) => (
         <div key={g.label} className={gi === 0 ? "" : "mt-6"}>
           <p className="mb-2 px-3 text-[12px] text-[color:var(--color-muted-soft)]">{g.label}</p>

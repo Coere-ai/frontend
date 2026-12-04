@@ -87,6 +87,8 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     restoreReferral: record("restoreReferral"),
     setSpendCeiling: record("setSpendCeiling"),
     setInviteLock: record("setInviteLock"),
+    approveAccess: record("approveAccess", ok("Approved 1 request. The email went.")),
+    declineAccess: record("declineAccess", ok("Declined 1 request.")),
   };
   const io: Io = {
     get: async <T,>(path: string): Promise<T> => {
@@ -445,5 +447,54 @@ describe("export", () => {
     const none = rig();
     await runLine(none.io, "export");
     assert.deepEqual(none.downloads, []);
+  });
+});
+
+describe("the Requests commands", () => {
+  const request = { id: 4, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.co", company: "Fernhill Creative", useCase: null, status: "pending", decidedAt: null, decidedBy: null, emailedAt: null, inviteId: null, invite: null };
+  const accessRoute = { "/api/admin/access": { rows: [request], counts: { pending: 1 }, needsMigration: false } };
+
+  test("access approve names the person and the invite, and runs only on y", async () => {
+    const yes = rig({ answer: "y", routes: accessRoute });
+    await runLine(yes.io, "access approve maya@fernhill.co --months 6");
+    assert.deepEqual(yes.asked, [["Approve Maya Collins <maya@fernhill.co>.", "A personal invite is made (Coere Premium, free 6 months, the link works 30 days for one account) and emailed to them."]]);
+    assert.deepEqual(yes.calls, [{ name: "approveAccess", args: [[4], { months: 6, via: "terminal" }] }]);
+    const no = rig({ answer: "n", routes: accessRoute });
+    await runLine(no.io, "access approve 4");
+    assert.deepEqual(no.calls, []);
+  });
+
+  test("access decline sends nothing unless --email", async () => {
+    const r = rig({ answer: "y", routes: accessRoute });
+    await runLine(r.io, "access decline 4");
+    assert.deepEqual(r.asked, [["Decline Maya Collins <maya@fernhill.co>.", "Nothing is sent."]]);
+    assert.deepEqual(r.calls, [{ name: "declineAccess", args: [[4], { email: false, via: "terminal" }] }]);
+  });
+
+  test("an unknown request is refused before anything is asked", async () => {
+    const r = rig({ answer: "y", routes: accessRoute });
+    await runLine(r.io, "access approve sam@elsewhere.co");
+    assert.deepEqual([r.asked, r.calls], [[], []]);
+    assert.match(r.printed.at(-1)!.text, /No access request for sam@elsewhere\.co/);
+  });
+
+  test("inbox lists the open requests and shows one", async () => {
+    const msg = { id: 9, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.co", company: null, topic: "sales", message: "We would like a pilot.\nThanks", status: "new", readAt: null, repliedAt: null };
+    const routes = { "/api/admin/inbox": { rows: [msg, { ...msg, id: 10, status: "archived" }], counts: {}, needsMigration: false } };
+    const list = rig({ routes });
+    await runLine(list.io, "inbox");
+    const out = list.printed.map((p) => p.text).join("\n");
+    assert.match(out, /We would like a pilot\./);
+    assert.match(out, /Rows 1 to 1 of 1/);
+    const show = rig({ routes });
+    await runLine(show.io, "inbox show 9");
+    assert.match(show.printed.map((p) => p.text).join("\n"), /#9 from Maya Collins <maya@fernhill\.co>[\s\S]*Thanks/);
+  });
+
+  test("hiring filters by role", async () => {
+    const app = { id: 2, createdAt: "2026-12-03T10:00:00Z", role: "marketing-officer", roleTitle: "Marketing Officer", name: "Maya Collins", email: "maya@fernhill.co", link: null, why: null, status: "new", notes: null, resumeType: "PDF", resumeBytes: 1000, deleteAfter: "2027-12-03T10:00:00Z" };
+    const r = rig({ routes: { "/api/admin/hiring": { rows: [app, { ...app, id: 3, role: "software-engineer-intern", roleTitle: "Software Engineer Intern" }], counts: {}, needsMigration: false } } });
+    await runLine(r.io, "hiring --role marketing-officer");
+    assert.match(r.printed.map((p) => p.text).join("\n"), /Rows 1 to 1 of 1/);
   });
 });

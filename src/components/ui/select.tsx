@@ -89,7 +89,7 @@ function fieldLook(tone: "site" | "panel", size: "md" | "sm", open: boolean, inv
 
 const listLook = {
   site: {
-    list: "rounded-xl border border-neutral-200 bg-white p-1.5 text-neutral-800 shadow-[0_18px_44px_-16px_rgba(16,18,40,0.28),0_2px_6px_-2px_rgba(16,18,40,0.08)] dark:border-white/10 dark:bg-[#16151f] dark:text-white/85 dark:shadow-[0_24px_64px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.05)]",
+    list: "rounded-xl border border-neutral-200 bg-white p-1.5 text-neutral-800 shadow-[0_18px_44px_-16px_rgba(16,18,40,0.28),0_2px_6px_-2px_rgba(16,18,40,0.08)] dark:border-white/[0.12] dark:bg-[#1a1925] dark:text-white/85 dark:shadow-[0_24px_64px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.05)]",
     option: "gap-3 rounded-lg px-3 py-2 text-[15px] pointer-coarse:min-h-11 pointer-coarse:py-2.5",
     active: "bg-neutral-100 text-neutral-950 dark:bg-white/[0.07] dark:text-white",
     picked: "font-medium text-neutral-950 dark:text-white",

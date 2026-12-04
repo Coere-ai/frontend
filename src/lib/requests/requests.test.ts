@@ -320,3 +320,15 @@ describe("submitting an application", () => {
     assert.equal(w.hits[0]![0], "apply.ip");
   });
 });
+
+describe("the upkeep's resume list", () => {
+  it("passes on only names the server makes, once each, at most 200", async () => {
+    const { orphanResumes } = await import("./upkeep");
+    const good = "0123456789abcdef0123456789abcdef.pdf";
+    assert.deepEqual(orphanResumes({ due: true, orphans: [good, good, "../memory/x.coere", "someone/memory.coere", 3] }), [good]);
+    assert.deepEqual(orphanResumes({ due: false }), []);
+    assert.deepEqual(orphanResumes(null), []);
+    const many = Array.from({ length: 250 }, (_, i) => `${i.toString(16).padStart(32, "0")}.doc`);
+    assert.equal(orphanResumes({ orphans: many }).length, 200);
+  });
+});

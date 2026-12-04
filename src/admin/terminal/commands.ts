@@ -145,6 +145,42 @@ export const COMMANDS: readonly CommandSpec[] = [
     ],
   },
   {
+    name: "inbox",
+    summary: "Contact requests from the site's Contact form.",
+    defaultSub: "list",
+    subs: [
+      { name: "list", usage: "inbox [list] [--status open|new|read|replied|archived|all]", summary: "Contact requests, newest first. Open hides the archived.", flags: [{ name: "status", value: "status", choices: ["open", "new", "read", "replied", "archived", "all"], help: "Only requests in this state, open unless set." }, ...LIST] },
+      { name: "show", usage: "inbox show <id>", summary: "Print one contact request.", args: { min: 1, max: 1 } },
+    ],
+  },
+  {
+    name: "access",
+    summary: "Access requests: list, approve and decline.",
+    defaultSub: "list",
+    subs: [
+      { name: "list", usage: "access [list] [--status pending|approved|declined|all]", summary: "Access requests, newest first. Pending unless set.", flags: [{ name: "status", value: "status", choices: ["pending", "approved", "declined", "all"], help: "Only requests in this state, pending unless set." }, ...LIST] },
+      {
+        name: "approve",
+        usage: "access approve <email|id> [--months n]",
+        summary: "Approve: email a personal Coere Premium invite. Again resends a live one.",
+        args: { min: 1, max: 1 },
+        mutates: true,
+        flags: [{ name: "months", value: "n", int: { min: 1, max: 36 }, help: "Free for this many months. Free for good unless set." }],
+      },
+      { name: "decline", usage: "access decline <email|id> [--email]", summary: "Decline. Sends nothing unless --email.", args: { min: 1, max: 1 }, mutates: true, flags: [{ name: "email", help: "Send a short email saying so." }] },
+    ],
+  },
+  {
+    name: "hiring",
+    summary: "Job applications by role and status.",
+    usage: "hiring [--role software-engineer-intern|marketing-officer|all] [--status new|reviewing|interview|offer|rejected|all]",
+    flags: [
+      { name: "role", value: "role", choices: ["software-engineer-intern", "marketing-officer", "all"], help: "Only one role, all unless set." },
+      { name: "status", value: "status", choices: ["new", "reviewing", "interview", "offer", "rejected", "all"], help: "Only one status, all unless set." },
+      ...LIST,
+    ],
+  },
+  {
     name: "referrals",
     summary: "Referrals: list, void and restore.",
     defaultSub: "list",

@@ -2,7 +2,12 @@
 
 import type { Proposal } from "@/lib/admin/assistant/protocol";
 
+import { saveTemplate, sendSavedTemplateCheck, startCampaign } from "@/app/(app)/admin/email/campaign-actions";
+import type { AdminResult } from "@/lib/admin/action";
+
 import type { Actions } from "../terminal/run";
+
+const OFFLINE: AdminResult = { ok: false, error: "That did not reach the server. Try again." };
 
 /**
  * What Allow does on an approval card: the panel's own server action for
@@ -38,6 +43,17 @@ export async function runApproved(p: Proposal, actions: Actions): Promise<{ ok: 
         return actions.restoreReferral(r.referralId);
       case "create_invite":
         return actions.createInvite(form(r.fields));
+      case "approve_access":
+        return actions.approveAccess([r.requestId], { months: r.months, via: "assistant" });
+      case "save_email_template":
+        return saveTemplate({ ...r.fields, id: r.fields.id || null }).catch(() => OFFLINE);
+      case "send_email_check":
+        return sendSavedTemplateCheck(r.templateId, r.to).catch(() => OFFLINE);
+      case "start_email_campaign": {
+        const started = await startCampaign({ templateId: r.templateId, audience: r.audience, confirm: r.confirm }).catch(() => OFFLINE);
+        // It sends while the Send tab is open: that tab carries on any campaign still sending.
+        return started.ok ? { ...started, notice: `${started.notice} Open Email, Send to watch it go; it sends while that tab is open.` } : started;
+      }
     }
   })();
   if (!out.ok) return { ok: false, notice: out.error };
