@@ -6,7 +6,7 @@ import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
 
 import type { DeletionPreview } from "@/lib/admin/account-deletion";
 
-import { CANCELLED, Confirmer, isYes, NO_MATCH, QUESTION } from "./confirm";
+import { CANCELLED, Confirmer, isYes, QUESTION } from "./confirm";
 import { DEFAULT_REASON, devicesStop, readTarget, runLine, type Actions, type Io } from "./run";
 
 describe("the confirmation step", () => {
@@ -87,6 +87,8 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
     restoreReferral: record("restoreReferral"),
     setSpendCeiling: record("setSpendCeiling"),
     setInviteLock: record("setInviteLock"),
+    approveAccess: record("approveAccess", ok("Approved 1 request. The email went.")),
+    declineAccess: record("declineAccess", ok("Declined 1 request.")),
   };
   const io: Io = {
     get: async <T,>(path: string): Promise<T> => {
@@ -361,47 +363,43 @@ describe("users delete", () => {
     plan: "plus",
     liveDevices: 2,
     org: null,
-    confirmWord: "maya",
     lines: ["Deletes maya (6f1d7a52-1c1e-4f0b-9a55-0b8d7c0e5a11) for good.", "Its 2 live devices are disconnected."],
     refusal: null,
     ...over,
   });
   const routes = (p = preview()) => ({ "/api/admin/lookup": lookup([account()], null, "name"), [`/api/admin/users/${account().id}/deletion`]: p });
 
-  test("prints what goes, asks for the username, and runs only on an exact match", async () => {
-    const r = rig({ typed: "maya", routes: routes() });
-    await runLine(r.io, "users delete maya");
-    assert.deepEqual(r.asked, [preview().lines]);
-    assert.deepEqual(r.questions, ["Type the username to confirm:"]);
-    assert.deepEqual(r.calls, [{ name: "deleteAccount", args: [{ userId: account().id, confirm: "maya" }] }]);
-    assert.deepEqual(r.printed.at(-1), { text: "Deleted maya.", tone: "ok" });
+  test("prints what goes, asks Delete <username>? [y/N], and runs on y with an explicit confirm", async () => {
+    for (const typed of ["y", "yes", " Y "]) {
+      const r = rig({ typed, routes: routes() });
+      await runLine(r.io, "users delete maya");
+      assert.deepEqual(r.asked, [preview().lines]);
+      assert.deepEqual(r.questions, ["Delete maya? [y/N]"]);
+      assert.deepEqual(r.calls, [{ name: "deleteAccount", args: [{ userId: account().id, confirm: true }] }], typed);
+      assert.deepEqual(r.printed.at(-1), { text: "Deleted maya.", tone: "ok" });
+    }
   });
 
-  test("y, a near miss, an empty line or a cancel never deletes", async () => {
-    for (const typed of ["y", "yes", "may", "maya2", "", "6f1d7a52"]) {
+  test("Enter, n, the username or a cancel never deletes", async () => {
+    for (const typed of ["", "n", "no", "maya", "yes please"]) {
       const r = rig({ typed, routes: routes() });
       await runLine(r.io, "users delete maya");
       assert.deepEqual(r.calls, [], typed);
-      assert.deepEqual(r.printed.at(-1), { text: NO_MATCH, tone: "error" }, typed);
+      assert.deepEqual(r.printed.at(-1), { text: CANCELLED, tone: "muted" }, typed);
     }
     const c = rig({ typed: null, routes: routes() });
     await runLine(c.io, "users delete maya");
     assert.deepEqual(c.calls, []);
   });
 
-  test("the email works too, in any case; an account with no username asks for the email", async () => {
-    const r = rig({ typed: "Maya@FernhillCreative.co", routes: routes() });
+  test("an account with no username is named by its display name", async () => {
+    const r = rig({ typed: "y", routes: routes(preview({ username: null })) });
     await runLine(r.io, "users delete maya");
-    assert.equal(r.calls.length, 1);
-
-    const none = rig({ typed: "maya@fernhillcreative.co", routes: routes(preview({ username: null, confirmWord: "maya@fernhillcreative.co" })) });
-    await runLine(none.io, "users delete maya");
-    assert.deepEqual(none.questions, ["Type the email to confirm:"]);
-    assert.equal(none.calls.length, 1);
+    assert.deepEqual(r.questions, ["Delete Maya Collins? [y/N]"]);
   });
 
   test("the only admin of an organization is refused before anything is asked", async () => {
-    const r = rig({ typed: "maya", routes: routes(preview({ refusal: "This account is the only admin of its organization. Make another member an admin first, then delete it." })) });
+    const r = rig({ typed: "y", routes: routes(preview({ refusal: "This account is the only admin of its organization. Make another member an admin first, then delete it." })) });
     await runLine(r.io, "users delete maya");
     assert.deepEqual(r.asked, []);
     assert.deepEqual(r.calls, []);
@@ -438,5 +436,54 @@ describe("export", () => {
     const none = rig();
     await runLine(none.io, "export");
     assert.deepEqual(none.downloads, []);
+  });
+});
+
+describe("the Requests commands", () => {
+  const request = { id: 4, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.co", company: "Fernhill Creative", useCase: null, status: "pending", decidedAt: null, decidedBy: null, emailedAt: null, inviteId: null, invite: null };
+  const accessRoute = { "/api/admin/access": { rows: [request], counts: { pending: 1 }, needsMigration: false } };
+
+  test("access approve names the person and the invite, and runs only on y", async () => {
+    const yes = rig({ answer: "y", routes: accessRoute });
+    await runLine(yes.io, "access approve maya@fernhill.co --months 6");
+    assert.deepEqual(yes.asked, [["Approve Maya Collins <maya@fernhill.co>.", "A personal invite is made (Coere Premium, free 6 months, the link works 30 days for one account) and emailed to them."]]);
+    assert.deepEqual(yes.calls, [{ name: "approveAccess", args: [[4], { months: 6, via: "terminal" }] }]);
+    const no = rig({ answer: "n", routes: accessRoute });
+    await runLine(no.io, "access approve 4");
+    assert.deepEqual(no.calls, []);
+  });
+
+  test("access decline sends nothing unless --email", async () => {
+    const r = rig({ answer: "y", routes: accessRoute });
+    await runLine(r.io, "access decline 4");
+    assert.deepEqual(r.asked, [["Decline Maya Collins <maya@fernhill.co>.", "Nothing is sent."]]);
+    assert.deepEqual(r.calls, [{ name: "declineAccess", args: [[4], { email: false, via: "terminal" }] }]);
+  });
+
+  test("an unknown request is refused before anything is asked", async () => {
+    const r = rig({ answer: "y", routes: accessRoute });
+    await runLine(r.io, "access approve sam@elsewhere.co");
+    assert.deepEqual([r.asked, r.calls], [[], []]);
+    assert.match(r.printed.at(-1)!.text, /No access request for sam@elsewhere\.co/);
+  });
+
+  test("inbox lists the open requests and shows one", async () => {
+    const msg = { id: 9, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.co", company: null, topic: "sales", message: "We would like a pilot.\nThanks", status: "new", readAt: null, repliedAt: null };
+    const routes = { "/api/admin/inbox": { rows: [msg, { ...msg, id: 10, status: "archived" }], counts: {}, needsMigration: false } };
+    const list = rig({ routes });
+    await runLine(list.io, "inbox");
+    const out = list.printed.map((p) => p.text).join("\n");
+    assert.match(out, /We would like a pilot\./);
+    assert.match(out, /Rows 1 to 1 of 1/);
+    const show = rig({ routes });
+    await runLine(show.io, "inbox show 9");
+    assert.match(show.printed.map((p) => p.text).join("\n"), /#9 from Maya Collins <maya@fernhill\.co>[\s\S]*Thanks/);
+  });
+
+  test("hiring filters by role", async () => {
+    const app = { id: 2, createdAt: "2026-12-03T10:00:00Z", role: "marketing-officer", roleTitle: "Marketing Officer", name: "Maya Collins", email: "maya@fernhill.co", link: null, why: null, status: "new", notes: null, resumeType: "PDF", resumeBytes: 1000, deleteAfter: "2027-12-03T10:00:00Z" };
+    const r = rig({ routes: { "/api/admin/hiring": { rows: [app, { ...app, id: 3, role: "software-engineer-intern", roleTitle: "Software Engineer Intern" }], counts: {}, needsMigration: false } } });
+    await runLine(r.io, "hiring --role marketing-officer");
+    assert.match(r.printed.map((p) => p.text).join("\n"), /Rows 1 to 1 of 1/);
   });
 });

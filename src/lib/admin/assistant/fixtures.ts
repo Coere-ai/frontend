@@ -105,6 +105,14 @@ export function standIns(): AssistantDeps & { calls: string[] } {
         needsMigration: false,
       } as never),
     referrals: () => seen("referrals", { rows: [], next: null, needsMigration: false }),
+    inbox: () => seen("inbox", { rows: [{ id: 9, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.example", company: null, topic: "sales", message: "We would like a pilot.", status: "new", readAt: null, repliedAt: null }], counts: { new: 1 }, needsMigration: false }),
+    access: () =>
+      seen("access", {
+        rows: [{ id: 4, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.example", company: "Fernhill Creative", useCase: "Client notes", status: "pending", decidedAt: null, decidedBy: null, emailedAt: null, inviteId: null, invite: null }],
+        counts: { pending: 1 },
+        needsMigration: false,
+      }),
+    hiring: () => seen("hiring", { rows: [], counts: {}, needsMigration: false }),
     deletionPreview: (id) =>
       seen(`preview:${id}`, {
         id,
@@ -114,7 +122,6 @@ export function standIns(): AssistantDeps & { calls: string[] } {
         plan: "plus",
         liveDevices: 2,
         org: null,
-        confirmWord: "maya",
         lines: ["Its memory, chats and settings.", "Its 2 connected browsers."],
         refusal: null,
       }),

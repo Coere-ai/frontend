@@ -28,7 +28,7 @@ export async function runApproved(p: Proposal, actions: Actions): Promise<{ ok: 
   const out = await (async () => {
     switch (r.kind) {
       case "delete_account":
-        return actions.deleteAccount({ userId: r.userId, confirm: r.confirm });
+        return actions.deleteAccount({ userId: r.userId, confirm: true });
       case "set_account_status":
         return actions.setStatus(r.userId, r.status);
       case "block_address":
@@ -43,6 +43,8 @@ export async function runApproved(p: Proposal, actions: Actions): Promise<{ ok: 
         return actions.restoreReferral(r.referralId);
       case "create_invite":
         return actions.createInvite(form(r.fields));
+      case "approve_access":
+        return actions.approveAccess([r.requestId], { months: r.months, via: "assistant" });
       case "save_email_template":
         return saveTemplate({ ...r.fields, id: r.fields.id || null }).catch(() => OFFLINE);
       case "send_email_check":

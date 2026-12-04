@@ -7,7 +7,7 @@
 // a database of its own, after every migration.
 
 import { checkSameFingerprint, schemaFingerprint } from "./checks-limits.mjs";
-import { as, check, equal, one, refused, rows } from "./harness.mjs";
+import { as, check, equal, one, refused } from "./harness.mjs";
 
 const asServer = (db, fn) => as(db, "service_role", null, fn);
 const srvOne = (db, name, sql, params = []) => asServer(db, () => one(db, name, sql, params));

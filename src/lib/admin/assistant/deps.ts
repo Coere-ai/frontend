@@ -10,6 +10,7 @@ import { loadInvites } from "@/lib/admin/invites";
 import { loadLimits } from "@/lib/admin/limits-load";
 import { lookupAccounts } from "@/lib/admin/lookup";
 import { loadOrgs } from "@/lib/admin/orgs";
+import { loadAccess, loadHiring, loadInbox } from "@/lib/admin/requests";
 import { loadRetention } from "@/lib/admin/retention";
 import { loadSecurity } from "@/lib/admin/security";
 import { loadActivity, loadStatistics } from "@/lib/admin/statistics";
@@ -59,6 +60,9 @@ export const SERVER_DEPS: AssistantDeps = {
   invites: () => loadInvites(),
   referrals: (status) => loadReferrals(readReferralStatus(status), null),
   deletionPreview: (id) => loadDeletionPreview(id),
+  inbox: loadInbox,
+  access: loadAccess,
+  hiring: loadHiring,
   today: () => new Date().toISOString().slice(0, 10),
   emailTools: EMAIL_DEPS,
 };

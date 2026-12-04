@@ -90,7 +90,7 @@ Times are in the viewer's own time zone, written `2026-12-04 14:03`.
 
 Every command that changes something prints exactly what will change,
 then asks `Are you sure? [y/N]`. Only `y` or `yes` runs it. `users delete`
-asks for the username typed out instead (section 5). Enter on its
+names the account in its question: `Delete <username>? [y/N]`. Enter on its
 own, any other answer, Ctrl+C and Esc cancel, and the terminal says
 `Cancelled. Nothing changed.`
 
@@ -107,7 +107,7 @@ gives its usage and flags, and marks what asks first.
 | `users show <email\|id\|username>` | One account: plan and any free plan, status, organization, dates, devices, last address and its blocks, spend, tokens saved, memory, credit. | `GET /api/admin/lookup`, `GET /api/admin/users/<id>` |
 | `users plan <who> <plan>` | Moves an account to a plan. Asks first. | `setPlan` |
 | `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
-| `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Type the username to confirm:` and runs only on an exact match. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
+| `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Delete <username>? [y/N]`. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
@@ -115,6 +115,11 @@ gives its usage and flags, and marks what asks first.
 | `invites new <name> [--note] [--company] [--plan premium\|plus] [--months n \| --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note] [--lang en\|es\|fr\|nl\|ja]` | Makes a personal invite link with the Custom page's fields, and prints the link once. Asks first. | `createInvite` |
 | `invites link <id>` | Prints one invite's link to copy. | `GET /api/admin/custom` |
 | `invites revoke <id>` | Ends an invite link. A plan it gave stays. Asks first. | `revokeInvite` |
+| `inbox [list] [--status open\|new\|read\|replied\|archived\|all]`, `inbox show <id>` | Contact requests, open unless set, or one printed whole. | `GET /api/admin/inbox` |
+| `access [list] [--status pending\|approved\|declined\|all]` | Access requests, pending unless set. | `GET /api/admin/access` |
+| `access approve <email\|id> [--months n]` | Approves: a personal Coere Premium invite, emailed. Again resends a live one. Asks first. | `approveAccess` |
+| `access decline <email\|id> [--email]` | Declines; sends nothing unless `--email`. Asks first. | `declineAccess` |
+| `hiring [--role ...] [--status ...]` | Job applications by role and status. | `GET /api/admin/hiring` |
 | `referrals [list] [--status ...]` | Referrals, newest first. | `GET /api/admin/growth/referrals` |
 | `referrals void <id> [--note]`, `referrals restore <id>` | Voids a referral (credit it paid is taken back) or restores a voided or blocked one. Asks first. | `voidReferral`, `restoreReferral` |
 | `security [events] [--kind kind]` | The newest 200 security events. | `GET /api/admin/security` |
@@ -170,8 +175,8 @@ The arrow keys move through the results and Enter opens what can be done:
   address, the /64 of an IPv6 one).
 - Lift any block that covers that address.
 - Open the account's panel.
-- Delete the account: the panel shows what goes and asks for the username
-  typed out, as the account page does (section 5).
+- Delete the account: the panel shows what goes and asks first, with
+  Cancel focused, as the account page does (section 5).
 
 For an address: block it, block its network, or lift a block on it.
 
@@ -229,12 +234,12 @@ action:
 - the quick security panel: Delete the account.
 
 Each first reads `GET /api/admin/users/<id>/deletion`, which answers what
-goes (one short line each), the word to type and whether the deletion
-would be refused. The admin types the account's username. An account with
-no username takes its email, and one with neither takes its id. The button
-reads Delete account and works only on an exact match; the terminal asks
-`Type the username to confirm:` and runs only on an exact match. The server
-checks the match again.
+goes (one short line each) and whether the deletion would be refused. The
+page opens a confirm dialog titled `Delete <username>?` with those lines,
+Cancel focused and a Delete account button; Esc or Cancel closes it. The
+quick security panel asks the same way (`y` goes ahead, `n` cancels). The
+terminal asks `Delete <username>? [y/N]` like every other change. Nothing
+is typed out. The action itself runs only with `confirm: true`.
 
 The deletion is the self service one, `deleteAccount` in
 `src/lib/account/delete-account.ts`, so an admin delete and a person's own
@@ -258,8 +263,8 @@ One server action, admin only:
 ```ts
 import { deleteAccount } from "@/app/(app)/admin/users/actions";
 
-// confirm: the account's username, else its real email, else its id.
-const r = await deleteAccount({ userId, confirm });
+// confirm must be true: the admin saw what goes and said yes.
+const r = await deleteAccount({ userId, confirm: true });
 // r: { ok: true, notice } | { ok: false, error }
 ```
 
@@ -268,8 +273,8 @@ From a client component, `ACTIONS.deleteAccount` in
 as `{ ok: false }`. Before calling it, read
 `GET /api/admin/users/<id>/deletion` (`DeletionPreview` in
 `src/lib/admin/account-deletion.ts`), show its `lines` to the admin and
-have them type `confirmWord`; `confirmMatches(typed, preview)` checks it
-the way the server does. Never fill in the confirm for the admin.
+send `confirm: true` only after the admin's own yes (the assistant's
+approval card's Allow). Never confirm for the admin.
 
 ## 6. Short pages, definitions on the label
 
@@ -445,10 +450,11 @@ tools cache, and so does the conversation.
 | `read_figures` | Statistics, activity, Growth, Retention, Spending, Limits, the security summary, Email, Users, Organizations or Interested, through the pages' own loaders, at a range. Money comes back in dollars. |
 | `lookup_accounts` | The lookup route's reader. |
 | `list_invites`, `list_referrals`, `list_blocks`, `security_events` | The Custom, Growth and Security lists. |
+| `list_contact_requests`, `list_access_requests`, `list_applications` | The Inbox, Access and Hiring lists (section 11). A message is what a stranger typed, cut to 300 characters and read as data. Never a resume. |
 | `open` | A link to a registry entry, a page or an account. |
-| `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite` | Changes. Each only makes a proposal (10.3). |
-| `list_email_templates`, `read_email_template`, `preview_email_audience` | The Email page's templates, one template whole with the image bank and the variables, and an audience's count after its exclusions (section 11.8). |
-| `draft_email_template`, `send_email_check`, `send_email_campaign` | Email changes. Each only makes a proposal; a campaign past 50 addresses asks for SEND typed on its card (section 11.8). |
+| `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite`, `approve_access` | Changes. Each only makes a proposal (10.3). |
+| `list_email_templates`, `read_email_template`, `preview_email_audience` | The Email page's templates, one template whole with the image bank and the variables, and an audience's count after its exclusions (section 12.8). |
+| `draft_email_template`, `send_email_check`, `send_email_campaign` | Email changes. Each only makes a proposal (section 12.8). |
 
 Each answer is compact JSON, capped in size and in list length, after
 redaction (`redact.ts`): keys named like a secret, code or link are
@@ -504,7 +510,68 @@ goodbye notes, block reasons, email errors) is treated as data: the system
 prompt says so, and the approval step is the real guard. The privacy page
 says this under "What goes to coere.ai and on to Anthropic".
 
-## 11. Emails
+## 11. Requests: Inbox, Access and Hiring
+
+A sidebar group of its own, under Growth. No counts in the sidebar; each
+tab's filter shows how many are in each state.
+
+**Inbox** (`/admin/inbox`) lists what the site's Contact form sent (the
+footer's Contact, `/contact`, and every link that writes to the team, which
+opens the form in its pop up), newest first. Open hides the archived; New,
+Read, Replied, Archived and All show each. The search reads name, email,
+company, topic and message. Opening a request shows it whole with Copy for
+the email, and marks a new one Read. Reply opens the admin's own mail app
+(a mailto with the subject and their words quoted); Mark replied after.
+Mark read, Mark new and Archive change the status.
+
+**Access** (`/admin/access`) lists Request access (`/request-access`):
+Pending, Approved, Declined or All, with a search. Pick one or many (up to
+25) and Approve or Decline, or open one. A choice of months sits beside
+Approve; blank is free for good.
+
+- **Approve**, for each: when an earlier approval's invite still works
+  (not revoked, not expired, a use left), the same link is emailed again.
+  Otherwise a new personal invite is made through the Custom page's
+  `createInvite`: the request's name and company, Coere Premium, the link
+  works 30 days for one account, free for good unless months were picked,
+  and the admin note `From access request <id>.` It shows on Custom like
+  any other. The row records approved, when (`decided_at`), from where
+  (`decided_by`: panel, terminal or assistant; the panel has one admin
+  login, so this is who), the admin's address hash and the invite. Then
+  the approval email goes ("Your access is approved", "Welcome to Coere
+  Premium.", one Get started button to the link), logged as
+  `access_approved` on `/admin/email`, and `emailed_at` is set. If it did
+  not go, the notice says so; the link can be copied from Custom.
+- **Decline** records the same and sends nothing, unless "Send a short
+  email when declining" is ticked (`access_declined`).
+
+The person gets "Thanks for your request" once, when they first ask
+(`access_received`).
+
+**Hiring** (`/admin/hiring`) lists applications from `/careers`: by role
+(the title's switch) and status (New, Reviewing, Interview, Offer,
+Rejected), with a search over name, email, link, why Coere and notes.
+Opening one shows the details, the resume (Download goes through
+`GET /api/admin/hiring/<id>/resume`, a 60 second signed link to the
+private bucket), the status, notes for the team (4,000 characters) and
+Delete, which removes the application and its resume. Each goes by itself
+12 months after it came (Kept until).
+
+Spotlight finds each tab, its table, Decide and "Approve access". The
+terminal has `inbox`, `access` and `hiring` (section 2.3), and the
+assistant three read tools and `approve_access` (section 10.2).
+
+| File | Holds |
+|---|---|
+| `src/admin/requests/inbox-panel.tsx`, `access-panel.tsx`, `hiring-panel.tsx`, `parts.tsx` | The three tabs. |
+| `src/app/(app)/admin/inbox/actions.ts`, `access/actions.ts`, `hiring/actions.ts` | Their server actions, each through `adminAction`. |
+| `src/lib/admin/requests.ts`, `requests-rows.ts` | The readers (newest 500 each, with `admin_request_counts()`), the rows, labels and filters. |
+| `src/lib/admin/access-approve.ts` | Approve and decline, with the invite and the email handed in. Pure and tested. |
+| `src/admin/terminal/requests.ts` | The terminal commands. |
+| `src/lib/requests/` | The public forms: fields and caps, the spam guards, the resume checks, the submit paths and their actions. |
+| `src/lib/email/classic.ts` | The classic emails: approval, the two thank yous, the decline and the admin notice. |
+
+## 12. Emails
 
 `/admin/email` (Trust, Email) is where every email the site sends is seen,
 and where the admin writes HTML emails and sends them to a list. Four tabs,
@@ -517,7 +584,7 @@ kept in the address as `?tab=`:
 | Send | A template to an audience, its count and exclusions, the confirmation, and the progress of a send. |
 | Setup | How the site sends, the postal address, the Resend settings for opens and clicks, the sending domains and the check email. |
 
-### 11.1 Outbound
+### 12.1 Outbound
 
 One row per email in `email_log`: when, to whom, the subject, the kind or
 the campaign, the status and opens and clicks. The address is masked
@@ -535,7 +602,7 @@ written beside each bar. Opens are approximate: Apple Mail opens every
 image for privacy, which counts as an open, and apps that block images
 count none. Clicks are firmer.
 
-### 11.2 Templates and the editor
+### 12.2 Templates and the editor
 
 A template is a name, a subject, a preheader, the HTML and an optional
 plain text part (`email_templates`). The editor:
@@ -568,7 +635,7 @@ The starters, Early users invite and Plain update, are email safe in
 Coere's look: one 600 px table, inline styles, a bulletproof button, a
 footer, and dark mode rules for the apps that know them.
 
-### 11.3 What the sanitizer takes out
+### 12.3 What the sanitizer takes out
 
 `src/lib/email/campaign/sanitize.ts`, on save and again on every send:
 script, iframe, frame, object, embed, applet, noscript, template, svg and
@@ -584,7 +651,7 @@ doctype and Outlook's conditional comments, whose insides are cleaned too.
 It is a tokenizer, not a DOM, so it runs the same on the server and in the
 preview.
 
-### 11.4 The image bank
+### 12.4 The image bank
 
 Served from `public/email` at `https://www.coere.ai/email/<name>`, each a
 PNG drawn at twice its size and squeezed to a small palette
@@ -608,7 +675,7 @@ size and use, Copy URL and Insert (an `<img>` with its size, alt text and
 the styles mail apps need, at the editor's cursor). Uploading more images
 is left out for now (docs/decisions.md).
 
-### 11.5 Copy prompt for your AI
+### 12.5 Copy prompt for your AI
 
 A full prompt (`src/lib/email/campaign/prompt.ts`) to paste into any AI:
 what to answer (subject, preheader, the HTML), what the email is for (typed
@@ -618,7 +685,7 @@ dark mode, fonts, alt text, buttons, no scripts or forms or external CSS),
 the variables, the colours, every image with its address, size and use,
 and where to paste the answer. It shows read only under the button.
 
-### 11.6 Audiences and sending
+### 12.6 Audiences and sending
 
 Audiences (`src/lib/email/campaign/audience.ts`, read by
 `server.ts`): the waitlist (everyone, developers, Coere Connect or Coere for
@@ -661,7 +728,7 @@ the page closed the send waits; opening Send carries on any campaign still
 sending. Every email gets its own unsubscribe link and the
 List-Unsubscribe and List-Unsubscribe-Post headers.
 
-### 11.7 Unsubscribe and opens
+### 12.7 Unsubscribe and opens
 
 `GET /api/email/unsubscribe?t=<token>` records the unsubscribe and shows a
 small page; `POST` is the one click a mail app sends (RFC 8058). The token
@@ -679,19 +746,19 @@ bounced, spam or failed. Opens and clicks need Resend's open and click
 tracking on for the domain and the two events added to the webhook
 (docs/launch.md 3).
 
-### 11.8 For the assistant
+### 12.8 For the assistant
 
 The tools are in `src/lib/admin/assistant/email-tools.ts`. Reads: the
 templates, one template whole (HTML capped, addresses hidden), an
 audience's count. Changes, each a card: save a template (the card says
 what the sanitizer will take out), send a check copy to an address the
 admin gave, and send a campaign (template, subject, audience, count, who
-is left out, sender, postal address; SEND typed past 50). Allow runs
+is left out, sender, postal address). Allow runs
 `saveTemplate`, `sendSavedTemplateCheck` or `startCampaign` from
 `src/app/(app)/admin/email/campaign-actions.ts`, with the admin's session.
 A campaign started from a card sends once the Send tab is open.
 
-### 11.9 Files
+### 12.9 Files
 
 | File | Holds |
 |---|---|

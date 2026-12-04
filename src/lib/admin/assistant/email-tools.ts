@@ -4,8 +4,9 @@
  * an approval card: save a template, send a check copy, and send a
  * campaign. The card says exactly what would happen; nothing is saved or
  * sent until the admin clicks Allow, and Allow runs the Email page's own
- * server actions with the admin's session. A campaign past 50 addresses
- * also asks for SEND typed on the card, as the Send tab does.
+ * server actions with the admin's session. The admin's Allow is the
+ * confirm, so a campaign card states the count, the audience and who is
+ * left out, and carries the SEND a send past 50 addresses needs.
  *
  * The readers are handed in (EmailToolDeps), so the tests drive every tool
  * with stand ins. No server import here.
@@ -106,7 +107,7 @@ export const EMAIL_TOOLS: Anthropic.Beta.BetaTool[] = [
   }, ["template_id", "to"]),
   tool(
     "send_email_campaign",
-    "Ask to send a saved template to an audience as a campaign. Shows an approval card with the template, the subject, the audience, the count, who is left out and the sender; past 50 addresses the admin types SEND on it. Nothing is sent unless the admin clicks Allow. Count the audience with preview_email_audience first.",
+    "Ask to send a saved template to an audience as a campaign. Shows an approval card with the template, the subject, the audience, the count, who is left out and the sender. Nothing is sent unless the admin clicks Allow. Count the audience with preview_email_audience first.",
     { template_id: str("The template's id."), audience: AUDIENCE },
     ["template_id", "audience"],
   ),

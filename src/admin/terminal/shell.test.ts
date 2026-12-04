@@ -226,7 +226,7 @@ describe("ls and help", () => {
   test("every change asks first: each mutating subcommand is marked", () => {
     const mutating = COMMANDS.flatMap((c) => (c.subs ?? []).filter((s) => s.mutates).map((s) => `${c.name} ${s.name}`));
     assert.deepEqual(mutating.sort(), [
-      "block email", "block ip", "block net", "block user", "invites new", "invites revoke", "limits set", "lock off", "lock on", "referrals restore", "referrals void",
+      "access approve", "access decline", "block email", "block ip", "block net", "block user", "invites new", "invites revoke", "limits set", "lock off", "lock on", "referrals restore", "referrals void",
       "unblock email", "unblock ip", "unblock net", "unblock user", "users delete", "users plan", "users revoke-devices",
     ]);
   });

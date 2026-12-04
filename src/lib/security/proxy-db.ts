@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isAllowedIp } from "./allow";
 import { createBlocklist } from "./blocklist";
 import { parseIp } from "./ip";
+import { orphanResumes } from "../requests/upkeep";
 
 /**
  * The proxy's two database calls: the live block list (active_ip_blocks,
@@ -95,7 +96,9 @@ let upkeepAt = -Infinity;
 /**
  * At most once an hour per server instance: security_upkeep, which drops
  * the raw addresses and rows the 30 day promise covers (docs/security.md
- * 3), and growth_upkeep (docs/accounts.md 17). The database runs it at most once an hour across every instance, so
+ * 3), growth_upkeep (docs/accounts.md 17), and requests_upkeep (docs/security.md
+ * 13), whose list of resume files no application points to any more is
+ * removed from the private bucket here. The database runs each at most once an hour across every instance, so
  * the promise holds even when no security event is written for a while.
  * Null when it is not this instance's turn.
  */
@@ -116,5 +119,19 @@ export function proxyUpkeep(now: number = Date.now()): Promise<void> | null {
       if (error && error.code !== "PGRST202" && error.code !== "42883") console.error("growth upkeep failed", error.code);
     })
     .catch(() => console.error("growth upkeep failed"));
-  return Promise.all([security, growth]).then(() => undefined);
+  // The requests upkeep (the admin round's section R): contact requests, access requests and
+  // applications past 12 months go, then the resume files no row points to are removed.
+  const requests = Promise.resolve(c.rpc("requests_upkeep"))
+    .then(async ({ data, error }) => {
+      if (error) {
+        if (error.code !== "PGRST202" && error.code !== "42883") console.error("requests upkeep failed", error.code);
+        return;
+      }
+      const orphans = orphanResumes(data);
+      if (!orphans.length) return;
+      const removed = await c.storage.from("resumes").remove(orphans);
+      if (removed.error) console.error("resume removal failed; the next upkeep tries again");
+    })
+    .catch(() => console.error("requests upkeep failed"));
+  return Promise.all([security, growth, requests]).then(() => undefined);
 }

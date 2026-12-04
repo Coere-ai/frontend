@@ -84,7 +84,7 @@ export const COMMANDS: readonly CommandSpec[] = [
       { name: "show", usage: "users show <email|id|username>", summary: "One account: plan, spend, devices and last address.", args: { min: 1, max: 1 }, flags: [JSON_FLAG] },
       { name: "plan", usage: "users plan <email|id|username> <plan>", summary: "Move an account to another plan.", args: { min: 2, max: 2 }, mutates: true },
       { name: "revoke-devices", usage: "users revoke-devices <email|id|username>", summary: "Disconnect every Coere browser of an account.", args: { min: 1, max: 1 }, mutates: true },
-      { name: "delete", usage: "users delete <username|email|id>", summary: "Delete an account for good. You type its username to confirm.", args: { min: 1, max: 1 }, mutates: true },
+      { name: "delete", usage: "users delete <username|email|id>", summary: "Delete an account for good.", args: { min: 1, max: 1 }, mutates: true },
     ],
   },
   {
@@ -141,6 +141,42 @@ export const COMMANDS: readonly CommandSpec[] = [
       },
       { name: "link", usage: "invites link <id>", summary: "Print an invite's link to copy.", args: { min: 1, max: 1 } },
       { name: "revoke", usage: "invites revoke <id>", summary: "End an invite link. A plan it gave stays.", args: { min: 1, max: 1 }, mutates: true },
+    ],
+  },
+  {
+    name: "inbox",
+    summary: "Contact requests from the site's Contact form.",
+    defaultSub: "list",
+    subs: [
+      { name: "list", usage: "inbox [list] [--status open|new|read|replied|archived|all]", summary: "Contact requests, newest first. Open hides the archived.", flags: [{ name: "status", value: "status", choices: ["open", "new", "read", "replied", "archived", "all"], help: "Only requests in this state, open unless set." }, ...LIST] },
+      { name: "show", usage: "inbox show <id>", summary: "Print one contact request.", args: { min: 1, max: 1 } },
+    ],
+  },
+  {
+    name: "access",
+    summary: "Access requests: list, approve and decline.",
+    defaultSub: "list",
+    subs: [
+      { name: "list", usage: "access [list] [--status pending|approved|declined|all]", summary: "Access requests, newest first. Pending unless set.", flags: [{ name: "status", value: "status", choices: ["pending", "approved", "declined", "all"], help: "Only requests in this state, pending unless set." }, ...LIST] },
+      {
+        name: "approve",
+        usage: "access approve <email|id> [--months n]",
+        summary: "Approve: email a personal Coere Premium invite. Again resends a live one.",
+        args: { min: 1, max: 1 },
+        mutates: true,
+        flags: [{ name: "months", value: "n", int: { min: 1, max: 36 }, help: "Free for this many months. Free for good unless set." }],
+      },
+      { name: "decline", usage: "access decline <email|id> [--email]", summary: "Decline. Sends nothing unless --email.", args: { min: 1, max: 1 }, mutates: true, flags: [{ name: "email", help: "Send a short email saying so." }] },
+    ],
+  },
+  {
+    name: "hiring",
+    summary: "Job applications by role and status.",
+    usage: "hiring [--role software-engineer-intern|marketing-officer|all] [--status new|reviewing|interview|offer|rejected|all]",
+    flags: [
+      { name: "role", value: "role", choices: ["software-engineer-intern", "marketing-officer", "all"], help: "Only one role, all unless set." },
+      { name: "status", value: "status", choices: ["new", "reviewing", "interview", "offer", "rejected", "all"], help: "Only one status, all unless set." },
+      ...LIST,
     ],
   },
   {
@@ -286,7 +322,7 @@ export function helpFor(name: string): string | null {
   const lines = [`${cmd.name}: ${cmd.summary}`, ""];
   if (cmd.subs) {
     lines.push("Usage:");
-    for (const s of cmd.subs) lines.push(`  ${s.usage}`, `      ${s.summary}${s.mutates && !s.summary.includes("to confirm") ? " Asks first." : ""}`);
+    for (const s of cmd.subs) lines.push(`  ${s.usage}`, `      ${s.summary}${s.mutates ? " Asks first." : ""}`);
   } else if (cmd.usage) {
     lines.push("Usage:", `  ${cmd.usage}`);
   }

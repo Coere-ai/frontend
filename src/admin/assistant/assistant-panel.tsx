@@ -72,12 +72,9 @@ function Answer({ item, onGo }: { item: Extract<ViewItem, { kind: "answer" }>; o
 
 function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposal" }>; onGo: (href: string) => void }) {
   const { proposal: p, state } = item;
-  const [typed, setTyped] = useState("");
   const waiting = state === "waiting";
-  // A delete asks the admin to type the account's name, as the account page does, and a campaign past 50 addresses SEND, as the Send tab does; the assistant never fills either in.
-  const confirm = p.run.kind === "delete_account" || (p.run.kind === "start_email_campaign" && p.run.confirm) ? p.run : null;
-  const confirmed = !confirm || typed.trim().toLowerCase() === confirm.confirm.toLowerCase();
-  const runIt = (x: typeof p) => runApproved(confirm && x.run.kind === "delete_account" ? { ...x, run: { ...x.run, confirm: typed.trim() } } : x, ACTIONS);
+  // The admin's Allow is the confirm; the assistant never presses it.
+  const runIt = (x: typeof p) => runApproved(x, ACTIONS);
   return (
     <section
       aria-label={`Approval: ${p.title}`}
@@ -98,27 +95,10 @@ function ProposalCard({ item, onGo }: { item: Extract<ViewItem, { kind: "proposa
           </PanelLink>
         </div>
       ) : null}
-      {waiting && confirm ? (
-        <div className="mt-3">
-          <label htmlFor={`confirm-${p.toolUseId}`} className="text-[12px] text-[color:var(--color-muted)]">
-            Type the {confirm.noun} <span className="font-mono text-[color:var(--color-ink)]">{confirm.confirm}</span> to confirm
-          </label>
-          <input
-            id={`confirm-${p.toolUseId}`}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            className="mt-1 h-8 w-full rounded-lg border bg-[color:var(--color-surface)] px-2.5 text-[13px] text-[color:var(--color-ink)] outline-none focus:border-[color:var(--color-muted)]"
-            style={{ borderColor: "var(--color-border)" }}
-          />
-        </div>
-      ) : null}
       {waiting ? (
         <div className="mt-3 flex gap-2">
           <button
             type="button"
-            disabled={!confirmed}
             onClick={() => void decide(p.toolUseId, true, runIt)}
             className="h-8 rounded-lg px-3 text-[13px] font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             style={p.danger ? { background: "var(--color-negative)", color: "#fff" } : { background: "var(--color-ink)", color: "var(--color-canvas)" }}
