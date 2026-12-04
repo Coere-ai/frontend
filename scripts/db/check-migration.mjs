@@ -27,7 +27,7 @@ import { checkSpendCap } from "./checks-spend-cap.mjs";
 import { checkSpendingReaders } from "./checks-admin-readers.mjs";
 import { checkAuditFixes } from "./checks-audit-fixes.mjs";
 import { checkGrowth } from "./checks-growth.mjs";
-import { checkAdminRound } from "./checks-admin-round.mjs";
+import { checkAdminRound, checkInviteHolds } from "./checks-admin-round.mjs";
 import { checkRequests } from "./checks-requests.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
@@ -136,6 +136,9 @@ async function main() {
 
   // The admin round: email templates, campaigns, Resend events and suppressions.
   await checkAdminRound(bootDatabase, sql);
+
+  // Invite only: the use a sign up holds while its account is made (section I of the admin round).
+  await checkInviteHolds(bootDatabase, sql);
 
   // Contact, access and hiring requests, the resume bucket and their upkeep (section R of the admin round).
   await checkRequests(bootDatabase, sql);

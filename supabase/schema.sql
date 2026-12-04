@@ -8126,7 +8126,8 @@ notify pgrst, 'reload schema';
 -- campaigns. The email log learns campaigns, opens and clicks; templates,
 -- campaigns with their recipients sent a batch at a time, suppressions,
 -- and their functions. Section R: contact, access and hiring requests, the
--- private resume bucket and their upkeep.
+-- private resume bucket and their upkeep. Section I: the invite use a sign
+-- up holds while invite only is on and its account is made.
 -- ===========================================================================
 
 -- ===========================================================================
@@ -8346,7 +8347,10 @@ grant select, insert, update, delete on public.email_suppressions to service_rol
 -- a lock per campaign, so two requests never take the same rows. Answers
 -- jsonb {state, batch_key, rows}:
 --   state 'batch': rows to send now, each {id, email, first_name, username,
---     user_id}, in id order, with their batch_key. A batch given out more
+--     user_id}, in id order, with their batch_key. A queued row whose
+--     address is in email_suppressions fails first, never sent (reason
+--     suppressed), so an unsubscribe during a paused campaign holds when it
+--     resumes. A batch given out more
 --     than p_stale_seconds ago and never marked (its request died), or one
 --     given back (email_campaign_release), comes back first, with the same
 --     key and the same rows.
@@ -8362,6 +8366,7 @@ as $$
 declare
   v_status text;
   v_key    text;
+  v_gone   integer;
   v_limit  integer := least(greatest(coalesce(p_limit, 100), 1), 100);
   v_stale  interval := make_interval(secs => least(greatest(coalesce(p_stale_seconds, 120), 10), 3600));
 begin
@@ -8386,6 +8391,31 @@ begin
    order by r.id limit 1;
 
   if v_key is null then
+    -- An address suppressed since the campaign started (an unsubscribe
+    -- while it was paused, a bounce or spam report from an earlier batch)
+    -- is never sent: its queued row fails now, with the reason suppressed,
+    -- and gets its email_log row. Checked a batch's worth at a time, until
+    -- the next batch holds no suppressed address. A batch already out keeps
+    -- its rows, since it goes again under the same Idempotency-Key.
+    loop
+      with gone as (
+        update public.email_campaign_recipients r
+           set state = 'failed', error = 'suppressed', failed_at = now(), claimed_at = null
+         where r.id in (select r2.id from public.email_campaign_recipients r2
+                         where r2.campaign_id = p_campaign and r2.state = 'queued'
+                         order by r2.id limit v_limit)
+           and exists (select 1 from public.email_suppressions s where s.email = r.email)
+        returning r.email, r.user_id
+      ), logged as (
+        insert into public.email_log (kind, to_address, user_id, status, error, subject, campaign_id, failed_at)
+        select 'campaign', g.email, g.user_id, 'failed', 'suppressed', left(c.subject, 200), p_campaign, now()
+          from gone g join public.email_campaigns c on c.id = p_campaign
+        returning 1
+      )
+      select count(*)::integer into v_gone from gone;
+      exit when v_gone = 0;
+    end loop;
+
     select 'b' || min(q.id)::text into v_key
       from (select r.id from public.email_campaign_recipients r
              where r.campaign_id = p_campaign and r.state = 'queued'
@@ -8956,6 +8986,154 @@ grant execute on function public.requests_upkeep() to service_role;
 
 -- ===========================================================================
 -- END of section R
+-- ===========================================================================
+
+
+-- ===========================================================================
+-- I. Invite only: the seat a sign up holds while its account is made
+-- ===========================================================================
+--
+-- While invite only is on (docs/accounts.md 3.1.5), a sign up takes one use
+-- of its invite before the account is made (growth_invite_claim), so people
+-- who share a one use link cannot all get an account. The use is counted on
+-- the invite at once, under the same `uses < max_uses` rule
+-- growth_redeem_invite (file 14) keeps, and a row in growth_invite_holds
+-- says whose it is. If the account is not made, the sign up gives the use
+-- back (growth_invite_release). Once it is made, growth_sign_up_settle turns
+-- the hold into the redemption in one transaction: it gives the use back
+-- and growth_on_sign_up (file 14) takes it again at once, with the invite
+-- row locked from the one to the other, so the use is counted once and
+-- nobody else can take it in between. A hold left by a sign up that died
+-- gives its use back after 30 minutes, at the next claim on that invite.
+-- With invite only off, nothing here runs.
+
+
+-- I1. Holds ------------------------------------------------------------------------
+
+create table if not exists public.growth_invite_holds (
+  hold_key   uuid        primary key,
+  invite_id  bigint      not null references public.growth_invites (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists growth_invite_holds_invite_idx on public.growth_invite_holds (invite_id, created_at);
+
+alter table public.growth_invite_holds enable row level security;
+revoke all on public.growth_invite_holds from anon, authenticated;
+grant select, insert, update, delete on public.growth_invite_holds to service_role;
+
+
+-- I2. Functions ---------------------------------------------------------------------
+
+-- Takes one use of the invite with this code for the sign up p_hold names.
+-- Answers 'claimed' (again for the same hold, so a retry is safe), or why
+-- not: unknown, revoked, used_up or expired. Two sign ups at once on a one
+-- use invite: the update's `uses < max_uses` lets one through.
+create or replace function public.growth_invite_claim(p_code text, p_hold uuid)
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_id    bigint;
+  v_stale integer;
+  v_state text;
+begin
+  if p_code is null or p_hold is null then
+    return 'unknown';
+  end if;
+  select i.id into v_id from public.growth_invites i where i.code = p_code;
+  if not found then
+    return 'unknown';
+  end if;
+  if exists (select 1 from public.growth_invite_holds h where h.hold_key = p_hold and h.invite_id = v_id) then
+    return 'claimed';
+  end if;
+
+  -- Holds of sign ups that died give their uses back.
+  with stale as (
+    delete from public.growth_invite_holds h
+     where h.invite_id = v_id and h.created_at < now() - interval '30 minutes'
+    returning 1
+  )
+  select count(*)::integer into v_stale from stale;
+  if v_stale > 0 then
+    update public.growth_invites i set uses = greatest(i.uses - v_stale, 0), updated_at = now() where i.id = v_id;
+  end if;
+
+  update public.growth_invites i set uses = i.uses + 1, updated_at = now()
+   where i.id = v_id and i.revoked_at is null and i.expires_at > now() and i.uses < i.max_uses;
+  if not found then
+    select public.growth_invite_state(i.revoked_at, i.uses, i.max_uses, i.expires_at) into v_state
+      from public.growth_invites i where i.id = v_id;
+    return coalesce(v_state, 'unknown');
+  end if;
+  insert into public.growth_invite_holds (hold_key, invite_id) values (p_hold, v_id);
+  return 'claimed';
+end;
+$$;
+
+-- Gives a held use back: the account was not made. Answers true when there
+-- was a hold to give back, false when it was settled or given back already.
+create or replace function public.growth_invite_release(p_hold uuid)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_id bigint;
+begin
+  delete from public.growth_invite_holds h where h.hold_key = p_hold returning h.invite_id into v_id;
+  if v_id is null then
+    return false;
+  end if;
+  update public.growth_invites i set uses = greatest(i.uses - 1, 0), updated_at = now() where i.id = v_id;
+  return true;
+end;
+$$;
+
+-- growth_on_sign_up for a sign up that holds a use (p_hold), in one
+-- transaction: the hold goes and its use is given back, with the invite
+-- row locked until the end, then growth_on_sign_up redeems the invite,
+-- which counts the use again. So the invite counts one use for the
+-- account, as an invite redeemed without a hold does. With no hold left
+-- (settled already, or given back after 30 minutes), it is
+-- growth_on_sign_up alone, and a retry answers the first result.
+create or replace function public.growth_sign_up_settle(
+  p_hold uuid, p_user uuid, p_install uuid, p_invite text, p_referral text, p_device_key text, p_ip text, p_utm jsonb
+) returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_id bigint;
+begin
+  if p_hold is not null then
+    delete from public.growth_invite_holds h where h.hold_key = p_hold returning h.invite_id into v_id;
+    if v_id is not null then
+      update public.growth_invites i set uses = greatest(i.uses - 1, 0), updated_at = now() where i.id = v_id;
+    end if;
+  end if;
+  return public.growth_on_sign_up(p_user, p_install, p_invite, p_referral, p_device_key, p_ip, p_utm);
+end;
+$$;
+
+
+-- I3. Who may run what -------------------------------------------------------------
+
+revoke all on function public.growth_invite_claim(text, uuid) from public, anon, authenticated;
+revoke all on function public.growth_invite_release(uuid) from public, anon, authenticated;
+revoke all on function public.growth_sign_up_settle(uuid, uuid, uuid, text, text, text, text, jsonb) from public, anon, authenticated;
+
+grant execute on function public.growth_invite_claim(text, uuid) to service_role;
+grant execute on function public.growth_invite_release(uuid) to service_role;
+grant execute on function public.growth_sign_up_settle(uuid, uuid, uuid, text, text, text, text, jsonb) to service_role;
+
+-- ===========================================================================
+-- END of section I
 -- ===========================================================================
 
 
