@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 /**
- * Manual refresh, with a live countdown to the next automatic one on hover.
+ * Manual refresh, an icon button named Refresh, with a live countdown to the next automatic one on hover.
  *
  * Each click adds 360 degrees to the icon's rotation and a CSS transition
  * spins it, which can be triggered again mid-spin. `intervalSec` should match
@@ -41,7 +41,8 @@ export function RefreshButton({
       <button
         type="button"
         onClick={trigger}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-canvas-soft)] px-3 text-[13px] text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-raised)]"
+        aria-label="Refresh"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-canvas-soft)] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-raised)] hover:text-[color:var(--color-ink)]"
       >
         <svg
           width="13"
@@ -60,7 +61,6 @@ export function RefreshButton({
           <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
           <path d="M8 16H3v5" />
         </svg>
-        Refresh
       </button>
 
       {hover && (

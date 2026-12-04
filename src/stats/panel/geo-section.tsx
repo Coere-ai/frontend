@@ -13,6 +13,7 @@ import { formatDuration } from "../charts/format";
 import { Flagged } from "./flagged";
 import { countryName, flagEmoji, isKnown, pct } from "./labels";
 import { PREVIEW_ROWS, PlaceBlock, type PlaceRow } from "./place-block";
+import { Disclosure } from "./parts";
 import { Section, Segmented, Table } from "./ui";
 
 /**
@@ -144,7 +145,9 @@ export function GeoSection({ geo }: { geo: GeoRollup }) {
         <Table head={side.head} rows={side.rows} empty={side.empty} />
       </div>
 
-      <div className="mt-8 space-y-8">
+      <div className="mt-6">
+        <Disclosure summary="Countries, regions and cities in full">
+        <div className="grid gap-6 xl:grid-cols-3">
         <PlaceBlock
           title="Countries"
           head={["Country", "Views", "Visitors", "Avg time"]}
@@ -165,6 +168,8 @@ export function GeoSection({ geo }: { geo: GeoRollup }) {
           empty="No city data yet."
           expandable
         />
+        </div>
+        </Disclosure>
       </div>
     </Section>
   );

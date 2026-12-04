@@ -36,9 +36,9 @@ function Bars({ title, rows, empty }: { title: string; rows: { name: string; val
               <span className="h-2.5 rounded-sm" style={{ background: "var(--color-chart-track)" }} aria-hidden="true">
                 <span className="block h-full rounded-sm" style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, background: "var(--color-chart)" }} />
               </span>
-              <span className="text-right tabular-nums">
+              <span className="text-right whitespace-nowrap tabular-nums">
+                {r.extra ? <span className="mr-2 text-[color:var(--color-muted-soft)]">{r.extra}</span> : null}
                 {compact(r.value)}
-                {r.extra ? <span className="block text-[11px] text-[color:var(--color-muted)]">{r.extra}</span> : null}
               </span>
             </li>
           ))}
@@ -73,18 +73,23 @@ export function AiBreakdown({ title, rows, rangeLabel }: { title: string; rows: 
           <dl className="grid grid-cols-1 gap-3 text-[12px] text-[color:var(--color-ink)] sm:grid-cols-3">
             <div>
               <dt className="text-[color:var(--color-muted)]">Saved into Coere</dt>
-              <dd className="text-[18px] font-semibold tabular-nums">{compact(dir.saved)} chats</dd>
-              <dd className="text-[color:var(--color-muted)]">{share(dir.saved)} of what moved</dd>
+              <dd className="text-[18px] font-medium tabular-nums">
+                {compact(dir.saved)} chats
+                <span className="ml-2 text-[12px] font-normal text-[color:var(--color-muted-soft)]">{share(dir.saved)}</span>
+              </dd>
             </div>
             <div>
               <dt className="text-[color:var(--color-muted)]">Sent into a chat</dt>
-              <dd className="text-[18px] font-semibold tabular-nums">{compact(dir.sent)} times</dd>
-              <dd className="text-[color:var(--color-muted)]">{share(dir.sent)} of what moved</dd>
+              <dd className="text-[18px] font-medium tabular-nums">
+                {compact(dir.sent)} times
+                <span className="ml-2 text-[12px] font-normal text-[color:var(--color-muted-soft)]">{share(dir.sent)}</span>
+              </dd>
             </div>
             <div>
               <dt className="text-[color:var(--color-muted)]">Tokens sent into chats</dt>
-              <dd className="text-[18px] font-semibold tabular-nums">{compact(dir.tokensSent)}</dd>
-              <dd className="text-[color:var(--color-muted)]">over the last {rangeLabel}</dd>
+              <dd className="text-[18px] font-medium tabular-nums" title={`Over the last ${rangeLabel}`}>
+                {compact(dir.tokensSent)}
+              </dd>
             </div>
           </dl>
           <div className="grid gap-6 md:grid-cols-2">

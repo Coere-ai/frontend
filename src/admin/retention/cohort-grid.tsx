@@ -22,7 +22,7 @@ export function CohortGrid({ cohorts }: { cohorts: Cohort[] }) {
   const weeks = Array.from({ length: width }, (_, i) => i);
   return (
     <div>
-      <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
         <table className="w-full text-[12px]">
           <caption className="sr-only">Weekly sign up cohorts: the share of each week&apos;s accounts active in each week after it</caption>
           <thead>

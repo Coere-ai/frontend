@@ -509,12 +509,18 @@ try {
     await ap.getByRole("link", { name: SAM.username }).waitFor();
   });
 
+  // Void and Restore wait in the referral row's "..." menu.
+  const referralAction = async (item) => {
+    await ap.getByRole("button", { name: `Referral of ${SAM.username}: actions` }).click({ timeout: 10_000 });
+    await ap.getByRole("menuitem", { name: item, exact: true }).click({ timeout: 10_000 });
+  };
+
   await step("the operator restores the blocked referral, which then waits to qualify", async () => {
     await openTo(ap, `${base}/admin/growth`, (p) => p.getByRole("cell", { name: SAM.username }));
     await ap.getByText("Same network").waitFor();
     const status = async () => (await sql("select status from public.growth_referrals where referred_user_id = $1", [samId]))[0].status;
     await pressUntil(
-      () => ap.getByRole("button", { name: "Restore", exact: true }).click({ timeout: 10_000 }),
+      () => referralAction("Restore"),
       async () => (await status()) === "pending",
       () => openTo(ap, `${base}/admin/growth`, (p) => p.getByRole("cell", { name: SAM.username })),
     );
@@ -556,7 +562,7 @@ try {
     const reopen = () => openTo(ap, `${base}/admin/growth`, (p) => p.getByRole("cell", { name: SAM.username }));
     await pressUntil(
       async () => {
-        await ap.getByRole("button", { name: "Void", exact: true }).click({ timeout: 10_000 });
+        await referralAction("Void");
         await ap.fill("#void-note", "Checking the flow");
         await ap.getByRole("button", { name: "Void", exact: true }).last().click({ timeout: 10_000 });
       },
@@ -565,7 +571,7 @@ try {
     );
     assert.equal((await sql("select void_note from public.growth_referrals where referred_user_id = $1", [samId]))[0].void_note, "Checking the flow");
     await reopen();
-    await pressUntil(() => ap.getByRole("button", { name: "Restore", exact: true }).click({ timeout: 10_000 }), async () => (await balance()) === 5_000_000, reopen);
+    await pressUntil(() => referralAction("Restore"), async () => (await balance()) === 5_000_000, reopen);
   });
 
   // Invite only ----------------------------------------------------------------------------

@@ -321,6 +321,39 @@ Name and Make the link; More options folds out the note, company,
 language, plan, how long it is free, the ceiling, link days, uses and the
 admin note, each with its default.
 
+### 6.1 Clean by default
+
+The bar every admin page meets, in the owner's words: "would you see this
+in a Vercel dashboard? Make sure it's clean." Check a new page against it
+before it ships.
+
+- **One question at a glance.** The default view shows what answers the
+  page's main question. Details live behind a click: a row's own page or
+  detail, a "More figures" or "More options" disclosure (`Disclosure` in
+  `src/stats/panel/parts.tsx`), or the row's "..." menu (`MoreMenu`).
+  Every feature stays reachable.
+- **Tiles.** Four or five in view (`Kpi`); the rest as label and value
+  pairs with no box (`StatList`), usually under More figures. A tile shows
+  its figure and its change; a note goes in `line`, which the label's
+  popover shows.
+- **Tables.** Three to six columns that matter, one line a cell, no
+  subtext under every value. Generous rows (`bodyCellClass`), light
+  separators. One primary action a row at most; anything more goes in a
+  "..." menu. A long list shows its first rows and Show all
+  (`useShowMore`).
+- **Text.** The title and at most one short line (`AdminPanel`'s `line`).
+  No explanatory paragraphs: a definition goes in the registry or the
+  card's `def`, and shows on hover. Labels are short.
+- **Noise.** Fewer borders and boxes, no box inside a box. One accent, the
+  brand blue, for marks. Status as a small dot and a word (`StatusDot`).
+  Figures in tabular numerals; mono only for addresses, routes and code.
+  No pills, middle dots, icons in circles or gradients.
+- **Forms.** The essential fields in view; the rest under More options.
+- **Consistency.** The same header (title, line, controls, an icon
+  Refresh; `back` above the title one level down), the same buttons
+  (`Button`), 12px corners, and one empty state (`EmptyCard`, or a
+  table's `empty`) on every page.
+
 ## 7. Exporting the metrics
 
 **Export everything** is the full record of the admin panel for a range:
@@ -883,3 +916,102 @@ A campaign started from a card sends once the Send tab is open.
 | `src/app/api/email/unsubscribe/route.ts` | The unsubscribe link. |
 | `supabase/migrations/20261211000000_admin_round.sql`, section A | The tables and functions. |
 
+
+## 13. Database: the map and the table browser
+
+`/admin/database` (Site, Database) shows the tiles, the map and the table
+browser. The tables by size with Row Level Security, the buckets and the
+largest folders sit under Sizes and Row Level Security (section 6.1); a
+public table's name there opens it in the browser. A table with Row Level
+Security off is named in one red dotted line at the top.
+
+### 13.1 Where the schema comes from
+
+`GET /api/admin/database/schema` reads PostgREST's own description of the
+API, `GET <SUPABASE_URL>/rest/v1/` with the server key, as supabase-js
+sends it (`src/lib/admin/db/schema-read.ts`, parsed by `openapi.ts`). It
+lists every table and view the server key reaches, each column's type,
+whether it may be null, its default, its enum values, and PostgREST's
+notes for primary and foreign keys. `admin_table_stats()` adds rows, size
+and Row Level Security, and tells a table from a view. The parsed schema
+is kept for a minute per server instance. The `auth` and `storage`
+schemas are not exposed, so they are not on the map and never written.
+
+### 13.2 The map
+
+A card per table, grouped by area (accounts and auth, usage and spend,
+activity and growth, security, email, requests, organizations, memory,
+settings). Each row is a column: a key for the primary key, a link for a
+foreign key, a filled diamond for not null or a hollow one for nullable,
+`#` for an integer key, a lock for a column the browser hides, and the
+type on the right in mono. Lines run from each foreign key column to the
+column it points at.
+
+| Do | How |
+|---|---|
+| Zoom | The wheel or a trackpad pinch, about the pointer; two fingers on a touch screen; the minus and plus buttons; `+` and `-` with the canvas focused |
+| Pan | Drag the canvas; the arrow keys |
+| Fit | The fit button, or `0` |
+| Pick a table | Click it: its lines turn blue and move, the tables it has nothing to do with dim, and its figures, links and Browse rows show beside the map. Click the canvas or press Esc to let go |
+| Open its rows | Double click it, Enter on it, Browse rows, or the card's `...` menu |
+| Light a column's links | Hover the column |
+| Find | The search box: a table or column by any part of its name. Typing dims what does not match; Enter goes to the first |
+| Move a card | Drag it. Positions are kept in this browser; `...`, Reset layout puts every card back |
+| Full screen | `...`, Full screen; Esc leaves |
+
+The layout (`src/admin/database/map/layout.ts`) puts the busiest group in
+the middle and each other group beside the groups it links to most, and
+lines (`edges.ts`) are orthogonal with rounded corners, with a lane each
+into a busy key. Both are pure and tested.
+
+### 13.3 The table browser
+
+Every table on the left (Find a table filters), the picked one on the
+right: 50 rows a page, newest first where the table has `created_at`,
+else by its key. Click a column's name to sort by it. Filter: a column,
+an operator (equals, is not, greater than, at least, less than, at most,
+contains, starts with, is NULL, is not NULL) and a value. Times show
+readably in the viewer's zone with the raw value on hover. Long text and
+JSON are cut; View shows the whole value. Hidden columns show as dots.
+Emails are masked like the rest of the panel and a click shows one
+(`GET /api/admin/database/row?reveal=`).
+
+**Read only** is on each time the page opens. Turned off:
+
+- A row opens the edit panel: one field per column with the input its
+  type wants (a switch for a boolean, a number field, a date and time
+  picker, a uuid field, a list for an enum, a JSON editor that says when
+  the text is not JSON), a NULL box for nullable columns, and the key
+  fields locked. Save sends only the fields that changed, by the row's
+  primary key.
+- New row (where the table allows it) sends only the fields filled in, so
+  defaults stay defaults; required fields are marked.
+- Delete row in the panel, or pick rows and Delete. The dialog names the
+  table and each row's key, with Cancel focused.
+
+What can be changed: any column that is not hidden, not an email and not
+part of the key, in any table with a primary key whose columns all show.
+What cannot: hidden columns and emails; views; tables without a primary
+key or whose key is hidden or an email (rate_limits, device_codes,
+email_suppressions, trusted_devices, device_sign_ups); the security log,
+its kinds and its secret; deleting or adding accounts (profiles), which
+go through the account's page and sign up. docs/security.md 16 has the
+rules.
+
+### 13.4 Files
+
+| File | Holds |
+|---|---|
+| `src/lib/admin/db/openapi.ts`, `types.ts` | The schema from PostgREST's description. Pure and tested against a recorded one (`fixtures/openapi.json`). |
+| `src/lib/admin/db/policy.ts`, `values.ts` | What is hidden, masked and writable, and each type's value check. Pure, read by the page and the server. |
+| `src/lib/admin/db/rows-query.ts`, `write-plan.ts`, `write-run.ts` | Reads checked and shaped, writes checked and planned, then logged and run. Pure and tested. |
+| `src/lib/admin/db/schema-read.ts`, `rows-read.ts`, `write-live.ts` | The server side, with the server key. |
+| `src/app/api/admin/database/{schema,rows,row}/route.ts` | The data routes, each behind `adminRoute`. |
+| `src/app/(app)/admin/database/actions.ts` | `updateRow`, `insertRow`, `deleteRows`, each an `adminAction`. |
+| `src/admin/database/areas.ts` | Every table's area and a line on it, for the map and Spotlight. |
+| `src/admin/database/map/*` | The map: layout, lines, camera, cards, search, details and minimap. |
+| `src/admin/database/browser/*` | The browser: grid, edit panel, fields and dialogs. |
+| `scripts/screenshots/fake-supabase/openapi.mjs` | The stand in's `GET /rest/v1/`, in PostgREST's shape. |
+
+Spotlight finds the map, the browser and each table by name; going to a
+table opens it in the browser.

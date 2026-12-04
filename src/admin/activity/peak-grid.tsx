@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import type { PeakCell } from "@/lib/admin/activity";
 import { compact } from "@/lib/dashboard/format";
+import { Disclosure } from "@/stats/panel/parts";
 import { Framed, Section } from "@/stats/panel/ui";
 
 import { MetricControl } from "./activity-controls";
@@ -77,12 +78,12 @@ export function PeakGrid({ title, cells, metrics, zone, average, note }: { title
             gap={2}
             format={average ? avg : compact}
             start={[1, 9]}
-            empty={`Hours in ${zone}. Point at a cell, or tab into the grid and use the arrow keys.`}
+            empty={`Hours in ${zone}`}
           />
         </div>
         {note ? <p className="pb-1 text-[11.5px] text-[color:var(--color-muted)]">{note}</p> : null}
         <div className="pb-2 text-[12px] text-[color:var(--color-ink)]">
-          <p className="py-1 font-medium">Busiest hours</p>
+          <Disclosure summary="Busiest hours">
           {busiest.length ? (
             <ol className="list-decimal pl-5">
               {busiest.map(({ c, v }) => (
@@ -94,6 +95,7 @@ export function PeakGrid({ title, cells, metrics, zone, average, note }: { title
           ) : (
             <p className="text-[color:var(--color-muted)]">Nothing in this range yet.</p>
           )}
+          </Disclosure>
         </div>
       </Framed>
     </Section>

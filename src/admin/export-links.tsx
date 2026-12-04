@@ -4,11 +4,11 @@ import { useEffect, useId, useRef, useState } from "react";
 
 /**
  * Export on a page's header: one button that opens a short menu, this page
- * or everything, as a PDF or a spreadsheet, for the page's range. Each item
- * is a link to GET /api/admin/export, which answers the file as a download
- * (docs/admin.md 7). Esc or a click away closes it; the arrow keys move.
+ * or everything, as a PDF or a spreadsheet, for the page's range, then any
+ * CSV files of the page's own (`extra`). Each item is a link that answers
+ * the file as a download (docs/admin.md 7). Esc or a click away closes it; the arrow keys move.
  */
-export function ExportLinks({ page, range }: { page: "growth" | "retention" | "statistics"; range: string }) {
+export function ExportLinks({ page, range, extra = [] }: { page: "growth" | "retention" | "statistics"; range: string; extra?: { key: string; text: string; href: string }[] }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -20,6 +20,7 @@ export function ExportLinks({ page, range }: { page: "growth" | "retention" | "s
     { key: "page-xlsx", text: `${label} as a spreadsheet`, href: href(page, "xlsx") },
     { key: "all-pdf", text: "Export everything as PDF", href: href("all", "pdf") },
     { key: "all-xlsx", text: "Export everything as a spreadsheet", href: href("all", "xlsx") },
+    ...extra,
   ];
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function ExportLinks({ page, range }: { page: "growth" | "retention" | "s
   };
 
   return (
-    <div ref={box} className="relative" onKeyDown={onKey}>
+    <div ref={box} id="export-menu" className="admin-anchor relative" onKeyDown={onKey}>
       <button
         ref={button}
         type="button"
@@ -76,8 +77,8 @@ export function ExportLinks({ page, range }: { page: "growth" | "retention" | "s
               href={i.href}
               download
               onClick={() => setOpen(false)}
-              className={`block rounded-lg px-3 py-2 text-[13px] text-[color:var(--color-ink)] outline-none hover:bg-[color:var(--color-raised)] focus:bg-[color:var(--color-raised)] ${n === 2 ? "mt-1 border-t pt-2.5" : ""}`}
-              style={n === 2 ? { borderColor: "var(--color-border)" } : undefined}
+              className={`block rounded-lg px-3 py-2 text-[13px] text-[color:var(--color-ink)] outline-none hover:bg-[color:var(--color-raised)] focus:bg-[color:var(--color-raised)] ${n === 2 || n === 4 ? "mt-1 border-t pt-2.5" : ""}`}
+              style={n === 2 || n === 4 ? { borderColor: "var(--color-border)" } : undefined}
             >
               {i.text}
             </a>

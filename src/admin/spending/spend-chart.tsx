@@ -6,10 +6,10 @@ import type { CostRange } from "@/lib/admin/cost";
 import { defaultGrain, GRAIN_LABEL, grainOptions, seriesNames, spendSeries, type CostGrain } from "@/lib/admin/cost-range";
 import type { CostChart } from "@/lib/admin/types";
 import { dollars } from "@/lib/dashboard/format";
-import { ChartTypeToggle, type ChartType } from "@/stats/charts/chart-type-toggle";
+import type { ChartType } from "@/stats/charts/chart-type-toggle";
 import { toCumulativeValues } from "@/stats/charts/chart-series";
 import { MultiLineChart } from "@/stats/charts/multi-line-chart";
-import { CumulativeToggle } from "@/stats/charts/range-toggle";
+import { MoreMenu } from "@/stats/panel/parts";
 import { EmptyCard, Framed, Section, Segmented } from "@/stats/panel/ui";
 
 /** The chart's two views: the bucket's whole spend, or each model's. */
@@ -21,8 +21,8 @@ const VIEWS = [
 /**
  * Spending's main chart, over the page's range and nothing else. Its own
  * switch is the bucket size (hour, day, week, month) inside that range,
- * with a default per range; the view, the chart type and the running
- * total stay. `colors` keeps each model's colour the page's.
+ * with a default per range, beside the view; the chart type and the
+ * running total wait in its "..." menu. `colors` keeps each model's colour the page's.
  */
 export function SpendChart({ range, chart, colors }: { range: CostRange; chart: CostChart; colors: (model: string) => string }) {
   const [view, setView] = useState("models");
@@ -64,8 +64,13 @@ export function SpendChart({ range, chart, colors }: { range: CostRange; chart: 
                   <Segmented value={grain} onChange={(g) => setPicked({ range, grain: g as CostGrain })} options={options.map((g) => ({ value: g, label: GRAIN_LABEL[g] }))} />
                 </div>
               ) : null}
-              <ChartTypeToggle value={type} onChange={setType} />
-              <CumulativeToggle value={cumulative} onChange={setCumulative} />
+              <MoreMenu
+                label="Chart options"
+                items={[
+                  ...(["line", "area", "bar"] as const).filter((t) => t !== type).map((t) => ({ label: `Show as ${t === "line" ? "lines" : t === "area" ? "areas" : "bars"}`, onSelect: () => setType(t) })),
+                  { label: cumulative ? "Show each period" : "Show the running total", onSelect: () => setCumulative(!cumulative) },
+                ]}
+              />
             </>
           ) : null}
         </div>

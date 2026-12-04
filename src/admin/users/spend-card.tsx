@@ -16,20 +16,31 @@ import { Button, Card } from "../controls";
 export function SpendCard({ data, pending, run }: { data: UserDetailPayload; pending: boolean; run: (act: () => ReturnType<typeof resetFirstBuild>) => void }) {
   const { user, spend } = data;
   const lines = limitsInForce(spend);
-  const daily = spend.dailyLimitMicros === null ? "Daily limit: off." : "";
 
   return (
-    <Card title="AI limits">
-      <p className="text-[12.5px] text-[color:var(--color-ink)]">
-        {spend.firstBuildDone
-          ? `Free first build used${user.firstBuildAt ? ` (finished ${day(user.firstBuildAt)})` : ""}. The month counts only spend after it. ${daily}`
-          : "Free first build not finished yet. Until it is, the first build allowance applies in place of the monthly and daily limits."}
-      </p>
-      <ul className="mt-2 space-y-1 text-[12.5px] text-[color:var(--color-ink)]">
+    <Card
+      title="AI limits"
+      def={
+        spend.firstBuildDone
+          ? "The month counts only spend after the free first build."
+          : "Until the free first build finishes, the first build allowance applies in place of the monthly and daily limits."
+      }
+    >
+      <ul className="space-y-1.5 text-[13px] text-[color:var(--color-ink)]">
+        <li>
+          <span className="text-[color:var(--color-muted)]">Free first build: </span>
+          {spend.firstBuildDone ? `used${user.firstBuildAt ? `, finished ${day(user.firstBuildAt)}` : ""}` : "not finished"}
+        </li>
+        {spend.dailyLimitMicros === null ? (
+          <li>
+            <span className="text-[color:var(--color-muted)]">Daily limit: </span>off
+          </li>
+        ) : null}
         {lines.map((l) => (
-          <li key={l.label}>
-            {l.label}: {dollars(l.spentMicros)} of {dollars(l.limitMicros)}
-            {l.reached ? <strong>, paused</strong> : null}
+          <li key={l.label} className="tabular-nums">
+            <span className="text-[color:var(--color-muted)]">{l.label}: </span>
+            {dollars(l.spentMicros)} of {dollars(l.limitMicros)}
+            {l.reached ? <span style={{ color: "var(--color-negative)" }}>, paused</span> : null}
           </li>
         ))}
       </ul>

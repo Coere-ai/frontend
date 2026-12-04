@@ -46,6 +46,114 @@ here. Newest first.
    touched no extension file, so both are updated together in a later
    docs pass. docs/admin.md 6 describes the list as it is now.
 
+## 2026-12-04: the admin pages, clean by default
+
+The owner's bar for every admin page: "would you see this in a Vercel
+dashboard? Make sure it's clean." The old invite table was "so cluttered,
+it gives me a headache". Every admin page but Custom and Database (changed
+in their own rounds at the same time) now follows the rule in
+docs/admin.md section 6.1, and every new page must too.
+
+1. **The default view answers the page's main question.** At most four or
+   five tiles in view; the rest of a page's figures sit under one "More
+   figures" disclosure, as quiet label and value pairs with no box each
+   (`Disclosure`, `StatList` in src/stats/panel). Nothing was removed:
+   every figure, column and action is still one click away.
+2. **A native details element for every disclosure**, so what it holds
+   stays in the page. Spotlight's jump opens any closed disclosure around
+   its anchor (src/admin/metrics/jump.ts), so the registry's anchors and
+   the assistant's links still land.
+3. **Tables keep the three to six columns that matter, one line a cell.**
+   Users went from 13 columns to 6 (every sort kept); a member, an
+   organization, a referral, an email and a request each lost the stacked
+   second line. What left a table lives on the row's own page, in the row's
+   detail, or in a hover title.
+4. **One primary action a row, the rest in a "..." menu** (`MoreMenu`).
+   The menu is placed fixed under its button, so a table that scrolls
+   sideways never clips it. The growth walkthrough opens it for Void and
+   Restore.
+5. **A tile's small print moved into its label's popover.** `Kpi` and
+   `StatList` show the figure and, where there is one, its change; a plain
+   note (`line`) joins the definition in the popover. The dotted underline
+   under a label shows only on hover.
+6. **Status is a dot and a word** (`StatusDot`): green arrived or done,
+   red refused or never arrived, blue waiting, amber in progress, grey
+   closed. No pills, no coloured boxes, no red bordered alerts.
+7. **One chart control.** A Growth or Retention chart keeps its own metric
+   switch, and its table view and CSV wait in its "..." menu; a day chart
+   shows its range, with the chart type and the running total in the menu.
+   Statistics' three CSV files moved into its Export menu.
+8. **One header on every page**: the title, at most one short line under
+   it (`line`), the way up above the title on a page one level down
+   (`back`), the controls and an icon Refresh on the right.
+9. **One radius and one empty state.** Cards, tables and tiles use 12px
+   corners; an empty table or chart says its line in the same quiet
+   centred box. Mono stays for addresses, routes and code only.
+10. **Forms show the essential fields.** Block an address, Lift, Add a
+    member, Create an organization, the organization's settings, the
+    account's rarer actions and the daily limit for everyone sit behind a
+    disclosure; Access shows Approve and Decline with the months and the
+    decline email under More options. Plan limits are one table, a plan a
+    row.
+11. **Explanations moved to the hover.** The paragraphs under the postal
+    address, the check email, the void form, the AI limits card and the
+    campaigns became their card's definition; the year graph's and peak
+    grid's instructions went, their readout stays for the keyboard.
+## 2026-12-04: the database map and the table browser
+
+1. **The schema comes from PostgREST, not from SQL.** `GET /rest/v1/`
+   with the server key answers PostgREST's OpenAPI description: every
+   exposed table and view, each column's type, NOT NULL (`required`),
+   default and enum values, and PostgREST's own notes for primary keys
+   (`<pk/>`) and foreign keys (`<fk table= column=/>`). That is all the
+   map and the browser need. The existing `admin_table_stats()` adds rows,
+   size and Row Level Security and tells a table from a view. No catalog
+   reader was added. What the description does not carry is left out:
+   indexes, check constraints, triggers, and whether an integer key is an
+   identity (an integer primary key gets the `#` mark).
+2. **One small SQL section after all: three security kinds.** Every row
+   write is logged, and `security_events` only takes kinds listed in
+   `security_event_kinds`. File 15 section D adds `admin_row_updated`,
+   `admin_row_inserted` and `admin_row_deleted`, nothing else. Until the
+   file runs again the schema route says so and every write is refused,
+   since a write whose log row is refused never runs.
+3. **Log first, then write.** A row changed here without a trace is worse
+   than a logged try that failed. The log line is the table, the row's key
+   and the column names; a delete logs one line per row.
+4. **Hidden means never selected.** A column whose name holds hash,
+   secret, token, key, code, password, salt, seal or signature is left out
+   of every select list, so its value never leaves the database, when it
+   holds text, bytes, JSON, a uuid, a list or an address. Counts and times
+   (`tokens_saved`, `code_sent_at`) are not secrets and show. `key` spares
+   foreign keys and names ending in `_id`. One exception by table:
+   `site_settings.key` is a setting's name. A hidden column is not sorted
+   or filtered on either, so it cannot be guessed by asking.
+5. **A table whose key is hidden or an email is read only** (rate_limits,
+   device_codes, email_suppressions and the like): the browser would have
+   to send the key back, and it never sees it. The security log and its
+   kinds and secret are read only too: the place that audits writes does
+   not let them be rewritten. A view is read only. Accounts are deleted
+   only from their page (`deleteAccount`), and made only by signing up.
+6. **Read only is page state, not a stored setting.** It is on each time
+   the page opens and guards against a slip, not an attacker; the server
+   actions check everything again whatever the page says.
+7. **The map is HTML cards on one transformed layer, lines in SVG under
+   them.** Pan and zoom write one CSS transform from a ref, so a move
+   never re-renders the cards; a drag re-renders one card and the lines.
+   Lines keep their width on screen at any zoom (`vector-effect`), and a
+   group's name keeps about 13 px however far out the map is.
+8. **Layout.** Tables group by area (`src/admin/database/areas.ts`, held
+   to schema.sql by a test). The busiest group, accounts around profiles,
+   sits in the middle; each next group goes to the side holding the
+   groups it links to most, less a small cost per table already there so
+   both sides fill. Lines are orthogonal with rounded corners and each
+   line into a busy key gets its own lane. Dragged cards are kept in
+   localStorage, wrapped in try and catch.
+9. **Spotlight finds every table from a static list**, the same list the
+   areas come from, so search costs no network. Jumping to a table lights
+   its row in the browser's list, and the row opens it (`admin-jump`, a
+   DOM event jump.ts now sends to the spot it lights).
+
 ## 2026-12-04: the admin round's security review fixes
 
 1. **Invite only takes the invite's use before the account is made.** A

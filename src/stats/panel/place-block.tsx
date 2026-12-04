@@ -2,9 +2,7 @@
 
 import { useState } from "react";
 
-import { HorizontalBarChart } from "../charts/horizontal-bar-chart";
-
-import { EmptyCard, Framed, Table } from "./ui";
+import { EmptyCard, Table } from "./ui";
 
 /** How many rows a block shows before "show all". Long enough to see a shape,
  *  short enough that the three blocks still fit on one screen. */
@@ -20,11 +18,9 @@ export type PlaceRow = {
 };
 
 /**
- * One resolution of "where people are": a bar beside its own table.
- *
- * Side by side because the two halves are the same rows at the same height, so
- * neither leaves a column of dead space next to the other. Both halves draw
- * the same slice for that reason. `expandable` adds the "show all" switch.
+ * One resolution of "where people are" as a table: the map above already
+ * draws the shape, so the block adds the figures, not a second chart.
+ * `expandable` adds the "show all" switch.
  */
 export function PlaceBlock({
   title,
@@ -45,12 +41,12 @@ export function PlaceBlock({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <h4 className="text-[12.5px] font-semibold text-[color:var(--color-ink)]">{title}</h4>
+        <h4 className="text-[13px] font-medium text-[color:var(--color-ink)]">{title}</h4>
         {expandable && rows.length > PREVIEW_ROWS && (
           <button
             type="button"
             onClick={() => setAll((v) => !v)}
-            className="text-[11.5px] underline underline-offset-2 text-[color:var(--color-ink)]"
+            className="text-[13px] text-[color:var(--color-muted)] transition-colors hover:text-[color:var(--color-ink)]"
           >
             {all ? "Show top only" : `Show all ${rows.length}`}
           </button>
@@ -59,21 +55,7 @@ export function PlaceBlock({
       {shown.length === 0 ? (
         <EmptyCard>{empty}</EmptyCard>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Framed>
-            <HorizontalBarChart
-              height={Math.max(150, shown.length * 32 + 40)}
-              labelWidth="11rem"
-              series={shown.map((r) => ({
-                id: r.id,
-                label: r.barLabel,
-                color: "var(--color-chart)",
-                values: [r.views],
-              }))}
-            />
-          </Framed>
-          <Table head={head} empty={empty} rows={shown.map((r) => r.cells)} />
-        </div>
+        <Table head={head} empty={empty} rows={shown.map((r) => r.cells)} />
       )}
     </div>
   );

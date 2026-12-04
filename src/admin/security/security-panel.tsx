@@ -19,12 +19,12 @@ import {
 import type { SecurityPayload } from "@/lib/admin/types";
 import { ago, whole } from "@/lib/dashboard/format";
 import { MultiLineChart } from "@/stats/charts/multi-line-chart";
-import { Kpi, Section, Segmented, Table } from "@/stats/panel/ui";
+import { Disclosure, StatusDot, useShowMore } from "@/stats/panel/parts";
+import { Framed, Kpi, Section, Segmented, StatList, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import {
   Button,
-  Card,
   fieldClass,
   fieldStyle,
   Label,
@@ -40,6 +40,9 @@ const LIFT_KINDS = [
   { value: "ip", label: "Address" },
   { value: "device", label: "Device" },
 ];
+
+/** The headline counts in view; the rest of TILES waits under More figures. */
+const LEAD = new Set(["sign_in", "sign_in_failed", "scanner_probe", "blocked_request"]);
 
 /** The headline counts, each naming its security_events kind. */
 const TILES: Array<[kind: string, label: string]> = [
@@ -95,8 +98,8 @@ function RowAction({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className="rounded-md border px-2 py-0.5 text-[11.5px] font-medium transition-colors hover:bg-[color:var(--color-canvas-soft)] disabled:cursor-not-allowed disabled:opacity-60"
-      style={{ borderColor: "var(--color-border)", color: "var(--color-ink)" }}
+      className="h-7 rounded-md border px-2.5 text-[12px] transition-colors hover:bg-[color:var(--color-raised)] disabled:cursor-not-allowed disabled:opacity-60"
+      style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)", color: "var(--color-ink)" }}
     >
       {children}
     </button>
@@ -156,6 +159,7 @@ export function SecurityPanel() {
       (data?.ips ?? []).filter((ip) => ipView === "all" || ip.suspicious > 0),
     [data, ipView],
   );
+  const recent = useShowMore(events, 15);
   const liveBlocks = (data?.blocks ?? []).filter((b) => b.live);
   const pastBlocks = (data?.blocks ?? []).filter((b) => !b.live);
 
@@ -180,15 +184,22 @@ export function SecurityPanel() {
             </p>
           ) : null}
 
-          <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
-            {TILES.map(([kind, label]) => (
-              <Kpi
-                key={kind}
-                label={label}
-                value={whole(data.counts[kind] ?? 0)}
-              />
-            ))}
+          <section aria-label="Counts" className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {TILES.filter(([kind]) => LEAD.has(kind)).map(([kind, label]) => (
+                <Kpi key={kind} label={label} value={whole(data.counts[kind] ?? 0)} />
+              ))}
+            </div>
+            <Disclosure summary="More figures">
+              <StatList items={TILES.filter(([kind]) => !LEAD.has(kind)).map(([kind, label]) => ({ label, value: whole(data.counts[kind] ?? 0) }))} />
+            </Disclosure>
           </section>
+
+          <Section title={`Sign ins and failures, last ${data.days} days`}>
+            <Framed>
+              <MultiLineChart labels={chart.labels} series={chart.series} type="bar" switchable={false} height={220} legend />
+            </Framed>
+          </Section>
 
           <Status text={action.message} />
 
@@ -200,6 +211,7 @@ export function SecurityPanel() {
                 <div className="space-y-4">
                   <div className="whitespace-nowrap">
                     <Table
+                      left={3}
                       head={[
                         "Address or range",
                         "Why",
@@ -228,7 +240,7 @@ export function SecurityPanel() {
                       ])}
                     />
                   </div>
-                  <Card title="Block an address">
+                  <Disclosure summary="Block an address" id="section-block-an-address">
                     <form
                       className="grid gap-3 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)_minmax(0,1.4fr)_auto] md:items-end"
                       action={(form) => action.run(() => blockAddress(form))}
@@ -271,7 +283,7 @@ export function SecurityPanel() {
                     <p className={`mt-2 ${muted}`}>
                       Live within 30 seconds.{data.you ? ` You are ${data.you}.` : ""}
                     </p>
-                  </Card>
+                  </Disclosure>
                 </div>
               </Section>
 
@@ -287,40 +299,30 @@ export function SecurityPanel() {
               >
                 <div className="whitespace-nowrap">
                   <Table
-                    head={[
-                      "Address",
-                      "Suspicious",
-                      "All",
-                      "Most common",
-                      "Accounts",
-                      "Country",
-                      "Last seen",
-                      "",
-                    ]}
+                    left={3}
+                    head={["Address", "Most common", "Country", "Suspicious", "Last seen", ""]}
                     empty={
                       ipView === "all"
                         ? "No event with an address yet."
                         : "Nothing suspicious has been logged with an address."
                     }
                     rows={ips.map((ip) => [
-                      <span key="a" className="font-mono text-[12px]">
+                      <span key="a" className="font-mono text-[12px]" title={`${whole(ip.hits)} events in all, ${whole(ip.accounts)} ${ip.accounts === 1 ? "account" : "accounts"}`}>
                         {ip.ip}
                         {ip.ip === data.you ? (
                           <span className={`ml-1.5 ${muted}`}>you</span>
                         ) : null}
                       </span>,
-                      whole(ip.suspicious),
-                      whole(ip.hits),
-                      <span key="k" className="whitespace-nowrap">
+                      <span key="k" className="block max-w-[22rem] truncate text-[color:var(--color-muted)]" title={ip.top.join(", ")}>
                         {ip.top.join(", ")}
                       </span>,
-                      whole(ip.accounts),
                       ip.country ?? "",
+                      whole(ip.suspicious),
                       ago(ip.lastAt),
                       ip.blocked ? (
-                        <span key="b" className={muted}>
+                        <StatusDot key="b" tone="negative">
                           Blocked
-                        </span>
+                        </StatusDot>
                       ) : ip.ip === data.you ? null : (
                         <RowAction
                           key="b"
@@ -359,20 +361,14 @@ export function SecurityPanel() {
               >
                 <div>
                   <Table
-                    head={[
-                      "When",
-                      "What",
-                      "Address",
-                      "Account",
-                      "Route",
-                      "Detail",
-                    ]}
+                    left={5}
+                    head={["When", "What", "Address", "Account", "Detail"]}
                     empty={
                       eventView === "all"
                         ? "No security events yet."
                         : "No suspicious events in the newest 200."
                     }
-                    rows={events.map((e) => [
+                    rows={recent.shown.map((e) => [
                       <span key="w" className="whitespace-nowrap">
                         {ago(e.at)}
                       </span>,
@@ -388,7 +384,7 @@ export function SecurityPanel() {
                         <button
                           key="a"
                           type="button"
-                          className="whitespace-nowrap font-mono text-[12px] underline decoration-dotted underline-offset-2"
+                          className="whitespace-nowrap font-mono text-[12px] hover:underline"
                           onClick={() => setBlockTarget(e.ip ?? "")}
                           title="Put this address in the block form"
                         >
@@ -398,16 +394,12 @@ export function SecurityPanel() {
                         ""
                       ),
                       e.account ?? "",
-                      e.route ? (
-                        <span key="r" className="font-mono text-[12px]">
-                          {e.route}
-                        </span>
-                      ) : (
-                        ""
-                      ),
-                      e.reason ? e.reason.charAt(0).toUpperCase() + e.reason.slice(1) : "",
+                      <span key="d" className="text-[color:var(--color-muted)]" title={e.route ?? undefined}>
+                        {e.reason ? e.reason.charAt(0).toUpperCase() + e.reason.slice(1) : (e.route ?? "")}
+                      </span>,
                     ])}
                   />
+                  {recent.more}
                 </div>
               </Section>
 
@@ -415,6 +407,7 @@ export function SecurityPanel() {
                 <div className="space-y-4">
                   <div className="whitespace-nowrap">
                     <Table
+                      left={3}
                       head={[
                         "What",
                         "Device or address",
@@ -446,7 +439,7 @@ export function SecurityPanel() {
                       ])}
                     />
                   </div>
-                  <Card title="Lift a device or address">
+                  <Disclosure summary="Lift a device or address" id="section-lift-a-device-or-address">
                     <form
                       className="grid gap-3 md:grid-cols-[minmax(0,0.6fr)_minmax(0,1.3fr)_minmax(0,0.6fr)_minmax(0,1.2fr)_auto] md:items-end"
                       action={(form) => action.run(() => liftLimit(form))}
@@ -488,7 +481,7 @@ export function SecurityPanel() {
                         Lift
                       </Button>
                     </form>
-                  </Card>
+                  </Disclosure>
                 </div>
               </Section>
 
@@ -496,6 +489,7 @@ export function SecurityPanel() {
                 <Section title="Blocks that ended, last 30 days">
                   <div className="whitespace-nowrap">
                     <Table
+                      left={3}
                       head={["Address or range", "Why", "By", "Since", "Ended"]}
                       empty=""
                       rows={pastBlocks.map((b) => [
@@ -514,16 +508,6 @@ export function SecurityPanel() {
             </>
           ) : null}
 
-          <Section title={`Sign ins and failures, last ${data.days} days`}>
-            <MultiLineChart
-              labels={chart.labels}
-              series={chart.series}
-              type="bar"
-              switchable={false}
-              height={240}
-              legend
-            />
-          </Section>
           <Section title="Your recent memory views">
             <Table
               head={["Whose memory", "When"]}
@@ -532,7 +516,11 @@ export function SecurityPanel() {
             />
           </Section>
           <p className={muted}>
-            {data.rlsOff.length ? "Row Level Security is off on the tables named above." : "Row Level Security is on for every table."}
+            {data.rlsOff.length ? (
+              <StatusDot tone="negative">Row Level Security is off on the tables named above</StatusDot>
+            ) : (
+              <StatusDot tone="positive">Row Level Security is on for every table</StatusDot>
+            )}
           </p>
         </>
       ) : null}

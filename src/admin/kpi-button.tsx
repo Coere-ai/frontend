@@ -13,16 +13,16 @@ export function KpiButton({ label, value, on, onPick }: { label: string; value: 
   const body = (
     <>
       <span className="block text-[13px] text-[color:var(--color-muted)]">{label}</span>
-      <span className="mt-3 block text-[28px] leading-none font-medium tabular-nums text-[color:var(--color-ink)]">{value}</span>
+      <span className="mt-2 block text-[26px] leading-none font-medium tabular-nums text-[color:var(--color-ink)]">{value}</span>
     </>
   );
   const style = {
     borderColor: on ? "var(--color-chart)" : "var(--color-border)",
     background: on ? "var(--color-raised)" : "var(--color-surface)",
   };
-  if (!onPick) return <div id={id} className="admin-anchor rounded-2xl border p-5" style={style}>{body}</div>;
+  if (!onPick) return <div id={id} className="admin-anchor rounded-xl border px-4 py-4" style={style}>{body}</div>;
   return (
-    <button id={id} type="button" aria-pressed={on} onClick={onPick} className="admin-anchor rounded-2xl border p-5 text-left transition-colors hover:bg-[color:var(--color-canvas-soft)]" style={style}>
+    <button id={id} type="button" aria-pressed={on} onClick={onPick} className="admin-anchor rounded-xl border px-4 py-4 text-left transition-colors hover:bg-[color:var(--color-canvas-soft)]" style={style}>
       {body}
     </button>
   );

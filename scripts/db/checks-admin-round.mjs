@@ -58,6 +58,8 @@ async function checkShape(db) {
   await db.exec("rollback");
   equal("the campaign kinds are allowed in the log", await srvOne(db, "kinds", "insert into public.email_log (kind, to_address) values ('campaign', 'a@b.example'), ('campaign_check', 'a@b.example') returning 1"), 1);
   equal("the new security kinds are listed", await one(db, "sec kinds", "select count(*)::int from public.security_event_kinds where kind in ('email_campaign_sent', 'email_unsubscribed')"), 2);
+  // Section D: the table browser logs each row write under one of these, none suspicious.
+  equal("the row write kinds are listed", await one(db, "row kinds", "select count(*)::int from public.security_event_kinds where kind in ('admin_row_updated', 'admin_row_inserted', 'admin_row_deleted') and not suspicious"), 3);
   await db.query("delete from public.email_log");
 }
 

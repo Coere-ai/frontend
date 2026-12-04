@@ -52,9 +52,9 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
   const left = now === null ? null : timeLeft(draft, now);
 
   return (
-    <section id={`section-launch-${product}`} className="admin-anchor rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+    <section id={`section-launch-${product}`} className="admin-anchor rounded-xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
       <div className="flex items-baseline gap-2.5">
-        <h3 className="text-[15px] font-medium text-[color:var(--color-ink)]">
+        <h3 className="text-[14px] font-medium text-[color:var(--color-ink)]">
           <MetricLabel label={copy.name} def={definitionOf(`launch.section-launch-${product}`)} />
         </h3>
         <a href={copy.path} target="_blank" rel="noreferrer" className={textButton}>
@@ -63,7 +63,7 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
       </div>
 
       {/* What a visitor sees, small: the page's title and its countdown, drawn by the page's own component, on the panel's dark ground. */}
-      <div className="mt-4 rounded-xl border px-4 py-6 text-center text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas)" }} aria-label="Preview">
+      <div className="mt-4 rounded-lg px-4 py-6 text-center text-[color:var(--color-ink)]" style={{ background: "var(--color-canvas)" }} aria-label="Preview">
         <p className="text-[15px] font-medium tracking-[-0.02em]">{left?.done ? copy.here : copy.title}</p>
         {show && !left?.done ? (
           <div className="mt-3">
@@ -98,7 +98,7 @@ function LaunchCard({ product, saved, reload }: { product: LaunchProduct; saved:
             clear();
           }}
         />
-        <label htmlFor={`${id}-show`} className="text-[12.5px] text-[color:var(--color-ink)]">
+        <label htmlFor={`${id}-show`} className="text-[13px] text-[color:var(--color-ink)]">
           Show the countdown
         </label>
       </div>
@@ -150,7 +150,7 @@ export function LaunchPanel() {
       ) : null}
       {/* Who may make an account at launch: the same switch as on Custom. */}
       <section aria-label="Sign up">
-        <h3 className="mb-3 text-[15px] font-medium text-[color:var(--color-ink)]">Sign up</h3>
+        <h3 className="mb-3 text-[14px] font-medium text-[color:var(--color-ink)]">Sign up</h3>
         <InviteLockCard />
       </section>
     </AdminPanel>

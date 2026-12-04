@@ -9,7 +9,6 @@ import { compact, whole } from "@/lib/dashboard/format";
 import { TIMING_EDGES_MS } from "@/lib/growth/savings";
 import { EmptyCard, Framed, MetricLabel, Section, Segmented, Table } from "@/stats/panel/ui";
 
-import { MetricControl } from "../activity/activity-controls";
 import { slug } from "../metrics/anchor";
 import { useDefinition } from "../metrics/metric-label";
 import { Note } from "./chart-card";
@@ -22,11 +21,11 @@ function FunnelRow({ step, max, share }: { step: FunnelStep; max: number; share:
   return (
     <li id={`funnel-${slug(step.name)}`} className="admin-anchor">
       <div className="flex items-baseline gap-3">
-        <span className="w-5 shrink-0 font-mono text-[12px] text-[color:var(--color-muted-soft)]">{step.step}</span>
+        <span className="w-5 shrink-0 text-[12px] tabular-nums text-[color:var(--color-muted-soft)]">{step.step}</span>
         <span className="min-w-0 flex-1 text-[13px] text-[color:var(--color-ink)]">
           <MetricLabel label={step.label} def={definition} />
         </span>
-        <span className="font-mono text-[12px] tabular-nums text-[color:var(--color-muted-soft)]">
+        <span className="text-[12px] tabular-nums text-[color:var(--color-muted-soft)]">
           {!share || step.shareOfPrevious === null ? "" : `${pct(step.shareOfPrevious)} of step ${step.step - 1}`}
         </span>
         <span className="w-16 text-right text-[13px] tabular-nums text-[color:var(--color-ink)]">{whole(step.value)}</span>
@@ -59,7 +58,7 @@ export function Funnel({ steps }: { steps: FunnelStep[] }) {
   return (
     <Section title="Funnel">
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[2fr_3fr]">
-        <div className="rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+        <div className="rounded-xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
           <h4 className="mb-4 text-[12px] text-[color:var(--color-muted)]">Counted on their own</h4>
           <ul className="space-y-4">
             {own.map((s) => (
@@ -68,7 +67,7 @@ export function Funnel({ steps }: { steps: FunnelStep[] }) {
           </ul>
           {installs && installs.value === 0 ? <p className="mt-4 text-[12px] text-[color:var(--color-muted)]">No installs reported yet.</p> : null}
         </div>
-        <div className="rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+        <div className="rounded-xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
           <h4 className="mb-4 text-[12px] text-[color:var(--color-muted)]">People who started a sign up</h4>
           <ul className="space-y-4">
             {people.map((s, i) => (
@@ -127,9 +126,9 @@ function Buckets({ row }: { row: TimingRow }) {
 }
 
 /**
- * Timings for every AI together: runs, the average, p50 and p90, and what
- * each kind's sizes say. Extract all and a build are timed per chat. The
- * buckets behind a row show on request.
+ * Timings for every AI together: runs, the average, p50 and p90. Extract
+ * all and a build are timed per chat. A row opens its detail under the
+ * table: what its sizes say, and its buckets.
  */
 export function Timings({ rows: all }: { rows: TimingRow[] }) {
   const rows = timingsForAll(all);
@@ -143,20 +142,22 @@ export function Timings({ rows: all }: { rows: TimingRow[] }) {
     );
   }
   return (
-    <Section
-      title="Timings"
-      control={
-        <MetricControl
-          label="Show the buckets of one timing"
-          value={shown}
-          onChange={setShown}
-          options={[{ value: "", label: "No buckets" }, ...rows.map((r) => ({ value: r.kind, label: MEASURE_LABEL[r.kind].split(",")[0]! }))]}
-        />
-      }
-    >
+    <Section title="Timings">
       <Table
-        head={["Timing", "Runs", "Average", "p50", "p90", "Sizes"]}
-        rows={rows.map((r) => [MEASURE_LABEL[r.kind], whole(r.runs), msText(r.avgMs), msText(r.p50Ms), msText(r.p90Ms), <span key="s" className="text-[color:var(--color-muted)]">{sizes(r)}</span>])}
+        head={["Timing", "Runs", "Average", "p50", "p90"]}
+        rows={rows.map((r) => [
+          <span key="t" aria-expanded={r.kind === shown}>
+            {MEASURE_LABEL[r.kind]}
+          </span>,
+          whole(r.runs),
+          msText(r.avgMs),
+          msText(r.p50Ms),
+          msText(r.p90Ms),
+        ])}
+        onRowClick={(i) => {
+          const kind = rows[i]?.kind ?? "";
+          setShown((k) => (k === kind ? "" : kind));
+        }}
         empty="Not yet."
         nowrap
       />
@@ -164,7 +165,10 @@ export function Timings({ rows: all }: { rows: TimingRow[] }) {
         <div className="mt-3">
           <Framed>
             <div className="py-2">
-              <p className="mb-3 text-[12px] text-[color:var(--color-muted)]">{MEASURE_LABEL[picked.kind]}, by how long it took</p>
+              <p className="mb-3 text-[13px] text-[color:var(--color-ink)]">
+                {MEASURE_LABEL[picked.kind]}
+                {sizes(picked) ? <span className="text-[color:var(--color-muted)]">{`: ${sizes(picked)}`}</span> : null}
+              </p>
               <Buckets row={picked} />
             </div>
           </Framed>

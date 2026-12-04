@@ -1,13 +1,17 @@
 "use client";
 
+import { MoreMenu, type MenuItem } from "../panel/parts";
+
 import type { Range } from "./chart-series";
-import { ChartTypeToggle, type ChartType } from "./chart-type-toggle";
+import type { ChartType } from "./chart-type-toggle";
 
 // Segmented range toggle for the traffic chart. Defaults to
 // day/week/month/year; a chart can pass a narrower set.
-// When `chartType`/`onChartType` are supplied it also renders the line/area/bar
-// switcher on the SAME row; when `cumulative`/`onCumulative` are supplied it
-// renders a running-total toggle too, so every chart's controls sit together.
+// When `chartType`/`onChartType` or `cumulative`/`onCumulative` are supplied,
+// the line, area and bar choice and the running total wait in one "..." menu
+// beside the range, so a chart shows one switch and one quiet button.
+
+const TYPE_WORD: Record<ChartType, string> = { line: "lines", area: "areas", bar: "bars" };
 
 export function RangeToggle({
   value,
@@ -51,13 +55,14 @@ export function RangeToggle({
   const hasType = chartType && onChartType;
   const hasCum = typeof cumulative === "boolean" && !!onCumulative;
   if (!hasType && !hasCum) return pills;
+  const items: MenuItem[] = [
+    ...(hasType ? (["line", "area", "bar"] as const).filter((t) => t !== chartType).map((t) => ({ label: `Show as ${TYPE_WORD[t]}`, onSelect: () => onChartType!(t) })) : []),
+    ...(hasCum ? [{ label: cumulative ? "Show each period" : "Show the running total", onSelect: () => onCumulative!(!cumulative) }] : []),
+  ];
   return (
-    <div className="inline-flex items-center gap-2">
-      {hasType && (
-        <ChartTypeToggle value={chartType!} onChange={onChartType!} />
-      )}
-      {hasCum && <CumulativeToggle value={cumulative!} onChange={onCumulative!} />}
+    <div className="inline-flex items-center gap-1">
       {pills}
+      <MoreMenu label="Chart options" items={items} />
     </div>
   );
 }

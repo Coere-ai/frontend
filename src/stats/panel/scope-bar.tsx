@@ -20,7 +20,7 @@ export function ScopeBar({
   const label = options.find((o) => o.path === page)?.label ?? page;
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
       style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}
     >
       <div className="min-w-0">

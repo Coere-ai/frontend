@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { yearGrid, type ActivityDay } from "@/lib/admin/activity";
 import { compact, day } from "@/lib/dashboard/format";
+import { Disclosure } from "@/stats/panel/parts";
 import { Framed, Section } from "@/stats/panel/ui";
 
 import { MetricControl } from "./activity-controls";
@@ -241,13 +242,13 @@ export function YearGraph({ title, days, today, metrics, note }: { title: string
             columnLabels={grid.months.map((m) => ({ col: m.week, label: m.label }))}
             rowLabels={WEEKDAYS}
             start={[todayRow, lastWeek]}
-            empty="Point at a day, or tab into the graph and use the arrow keys."
+            empty=""
           />
         </div>
         {note ? <p className="pb-1 text-[11.5px] text-[color:var(--color-muted)]">{note}</p> : null}
-        <details className="pb-2 text-[12px] text-[color:var(--color-ink)]">
-          <summary className="cursor-pointer py-1">The year as a table</summary>
-          <div className="mt-2 overflow-x-auto">
+        <div className="pb-2 text-[12px] text-[color:var(--color-ink)]">
+          <Disclosure summary="The year as a table">
+          <div className="overflow-x-auto">
             <table className="w-full text-[12px]">
               <thead>
                 <tr className="text-left text-[color:var(--color-muted)]">
@@ -267,7 +268,8 @@ export function YearGraph({ title, days, today, metrics, note }: { title: string
               </tbody>
             </table>
           </div>
-        </details>
+          </Disclosure>
+        </div>
       </Framed>
     </Section>
   );

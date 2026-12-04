@@ -1,19 +1,18 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { RANGE_LABEL, type RangeKey } from "@/lib/admin/activity";
 import type { UserDetailPayload } from "@/lib/admin/types";
 import { ago, bytes, compact, day, dollars, whole } from "@/lib/dashboard/format";
-import { Kpi, Section, Table } from "@/stats/panel/ui";
+import { Disclosure, StatusDot } from "@/stats/panel/parts";
+import { Kpi, Section, StatList, Table } from "@/stats/panel/ui";
 
 import { RangeControl, useViewerZone, ZoneControl, type ZoneChoice } from "../activity/activity-controls";
 import { AiBreakdown } from "../activity/ai-breakdown";
 import { PeakGrid, type PeakMetric } from "../activity/peak-grid";
 import { YearGraph, type DayMetric } from "../activity/year-graph";
 import { AdminPanel } from "../admin-panel";
-import { Card } from "../controls";
 import { MemoryGraph } from "../memory-graph";
 import { useAdminData } from "../use-admin-data";
 
@@ -67,80 +66,112 @@ export function UserPanel({ id }: { id: string }) {
   // A feature count of someone who turned usage statistics off is never shown, not even as 0.
   const feature = (n: number) => (data?.activity.shareUsage === false ? "Not shared" : compact(n));
 
+  const g = data?.growth;
+  const grant = g?.grant;
+  const line = u
+    ? [u.displayName, `${u.plan} plan`, u.org ? `${u.org.role} of ${u.org.name}` : null, u.lastSeenAt ? `seen ${ago(u.lastSeenAt)}` : "never seen"].filter(Boolean).join(", ")
+    : undefined;
+
   return (
-    <AdminPanel title={u ? (u.username ?? "Account") : "Account"} ready={!!data} error={error} reload={reload} control={<BackLink />}>
+    <AdminPanel
+      title={u ? (u.username ?? "Account") : "Account"}
+      back={{ href: "/admin/users", label: "Users" }}
+      line={u?.status === "suspended" ? <StatusDot tone="negative">{`Suspended. ${line}`}</StatusDot> : line}
+      ready={!!data}
+      error={error}
+      reload={reload}
+      control={
+        <>
+          <RangeControl value={range} onChange={setRange} />
+          <ZoneControl value={zoneChoice} onChange={setZoneChoice} />
+        </>
+      }
+    >
       {data && u ? (
         <>
-          <p className="text-[12.5px] text-[color:var(--color-ink)]">
-            {[u.displayName, `${u.plan} plan`, u.status, u.org ? `${u.org.role} of ${u.org.name}` : "no organization", `joined ${day(u.createdAt)}`, u.lastSeenAt ? `last seen ${ago(u.lastSeenAt)}` : "never seen"]
-              .filter(Boolean)
-              .join(", ")}
-          </p>
-          <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Kpi label="Cost this month" value={dollars(data.month.costMicros)} />
-            <Kpi label="Lifetime cost" value={dollars(data.totals.costMicros)} />
-            <Kpi label="Tokens saved" value={feature(data.totals.tokensSaved)} />
-            <Kpi label="Memories" value={compact(data.totals.memories)} />
-            <Kpi label="Chats" value={compact(data.totals.chats)} />
-            <Kpi label="Requests" value={compact(data.totals.requests)} />
-            <Kpi label="Tokens used" value={compact(data.totals.tokensUsed)} />
-            <Kpi label="Context imports" value={feature(data.totals.contextImports)} />
-            <Kpi label="Transfers" value={feature(data.totals.transfers)} />
-            <Kpi label="Extractions" value={feature(data.totals.extractions)} />
-            <Kpi label="Cori chats" value={feature(data.totals.coriChats)} />
-            <Kpi label="Actions" value={feature(data.totals.actionRuns)} />
-            <Kpi label="Memory file" value={data.memory ? bytes(data.memory.bytes) : "None"} />
-          </section>
-          <p className="text-[12px] text-[color:var(--color-muted)]">
-            This month: {whole(data.month.requests)} requests, {compact(data.month.inputTokens)} input and {compact(data.month.outputTokens)} output tokens.
-            {data.memory?.uploadedAt ? ` Memory last backed up ${ago(data.memory.uploadedAt)}.` : ""} Backup {u.memorySync ? "on" : "off"}, sensitive memories{" "}
-            {u.includeSensitive ? "included" : "left out"}, usage statistics {data.activity.shareUsage ? "shared" : "off"}.
-          </p>
-          {data.growth ? (
-            <p className="text-[12px] text-[color:var(--color-muted)]">
-              {data.growth.grant
-                ? `Free ${data.growth.grant.planId} plan from ${data.growth.grant.source === "invite" ? "an invite" : "an admin"}, ${data.growth.grant.forever || !data.growth.grant.endsAt ? "for good" : `until ${day(new Date(Date.parse(data.growth.grant.endsAt) - 1).toISOString())}`}. `
-                : "No free plan. "}
-              Credit {dollars(data.growth.creditMicros)}. Referred {whole(data.growth.joined)}, {whole(data.growth.qualified)} qualified.
-            </p>
-          ) : null}
-          <section aria-label="Their activity" className="space-y-8">
-            <div className="flex flex-wrap items-center gap-2">
-              <RangeControl value={range} onChange={setRange} />
-              <ZoneControl value={zoneChoice} onChange={setZoneChoice} />
+          <section aria-label="Figures" className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Kpi label="Cost this month" value={dollars(data.month.costMicros)} />
+              <Kpi label="Lifetime cost" value={dollars(data.totals.costMicros)} />
+              <Kpi label="Tokens saved" value={feature(data.totals.tokensSaved)} />
+              <Kpi label="Memories" value={compact(data.totals.memories)} />
             </div>
+            <Disclosure summary="More figures and details">
+              <div className="space-y-6">
+                <StatList
+                  items={[
+                    { label: "Chats", value: compact(data.totals.chats) },
+                    { label: "Requests", value: compact(data.totals.requests) },
+                    { label: "Tokens used", value: compact(data.totals.tokensUsed) },
+                    { label: "Context imports", value: feature(data.totals.contextImports) },
+                    { label: "Transfers", value: feature(data.totals.transfers) },
+                    { label: "Extractions", value: feature(data.totals.extractions) },
+                    { label: "Cori chats", value: feature(data.totals.coriChats) },
+                    { label: "Actions", value: feature(data.totals.actionRuns) },
+                    { label: "Memory file", value: data.memory ? bytes(data.memory.bytes) : "None" },
+                    { label: "Requests this month", value: whole(data.month.requests), line: `${compact(data.month.inputTokens)} input and ${compact(data.month.outputTokens)} output tokens` },
+                  ]}
+                />
+                <StatList
+                  items={[
+                    { label: "Status", value: u.status },
+                    { label: "Joined", value: day(u.createdAt) },
+                    { label: "Memory backup", value: u.memorySync ? "On" : "Off", line: data.memory?.uploadedAt ? `Last backed up ${ago(data.memory.uploadedAt)}` : undefined },
+                    { label: "Sensitive memories", value: u.includeSensitive ? "Included" : "Left out" },
+                    { label: "Usage statistics", value: data.activity.shareUsage ? "Shared" : "Off" },
+                    ...(g
+                      ? [
+                          {
+                            label: "Free plan",
+                            value: grant ? grant.planId : "None",
+                            line: grant
+                              ? `From ${grant.source === "invite" ? "an invite" : "an admin"}, ${grant.forever || !grant.endsAt ? "for good" : `until ${day(new Date(Date.parse(grant.endsAt) - 1).toISOString())}`}`
+                              : undefined,
+                          },
+                          { label: "Credit", value: dollars(g.creditMicros) },
+                          { label: "Referred", value: whole(g.joined), line: `${whole(g.qualified)} qualified` },
+                        ]
+                      : []),
+                  ]}
+                />
+              </div>
+            </Disclosure>
+          </section>
+          <section aria-label="Their activity" className="space-y-8">
             <PersonActivity data={data} />
           </section>
           <AccountActions data={data} reload={reload} />
           <Section title="Devices">
             <div className="overflow-x-auto whitespace-nowrap">
               <Table
-                head={["Name", "Token", "Version", "Connected", "Last used", "Revoked"]}
+                left={2}
+                head={["Device", "Status", "Version", "Connected", "Last used"]}
                 empty="No device has connected."
                 rows={data.devices.map((d) => [
-                  d.name,
-                  `…${d.hint}`,
+                  <span key="n" title={`Token ending ${d.hint}`}>
+                    {d.name}
+                  </span>,
+                  d.revokedAt ? (
+                    <span key="s" title={d.revokedReason ? d.revokedReason.replace("_", " ") : undefined}>
+                      <StatusDot tone="muted">{`Revoked ${day(d.revokedAt)}`}</StatusDot>
+                    </span>
+                  ) : (
+                    <StatusDot key="s" tone="positive">
+                      Live
+                    </StatusDot>
+                  ),
                   d.version ?? "",
                   day(d.createdAt),
                   d.lastUsedAt ? ago(d.lastUsedAt) : "Never",
-                  d.revokedAt ? `${day(d.revokedAt)}${d.revokedReason ? ` (${d.revokedReason.replace("_", " ")})` : ""}` : "",
                 ])}
               />
             </div>
           </Section>
-          <Card title="Knowledge graph">
+          <Section title="Knowledge graph">
             <MemoryGraph url={`/api/admin/users/${id}/memory`} what="this person's" />
-          </Card>
+          </Section>
         </>
       ) : null}
     </AdminPanel>
-  );
-}
-
-function BackLink() {
-  return (
-    <Link href="/admin/users" className="text-[12px] text-[color:var(--color-ink)] underline-offset-2 hover:underline">
-      All accounts
-    </Link>
   );
 }

@@ -4,23 +4,16 @@ import Link from "next/link";
 import { Fragment, useState } from "react";
 
 import { removeMember, setMemberAccess, setMemberRole } from "@/app/(app)/admin/organizations/member-actions";
-import { Select } from "@/components/ui/select";
 import type { AdminResult } from "@/lib/admin/action";
 import type { OrgDetailPayload, OrgMemberRow } from "@/lib/admin/types";
 import { compact, day, dollars } from "@/lib/dashboard/format";
 import type { OrgAccess } from "@/lib/org/access";
-import { headCellClass } from "@/stats/panel/ui";
-
-import { Button } from "../controls";
+import { MoreMenu } from "@/stats/panel/parts";
+import { bodyCellClass, EmptyCard, headCellClass } from "@/stats/panel/ui";
 
 import { MemberAccessEditor } from "./access-editor";
 
 type Run = (act: () => Promise<AdminResult>) => void;
-
-const ROLES = [
-  { value: "admin", label: "Admin" },
-  { value: "member", label: "Member" },
-];
 
 /** What one access object allows, in a few words. */
 function accessWords(a: OrgAccess, role: string): string {
@@ -29,9 +22,11 @@ function accessWords(a: OrgAccess, role: string): string {
 }
 
 /**
- * The members with their roles, access and totals. The operator may make
- * the last admin a member or remove them, which no admin may; the page
- * asks first, since the organization is then left with nobody to run it.
+ * The members with their roles, access and totals, one line each. The
+ * role change, the access editor and Remove wait in each row's "..."
+ * menu. The operator may make the last admin a member or remove them,
+ * which no admin may; the page asks first, since the organization is then
+ * left with nobody to run it.
  */
 export function MemberTable({ data, run, pending }: { data: OrgDetailPayload; run: Run; pending: boolean }) {
   const [editing, setEditing] = useState<string | null>(null);
@@ -49,14 +44,15 @@ export function MemberTable({ data, run, pending }: { data: OrgDetailPayload; ru
     if (window.confirm(words)) run(() => removeMember(orgId, m.userId));
   };
 
-  if (data.members.length === 0) return <p className="text-[12.5px] text-[color:var(--color-ink)]">Nobody is in this organization.</p>;
+  if (data.members.length === 0) return <EmptyCard>Nobody is in this organization.</EmptyCard>;
+  const cell = `${bodyCellClass} text-right tabular-nums`;
   return (
-    <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <table className="w-full text-[12.5px] whitespace-nowrap">
+    <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <table className="w-full text-[13px] whitespace-nowrap">
         <thead>
           <tr>
-            {["Member", "Role", "Access", "Sharing", "Joined", "Tokens saved", "Memories", "Cost", ""].map((h, i) => (
-              <th key={i} className={`${headCellClass} ${i < 4 ? "text-left" : "text-right"}`}>
+            {["Member", "Role", "Access", "Joined", "Tokens saved", "Cost", ""].map((h, i) => (
+              <th key={i} className={`${headCellClass} ${i < 3 ? "text-left" : "text-right"}`}>
                 {h}
               </th>
             ))}
@@ -66,36 +62,34 @@ export function MemberTable({ data, run, pending }: { data: OrgDetailPayload; ru
           {data.members.map((m) => (
             <Fragment key={m.userId}>
               <tr className="border-t" style={{ borderColor: "var(--color-rule-subtle)" }}>
-                <td className="px-3 py-2">
-                  <Link href={`/admin/users/${m.userId}`} className="underline-offset-2 hover:underline">
+                <td className={bodyCellClass}>
+                  <Link href={`/admin/users/${m.userId}`} title={m.username ?? undefined} className="underline-offset-2 hover:underline">
                     {m.name}
                   </Link>
-                  {m.username && m.username !== m.name ? <span className="block text-[color:var(--color-muted)]">{m.username}</span> : null}
                 </td>
-                <td className="px-3 py-2">
-                  <Select tone="panel" size="sm" className="w-auto min-w-[6.5rem]" aria-label={`Role of ${m.name}`} value={m.role} disabled={pending} onChange={(role) => changeRole(m, role)} options={ROLES} />
-                </td>
-                <td className="px-3 py-2">
+                <td className={`${bodyCellClass} capitalize`}>{m.role}</td>
+                <td className={`${bodyCellClass} text-[color:var(--color-muted)]`}>
                   {accessWords(m.effective, m.role)}
                   {m.access ? "" : " (default)"}
+                  {m.shareMemory ? "" : ", not sharing"}
                 </td>
-                <td className="px-3 py-2">{m.shareMemory ? "On" : "Off"}</td>
-                <td className="px-3 py-2 text-right">{day(m.joinedAt)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{m.shareUsage ? compact(m.tokensSaved) : "Not shared"}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{compact(m.memories)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{dollars(m.costMicros)}</td>
-                <td className="space-x-1.5 px-3 py-2 text-right">
-                  <Button type="button" disabled={pending} onClick={() => setEditing(editing === m.userId ? null : m.userId)}>
-                    {editing === m.userId ? "Close" : "Access"}
-                  </Button>
-                  <Button type="button" disabled={pending} onClick={() => remove(m)}>
-                    Remove
-                  </Button>
+                <td className={cell}>{day(m.joinedAt)}</td>
+                <td className={cell}>{m.shareUsage ? compact(m.tokensSaved) : <span className="text-[color:var(--color-muted-soft)]">Not shared</span>}</td>
+                <td className={cell}>{dollars(m.costMicros)}</td>
+                <td className="w-12 px-2 py-2 text-right">
+                  <MoreMenu
+                    label={`${m.name}: actions`}
+                    items={[
+                      { label: m.role === "admin" ? "Make member" : "Make admin", disabled: pending, onSelect: () => changeRole(m, m.role === "admin" ? "member" : "admin") },
+                      { label: editing === m.userId ? "Close access" : "Edit access", disabled: pending, onSelect: () => setEditing(editing === m.userId ? null : m.userId) },
+                      { label: "Remove", danger: true, disabled: pending, onSelect: () => remove(m) },
+                    ]}
+                  />
                 </td>
               </tr>
               {editing === m.userId ? (
                 <tr>
-                  <td colSpan={9} className="px-3 py-3 whitespace-normal">
+                  <td colSpan={7} className="px-4 py-3 whitespace-normal">
                     <MemberAccessEditor
                       value={m.effective}
                       sections={shared}

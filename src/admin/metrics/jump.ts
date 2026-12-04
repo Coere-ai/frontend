@@ -21,6 +21,8 @@ export function safeAdminHref(href: string): { path: string; anchor: string | nu
 let pending = 0;
 
 function light(el: HTMLElement): void {
+  // A figure kept behind a disclosure ("More figures") opens with it.
+  for (let p = el.parentElement; p; p = p.parentElement) if (p instanceof HTMLDetailsElement) p.open = true;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const block = el.offsetHeight > window.innerHeight * 0.6 ? "start" : "center";
   el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block });
@@ -30,6 +32,8 @@ function light(el: HTMLElement): void {
   el.classList.add("admin-jump");
   if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
   el.focus({ preventScroll: true });
+  // A spot that does something when found (a table in the Database page's browser opens) listens for this.
+  el.dispatchEvent(new CustomEvent("admin-jump", { bubbles: true }));
   window.setTimeout(() => el.classList.remove("admin-jump"), LIGHT_MS);
 }
 
