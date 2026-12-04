@@ -50,7 +50,8 @@ const LIMIT: FlagSpec = { name: "limit", value: "n", int: { min: 1, max: 500 }, 
 const PAGE: FlagSpec = { name: "page", value: "n", int: { min: 1, max: 1000 }, help: "Which page of rows to print." };
 const LIST = [LIMIT, PAGE, JSON_FLAG] as const;
 const DAYS: FlagSpec = { name: "days", value: "n", int: { min: 1, max: 90 }, help: "How many days back, 30 unless set." };
-const EXPORT_PAGE: FlagSpec = { name: "page", value: "page", choices: ["all", "growth", "retention", "statistics"], help: "Which pages, all unless set." };
+export const EXPORT_PAGES = ["all", "statistics", "analytics", "users", "organizations", "interested", "growth", "retention", "spending", "limits", "security", "email", "custom"] as const;
+const EXPORT_PAGE: FlagSpec = { name: "page", value: "page", choices: EXPORT_PAGES, help: "One page, or all (the default)." };
 const RANGE: FlagSpec = { name: "range", value: "range", choices: ["7d", "30d", "90d", "12m", "all"], help: "The time range, 30d unless set." };
 
 export const BLOCK_FOR = ["1h", "1d", "7d", "30d", "forever"] as const;
@@ -144,6 +145,42 @@ export const COMMANDS: readonly CommandSpec[] = [
     ],
   },
   {
+    name: "inbox",
+    summary: "Contact requests from the site's Contact form.",
+    defaultSub: "list",
+    subs: [
+      { name: "list", usage: "inbox [list] [--status open|new|read|replied|archived|all]", summary: "Contact requests, newest first. Open hides the archived.", flags: [{ name: "status", value: "status", choices: ["open", "new", "read", "replied", "archived", "all"], help: "Only requests in this state, open unless set." }, ...LIST] },
+      { name: "show", usage: "inbox show <id>", summary: "Print one contact request.", args: { min: 1, max: 1 } },
+    ],
+  },
+  {
+    name: "access",
+    summary: "Access requests: list, approve and decline.",
+    defaultSub: "list",
+    subs: [
+      { name: "list", usage: "access [list] [--status pending|approved|declined|all]", summary: "Access requests, newest first. Pending unless set.", flags: [{ name: "status", value: "status", choices: ["pending", "approved", "declined", "all"], help: "Only requests in this state, pending unless set." }, ...LIST] },
+      {
+        name: "approve",
+        usage: "access approve <email|id> [--months n]",
+        summary: "Approve: email a personal Coere Premium invite. Again resends a live one.",
+        args: { min: 1, max: 1 },
+        mutates: true,
+        flags: [{ name: "months", value: "n", int: { min: 1, max: 36 }, help: "Free for this many months. Free for good unless set." }],
+      },
+      { name: "decline", usage: "access decline <email|id> [--email]", summary: "Decline. Sends nothing unless --email.", args: { min: 1, max: 1 }, mutates: true, flags: [{ name: "email", help: "Send a short email saying so." }] },
+    ],
+  },
+  {
+    name: "hiring",
+    summary: "Job applications by role and status.",
+    usage: "hiring [--role software-engineer-intern|marketing-officer|all] [--status new|reviewing|interview|offer|rejected|all]",
+    flags: [
+      { name: "role", value: "role", choices: ["software-engineer-intern", "marketing-officer", "all"], help: "Only one role, all unless set." },
+      { name: "status", value: "status", choices: ["new", "reviewing", "interview", "offer", "rejected", "all"], help: "Only one status, all unless set." },
+      ...LIST,
+    ],
+  },
+  {
     name: "referrals",
     summary: "Referrals: list, void and restore.",
     defaultSub: "list",
@@ -223,8 +260,9 @@ export const COMMANDS: readonly CommandSpec[] = [
     name: "export",
     summary: "Download every metric as a PDF or a spreadsheet.",
     subs: [
-      { name: "pdf", usage: "export pdf [--range 7d|30d|90d|12m|all] [--page all|growth|retention|statistics]", summary: "A printable report with every chart and the definitions.", flags: [RANGE, EXPORT_PAGE] },
-      { name: "xlsx", usage: "export xlsx [--range 7d|30d|90d|12m|all] [--page all|growth|retention|statistics]", summary: "A spreadsheet, one sheet a table, with an About sheet first.", flags: [RANGE, EXPORT_PAGE] },
+      { name: "all", usage: "export all pdf|xlsx [--range 7d|30d|90d|12m|all]", summary: "Everything every admin page shows, every table in full, with the definitions.", args: { min: 1, max: 1 }, flags: [RANGE] },
+      { name: "pdf", usage: "export pdf [--range ...] [--page all|statistics|growth|retention|...]", summary: "A PDF of data: summary, every table in full, definitions.", flags: [RANGE, EXPORT_PAGE] },
+      { name: "xlsx", usage: "export xlsx [--range ...] [--page all|statistics|growth|retention|...]", summary: "A spreadsheet with the same content, one sheet a table.", flags: [RANGE, EXPORT_PAGE] },
     ],
   },
   { name: "database", summary: "Table sizes and Row Level Security.", usage: "database", flags: LIST },

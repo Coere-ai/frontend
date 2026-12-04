@@ -27,6 +27,7 @@ import { parseIp, parseRange } from "@/lib/security/ip";
 import { CANCELLED, isYes } from "./confirm";
 import { BLOCK_FOR_FORM, helpFor, listing, type BLOCK_FOR } from "./commands";
 import { intFlag, parse, textFlag, type Parsed } from "./parse";
+import { access, hiring, inbox } from "./requests";
 import { columns, dayOf, paginate, pairs, pct, table, when, type Column } from "./table";
 
 /** How a line is drawn. "table" keeps its lines and scrolls sideways; the rest wrap at the edge. */
@@ -48,6 +49,8 @@ export interface Actions {
   restoreReferral(id: number): Promise<AdminResult>;
   setSpendCeiling(form: FormData): Promise<AdminResult>;
   setInviteLock(on: boolean, confirmed: boolean): Promise<AdminResult>;
+  approveAccess(ids: number[], o: { months?: number | null; via?: string }): Promise<AdminResult>;
+  declineAccess(ids: number[], o: { email?: boolean; via?: string }): Promise<AdminResult>;
 }
 
 export interface Io {
@@ -765,10 +768,15 @@ async function whoami(io: Io): Promise<void> {
 
 /** export pdf|xlsx: every metric of the chosen pages and range, as a file the browser saves. */
 async function exportFile(io: Io, p: Parsed): Promise<void> {
-  const format = p.sub === "xlsx" ? "xlsx" : "pdf";
+  let format: "pdf" | "xlsx" = p.sub === "xlsx" ? "xlsx" : "pdf";
+  if (p.sub === "all") {
+    const f = (p.args[0] ?? "").toLowerCase();
+    if (f !== "pdf" && f !== "xlsx") return io.print("export all: pick pdf or xlsx. Try export all pdf --range 30d.", "error");
+    format = f;
+  }
   const range = textFlag(p.flags, "range") ?? "30d";
-  const page = textFlag(p.flags, "page") ?? "all";
-  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "every page" : page} for ${range}.`, "muted");
+  const page = p.sub === "all" ? "all" : (textFlag(p.flags, "page") ?? "all");
+  io.print(`Making the ${format === "pdf" ? "PDF" : "spreadsheet"} of ${page === "all" ? "everything every admin page shows" : page} for ${range}.`, "muted");
   const got = await io.download(`/api/admin/export?format=${format}&page=${enc(page)}&range=${enc(range)}`);
   io.print(`Saved ${got.name}, ${bytes(got.bytes)}.`, "ok");
 }
@@ -814,6 +822,12 @@ export async function runLine(io: Io, line: string): Promise<void> {
         return await interested(io, p);
       case "invites":
         return await invites(io, p);
+      case "inbox":
+        return await inbox(io, p);
+      case "access":
+        return await access(io, p);
+      case "hiring":
+        return await hiring(io, p);
       case "referrals":
         return await referrals(io, p);
       case "security":

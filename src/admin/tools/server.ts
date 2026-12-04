@@ -1,5 +1,6 @@
 "use client";
 
+import { approveAccess, declineAccess } from "@/app/(app)/admin/access/actions";
 import { createInvite, revokeInvite, setInviteLock } from "@/app/(app)/admin/custom/actions";
 import { restoreReferral, voidReferral } from "@/app/(app)/admin/growth/actions";
 import { setSpendCeiling } from "@/app/(app)/admin/limits/actions";
@@ -34,6 +35,8 @@ export const ACTIONS: Actions = {
   voidReferral: safe(voidReferral),
   restoreReferral: safe(restoreReferral),
   setSpendCeiling: safe(setSpendCeiling),
+  approveAccess: safe(approveAccess),
+  declineAccess: safe(declineAccess),
   setInviteLock: safe(setInviteLock),
 };
 

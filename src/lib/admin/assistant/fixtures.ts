@@ -6,6 +6,7 @@
 
 import type { LookupAccount } from "@/lib/admin/lookup";
 
+import type { EmailToolDeps } from "./email-tools";
 import type { AssistantDeps } from "./tools";
 
 export const MAYA_ID = "0b6f7c1e-2a3b-4c5d-8e9f-0a1b2c3d4e5f";
@@ -104,6 +105,14 @@ export function standIns(): AssistantDeps & { calls: string[] } {
         needsMigration: false,
       } as never),
     referrals: () => seen("referrals", { rows: [], next: null, needsMigration: false }),
+    inbox: () => seen("inbox", { rows: [{ id: 9, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.example", company: null, topic: "sales", message: "We would like a pilot.", status: "new", readAt: null, repliedAt: null }], counts: { new: 1 }, needsMigration: false }),
+    access: () =>
+      seen("access", {
+        rows: [{ id: 4, createdAt: "2026-12-03T10:00:00Z", name: "Maya Collins", email: "maya@fernhill.example", company: "Fernhill Creative", useCase: "Client notes", status: "pending", decidedAt: null, decidedBy: null, emailedAt: null, inviteId: null, invite: null }],
+        counts: { pending: 1 },
+        needsMigration: false,
+      }),
+    hiring: () => seen("hiring", { rows: [], counts: {}, needsMigration: false }),
     deletionPreview: (id) =>
       seen(`preview:${id}`, {
         id,
@@ -116,5 +125,22 @@ export function standIns(): AssistantDeps & { calls: string[] } {
         lines: ["Its memory, chats and settings.", "Its 2 connected browsers."],
         refusal: null,
       }),
+    emailTools: emailStandIns(calls),
+  };
+}
+
+export const TEMPLATE_ID = "20000000-0000-4000-8000-000000000001";
+
+/** The Email page's readers: one template, an audience of 120 after 8 left out, Resend set up. */
+export function emailStandIns(calls: string[] = []): EmailToolDeps {
+  const template = { id: TEMPLATE_ID, name: "Early users invite", subject: "Coere is ready for you", preheader: "You are one of the first.", updatedAt: "2026-12-03T10:00:00Z", html: '<p>Hi {{first_name|there}}, write to maya@fernhill.example</p><a href="{{unsubscribe_url}}">Unsubscribe</a>', text: null };
+  return {
+    templates: async () => (calls.push("email:templates"), [template]),
+    template: async (id) => (calls.push(`email:template:${id}`), id === TEMPLATE_ID ? template : null),
+    audience: async (spec) => (
+      calls.push(`email:audience:${spec.kind}`),
+      { label: spec.kind === "waitlist" ? "Everyone on the waitlist" : "A pasted list", count: spec.kind === "pasted" ? 2 : 120, excluded: { suppressed: 5, duplicate: 3, noEmail: 0, suspended: 0 }, excludedTotal: 8, capped: false }
+    ),
+    setup: async () => ({ mode: "resend", from: "hello@coere.ai", postalAddress: "Coere AI, 548 Market Street, San Francisco, CA 94104", canSign: true, migrated: true, plans: [{ id: "premium", name: "Premium" }] }),
   };
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { saveOrgSettings } from "@/app/(app)/admin/organizations/actions";
+import { Select } from "@/components/ui/select";
 import type { AdminResult } from "@/lib/admin/action";
 import type { OrgDetailPayload } from "@/lib/admin/types";
 
@@ -36,13 +37,7 @@ export function OrgSettings({ data, run, pending }: { data: OrgDetailPayload; ru
           </div>
           <div>
             <Label htmlFor="settings-plan">Plan</Label>
-            <select id="settings-plan" value={plan} onChange={(e) => setPlan(e.target.value)} className={fieldClass} style={fieldStyle}>
-              {data.plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <Select tone="panel" id="settings-plan" value={plan} onChange={setPlan} options={data.plans.map((p) => ({ value: p.id, label: p.name }))} />
           </div>
         </div>
         <div>
