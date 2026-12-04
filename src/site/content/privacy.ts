@@ -222,6 +222,20 @@ export const privacySections: PrivacySection[] = [
     ],
   },
   {
+    id: "forms",
+    title: "The contact form, Request access and job applications",
+    paragraphs: [
+      "Each of these forms stores what you type, the time, and a keyed hash of your network address, which helps stop spam. Only the Coere team reads them, in the admin panel. Nothing is shared or sold, and none of it is used for advertising.",
+    ],
+    list: [
+      "Contact: your name, email, company if you give one, the topic and your message, so we can read it and reply by email. Kept 12 months after it arrives.",
+      "Request access: your name, email, company and what you will use Coere for, if you give them, so we can decide and send you an invite. We email you once to say it arrived, and again with your personal invite if it is approved. Kept 12 months after the decision, or 12 months after it arrives while it waits.",
+      "Job applications: the role, your name, email, the link you give, why Coere, your resume and the time you agreed we may keep it, so the team can consider you. The resume is kept in a private storage bucket that only coere.ai's server can reach, under a random name; the team downloads it through a link that works for 60 seconds. We email you once to say it arrived. The application and the resume are deleted 12 months after it arrives, or sooner if you ask.",
+      "If a notice address is set, the team also gets a short email when a form arrives.",
+    ],
+    after: ["To have any of these deleted sooner, write to {email}."],
+  },
+  {
     id: "where",
     title: "Who else handles your data, and where",
     paragraphs: ["coere.ai uses these services to run. Each handles your data only to provide its service to Coere:"],
@@ -246,7 +260,8 @@ export const privacySections: PrivacySection[] = [
       "Coere's legitimate interest in keeping accounts safe: the security records, the email codes, trusted devices, and the limits on sign in and sign up.",
       "Coere's legitimate interest in knowing how Coere is used, so it can be made better: usage statistics. They are counts only, the sign up page says they are on, and you can turn them off in one click.",
       "Your consent: site statistics and the Cal.com booking calendar, which run only after you allow them and stop when you withdraw.",
-      "Your request: the waitlist and interest lists, and anything you write to us about.",
+      "Your request: the waitlist and interest lists, the contact form, Request access, and anything you write to us about.",
+      "Your consent, given on the form, and the steps toward a job you ask for: a job application and its resume.",
     ],
   },
   {
@@ -263,6 +278,7 @@ export const privacySections: PrivacySection[] = [
       "Install records are deleted 25 months after Coere was removed, and a removal note after 12 months. Growth records (opens, sign ups and referral steps) are deleted after 25 months. Referrals, credit and free plans stay with your account.",
       "The usage records of model requests are kept as billing records.",
       "The waitlist and interest lists are kept until you ask to be taken off.",
+      "Contact requests are deleted 12 months after they arrive, access requests 12 months after the decision, and job applications with their resumes 12 months after they arrive.",
       "Anthropic keeps a batch of model requests for 29 days.",
       "Each cookie lasts as the list under Cookies and storage says.",
     ],

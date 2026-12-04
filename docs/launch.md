@@ -271,6 +271,14 @@ Nothing to make: the migration made the private `memory` bucket (50 MiB per
 file) and its rules. Check **Storage**, then **Settings**: the global upload
 limit must be at least 50 MB (the free plan's default is 50 MB).
 
+File 15 (`20261211000000_admin_round.sql`, section R) makes a second
+private bucket, `resumes`: job applications' resumes, PDF, DOC or DOCX, at
+most 4 MB each. It has no rules on purpose: only the server's secret key
+reaches it, and admins download through 60 second signed links from
+`/admin/hiring`. Check in **Storage** that `resumes` says private. If a
+bucket named `resumes` already existed, the migration leaves it as it was:
+make it private and set its limits by hand.
+
 ## 5. Two values you make yourself
 
 - **`SECURITY_SALT`**: a long random string. On a Mac or Linux terminal run
@@ -366,6 +374,7 @@ Optional:
 | `NEXT_PUBLIC_SITE_URL` | only if the site is not at www.coere.ai | the site's address; defaults to `https://www.coere.ai` |
 | `SECURITY_ALLOW_IPS` | to keep your own address from ever being blocked | section 5 |
 | `RESEND_WEBHOOK_SECRET` | for deliveries and bounces on `/admin/email` | section 3 step 5 (mark it Sensitive) |
+| `ADMIN_NOTIFY_EMAIL` | to hear when a contact request, an access request or a job application arrives | one address, such as the team's inbox. Unset, no notice is sent; the admin tabs still list everything |
 | `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | only for Search Console or Bing Webmaster Tools | their verification codes |
 
 Do not set `ANALYTICS_TRUST_GENERIC_GEO_HEADERS` on Vercel; it is for other
@@ -639,3 +648,23 @@ Then check it by hand:
   profile on another network, sign up, connect and build; the credit shows
   within a minute of the build ending.
 - Remove the extension: the goodbye page opens; send a reason.
+
+## 13. The requests round: Contact, Request access and Careers
+
+1. Run file 15, `supabase/migrations/20261211000000_admin_round.sql`, if
+   you have not (section 4.2). Its section R makes the contact, access and
+   hiring tables and the private `resumes` bucket (section 4.5).
+2. Optional: set `ADMIN_NOTIFY_EMAIL` on Vercel (section 7.2) to one
+   address that should hear when a form arrives.
+3. Redeploy. Then check it by hand:
+   - Send the Contact form from the footer's Contact; it shows in
+     `/admin/inbox`. Reply opens your mail app.
+   - Turn on invite only on `/admin/custom`, open Start for free in a
+     private window: it leads to Request access. Send it with an address
+     you read; the thank you email arrives. Approve it on `/admin/access`;
+     the approval email arrives with Get started, and the invite shows on
+     `/admin/custom`.
+   - Apply to a role on `/careers` with a small PDF; it shows on
+     `/admin/hiring`, and Download fetches the resume.
+   - Each email shows on `/admin/email`.
+

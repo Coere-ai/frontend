@@ -115,6 +115,11 @@ gives its usage and flags, and marks what asks first.
 | `invites new <name> [--note] [--company] [--plan premium\|plus] [--months n \| --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note] [--lang en\|es\|fr\|nl\|ja]` | Makes a personal invite link with the Custom page's fields, and prints the link once. Asks first. | `createInvite` |
 | `invites link <id>` | Prints one invite's link to copy. | `GET /api/admin/custom` |
 | `invites revoke <id>` | Ends an invite link. A plan it gave stays. Asks first. | `revokeInvite` |
+| `inbox [list] [--status open\|new\|read\|replied\|archived\|all]`, `inbox show <id>` | Contact requests, open unless set, or one printed whole. | `GET /api/admin/inbox` |
+| `access [list] [--status pending\|approved\|declined\|all]` | Access requests, pending unless set. | `GET /api/admin/access` |
+| `access approve <email\|id> [--months n]` | Approves: a personal Coere Premium invite, emailed. Again resends a live one. Asks first. | `approveAccess` |
+| `access decline <email\|id> [--email]` | Declines; sends nothing unless `--email`. Asks first. | `declineAccess` |
+| `hiring [--role ...] [--status ...]` | Job applications by role and status. | `GET /api/admin/hiring` |
 | `referrals [list] [--status ...]` | Referrals, newest first. | `GET /api/admin/growth/referrals` |
 | `referrals void <id> [--note]`, `referrals restore <id>` | Voids a referral (credit it paid is taken back) or restores a voided or blocked one. Asks first. | `voidReferral`, `restoreReferral` |
 | `security [events] [--kind kind]` | The newest 200 security events. | `GET /api/admin/security` |
@@ -445,8 +450,9 @@ tools cache, and so does the conversation.
 | `read_figures` | Statistics, activity, Growth, Retention, Spending, Limits, the security summary, Email, Users, Organizations or Interested, through the pages' own loaders, at a range. Money comes back in dollars. |
 | `lookup_accounts` | The lookup route's reader. |
 | `list_invites`, `list_referrals`, `list_blocks`, `security_events` | The Custom, Growth and Security lists. |
+| `list_contact_requests`, `list_access_requests`, `list_applications` | The Inbox, Access and Hiring lists (section 11). A message is what a stranger typed, cut to 300 characters and read as data. Never a resume. |
 | `open` | A link to a registry entry, a page or an account. |
-| `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite` | Changes. Each only makes a proposal (10.3). |
+| `delete_account`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite`, `approve_access` | Changes. Each only makes a proposal (10.3). |
 
 Each answer is compact JSON, capped in size and in list length, after
 redaction (`redact.ts`): keys named like a secret, code or link are
@@ -501,3 +507,65 @@ Text people wrote (usernames, display names, invite names and notes,
 goodbye notes, block reasons, email errors) is treated as data: the system
 prompt says so, and the approval step is the real guard. The privacy page
 says this under "What goes to coere.ai and on to Anthropic".
+
+## 11. Requests: Inbox, Access and Hiring
+
+A sidebar group of its own, under Growth. No counts in the sidebar; each
+tab's filter shows how many are in each state.
+
+**Inbox** (`/admin/inbox`) lists what the site's Contact form sent (the
+footer's Contact, `/contact`, and every link that writes to the team, which
+opens the form in its pop up), newest first. Open hides the archived; New,
+Read, Replied, Archived and All show each. The search reads name, email,
+company, topic and message. Opening a request shows it whole with Copy for
+the email, and marks a new one Read. Reply opens the admin's own mail app
+(a mailto with the subject and their words quoted); Mark replied after.
+Mark read, Mark new and Archive change the status.
+
+**Access** (`/admin/access`) lists Request access (`/request-access`):
+Pending, Approved, Declined or All, with a search. Pick one or many (up to
+25) and Approve or Decline, or open one. A choice of months sits beside
+Approve; blank is free for good.
+
+- **Approve**, for each: when an earlier approval's invite still works
+  (not revoked, not expired, a use left), the same link is emailed again.
+  Otherwise a new personal invite is made through the Custom page's
+  `createInvite`: the request's name and company, Coere Premium, the link
+  works 30 days for one account, free for good unless months were picked,
+  and the admin note `From access request <id>.` It shows on Custom like
+  any other. The row records approved, when (`decided_at`), from where
+  (`decided_by`: panel, terminal or assistant; the panel has one admin
+  login, so this is who), the admin's address hash and the invite. Then
+  the approval email goes ("Your access is approved", "Welcome to Coere
+  Premium.", one Get started button to the link), logged as
+  `access_approved` on `/admin/email`, and `emailed_at` is set. If it did
+  not go, the notice says so; the link can be copied from Custom.
+- **Decline** records the same and sends nothing, unless "Send a short
+  email when declining" is ticked (`access_declined`).
+
+The person gets "Thanks for your request" once, when they first ask
+(`access_received`).
+
+**Hiring** (`/admin/hiring`) lists applications from `/careers`: by role
+(the title's switch) and status (New, Reviewing, Interview, Offer,
+Rejected), with a search over name, email, link, why Coere and notes.
+Opening one shows the details, the resume (Download goes through
+`GET /api/admin/hiring/<id>/resume`, a 60 second signed link to the
+private bucket), the status, notes for the team (4,000 characters) and
+Delete, which removes the application and its resume. Each goes by itself
+12 months after it came (Kept until).
+
+Spotlight finds each tab, its table, Decide and "Approve access". The
+terminal has `inbox`, `access` and `hiring` (section 2.3), and the
+assistant three read tools and `approve_access` (section 10.2).
+
+| File | Holds |
+|---|---|
+| `src/admin/requests/inbox-panel.tsx`, `access-panel.tsx`, `hiring-panel.tsx`, `parts.tsx` | The three tabs. |
+| `src/app/(app)/admin/inbox/actions.ts`, `access/actions.ts`, `hiring/actions.ts` | Their server actions, each through `adminAction`. |
+| `src/lib/admin/requests.ts`, `requests-rows.ts` | The readers (newest 500 each, with `admin_request_counts()`), the rows, labels and filters. |
+| `src/lib/admin/access-approve.ts` | Approve and decline, with the invite and the email handed in. Pure and tested. |
+| `src/admin/terminal/requests.ts` | The terminal commands. |
+| `src/lib/requests/` | The public forms: fields and caps, the spam guards, the resume checks, the submit paths and their actions. |
+| `src/lib/email/classic.ts` | The classic emails: approval, the two thank yous, the decline and the admin notice. |
+

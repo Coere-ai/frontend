@@ -4,6 +4,51 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-04: Contact, Request access and Careers, with three admin tabs
+
+1. **Access is a tab of its own**, beside Inbox and Hiring in a new
+   Requests group, rather than a section of Custom. The owner asked for two
+   tabs; a third reads clearer than a list of strangers under the invite
+   maker, and Custom still shows each invite an approval made.
+2. **An approval goes through `createInvite` itself**, the Custom page's
+   server action, so an approval's invite is made, checked and listed
+   exactly as one made by hand. Up to 25 at once, since each counts
+   against the admin write limit.
+3. **"Who approved" is where it was approved**: panel, terminal or
+   assistant, with the admin's address hash. The panel has one admin login,
+   so there is no person to name.
+4. **Resumes are 4 MB at most, not 5.** They go through the server, as
+   asked, and a Vercel function takes at most 4.5 MB in one request.
+   `serverActions.bodySizeLimit` is 4.4 MB.
+5. **Emails to the person who filled a form carry fixed words only**, so
+   the forms cannot be used to send a stranger a message of someone else's
+   choosing. Request access thanks an address once; a repeat stores
+   nothing. The notice to `ADMIN_NOTIFY_EMAIL` (new, optional, off when
+   unset; no admin notice variable existed) carries what was typed,
+   escaped.
+6. **The minimum fill time is a signed token** the form asks for when it
+   opens, not a time the browser reports, so it costs a bot a request and
+   a wait.
+7. **Start for free goes through `/start`**, a page that redirects to
+   `/request-access` while invite only is on and to `/install` otherwise.
+   The home page stays static and the switch takes effect within its 10
+   second cache.
+8. **The footer's Contact opens `/contact`**, a page with the same form as
+   the pop up; links that write to the team still open the pop up, now the
+   form, with the address and Copy under it. The Gmail and Outlook rows are
+   gone.
+9. **Careers is linked** from the footer and the About menu, still out of
+   the sitemap and search (`hiddenPage`) until the owner decides. The
+   board lost its search and filters, which two roles do not need. The
+   location stays San Francisco, as the site already says.
+10. **Retention**: 12 months for each kind of request, kept by
+    `requests_upkeep()` in the proxy's hourly turn, which also removes the
+    resume files no row points to through the Storage API (Storage keeps
+    the file, so SQL alone cannot).
+11. **The resumes bucket is inserted with `on conflict do nothing`**, as
+    asked, so a bucket of that name made by hand is left alone; db:check
+    and docs/launch.md 4.5 say to check it is private.
+
 ## 2026-12-04: one dropdown in place of the browser's select
 
 1. **Built here, on the WAI-ARIA select only combobox.** The repo depends
