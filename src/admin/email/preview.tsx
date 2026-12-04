@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { localizeImages } from "@/lib/email/campaign/images";
-import { prepareTemplate, renderFor } from "@/lib/email/campaign/render";
+import { inMode, prepareTemplate, renderFor } from "@/lib/email/campaign/render";
 import { SAMPLE_RECIPIENT, sampleValues } from "@/lib/email/campaign/variables";
 import { Segmented } from "@/stats/panel/ui";
 
@@ -29,10 +29,11 @@ const MODES = [
 const noop = () => () => {};
 const useOrigin = () => useSyncExternalStore(noop, () => window.location.origin, () => "");
 
-export function previewHtml(o: { subject: string; preheader: string; html: string; postal: string }, origin: string): string {
+export function previewHtml(o: { subject: string; preheader: string; html: string; postal: string; mode?: "light" | "dark" }, origin: string): string {
   const prepared = prepareTemplate({ subject: o.subject, preheader: o.preheader, html: o.html, text: null });
   const values = { ...sampleValues(o.postal || null), first_name: SAMPLE_RECIPIENT.firstName ?? "", username: SAMPLE_RECIPIENT.username ?? "", email: SAMPLE_RECIPIENT.email };
-  return origin ? localizeImages(renderFor(prepared, values).html, origin) : renderFor(prepared, values).html;
+  const html = inMode(renderFor(prepared, values).html, o.mode ?? "light");
+  return origin ? localizeImages(html, origin) : html;
 }
 
 /** The width a desktop mail app gives an email, and a phone's. */
@@ -58,7 +59,7 @@ export function EmailPreview({ subject, preheader, html, postal, height = 720, c
   const [box, room] = useWidth();
   const [mode, setMode] = useState("light");
   const origin = useOrigin();
-  const doc = useMemo(() => previewHtml({ subject, preheader, html, postal }, origin), [subject, preheader, html, postal, origin]);
+  const doc = useMemo(() => previewHtml({ subject, preheader, html, postal, mode: mode === "dark" ? "dark" : "light" }, origin), [subject, preheader, html, postal, origin, mode]);
   const rendered = useMemo(() => renderFor(prepareTemplate({ subject, preheader, html, text: null }), { ...sampleValues(postal || null), first_name: "Maya", username: "maya", email: SAMPLE_RECIPIENT.email }), [subject, preheader, html, postal]);
   const dark = mode === "dark";
   const frameW = width === "phone" ? PHONE : DESKTOP;

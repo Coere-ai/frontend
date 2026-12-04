@@ -112,3 +112,13 @@ export function fillGlobals(t: TemplateParts, globals: Pick<VariableValues, (typ
     });
   return { subject: only(t.subject, false), preheader: t.preheader, html: only(t.html, true), text: t.text === null ? null : only(t.text, false) };
 }
+
+/**
+ * The email as a mail app in light or dark mode draws it. The frame cannot
+ * be trusted to pass its own color-scheme on to the email's media queries
+ * (a browser in dark mode tells the frame dark either way), so the email's
+ * own `prefers-color-scheme` rules are switched on or off in the copy shown.
+ */
+export function inMode(html: string, mode: "light" | "dark"): string {
+  return html.replace(/@media\s*\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, want: string) => (want.toLowerCase() === mode ? "@media all" : "@media not all"));
+}

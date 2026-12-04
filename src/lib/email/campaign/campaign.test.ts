@@ -507,3 +507,12 @@ describe("the unsubscribe page", () => {
     assert.doesNotMatch(unsubscribePage("done", '<b>"x"</b>@a.co'), /<b>/);
   });
 });
+
+describe("the preview's light and dark", () => {
+  it("switches the email's own colour scheme rules on or off", async () => {
+    const { inMode } = await import("./render");
+    const css = "@media (prefers-color-scheme: dark) { .a{} } @media (max-width: 620px) { .b{} }";
+    assert.equal(inMode(css, "dark"), "@media all { .a{} } @media (max-width: 620px) { .b{} }");
+    assert.equal(inMode(css, "light"), "@media not all { .a{} } @media (max-width: 620px) { .b{} }");
+  });
+});
