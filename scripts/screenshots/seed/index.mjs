@@ -2,6 +2,7 @@
 
 import { seedAccounts } from "./accounts.mjs";
 import { seedActivity } from "./activity.mjs";
+import { seedBuilds } from "./builds.mjs";
 import { seedEmail } from "./email.mjs";
 import { seedGrowth } from "./growth.mjs";
 import { seedOrgGraph } from "./org-graph.mjs";
@@ -23,6 +24,7 @@ export async function seed(fake, now = Date.now(), { growth = false } = {}) {
   await seedSecurity(fake.db, world.people, now);
   await seedEmail(fake.db, world.people, now);
   await seedSite(fake.db, now);
+  await seedBuilds(fake.db, world.people, now);
   if (growth) await seedGrowth(fake.db, { people: world.people, now });
   await fake.db.exec("analyze");
   return world;

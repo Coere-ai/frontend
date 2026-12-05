@@ -6,6 +6,7 @@ Fills the fake Supabase with the made up world the pictures show: people, organi
 |---|---|
 | `accounts.mjs` | Seeds people, organizations, devices and security events. |
 | `activity.mjs` | Seeds each person's daily activity and the rollups the admin Statistics and Users pages draw. |
+| `builds.mjs` | Seeds three weeks of thin v4 memory builds, steps and event classes for the Dev page's Builds tab. |
 | `email.mjs` | Seeds a month of the email log for the admin Email page. |
 | `growth.mjs` | Seeds the Growth and Retention world: invites, referrals, installs, removals and builds. |
 | `index.mjs` | Runs every seed and returns the ids the shots need. |

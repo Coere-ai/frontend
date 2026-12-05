@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { setDevErrorStatus } from "@/app/(app)/admin/dev/actions";
+import type { BuildsPayload } from "@/lib/admin/build-rows";
 import { filterEvents, filterGroups, shownJson, shownText, devFileName, type DevPayload, type DevStatus, type KindFilter } from "@/lib/admin/dev-rows";
 import { whole } from "@/lib/dashboard/format";
 import { MoreMenu } from "@/stats/panel/parts";
@@ -11,8 +12,60 @@ import { Kpi, Section, Segmented } from "@/stats/panel/ui";
 import { AdminPanel } from "../admin-panel";
 import { Button, Status, Toggle } from "../controls";
 import { useAction } from "../use-action";
+import { JUMP_WANTED_EVENT, wantedAnchor } from "../metrics/jump";
+import { useRememberedRange } from "../metrics/range-memory";
 import { useAdminData } from "../use-admin-data";
+import { BUILD_RANGES, BuildsTab } from "./builds-tab";
 import { DevList } from "./dev-list";
+
+const TABS = [
+  { id: "errors", label: "Errors" },
+  { id: "builds", label: "Builds" },
+] as const;
+type DevTab = (typeof TABS)[number]["id"];
+
+/** The anchors on the Builds tab, so a jump to one (from Spotlight or the assistant) opens it. */
+const BUILDS_ANCHORS = ["section-runs", "tile-builds", "tile-build-cost", "tile-memories-saved", "tile-cost-and-saved-nothing"];
+
+/** The tab that holds an anchor, or null for an anchor this page does not tab. */
+function tabOfAnchor(anchor: string | null): DevTab | null {
+  if (!anchor) return null;
+  if (anchor === "dev-tab-builds" || BUILDS_ANCHORS.includes(anchor)) return "builds";
+  return anchor === "dev-tab-errors" || anchor.startsWith("tile-") || anchor.startsWith("section-") ? "errors" : null;
+}
+
+function tabFromLocation(): DevTab | null {
+  if (typeof window === "undefined") return null;
+  const t = new URLSearchParams(window.location.search).get("tab");
+  if (TABS.some((x) => x.id === t)) return t as DevTab;
+  return tabOfAnchor(wantedAnchor()) ?? tabOfAnchor(window.location.hash.slice(1) || null);
+}
+
+/** The tab bar under the title; the tab is kept in the address (?tab=builds). */
+function DevTabs({ tab, onPick }: { tab: DevTab; onPick: (t: DevTab) => void }) {
+  return (
+    <div role="tablist" aria-label="Dev" className="-mt-2 flex gap-1 overflow-x-auto border-b" style={{ borderColor: "var(--color-border)" }}>
+      {TABS.map((t) => {
+        const on = t.id === tab;
+        return (
+          <button
+            key={t.id}
+            id={`dev-tab-${t.id}`}
+            role="tab"
+            type="button"
+            aria-selected={on}
+            aria-controls={`dev-panel-${t.id}`}
+            onClick={() => onPick(t.id)}
+            className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-[14px] transition-colors ${on ? "text-[color:var(--color-ink)]" : "border-transparent text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"}`}
+            style={on ? { borderColor: "var(--color-accent)" } : undefined}
+          >
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const KINDS: { value: KindFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -38,12 +91,64 @@ function download(text: string, name: string, type: string): void {
 }
 
 /**
- * /admin/dev: what browsers on coere.ai and in Coere's own extension pages
- * reported (docs/admin.md, Dev). Four tiles, then one line a fault,
- * grouped by fingerprint unless Group same errors is off. Copy all,
- * Download .txt and Export .json take exactly what the list shows.
+ * /admin/dev (docs/admin.md, Dev), in two tabs: Errors, what browsers on
+ * coere.ai and in Coere's own extension pages reported, and Builds, thin
+ * v4's memory builds on coere.ai (builds-tab.tsx).
  */
 export function DevPanel() {
+  const [tab, setTab] = useState<DevTab>("errors");
+
+  // The address or a jump picks the tab when the page opens, and again when Spotlight or the assistant jumps to an anchor on the other tab.
+  useEffect(() => {
+    const open = (t: DevTab | null) => {
+      if (t) setTab(t);
+    };
+    const follow = () => open(tabFromLocation());
+    const wanted = (e: Event) => open(tabOfAnchor(String((e as CustomEvent<string>).detail ?? "")));
+    follow();
+    window.addEventListener("hashchange", follow);
+    window.addEventListener(JUMP_WANTED_EVENT, wanted);
+    return () => {
+      window.removeEventListener("hashchange", follow);
+      window.removeEventListener(JUMP_WANTED_EVENT, wanted);
+    };
+  }, []);
+
+  const pick = (t: DevTab) => {
+    setTab(t);
+    const url = new URL(window.location.href);
+    if (t === "errors") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", t);
+    url.hash = "";
+    window.history.replaceState(null, "", url);
+  };
+
+  const tabs = <DevTabs tab={tab} onPick={pick} />;
+  return tab === "builds" ? <BuildsPanel tabs={tabs} /> : <ErrorsPanel tabs={tabs} />;
+}
+
+/** The Builds tab with its range, read from /api/admin/builds. */
+function BuildsPanel({ tabs }: { tabs: React.ReactNode }) {
+  const [days, setDays] = useRememberedRange<string>("dev-builds", "30");
+  const { data, error, reload } = useAdminData<BuildsPayload>(`/api/admin/builds?days=${days}`);
+  return (
+    <AdminPanel title="Dev" ready={!!data} error={error} reload={reload} control={<Segmented value={days} onChange={setDays} options={BUILD_RANGES} />}>
+      {tabs}
+      {data ? (
+        <div id="dev-panel-builds" role="tabpanel" aria-labelledby="dev-tab-builds" className="space-y-8">
+          <BuildsTab data={data} />
+        </div>
+      ) : null}
+    </AdminPanel>
+  );
+}
+
+/**
+ * The Errors tab: four tiles, then one line a fault, grouped by
+ * fingerprint unless Group same errors is off. Copy all, Download .txt and
+ * Export .json take exactly what the list shows.
+ */
+function ErrorsPanel({ tabs }: { tabs: React.ReactNode }) {
   const { data, error, reload } = useAdminData<DevPayload>("/api/admin/dev");
   const action = useAction(reload);
   const [kind, setKind] = useState<KindFilter>("all");
@@ -84,44 +189,47 @@ export function DevPanel() {
   const t = data?.today;
   return (
     <AdminPanel title="Dev" ready={!!data} error={error} reload={reload} control={control}>
-      {data?.needsMigration ? (
-        <p role="note" className="text-[13px] text-[color:var(--color-ink)]">
-          Run migration 20261212000000_dev_round to collect browser errors.
-        </p>
-      ) : null}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Errors today" value={whole(t?.errors ?? 0)} />
-        <Kpi label="Warnings today" value={whole(t?.warnings ?? 0)} />
-        <Kpi label="Signed in / anonymous" value={`${whole(t?.signedIn ?? 0)} / ${whole(t?.anonymous ?? 0)}`} />
-        <Kpi label="Open groups" value={whole(data?.openGroups ?? 0)} />
-      </div>
-      <Section
-        title="Errors and warnings"
-        control={
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented value={kind} onChange={(v) => setKind(v as KindFilter)} options={KINDS} />
-            <Segmented value={status} onChange={(v) => setStatus(v as DevStatus)} options={STATUSES} />
-            <span className="ml-1 inline-flex items-center gap-2">
-              <span id="dev-group-label" className="text-[12px] whitespace-nowrap text-[color:var(--color-muted)]">
-                Group same errors
-              </span>
-              <Toggle id="dev-group" on={grouped} onChange={setGrouped} labelledBy="dev-group-label" />
-            </span>
-          </div>
-        }
-      >
-        <DevList
-          grouped={grouped}
-          groups={groups}
-          events={events}
-          anyAtAll={(data?.groups.length ?? 0) > 0}
-          pending={action.pending}
-          onStatus={(fingerprint, next) => action.run(() => setDevErrorStatus(fingerprint, next))}
-        />
-        <div className="mt-3">
-          <Status text={action.message} />
+      {tabs}
+      <div id="dev-panel-errors" role="tabpanel" aria-labelledby="dev-tab-errors" className="space-y-8">
+        {data?.needsMigration ? (
+          <p role="note" className="text-[13px] text-[color:var(--color-ink)]">
+            Run migration 20261212000000_dev_round to collect browser errors.
+          </p>
+        ) : null}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Kpi label="Errors today" value={whole(t?.errors ?? 0)} />
+          <Kpi label="Warnings today" value={whole(t?.warnings ?? 0)} />
+          <Kpi label="Signed in / anonymous" value={`${whole(t?.signedIn ?? 0)} / ${whole(t?.anonymous ?? 0)}`} />
+          <Kpi label="Open groups" value={whole(data?.openGroups ?? 0)} />
         </div>
-      </Section>
+        <Section
+          title="Errors and warnings"
+          control={
+            <div className="flex flex-wrap items-center gap-2">
+              <Segmented value={kind} onChange={(v) => setKind(v as KindFilter)} options={KINDS} />
+              <Segmented value={status} onChange={(v) => setStatus(v as DevStatus)} options={STATUSES} />
+              <span className="ml-1 inline-flex items-center gap-2">
+                <span id="dev-group-label" className="text-[12px] whitespace-nowrap text-[color:var(--color-muted)]">
+                  Group same errors
+                </span>
+                <Toggle id="dev-group" on={grouped} onChange={setGrouped} labelledBy="dev-group-label" />
+              </span>
+            </div>
+          }
+        >
+          <DevList
+            grouped={grouped}
+            groups={groups}
+            events={events}
+            anyAtAll={(data?.groups.length ?? 0) > 0}
+            pending={action.pending}
+            onStatus={(fingerprint, next) => action.run(() => setDevErrorStatus(fingerprint, next))}
+          />
+          <div className="mt-3">
+            <Status text={action.message} />
+          </div>
+        </Section>
+      </div>
     </AdminPanel>
   );
 }

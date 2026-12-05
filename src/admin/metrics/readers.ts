@@ -44,6 +44,8 @@ export function readerUrl(reader: ReaderId): string {
       return "/api/admin/organizations";
     case "interested":
       return "/api/admin/interested?list=developers";
+    case "builds":
+      return `/api/admin/builds?days=${encodeURIComponent(rememberedRange("dev-builds") ?? "30")}`;
   }
 }
 

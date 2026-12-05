@@ -302,8 +302,8 @@ places, one server action, `resetMemory` in
 
 The card opens a plain confirm with Cancel focused and two lines
 (`RESET_LINES` in `src/lib/admin/memory-reset.ts`): what goes (the memory
-copy on coere.ai, its build checkpoints and the memory in their browser;
-the free first build opens again) and what stays (the account, plan,
+on coere.ai, its build checkpoints and the memory in their browser; a
+running build stops; the free first build opens again) and what stays (the account, plan,
 devices, saved chats, settings, spend and usage). The terminal prints the
 account and the same lines and asks `Are you sure? [y/N]`. The assistant's
 card names the account by username and masked email with the same lines.
@@ -313,9 +313,14 @@ On the server, `reset_account_memory` (migration 16, section M) locks the
 profile and, in one transaction, deletes the `memory_files` row and the
 account's `call_replay` rows, gives the free first build again as
 `reset_first_build` does, and sets `profiles.memory_reset_at` with no
-applied time. Then the action removes the Storage files (the copy, its
-index and anything staged) and the account's part of its organization's
-graph, and writes `admin_reset_memory` at route `/admin` with the reason
+applied time. File 17 (section T13c) widens it to thin v4 in the same
+transaction: the `memory_stores` row and the `cloud_call_replay` rows go,
+an active run stops with `stop_class` `memory_reset` and its finish
+counted as seen, and `account_leases` moves its fence on and ends, so a
+build step under way saves nothing more. Saved chats and past runs with
+their steps and events stay. Then the action removes the Storage files
+(the copy, its index, anything staged and `memory/<id>/live/`) and the
+account's part of its organization's graph, and writes `admin_reset_memory` at route `/admin` with the reason
 `Memory reset by an admin: account <id>`. Spend, usage, holds and batches
 stay: they are money already spent or held. The account, its plan, devices,
 settings and every other account stay too. A second reset within a minute
@@ -1122,10 +1127,11 @@ rules.
 Spotlight finds the map, the browser and each table by name; going to a
 table opens it in the browser.
 
-## 14. Dev: browser errors
+## 14. Dev: browser errors and builds
 
-`/admin/dev`, under Site in the sidebar (the brackets icon), shows what
-browsers report: uncaught errors, unhandled promise rejections and
+`/admin/dev`, under Site in the sidebar (the brackets icon), has two tabs,
+Errors and Builds (section 14.2), kept in the address (`?tab=builds`).
+Errors shows what browsers report: uncaught errors, unhandled promise rejections and
 console errors and warnings, from every page of coere.ai (signed in or
 not) and from Coere's own extension pages, its service worker and its
 offscreen document. Never from a content script on a chat site.
@@ -1173,6 +1179,44 @@ the newest 500 reports.
 
 Spotlight finds the page, its tiles and the list (errors, bugs, console,
 warnings, group same errors, export json).
+
+### 14.2 Builds
+
+The Builds tab (coere-v2 docs/design/v4-thin.md 8.8) shows thin v4's
+memory builds, which run as steps on coere.ai, read from `build_runs`,
+`build_steps` and `build_events`. Those tables hold counts, states,
+classes, statuses and token counts only, so the tab never shows chat,
+memory or model text. The header picks 7, 30 or 90 days.
+
+Four tiles: Builds (runs started in the range), Build cost, Memories
+saved, and Cost and saved nothing, the ended runs that cost money and
+added no memory. Under them, one line a run, newest first: a status dot
+(red for a failed run or one that saved nothing for money, amber while it
+waits or is paused, blue while it runs, green when done, grey when
+stopped), the account and the kind (First build or Update), Saved nothing
+in red where it applies, and on a wide screen the state with why it waits
+or stopped, chats, memories added, cost, the top failure class with how
+many more classes, and when it started. Above the list: All, Saved
+nothing, Active and Failed. The ... menu holds Only this account (a chip
+above the list clears it), Open the account and Copy (plain text of ids,
+counts, states and classes).
+
+Pressing a line opens the run's facts, then its events grouped by job
+kind, stage, class and stop reason, with how many, the statuses seen and
+the most output tokens (a run whose extractions all ended `max_tokens`
+at the cap shows as one line), then its steps: how long each took, jobs
+done and failed, calls, cost and what ended it. The list holds the
+newest 300 runs of the range.
+
+| File | Holds |
+|---|---|
+| `src/lib/admin/build-rows.ts` | The readers' answers, the flag, the tones, filters and copy text. Pure and tested. |
+| `src/lib/admin/builds.ts`, `src/app/api/admin/builds/route.ts`, `src/app/api/admin/builds/[id]/route.ts` | `GET /api/admin/builds?days=` and `GET /api/admin/builds/<run id>`, behind `adminRoute`. |
+| `src/admin/dev/builds-tab.tsx`, `src/admin/dev/builds-list.tsx` | The tab and its list. |
+| `supabase/migrations/20261213000000_thin_v4.sql` section T13d | `admin_build_runs`, `admin_build_run` and `admin_build_summary`, for service_role only. |
+
+Before migration 17 runs, the tab says to run it. Spotlight finds the tab,
+its four tiles and the list (builds, saved nothing, max_tokens, steps).
 
 ## 15. Developer accounts
 

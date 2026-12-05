@@ -1,8 +1,10 @@
 # src/admin/dev
 
-The Dev page: browser errors from the site and the extension pages.
+The Dev page, in two tabs: browser errors from the site and the extension pages, and thin v4's memory builds on coere.ai.
 
 | Name | What it does |
 |---|---|
+| `builds-list.tsx` | The list of builds, one line a run, and a run's facts, events by class and steps. |
+| `builds-tab.tsx` | The Builds tab: tiles, filters and the list. |
 | `dev-list.tsx` | The list of error groups and their details. |
-| `dev-panel.tsx` | The page: tiles, groups and downloads. |
+| `dev-panel.tsx` | The page: its two tabs, and the Errors tab's tiles, groups and downloads. |

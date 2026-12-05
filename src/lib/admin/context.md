@@ -10,6 +10,8 @@ Server logic behind the admin panel: the readers each admin route uses, the shap
 | `activity-csv.ts` | The Statistics page's CSV files. |
 | `activity.ts` | The activity figures for Statistics and an account's page. |
 | `assistant/` | The admin AI assistant's server side: tools, prompt, loop and spend. |
+| `build-rows.ts` | Shapes the Builds tab's runs, steps and event classes, its flags, filters and copy text. |
+| `builds.ts` | Reads thin v4's memory builds for the Dev page's Builds tab. |
 | `by-day.ts` | Zero filled UTC day buckets for charts. |
 | `ceiling-read.ts` | Reads the monthly spend ceiling and whether it is enforced. |
 | `cost-load.ts` | Loads the Spending page's data. |
@@ -27,7 +29,7 @@ Server logic behind the admin panel: the readers each admin route uses, the shap
 | `export/` | The PDF and spreadsheet metrics report. |
 | `find-account.ts` | Finds an account by username for the organization forms. |
 | `full-reset.ts` | Reset everything for one account: the lines, the status and the steps. |
-| `full-reset-files.ts` | The files Reset everything removes: the memory copy, live memory files and saved chats. |
+| `full-reset-files.ts` | The files Reset memory and Reset everything remove: the memory copy, live memory files and, for Reset everything, saved chats. |
 | `growth-csv.ts` | The Growth and Retention CSV files. |
 | `growth-range.ts` | The Growth and Retention range picker. |
 | `growth-rows.ts` | Types the Growth page's data. |

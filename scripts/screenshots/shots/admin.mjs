@@ -31,6 +31,7 @@ const PAGES = [
   ["limits", "/admin/limits"],
   ["email", "/admin/email"],
   ["database", "/admin/database"],
+  ["dev-builds", "/admin/dev?tab=builds"],
 ];
 
 /**

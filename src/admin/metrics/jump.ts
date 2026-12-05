@@ -19,6 +19,19 @@ export function safeAdminHref(href: string): { path: string; anchor: string | nu
 }
 
 let pending = 0;
+let wanted: string | null = null;
+
+/** Fired on window with the anchor as its detail when a jump starts waiting for it. */
+export const JUMP_WANTED_EVENT = "admin-jump-wanted";
+
+/**
+ * The anchor a jump is waiting for, or null. A page whose tabs hide some
+ * anchors (Dev's Builds tab) reads it when it opens, and hears
+ * JUMP_WANTED_EVENT while open, to show the tab that holds the anchor.
+ */
+export function wantedAnchor(): string | null {
+  return wanted;
+}
 
 function light(el: HTMLElement): void {
   // A figure kept behind a disclosure ("More figures") opens with it.
@@ -43,8 +56,12 @@ function lightWhenReady(anchor: string, ticket: number): void {
   const step = () => {
     if (ticket !== pending) return;
     const el = document.getElementById(anchor);
-    if (el) return light(el);
+    if (el) {
+      wanted = null;
+      return light(el);
+    }
     if (performance.now() - started < WAIT_MS) requestAnimationFrame(step);
+    else wanted = null;
   };
   requestAnimationFrame(step);
 }
@@ -61,6 +78,10 @@ export function jumpTo(href: string, router: Navigator): boolean {
   const here = window.location.pathname === target.path;
   if (!here) router.push(target.path, { scroll: !target.anchor });
   else if (!target.anchor) window.scrollTo({ top: 0, behavior: "smooth" });
-  if (target.anchor) lightWhenReady(target.anchor, ticket);
+  if (target.anchor) {
+    wanted = target.anchor;
+    window.dispatchEvent(new CustomEvent(JUMP_WANTED_EVENT, { detail: target.anchor }));
+    lightWhenReady(target.anchor, ticket);
+  }
   return true;
 }

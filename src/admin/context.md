@@ -14,7 +14,7 @@ The admin panel's client side. The routes in src/app/(app)/admin draw these pane
 | `custom/` | Personal invite links. |
 | `database/` | The database overview, table browser and schema map. |
 | `day-chart.tsx` | Line chart of figures by day, with the panel's series colours. |
-| `dev/` | Browser errors reported by the site. |
+| `dev/` | The Dev page: browser errors reported by the site, and thin v4's memory builds. |
 | `email/` | The Email page: outbound log, templates and campaigns. |
 | `export-links.tsx` | The Export menu for PDF, spreadsheet and CSV downloads. |
 | `growth/` | The Growth page and the referral review. |

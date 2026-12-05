@@ -24,7 +24,7 @@ export type AdminPageId = NavIcon;
 export type EntryKind = "page" | "section" | "tile" | "chart" | "table" | "action" | "setting";
 
 /** The admin data routes a live figure can come from (readers.ts builds each address). */
-export type ReaderId = "statistics" | "activity" | "growth" | "retention" | "cost" | "users" | "email" | "security" | "limits" | "organizations" | "interested";
+export type ReaderId = "statistics" | "activity" | "growth" | "retention" | "cost" | "users" | "email" | "security" | "limits" | "organizations" | "interested" | "builds";
 
 /** How a figure is written: counts, micro dollars, a share, a signed change, bytes, seconds, hours, days or a ratio. */
 export type ValueFormat = "count" | "money" | "percent" | "signed" | "bytes" | "seconds" | "hours" | "days" | "ratio";
@@ -307,6 +307,10 @@ export const REGISTRY: readonly RegistryEntry[] = [
   tile("security", "Deleted accounts", "Accounts deleted in the window.", { value: v("security", "counts.account_deleted", "count") }),
   tile("security", "Failed admin sign ins", "Failed sign ins to this panel.", { value: v("security", "counts.admin_sign_in_failed", "count") }),
   tile("security", "Admin memory views", "Times an admin opened someone's memory.", { value: v("security", "counts.admin_viewed_memory", "count") }),
+  tile("security", "Cloud rate limit hits", "Thin v4 cloud calls stopped by a shared limit or a lane at the front door.", { keywords: ["cloud limit", "cloud_rate_limited", "429"], value: v("security", "counts.cloud_rate_limited", "count") }),
+  tile("security", "Bulk chat reads", "Times one account's saved chat reads passed 2,000 in a day, or every account's passed 50,000. Reads are never refused.", { keywords: ["scrape", "bulk read", "cloud_bulk_read", "unusual reads"], value: v("security", "counts.cloud_bulk_read", "count") }),
+  tile("security", "New frame session addresses", "A device opened a second frame session from an address none of its live sessions came from. A copied device token looks like this.", { keywords: ["frame_session", "stolen token", "coere_app"], value: v("security", "counts.frame_session", "count") }),
+  tile("security", "Rules refused", "Extensions that refused a site rules document: a bad signature, an unknown key, an older seq or a bad shape. From their error reports.", { keywords: ["rules_refused", "signature", "rollback", "remote rules"], value: v("security", "counts.rules_refused", "count") }),
   table("security", "Blocked addresses", "Live address and network blocks. A block reaches every server within about 30 seconds and cannot cover your own address.", { keywords: ["blocks", "ip blocks", "unblock"] }),
   setting("security", "Block an address", "Block an address or a network from the whole site.", { keywords: ["block ip", "ban ip", "block network"] }),
   table("security", "Addresses, last 30 days", "The last 30 days' addresses, most suspicious first. Addresses are kept 30 days, then only as keyed hashes.", { keywords: ["ips", "ip addresses"] }),
@@ -359,12 +363,18 @@ export const REGISTRY: readonly RegistryEntry[] = [
   table("database", "Largest folders in memory", "The memory bucket's largest folders.", { keywords: ["folders"] }),
 
   // Dev
-  page("dev", "Errors, promise rejections and console warnings from browsers on coere.ai and in Coere's own extension pages, grouped by fault, to resolve.", ["errors", "bugs", "console", "warnings", "exceptions", "crashes", "logs", "debug"]),
+  page("dev", "Errors, promise rejections and console warnings from browsers on coere.ai and in Coere's own extension pages, grouped by fault, to resolve; and on the Builds tab, thin v4's memory builds with their steps and failure classes.", ["errors", "bugs", "console", "warnings", "exceptions", "crashes", "logs", "debug", "builds"]),
   tile("dev", "Errors today", "Uncaught errors, unhandled promise rejections and console errors reported since midnight UTC, with repeats.", { keywords: ["exceptions today", "crashes"] }),
   tile("dev", "Warnings today", "Console warnings reported since midnight UTC, with repeats.", { keywords: ["console warn"] }),
   tile("dev", "Signed in / anonymous", "Today's reports from browsers signed in to an account, and from visitors who were not.", { keywords: ["users vs anonymous", "who"] }),
   tile("dev", "Open groups", "Faults not yet resolved. A resolved fault reported again opens by itself and says Came back.", { keywords: ["unresolved", "open errors"] }),
   section("dev", "Errors and warnings", "One line a fault, grouped by its fingerprint: the message with numbers and quoted values set aside, and the top frame. Group same errors off lists every report. Kept 30 days.", { keywords: ["group same errors", "fingerprint", "stack", "resolve", "reopen", "came back", "copy all", "download", "export json", "txt"] }),
+  section("dev", "Builds", "Thin v4's memory builds on coere.ai, one line a run: the account, kind, state, chats, memories added, cost, steps and failure classes. Red when a run cost money and saved no memory. Never chat or memory text.", { anchor: "dev-tab-builds", keywords: ["build runs", "memory builds", "build_runs", "build_steps", "build_events", "saved nothing", "no memories", "max_tokens", "failed builds", "steps", "events", "thin v4", "cloud builds"] }),
+  tile("dev", "Builds", "Memory builds started on coere.ai in the range, first builds and updates.", { keywords: ["runs", "build count"], value: v("builds", "summary.runs", "count") }),
+  tile("dev", "Build cost", "What the builds started in the range cost in AI calls, from build_runs.", { keywords: ["build spend", "memory build cost"], value: v("builds", "summary.costMicros", "money") }),
+  tile("dev", "Memories saved", "Memories the builds started in the range added.", { keywords: ["memories added"], value: v("builds", "summary.memories", "count") }),
+  tile("dev", "Cost and saved nothing", "Ended builds in the range that cost money and added no memory. Each is red in the list, and Saved nothing shows only them.", { keywords: ["wasted builds", "zero memories", "saved nothing", "empty builds"], value: v("builds", "summary.costlyEmpty", "count") }),
+  section("dev", "Runs", "One line a build, newest first. Open a line for its facts, its events grouped by job, stage, class and stop reason with output tokens, and its steps. The ... menu has Only this account, Open the account and Copy.", { keywords: ["build list", "run detail", "stop reason", "output tokens", "only this account"] }),
 
   // Actions
   action("security", "Block an address", "Opens the block form on Security.", "section-block-an-address", { keywords: ["block ip", "ban"], id: "security.action-block-an-address" }),

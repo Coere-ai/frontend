@@ -1216,3 +1216,56 @@ section T12; the owner has not run file 17 yet, so it ships with it.
    best piece of each chat with `ts_rank` and counts matches up to 2,000;
    vectors are stored where pgvector is on and join the rank in Phase 2.
    `cloud_chat_stats` gives the Library's totals.
+
+## Thin v4 admin: the Builds tab, the cloud's security events and Reset memory (2026-12-05)
+
+Phase 2 lane I (coere-v2 docs/design/v4-thin.md 8.8, 11, 12). Added to
+migration 17 as section T13; the owner has not run file 17 yet, so it
+ships with it.
+
+1. **Builds is a tab of Dev, not a page.** The design names the Dev page,
+   and a build's failure is a developer's question, as a browser error is.
+   The tab is kept in the address (`?tab=builds`), like Email's. A jump
+   from Spotlight or the assistant to an anchor on a tab that is not open
+   tells the page first (`wantedAnchor`, `admin-jump-wanted` in
+   `src/admin/metrics/jump.ts`), since a jump does not set the hash.
+2. **The tab reads three functions, not the tables.** `admin_build_runs`
+   adds each run's steps and its events by class in one call, so a list of
+   300 runs is one round trip; `admin_build_run` groups one run's events by
+   job kind, stage, class and stop reason, with the statuses and output
+   tokens, which is what tells "every extraction ended max_tokens at the
+   cap" apart from "every answer failed validation". Counts and classes
+   only, since the tables hold no text.
+3. **Saved nothing waits for the run to end.** A run still going may yet
+   save, so only an ended run that cost money and added no memory is red
+   and counts on the tile.
+4. **The cloud's rate limits get their own kind.** The front door wrote
+   `rate_limited` for a refused cloud call; it now writes
+   `cloud_rate_limited`, so the console tells the cloud's limits from the
+   sign in and AI limits.
+5. **Bulk reads are marks, never refusals.** A body read (`/transfer`, or
+   `/app/call` with `getConversation`, `getRawJson`, `passage` or
+   `memory.quote`) counts in two shared limiter windows a UTC day, per
+   account (2,000) and for every account (50,000). Only the read that
+   passes a bound writes `cloud_bulk_read`, so a scrape writes one row a
+   window. Search, Recall and importing answer snippets and memory, not
+   bodies, so they do not count. Refusing would break a person reading
+   their own Library; the event is for the operator to look at.
+6. **A frame session keeps its address as the log's keyed hash.**
+   `app_sessions.ip_hash` and `cloud_frame_session_note` answer whether a
+   device's new session came from an address none of its live sessions
+   came from; the event is written after the answer goes out.
+7. **`rules_refused` is counted from the error reports**, as the design
+   says: thin v4's worker warns `Coere rules refused: <reason>` (never for
+   being offline), and `POST /api/dev-errors` writes one event an hour per
+   account and reason for an extension batch. A site page cannot report
+   one. Anyone can forge a report, so the kind is not suspicious and has
+   no block rule.
+8. **Reset memory covers thin v4 in the same transaction.** T13c replaces
+   file 16's `reset_account_memory` with the same steps plus: the live
+   memory row and the cloud's keyed calls go, an active run stops with
+   `memory_reset` and its finish counted as seen, and the lease ends with
+   a new fence. Past runs stay, so the Builds tab keeps their history;
+   Reset everything still deletes them. The action also removes
+   `memory/<id>/live/`. File 17 now replaces one existing function, which
+   its header says.

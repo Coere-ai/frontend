@@ -8,6 +8,7 @@ Read routes for the admin panel's pages. Writes go through server actions in src
 | `activity/` | Statistics page activity: tiles, year graph, peaks and breakdowns. |
 | `analytics/` | The site analytics panel's data. |
 | `assistant/` | One turn of the admin AI assistant, streamed. |
+| `builds/` | Thin v4's memory builds and one build's steps and events, for the Dev page's Builds tab. |
 | `cost/` | AI spend by day, model and account, and storage cost. |
 | `custom/` | Personal invites with their opens and who used them. |
 | `database/` | Table sizes, rows, schema and storage folders for the database pages. |
