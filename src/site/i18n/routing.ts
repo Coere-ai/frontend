@@ -14,11 +14,12 @@ import { defaultLocale, locales } from "./locales";
  * public files, _next, the share images and the API, admin and dashboard
  * routes are served as they are. The prefixes left out below are the paths
  * that already name a language and the dynamic routes outside the site:
- * /welcome is the onboarding host page and /r/<code> a referral link. An
+ * /welcome is the onboarding host page, /web-console thin v4's web Console
+ * host (which the proxy's rewrite alone reaches) and /r/<code> a referral link. An
  * invite, /welcome/<code>, is a site page in five languages, so it has one
  * rewrite of its own, ahead of the general ones.
  */
-const SKIP = [...locales, "api", "admin", "dashboard", "welcome", "_next", "preview", "r"].join("|");
+const SKIP = [...locales, "api", "admin", "dashboard", "welcome", "web-console", "_next", "preview", "r"].join("|");
 
 /**
  * The first segment of a path that should be read as English: any segment

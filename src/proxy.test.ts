@@ -231,3 +231,27 @@ test("the cloud's API routes pass the front door to their own route, and its Con
     delete process.env.COERE_CLOUD_ORIGIN;
   }
 });
+
+test("a shell's frame and the popup get thin v4's web Console at the same address; a tab keeps the frame until COERE_WEB_CONSOLE", async () => {
+  const rewritten = (res: Response) => res.headers.get("x-middleware-rewrite");
+  for (const path of ["/dashboard?shell=ext", "/dashboard/library?shell=ext", "/welcome?shell=ext&step=build", "/dashboard/popup?shell=popup", "/dashboard/popup"]) {
+    const res = await proxy(request(path));
+    assert.equal(rewritten(res), `${BASE}/web-console${path}`, path);
+    const csp = res.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /script-src 'self' 'nonce-[^']+' 'strict-dynamic'/, path);
+    assert.match(csp, /frame-src 'self'/, path);
+  }
+  for (const path of ["/dashboard", "/dashboard/memory", "/welcome", "/dashboard?shell=evil"]) assert.equal(rewritten(await proxy(request(path))), null, path);
+  process.env.COERE_WEB_CONSOLE = "1";
+  try {
+    assert.equal(rewritten(await proxy(request("/dashboard/memory"))), `${BASE}/web-console/dashboard/memory`);
+    assert.equal(rewritten(await proxy(request("/welcome"))), `${BASE}/web-console/welcome`);
+    assert.equal(rewritten(await proxy(request("/account"))), null);
+  } finally {
+    delete process.env.COERE_WEB_CONSOLE;
+  }
+});
+
+test("the web Console's host route answers only through the rewrite", async () => {
+  for (const path of ["/web-console", "/web-console/dashboard", "/web-console/welcome?shell=ext"]) assert.equal((await proxy(request(path))).status, 404, path);
+});

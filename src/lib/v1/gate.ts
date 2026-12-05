@@ -8,6 +8,7 @@ import { authenticateDevice, type Account, type DeviceAccount } from "./device-a
 import type { GateRefusal, SpentLimit } from "./gate-types";
 import { laneBucket, rateRetryAfter, type Lane } from "./lanes";
 import { deviceLimiter } from "./limiter";
+import { authenticatePage } from "./page-auth";
 import { authenticateService, hasServiceHeaders } from "./service-account";
 import { spendRetryAfter, spentLimit } from "./spend";
 import { parseBearer } from "./token";
@@ -38,6 +39,12 @@ export type { GateRefusal, SpentLimit } from "./gate-types";
  * credential (`service`, service-account.ts). It then meets the same checks
  * but the per address one, with its per minute buckets keyed by the account,
  * since it has no device.
+ *
+ * The account routes the web Console calls (`page: true`) also take a
+ * page's session when no bearer token is sent (page-auth.ts): a thin v4
+ * frame's `coere_app` cookie or the site's own session, from this site's
+ * pages only. The checks after it are the same; a page with no device
+ * keys its per minute buckets by the account.
  */
 
 export type GateResult<A extends Account = DeviceAccount> =
@@ -54,6 +61,8 @@ export interface GateOptions {
   lane?: Lane | "later";
   suspended?: "allow";
   ai?: boolean;
+  /** Takes a page's session when no bearer token is sent (page-auth.ts). */
+  page?: true;
 }
 
 /**
@@ -67,12 +76,18 @@ export interface ServiceOption {
 }
 
 export function gate(req: Request, o: GateOptions & { service: ServiceOption }): Promise<GateResult<Account>>;
+export function gate(req: Request, o: GateOptions & { page: true }): Promise<GateResult<Account>>;
 export function gate(req: Request, o: GateOptions): Promise<GateResult<DeviceAccount>>;
 export async function gate(req: Request, o: GateOptions & { service?: ServiceOption }): Promise<GateResult<Account>> {
   if (o.service && hasServiceHeaders(req.headers)) {
     const auth = await authenticateService(req, o.service.body);
     if (!auth.ok) return { ok: false, refusal: auth.reason === "unavailable" ? "unavailable" : "signed_out" };
     // No per address limit: every cloud call comes from a few of Vercel's addresses. The account's limits hold.
+    return checkAccount(req, auth.account, o);
+  }
+  if (o.page && req.headers.get("authorization") === null) {
+    const auth = await authenticatePage(req);
+    if (!auth.ok) return { ok: false, refusal: auth.reason };
     return checkAccount(req, auth.account, o);
   }
   // Never rejects (hitLimit falls back to memory), so it can run beside the token check. Counted only for a
@@ -109,8 +124,9 @@ async function checkAccount<A extends Account>(req: Request, account: A, o: Gate
   return { ok: true, account };
 }
 
-/** The per minute buckets' key: the device, or the account for a call the cloud made with no device. */
-export const rateKey = (account: Pick<Account, "deviceId" | "userId">): string => account.deviceId ?? `service:${account.userId}`;
+/** The per minute buckets' key: the device, or the account for a call the cloud or a page made with no device. */
+export const rateKey = (account: Pick<Account, "deviceId" | "userId"> & { via?: "page" }): string =>
+  account.deviceId ?? `${account.via === "page" ? "page" : "service"}:${account.userId}`;
 
 /**
  * A refusal by one of the shared AI limits. The per minute ones are a rate

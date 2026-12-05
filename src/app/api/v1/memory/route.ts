@@ -13,14 +13,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request): Promise<Response> {
-  const g = await gate(req, { metered: false });
+  const g = await gate(req, { metered: false, page: true });
   if (!g.ok) return problemFor(g.refusal, g.retryAfter);
   const url = await downloadLink(g.account.userId);
   return url ? json({ url }) : problem("not_found");
 }
 
 export async function DELETE(req: Request): Promise<Response> {
-  const g = await gate(req, { metered: false });
+  const g = await gate(req, { metered: false, page: true });
   if (!g.ok) return problemFor(g.refusal, g.retryAfter);
   const { userId, orgId } = g.account;
   try {

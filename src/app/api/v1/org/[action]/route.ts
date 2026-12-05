@@ -29,7 +29,7 @@ type Ctx = RouteContext<"/api/v1/org/[action]">;
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const { action } = await ctx.params;
   if (!isOrgAction(action)) return problem("not_found");
-  const g = await gate(req, { metered: false });
+  const g = await gate(req, { metered: false, page: true });
   if (!g.ok) return problemFor(g.refusal, g.retryAfter);
   const body = await readJson(req, BODY_CAP);
   if (!body.ok) return problem(body.reason);

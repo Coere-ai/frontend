@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request): Promise<Response> {
-  const g = await gate(req, { metered: false, suspended: "allow" });
+  const g = await gate(req, { metered: false, suspended: "allow", page: true });
   if (!g.ok) return problemFor(g.refusal, g.retryAfter);
   try {
     return json(devicesBody(await listDevices(g.account.userId), g.account.deviceId));

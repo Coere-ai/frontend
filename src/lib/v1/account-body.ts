@@ -16,7 +16,8 @@ export interface AccountRows {
   limits: { monthlyMicros: number; lifetimeMicros: number | null; ceilingMicros?: number | null };
   usage: { requests: number | string; input_tokens: number | string; output_tokens: number | string; cost_micros: number | string } | null;
   memory: { uploaded_at: string; bytes: number | string; digest: string } | null;
-  device: { id: string; name: string };
+  /** The calling browser; null for a page signed in on the site, which has none (8.3). */
+  device: { id: string; name: string } | null;
   org: { id: string; name: string; role: string } | null;
   totals: {
     tokens_saved: number | string;

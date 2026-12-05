@@ -27,7 +27,7 @@ test("English addresses are served from /en with no redirect", () => {
 });
 
 test("a path that already names a language, and the routes outside the site, are left alone", () => {
-  for (const path of ["/es", "/es/pricing", "/ja/products/forge", "/en/pricing", "/api/v1/devices", "/admin/users/1", "/dashboard/memory", "/welcome", "/_next/static/x.js", "/preview/live/v2"]) {
+  for (const path of ["/es", "/es/pricing", "/ja/products/forge", "/en/pricing", "/api/v1/devices", "/admin/users/1", "/dashboard/memory", "/welcome", "/web-console/dashboard/memory", "/_next/static/x.js", "/preview/live/v2"]) {
     assert.equal(rewrite(path), null, path);
   }
 });

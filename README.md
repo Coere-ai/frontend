@@ -542,6 +542,7 @@ copied here.
 | `COERE_SERVICE_SECRET` | Thin v4. 32 or more random bytes in unpadded base64url, the same value on this project and on coere-v2's `apps/cloud`. The proxy takes a build's AI call as its account when the call's `x-coere-service` header is signed with it (`src/lib/v1/service-auth.ts`) |
 | `COERE_SERVICE_SECRET_NEXT` | Optional, thin v4. The next service secret during a rotation; either one is accepted |
 | `COERE_CLOUD_ORIGIN` | Thin v4. coere-v2's `apps/cloud` origin, such as `https://coere-cloud.vercel.app` (https, no path). The cloud routes' front door passes calls there, and `/app-assets/*` is rewritten there. Unset, the cloud routes answer 503 |
+| `COERE_WEB_CONSOLE` | Thin v4. `1` makes `/dashboard` and `/welcome` serve the Console's web build from apps/cloud in every tab. Unset, a tab keeps framing the extension's own Console, which today's v4 builds need, and only a thin v4 shell's frame (`?shell=`) and `/dashboard/popup` get the web build |
 
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are the same as for the analytics
 below.

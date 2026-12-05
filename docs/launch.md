@@ -395,6 +395,7 @@ Optional:
 | `COERE_SERVICE_SECRET` | once thin v4's `apps/cloud` project runs builds | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`, the same value on both Vercel projects (mark it Sensitive). Never paste it anywhere else |
 | `COERE_SERVICE_SECRET_NEXT` | only while rotating the service secret | the new secret; set it on both projects, then make it `COERE_SERVICE_SECRET` and remove this one |
 | `COERE_CLOUD_ORIGIN` | once thin v4's `apps/cloud` project is deployed | its production address, such as `https://coere-cloud.vercel.app`, https with no path. Redeploy after setting it, since the `/app-assets` rewrite is read at build time |
+| `COERE_WEB_CONSOLE` | when thin v4 ships (its Phase 3), after `COERE_CLOUD_ORIGIN` | `1`: `/dashboard` and `/welcome` serve the Console's web build in every tab, not a frame of the extension. Leave it unset while a v4 build that is not thin is still in use |
 
 Do not set `ANALYTICS_TRUST_GENERIC_GEO_HEADERS` on Vercel; it is for other
 hosts.

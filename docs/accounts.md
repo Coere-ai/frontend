@@ -781,7 +781,10 @@ loads (its chunks and fonts, read from the built folder by
 `build/console-resources.ts`), with `matches` the site origins of
 `host_permissions` and `use_dynamic_url: false`. `tools/lint-manifest`
 allows that entry in v4 alone, with no wildcard, no other page and no
-`extension_ids`, and refuses a site origin in any other version. When the
+`extension_ids`, and refuses a site origin in any other version. A thin
+v4 build (coere-v2 v4-thin.md 2.3) has no such entry: its pages frame the
+site, so the site frames none of them, and `tools/lint-manifest` refuses
+the entry in a thin folder. When the
 page is framed (`window.top !== window`), it renders only if every entry
 of `location.ancestorOrigins` is a site origin. Otherwise it shows one
 line, "Open Coere from its own button in the Chrome toolbar.", and loads
@@ -1330,6 +1333,37 @@ Any other address below `/dashboard` is a 404. The mapping is
 `src/lib/dashboard/host/console-tab.ts`; the id rules are `frame-id.ts`
 and `find-extension.ts` beside it.
 
+**Thin v4's web Console** (coere-v2 `docs/design/v4-thin.md` 3). A thin v4
+build has no Console of its own to frame: its `console.html`, `popup.html`
+and `onboarding.html` frame the site instead, and the site serves the
+Console, onboarding and the popup's views built for the web from the
+extension's own sources. Which requests get it
+(`src/lib/dashboard/host/web-console.ts`):
+
+- a thin v4 shell's frame, `?shell=ext` or `?shell=popup`, always;
+- `/dashboard/popup`, always, since only the popup's frame loads it;
+- every other `/dashboard` and `/welcome` address only while
+  `COERE_WEB_CONSOLE` is `1`. Until then a tab keeps the frame above,
+  which today's v4 builds need.
+
+The proxy rewrites such a request to `src/app/web-console/[[...path]]/route.ts`,
+which answers a bare document: no site style sheet and no site script, so
+the Console draws exactly as in the extension. It holds
+`<div id="app" data-extensions="<ids>" data-account='{"userId","email","username"}'>`
+(the ids as `helloCandidates` gives them, no token) and the entry as a
+module script with the request's nonce. The entry is read from apps/cloud's
+`/app-assets/manifest.json`, kept 30 seconds per instance
+(`app-manifest.ts`), and the browser loads it and its chunks from
+`/app-assets/<hash>/`, which `next.config.ts` rewrites to apps/cloud. A tab
+must be signed in on the site, or it goes to sign in. A frame signs in by
+its ticket (v4-thin.md 3.3): the account is the `coere_app` cookie's, else
+the site's session (`page-account.ts`), and when the frame's first request
+carries neither, `data-account` is null and the page reads
+`GET /api/v1/account` once it has traded the ticket. The page talks over the
+bridge only to an extension whose `coere.hello` names the same account. The
+host route answers 404 when asked for by its own name. With no manifest it
+answers 503 with the Console's line for coere.ai out of reach.
+
 **What the Console shows from the site.** Statistics, in v4's rail
 without the Dev Tools switch. The Settings Account card: the username,
 connected browsers with **Revoke** (`/devices`), the memory backup and
@@ -1450,12 +1484,29 @@ from a browser must never be able to change how the account signs in.
 All routes are Next.js route handlers with `runtime = "nodejs"` and
 `dynamic = "force-dynamic"`. Every answer carries `cache-control: no-store`
 and `x-robots-tag: noindex`. There are no CORS headers: the extension holds
-the site as a host, and pages never call these routes.
+the site as a host, and only thin v4's web Console, on the site's own
+origin, calls these routes from a page (below).
 
 Auth is `Authorization: Bearer <device token>` except on `/auth/token`. One
 database call, `device_auth(token_hash)` (section 10), checks the token and
 returns the account, its plan, and every spend limit with the spend it is
 checked against (`spend_state()`), so the gate needs no second call.
+
+**The page session.** The routes the web Console's Account card and
+Organization section call (`GET /account`, `POST /account/memory`,
+`GET /devices`, `POST /devices/{id}/revoke`, `GET` and `DELETE /memory`,
+`GET /org`, `/org/page`, `/org/index` and `POST /org/{action}`) also take a
+page's session when no bearer token is sent (`src/lib/v1/page-auth.ts`): a
+thin v4 frame's `coere_app` cookie (coere-v2 v4-thin.md 3.3), which names
+the account and the device its ticket came from, else the site's own
+session. Only a request from this site's own pages counts, by its `Origin`
+or `Sec-Fetch-Site: same-origin`, so another site never spends the cookie.
+The account and its limits come from `cloud_service_account` (migration 17),
+and the checks after it are the device token's. A page session may do only
+what a device token may: every step that answers `web_session` for a token
+answers it for a page too. A page signed in on the site has no device:
+`GET /account` answers `"device": null`, no browser in `GET /devices` is
+`current`, and its per minute bucket is keyed by the account.
 
 Errors outside the Anthropic routes are problem details
 (`application/problem+json`):

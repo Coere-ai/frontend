@@ -21,3 +21,4 @@ The Next.js app router. Every page, API route, icon and share picture of coere.a
 | `sitemap.ts` | sitemap.xml: every public page with the date its words last changed. |
 | `sitemap.test.ts` | Tests for the sitemap. |
 | `twitter-image.tsx` | The site's default share picture for X, drawn at build time. |
+| `web-console/` | Thin v4's web Console host document, which the proxy's rewrite of `/dashboard` and `/welcome` alone reaches. |

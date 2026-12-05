@@ -27,6 +27,7 @@ The server side of the v1 API the extension calls: token checks, limits, spend, 
 | `meter.ts` | Records usage for each metered answer. |
 | `org-page.ts` | Builds the organization page answer. |
 | `outcome-answer.ts` | An organization action's outcome as an answer. |
+| `page-auth.ts` | The page session for the account routes: a thin v4 frame's cookie or the site's session, from this site's pages only. |
 | `prices.ts` | What a Claude or Jev call costs. |
 | `refusals.ts` | Gate refusals in each route family's shape. |
 | `service-account.ts` | The gate's service path: the cloud acting for an account. |

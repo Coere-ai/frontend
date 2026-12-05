@@ -24,7 +24,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request): Promise<Response> {
-  const g = await gate(req, { metered: false, suspended: "allow" });
+  const g = await gate(req, { metered: false, suspended: "allow", page: true });
   if (!g.ok) return problemFor(g.refusal, g.retryAfter);
   const body = await readJson(req, 1024);
   if (!body.ok) return problem(body.reason);

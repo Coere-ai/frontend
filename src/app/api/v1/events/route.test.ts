@@ -225,6 +225,6 @@ describe("readAccount", () => {
     const body = await account();
     assert.ok(body);
     assert.equal(body.shareUsage, true);
-    assert.equal(body.device.id, DEVICE);
+    assert.equal(body.device?.id, DEVICE);
   });
 });
