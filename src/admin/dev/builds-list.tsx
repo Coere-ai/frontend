@@ -18,50 +18,64 @@ const TONE: Record<RunTone, string> = {
   quiet: "var(--color-muted-soft)",
 };
 // The figures' columns, the same in the head and every row so they line up. On a phone: the run, its cost and the ... menu.
-const COLS = "grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-x-4 md:grid-cols-[minmax(0,1fr)_7.5rem_3.5rem_4.5rem_4.5rem_8rem_6.5rem_2rem]";
+const COLS = "grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-x-4 md:grid-cols-[minmax(0,1fr)_7.5rem_3.5rem_4.5rem_4.5rem_8rem_6.5rem_2rem] xl:grid-cols-[minmax(0,1fr)_10rem_3.5rem_4.5rem_4.5rem_8rem_6.5rem_2rem]";
 
 function Dot({ run }: { run: BuildRun }) {
   const label = stateLine(run);
   return <span role="img" aria-label={label} title={label} className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE[runTone(run)] }} />;
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+function Fact({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
       <dt className={quiet}>{label}</dt>
       <dd className="mt-0.5 text-[13px] break-words text-[color:var(--color-ink)] tabular-nums">{children}</dd>
     </div>
   );
 }
 
-/** A small table inside a run's details: a head and one line a row, same columns. */
-function MiniTable({ cols, head, rows, empty }: { cols: string; head: string[]; rows: Array<{ key: string; cells: React.ReactNode[]; tone?: string }>; empty: string }) {
+/**
+ * A small table inside a run's details: a head and one line a row, same
+ * columns. On a phone each row is its first cell over a quiet line of the
+ * rest, each named by its head, so nothing scrolls or hides.
+ */
+function MiniTable({ cols, head, rows, empty }: { cols: string; head: string[]; rows: Array<{ key: string; cells: React.ReactNode[] }>; empty: string }) {
   if (!rows.length) return <p className={quiet}>{empty}</p>;
   return (
-    <div className="overflow-x-auto">
-      <div className="min-w-[34rem] text-[13px]">
-        <div className={`grid ${cols} gap-x-4 pb-1.5 ${quiet}`}>
-          {head.map((h, i) => (
-            <span key={h} className={i ? "text-right" : undefined}>
-              {h}
-            </span>
-          ))}
-        </div>
-        {rows.map((r) => (
-          <div key={r.key} className={`grid ${cols} items-baseline gap-x-4 border-t py-1.5`} style={{ borderColor: "var(--color-rule-subtle)" }}>
+    <div className="text-[13px]">
+      <div className={`hidden md:grid ${cols} gap-x-4 pb-1.5 ${quiet}`}>
+        {head.map((h, i) => (
+          <span key={h} className={i ? "text-right" : undefined}>
+            {h}
+          </span>
+        ))}
+      </div>
+      {rows.map((r) => (
+        <div key={r.key} className="border-t py-1.5" style={{ borderColor: "var(--color-rule-subtle)" }}>
+          <div className={`hidden md:grid ${cols} items-baseline gap-x-4`}>
             {r.cells.map((c, i) => (
-              <span key={i} className={`min-w-0 truncate ${i ? "text-right tabular-nums" : ""}`} style={i === 0 && r.tone ? { color: r.tone } : undefined}>
+              <span key={i} className={`min-w-0 truncate ${i ? "text-right tabular-nums" : ""}`}>
                 {c}
               </span>
             ))}
           </div>
-        ))}
-      </div>
+          <div className="md:hidden">
+            <div className="truncate">{r.cells[0]}</div>
+            <div className={`mt-0.5 flex flex-wrap gap-x-3 tabular-nums ${quiet}`}>
+              {r.cells.slice(1).map((c, i) =>
+                c === "" ? null : (
+                  <span key={i}>
+                    {head[i + 1]} <span className="text-[color:var(--color-ink)]">{c}</span>
+                  </span>
+                ),
+              )}
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
-
-const CLASS_TONE = (cls: string): string | undefined => (cls === "ok" ? undefined : "var(--color-ink)");
 
 function RunDetails({ run, id, onDetail }: { run: BuildRun; id: string; onDetail: (runId: string, d: BuildRunDetail) => void }) {
   const { data, error } = useAdminData<BuildRunDetail>(`/api/admin/builds/${run.id}`);
@@ -82,7 +96,7 @@ function RunDetails({ run, id, onDetail }: { run: BuildRun; id: string; onDetail
         <Fact label="Memories added">{whole(run.memoriesAdded)}</Fact>
         <Fact label="Cost">{dollars(run.costMicros)}</Fact>
         <Fact label="Steps">{whole(run.steps)}</Fact>
-        <Fact label="Failure classes">
+        <Fact label="Failure classes" wide>
           {failureClasses(run.classes).length ? (
             failureClasses(run.classes)
               .map((f) => `${f.cls} ${whole(f.n)}`)
@@ -91,7 +105,7 @@ function RunDetails({ run, id, onDetail }: { run: BuildRun; id: string; onDetail
             <span className="text-[color:var(--color-muted)]">None</span>
           )}
         </Fact>
-        <Fact label="Run">
+        <Fact label="Run" wide>
           <span className="font-mono text-[12px] break-all">{run.id}</span>
         </Fact>
       </dl>
@@ -108,7 +122,6 @@ function RunDetails({ run, id, onDetail }: { run: BuildRun; id: string; onDetail
               empty="No events yet."
               rows={data.events.map((g, i) => ({
                 key: `${g.jobKind}-${g.stage}-${g.class}-${g.stopReason}-${i}`,
-                tone: CLASS_TONE(g.class),
                 cells: [
                   <span key="w" title={CLASS_WORD[g.class]}>
                     <span className="text-[color:var(--color-muted)]">{`${g.jobKind} · ${g.stage} · `}</span>

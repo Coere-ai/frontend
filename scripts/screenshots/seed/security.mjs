@@ -48,6 +48,11 @@ export async function seedSecurity(db, people, now) {
   events.push({ kind: "admin_sign_in", ip: "198.51.100.10", route: "/admin", country: "US", created_at: at(15) });
 
   // Every row names its hits, since a column one row sets is null in the others.
+  // Thin v4's cloud events (migration 17, T13a): a busy browser over a lane, a second frame session from a new address, and a refused rules document.
+  const cloud = people[5];
+  events.push({ kind: "cloud_rate_limited", user_id: cloud.id, ip: ip("198.51.100", 77), route: "/api/v1/cloud/context", reason: "Cloud request limit (cloud.context)", hits: 3, country: "US", created_at: at(300) });
+  events.push({ kind: "frame_session", user_id: cloud.id, ip: ip("192.0.2", 18), route: "/api/v1/cloud/app/session", reason: "Second frame session for a device from a new address", country: "GB", created_at: at(240) });
+  events.push({ kind: "rules_refused", user_id: people[9].id, ip: ip("198.51.100", 31), route: "/api/dev-errors", reason: "Rules refused: rollback", created_at: at(600) });
   await insertRows(db, "public.security_events", events.map((e) => ({ hits: 1, route: null, reason: null, user_id: null, country: null, ...e })));
   await insertRows(db, "public.ip_blocks", [
     { target: "203.0.113.45/32", source: "auto", reason: "Automatic: scanner probe", created_at: at(84), expires_at: at(-36) },
