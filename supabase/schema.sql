@@ -11293,7 +11293,9 @@ on conflict (kind) do update set suspicious = excluded.suspicious;
 -- the Storage files and the organization part after it), the call_replay
 -- rows, the free first build again as reset_first_build does, and the
 -- memory totals. Then, for each thin v4 table that exists (file 17):
--- memory_stores, build_runs (with their steps and events), chat_chunks,
+-- memory_page_calls (page writes that waited for a build step, so none
+-- lands in the fresh memory), memory_stores, build_runs (with their
+-- steps, events and live rows), chat_chunks,
 -- chats, chat_projects, chat_tombstones (so a chat deleted before can be
 -- saved again) and cloud_call_replay go. chat_libraries keeps its row with
 -- its counts at zero and its change counter moved on, so a reader of
@@ -11330,7 +11332,7 @@ begin
   perform public.reset_first_build(p_user);
 
   -- Thin v4 (file 17), each only where its table exists. Children before parents.
-  foreach v_table in array array['memory_stores', 'build_events', 'build_steps', 'build_runs', 'chat_chunks', 'chats', 'chat_projects', 'chat_tombstones', 'cloud_call_replay'] loop
+  foreach v_table in array array['memory_page_calls', 'memory_stores', 'build_live_events', 'build_events', 'build_steps', 'build_runs', 'chat_chunks', 'chats', 'chat_projects', 'chat_tombstones', 'cloud_call_replay'] loop
     if to_regclass('public.' || v_table) is not null then
       execute format('delete from public.%I where user_id = $1', v_table) using p_user;
     end if;
