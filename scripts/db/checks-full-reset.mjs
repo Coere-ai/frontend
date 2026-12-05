@@ -53,6 +53,8 @@ async function seedThin(db, who, device, n) {
   await db.query("insert into public.build_events (run_id, user_id, job_kind, stage, class) values ($1, $2, 'extract', 'parse', 'max_tokens')", [run, who]);
   await db.query(`select public.cloud_live_put($1, $2, '[{"name":"memory.status"}]'::jsonb)`, [who, run]);
   await db.query(`select public.cloud_page_call_put($1, 'memory.setSettings', '{"showTrivia":true}'::jsonb)`, [who]);
+  await db.query(`select public.cloud_sends_push($1, '{"platform":"claude","tokens":0}'::jsonb)`, [who]);
+  await db.query("select public.cloud_receipt_put($1, $2, '{}'::jsonb, now() + interval '10 minutes')", [who, SHA(String(n + 7))]);
   const seq = await one(db, "bump", "select public.cloud_library_bump($1, 1, 100)", [who]);
   const chat = await one(
     db,
@@ -109,14 +111,16 @@ async function thinCounts(db, who) {
        (select count(*)::int from public.chat_tombstones where user_id = $1) as chat_tombstones,
        (select count(*)::int from public.cloud_call_replay where user_id = $1) as cloud_call_replay,
        (select count(*)::int from public.build_live_events where user_id = $1) as build_live_events,
-       (select count(*)::int from public.memory_page_calls where user_id = $1) as memory_page_calls`,
+       (select count(*)::int from public.memory_page_calls where user_id = $1) as memory_page_calls,
+       (select count(*)::int from public.cloud_context_sends where user_id = $1) as cloud_context_sends,
+       (select count(*)::int from public.cloud_context_receipts where user_id = $1) as cloud_context_receipts`,
     [who],
   );
   return got?.[0] ?? null;
 }
 
-const NONE = { memory_stores: 0, build_runs: 0, build_steps: 0, build_events: 0, chats: 0, chat_chunks: 0, chat_projects: 0, chat_tombstones: 0, cloud_call_replay: 0, build_live_events: 0, memory_page_calls: 0 };
-const ONE = { memory_stores: 1, build_runs: 1, build_steps: 1, build_events: 1, chats: 1, chat_chunks: 1, chat_projects: 1, chat_tombstones: 1, cloud_call_replay: 1, build_live_events: 1, memory_page_calls: 1 };
+const NONE = { memory_stores: 0, build_runs: 0, build_steps: 0, build_events: 0, chats: 0, chat_chunks: 0, chat_projects: 0, chat_tombstones: 0, cloud_call_replay: 0, build_live_events: 0, memory_page_calls: 0, cloud_context_sends: 0, cloud_context_receipts: 0 };
+const ONE = { memory_stores: 1, build_runs: 1, build_steps: 1, build_events: 1, chats: 1, chat_chunks: 1, chat_projects: 1, chat_tombstones: 1, cloud_call_replay: 1, build_live_events: 1, memory_page_calls: 1, cloud_context_sends: 1, cloud_context_receipts: 1 };
 
 async function checkShape(db) {
   equal(
