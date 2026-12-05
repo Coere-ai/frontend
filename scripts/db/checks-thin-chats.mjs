@@ -1,4 +1,4 @@
-// Checks of migration 17's chat writes (section T11, coere-v2
+// Checks of migration 17's chat writes (section T12, coere-v2
 // apps/cloud/src/chats): the batch read, the write with its tombstone,
 // compare and swap and plan limit, the search pieces, and the library
 // delete with its tombstones. Runs on a database of its own, after every

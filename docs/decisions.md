@@ -1106,3 +1106,45 @@ lanes build against. Nothing on the site calls it yet.
    seconds either side. A captured header cannot be spent on another route
    or later. A second secret is accepted during a rotation. Both repos
    check one shared test vector.
+
+## Thin v4 site plumbing: the cloud's front door, the service path and the frame policy (2026-12-05)
+
+Phase 1 lane A (coere-v2 docs/design/v4-thin.md 7.1, 7.2, 3.3).
+
+1. **A front door, not a plain rewrite, for `/api/v1/cloud/*`.** A
+   rewrite in `next.config.ts` skips the site's code, so the cloud lanes in
+   `lanes.ts` and every device check would have been written again in
+   coere-v2. The route handler at `src/app/api/v1/cloud/[...path]` checks
+   the device token, the frame cookie or the session, the account, the
+   shared limits and the lane, the body's size, the rules' switches and the
+   minimum version. It passes the call to apps/cloud signed with the
+   service credential over the method, path, account and body, with no
+   token and no cookie, so apps/cloud checks one MAC and never holds a
+   device token. It costs one more function hop in region. `/app-assets/*`
+   is public and hashed, so it stays a rewrite.
+2. **The site answers `/rules`, `/app/ticket` and `/app/session`.** The
+   tickets, sessions and the cookie belong to this origin and its tables.
+   The rules come from apps/cloud, held a minute per instance, served as
+   published; the site reads only their seq, `minVersion` and switches,
+   since it cannot check the signature. A document there can only turn
+   things off here; the extension still refuses one that is not signed.
+3. **Page calls must come from this origin.** `coere_app` is
+   `SameSite=None`, so a page call needs an `Origin` of this site or
+   `Sec-Fetch-Site: same-origin`. The cookie is also `Partitioned`, so it
+   lives only in the extension page's partition.
+4. **The service path is for the two AI routes alone.** The gate takes it
+   only when the route asks (`service: { body }`), since the MAC needs the
+   body's bytes. It skips the per address limit, because every cloud call
+   comes from a few of Vercel's addresses; the account's limits, the lanes
+   (keyed by the account) and every spend rule hold. A site with no secret
+   answers 503, so the cloud waits instead of taking the account as signed
+   out.
+5. **Keyed calls of the cloud get their own table.** `call_replay` is keyed
+   by the device and the cloud has none, so migration 17 gained section
+   T11, `cloud_call_replay`, keyed by the account, with 4,096 rows an
+   account, since a build runs up to 100 calls at once.
+6. **Only shell pages may be framed, and only by Coere's extensions.**
+   `/dashboard` and `/welcome` with `?shell=ext` or `?shell=popup` answer
+   `frame-ancestors 'self'` and each id in COERE_EXTENSION_IDS, with no
+   X-Frame-Options, which cannot name an extension. In production an unset
+   list lets none frame; outside it any extension may, as /connect allows.

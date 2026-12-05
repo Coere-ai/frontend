@@ -256,7 +256,7 @@ export type SettleKind = "message" | "count_tokens" | "jev";
 
 /** The arguments of settle_call: the call's usage rows, then its hold, if it has one. */
 export function settleArgs(
-  account: { userId: string; deviceId: string },
+  account: { userId: string; deviceId: string | null },
   holdId: string | null,
   kind: SettleKind,
   rows: UsageShare[],

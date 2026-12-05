@@ -2,12 +2,13 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 
-import type { DeviceAccount } from "../device-auth";
+import type { Account } from "../device-auth";
 import { gate, hitRate, holdReason, noteConcurrencyLimited, noteUsageLimited } from "../gate";
 import { holdOutcome, keptCharge, type HoldEvent } from "../hold-rules";
 import { messageLane } from "../lanes";
 import { releaseHold, reserveSpend, setHoldCharge } from "../spend-holds";
 import { anthropicFor } from "../refusals";
+import { hasServiceHeaders } from "../service-account";
 import { parseBearer } from "../token";
 import { relayAnswer } from "./answers";
 import { listOwnBatches } from "./batch-list";
@@ -45,6 +46,11 @@ import { bodySha256, openReplay, readCallKey, replayStoreOf, type ReplayClaim } 
  * going and its answer kept sealed for 24 hours. The 285 s cut counts from
  * the route's start, so no wait before the forward carries a call past the
  * route's 300 s.
+ *
+ * Thin v4's cloud calls here for an account with the service credential
+ * instead of a device token (gate.ts, service-account.ts). Its body is read
+ * before the gate, since the credential's MAC covers it, and its calls have
+ * no device, so its keyed calls are kept per account (replay.ts).
  */
 
 /** Calls that start new spend, so the spend limits are checked first. Results of a batch already paid for are not held back. */
@@ -58,9 +64,20 @@ export async function proxyAnthropic(req: Request, segments: string[]): Promise<
   // A message's per minute bucket follows its model, read from the body, so its check waits for the body.
   const later = op.op === "message";
   // The bytes are read while device_auth runs. Never rejects, so a refusal below may leave it to finish on its own.
-  const reading = parseBearer(req.headers.get("authorization")) ? readRequest(req, op) : null;
+  // A call from thin v4's cloud is read first too: its service credential's MAC covers the body.
+  const reading = parseBearer(req.headers.get("authorization")) || hasServiceHeaders(req.headers) ? readRequest(req, op) : null;
+  // The exact bytes for the MAC: none for a call that carries no body here, null when the read was refused.
+  const serviceBody = async (): Promise<Uint8Array | null> => {
+    const raw = reading ? await reading : null;
+    return raw?.ok ? (raw.bytes ?? new Uint8Array(0)) : null;
+  };
   // The batch calls count in the message lane, so the plan's own lane is left to the account, settings and memory routes.
-  const g = await gate(req, { metered: STARTS_SPEND.has(op.op), lane: later ? "later" : op.op === "count_tokens" ? "count" : "message", ai: true });
+  const g = await gate(req, {
+    metered: STARTS_SPEND.has(op.op),
+    lane: later ? "later" : op.op === "count_tokens" ? "count" : "message",
+    ai: true,
+    service: { body: serviceBody },
+  });
   if (!g.ok) return anthropicFor(g.refusal, g.retryAfter, g.limit);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return anthropicError("unavailable");
@@ -96,7 +113,7 @@ async function forwardAndSettle(
   segments: string[],
   op: AnthropicOp,
   prepared: Extract<Prepared, { ok: true }>,
-  account: DeviceAccount,
+  account: Account,
   apiKey: string,
   started: number,
   claim: ReplayClaim | null,

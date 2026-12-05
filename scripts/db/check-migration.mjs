@@ -20,6 +20,7 @@ import { checkAppEventsCapped, checkBatchPending, checkExpiredHolds, checkFirstB
 import { checkActivity } from "./checks-activity.mjs";
 import { checkAdminPeople } from "./checks-admin-people.mjs";
 import { checkCallReplay } from "./checks-replay.mjs";
+import { checkCloudReplay } from "./checks-cloud-replay.mjs";
 import { checkShareUsage } from "./checks-share-usage.mjs";
 import { checkSecurityCore } from "./checks-security.mjs";
 import { checkEmailAuth } from "./checks-email-auth.mjs";
@@ -86,6 +87,7 @@ async function main() {
   await checkAppEventsCapped(db);
   await checkExpiredHolds(db);
   await checkCallReplay(db);
+  await checkCloudReplay(db);
   await checkCostReaders(db);
   await checkSpendLocked(db);
   await checkAppEvents(db, org);
@@ -156,7 +158,7 @@ async function main() {
   await checkDevRound(bootDatabase, sql.slice(0, MIGRATIONS.findIndex((file) => file.endsWith("_dev_round.sql")) + 1));
   // Thin v4's cloud tables: chats, memory files, builds, leases and frame sessions (file 17).
   await checkThinV4(bootDatabase, sql);
-  // File 17's chat writes (section T11): the batch read, the write, the plan limit and the delete.
+  // File 17's chat writes (section T12): the batch read, the write, the plan limit and the delete.
   await checkThinChats(bootDatabase, sql);
 
   const failed = failureCount();

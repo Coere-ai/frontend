@@ -119,10 +119,16 @@ export function replayResponse(a: StoredAnswer): Response {
   return new Response(a.body, { status: a.status, headers });
 }
 
-/** One call's row: the account, the device, the key and the body's SHA-256. */
+/**
+ * One call's row: the account, the device, the key and the body's SHA-256.
+ * `deviceId` is null for a call thin v4's cloud made for the account with
+ * the service credential; its rows live in cloud_call_replay, keyed by the
+ * account, since the cloud's steps have no device and a later step must
+ * find what an earlier one began.
+ */
 export interface ReplayRow {
   userId: string;
-  deviceId: string;
+  deviceId: string | null;
   key: string;
   bodySha: string;
 }
@@ -248,13 +254,16 @@ export function byteaOut(value: unknown): Uint8Array | null {
   return new Uint8Array(Buffer.from(value.slice(2), "hex"));
 }
 
-const rowArgs = (row: ReplayRow) => ({ p_user: row.userId, p_device: row.deviceId, p_key: row.key });
+const rowArgs = (row: ReplayRow) => (row.deviceId === null ? { p_user: row.userId, p_key: row.key } : { p_user: row.userId, p_device: row.deviceId, p_key: row.key });
+
+/** The function for one step: call_replay's for a device, cloud_call_replay's (migration 17, T11) for the cloud. */
+export const replayFn = (row: ReplayRow, step: "begin" | "done" | "drop"): string => `${row.deviceId === null ? "cloud_call_replay" : "call_replay"}_${step}`;
 
 /** The call_replay functions of migration 20261126000000_call_replay. Any error reads as `unavailable` or a failed write. */
 export function replayStoreOf(client: () => RpcClient): ReplayStore {
   return {
     async begin(row) {
-      const { data, error } = await client().rpc("call_replay_begin", { ...rowArgs(row), p_body: row.bodySha });
+      const { data, error } = await client().rpc(replayFn(row, "begin"), { ...rowArgs(row), p_body: row.bodySha });
       if (error) {
         console.error("call_replay_begin failed", error.code);
         return { state: "unavailable" };
@@ -268,12 +277,12 @@ export function replayStoreOf(client: () => RpcClient): ReplayStore {
       return { state: "unavailable" };
     },
     async done(row, sealed) {
-      const { error } = await client().rpc("call_replay_done", { ...rowArgs(row), p_sealed: byteaIn(sealed) });
+      const { error } = await client().rpc(replayFn(row, "done"), { ...rowArgs(row), p_sealed: byteaIn(sealed) });
       if (error) console.error("call_replay_done failed", error.code);
       return !error;
     },
     async drop(row) {
-      const { error } = await client().rpc("call_replay_drop", rowArgs(row));
+      const { error } = await client().rpc(replayFn(row, "drop"), rowArgs(row));
       if (error) console.error("call_replay_drop failed", error.code);
     },
   };

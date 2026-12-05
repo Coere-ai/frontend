@@ -90,6 +90,21 @@ export const LIMITS = {
   "ai.ip": { max: 6000, windowSeconds: 60 },
   "ai.user": { max: 3000, windowSeconds: 60 },
   "ai.user_day": { max: 200_000, windowSeconds: 86400 },
+  /**
+   * Thin v4's cloud routes (/api/v1/cloud, coere-v2 docs/design/v4-thin.md
+   * 11), on top of each route's per device lane (src/lib/v1/lanes.ts): every
+   * signed in call per address and per account a minute, and per account a
+   * day. Importing asks while the person types, about 600 a minute at most
+   * per browser, so these sit above a few busy browsers and stop a loop or a
+   * stolen token.
+   */
+  "cloud.ip": { max: 6000, windowSeconds: 60 },
+  "cloud.user": { max: 3000, windowSeconds: 60 },
+  "cloud.user_day": { max: 300_000, windowSeconds: 86400 },
+  /** Chat uploads per account a day, counted in KiB on the wire: 2 GiB (4.2). */
+  "cloud.chats.user_day": { max: 2 * 1024 * 1024, windowSeconds: 86400 },
+  /** Frame sign ins (a ticket traded for the coere_app cookie), per address. */
+  "cloud.session.ip": { max: 60, windowSeconds: 60 },
   /** Accounts made from one address a day (docs/accounts.md 3.2). Taken before the account is made, given back when making it fails. */
   "sign_up.ip_day": { max: 3, windowSeconds: 86400 },
   /**

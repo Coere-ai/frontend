@@ -1,5 +1,6 @@
-import { readJson } from "@/lib/v1/body";
+import { parseJson, readBody, readJson } from "@/lib/v1/body";
 import { gate, holdReason, noteConcurrencyLimited, noteUsageLimited } from "@/lib/v1/gate";
+import { hasServiceHeaders } from "@/lib/v1/service-account";
 import { json } from "@/lib/v1/http";
 import { neverSent } from "@/lib/v1/anthropic/upstream-cut";
 import { JEV_BODY_CAP, JEV_URL, jevAnswerHeaders, jevForwardBody, jevModel, jevUsage, jevWorstMicros } from "@/lib/v1/jev-rules";
@@ -27,12 +28,18 @@ type HoldEnd = { kind: "none" } | { kind: "release" } | { kind: "keep"; charge?:
 
 export async function POST(req: Request): Promise<Response> {
   const started = Date.now();
-  const g = await gate(req, { metered: true, lane: "jev", ai: true });
+  // Thin v4's cloud signs its calls with the service credential, whose MAC covers the body, so its bytes are read first.
+  const raw = hasServiceHeaders(req.headers) ? readBody(req, JEV_BODY_CAP) : null;
+  const serviceBody = async (): Promise<Uint8Array | null> => {
+    const read = raw ? await raw : null;
+    return read?.ok ? read.bytes : null;
+  };
+  const g = await gate(req, { metered: true, lane: "jev", ai: true, service: { body: serviceBody } });
   if (!g.ok) return jevFor(g.refusal, g.retryAfter);
   const key = process.env.JEV_API_KEY;
   if (!key) return json({ error: "unavailable" }, 403);
 
-  const body = await readJson(req, JEV_BODY_CAP);
+  const body = raw ? parseJson(await raw) : await readJson(req, JEV_BODY_CAP);
   if (!body.ok) return json({ error: body.reason }, body.reason === "too_large" ? 413 : 400);
   const model = jevModel(body.value);
   if (!model) return json({ error: "model" }, 400);

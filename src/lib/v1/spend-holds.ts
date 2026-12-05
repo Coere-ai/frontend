@@ -2,7 +2,7 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 
-import type { DeviceAccount } from "./device-auth";
+import type { Account } from "./device-auth";
 import { capRefusal, isUnknownFunction, letHoldGo, readReservation, reserveArgs, settleArgs, wantsWorstOnly, worstOnlyArgs, type Reservation, type SettleKind, type UsageShare } from "./hold-rules";
 import { recordUsage } from "./meter";
 
@@ -95,7 +95,7 @@ export async function releaseHold(holdId: string): Promise<void> {
  * record the call twice; that over counts, and only in that rare case.
  */
 export async function settleCall(
-  account: Pick<DeviceAccount, "userId" | "deviceId">,
+  account: Pick<Account, "userId" | "deviceId">,
   holdId: string | null,
   kind: SettleKind,
   rows: UsageShare[],
@@ -122,7 +122,7 @@ export async function settleCall(
  * row landed. Not retried, since a row that landed would be counted twice.
  */
 async function settleApart(
-  account: Pick<DeviceAccount, "userId" | "deviceId">,
+  account: Pick<Account, "userId" | "deviceId">,
   holdId: string | null,
   kind: SettleKind,
   rows: UsageShare[],

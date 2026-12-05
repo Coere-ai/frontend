@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { DeviceAccount } from "../device-auth";
+import type { Account } from "../device-auth";
 import type { HoldEvent } from "../hold-rules";
 import { NO_TOKENS } from "../meter";
 import { costMicros } from "../prices";
@@ -26,7 +26,7 @@ import { attemptsOf, byModel } from "./usage";
  */
 
 interface AnswerContext {
-  account: DeviceAccount;
+  account: Account;
   op: AnthropicOp;
   started: number;
   requestCount: number;

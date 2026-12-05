@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { cloudOrigin } from "./src/lib/v1/cloud/origin";
 import { localeRedirects, localeRewrites } from "./src/site/i18n/routing";
 
 /** Browser features no page of the site uses, off for every page and every frame in it. */
@@ -102,8 +103,15 @@ const nextConfig: NextConfig = {
     ];
   },
   // English at its own addresses, the other languages under their code (src/site/i18n/routing.ts).
+  // Thin v4's Console web build is served by coere-v2's apps/cloud under
+  // /app-assets/<hash>/ (coere-v2 docs/design/v4-thin.md 3.2, 7.1): hashed,
+  // public files with no account in them, so a plain rewrite. The cloud's
+  // API routes are not rewritten; they meet the front door at
+  // src/app/api/v1/cloud/[...path]/route.ts. Unset COERE_CLOUD_ORIGIN, no rewrite.
   async rewrites() {
-    return { beforeFiles: [], afterFiles: localeRewrites, fallback: [] };
+    const cloud = cloudOrigin();
+    const assets = cloud ? [{ source: "/app-assets/:path*", destination: `${cloud}/app-assets/:path*` }] : [];
+    return { beforeFiles: assets, afterFiles: localeRewrites, fallback: [] };
   },
   async redirects() {
     return [

@@ -43,6 +43,7 @@ export const KNOWN_TABLES: Record<string, { area: AreaId; about: string }> = {
   daily_totals: { area: "usage", about: "The product's totals by day." },
   user_totals: { area: "usage", about: "Each account's running totals." },
   call_replay: { area: "usage", about: "Replays of AI calls a browser retried, sealed." },
+  cloud_call_replay: { area: "usage", about: "Replays of AI calls a cloud build retried, sealed, kept per account." },
   app_events: { area: "activity", about: "Events the extension counts: saves, sends and imports." },
   active_counts: { area: "activity", about: "Active accounts by day, week and month." },
   activity_daily: { area: "activity", about: "Product activity by day, kind and AI site." },
