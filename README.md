@@ -599,6 +599,7 @@ The extension calls the site under `/api/v1` with `Authorization: Bearer
 | `GET /api/v1/devices`, `POST /api/v1/devices/{id}/revoke` | The connected browsers, and signing one out |
 | `POST /api/v1/account/memory` | Turns the memory backup and sensitive memories switches off, which removes the stored copy; on is done on `/account` |
 | `POST /api/v1/account/memory/reset` | The extension applied an admin's Reset memory (docs/admin.md 5.2) |
+| `POST /api/v1/account/full-reset` | The extension applied an admin's Reset everything (docs/admin.md 5.3) |
 | `POST /api/v1/account/delete` | Always refused for a device token; the account is deleted on `/account` after a fresh sign in |
 
 - Every route checks the token itself through `device_auth`.

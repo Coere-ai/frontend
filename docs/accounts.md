@@ -1187,6 +1187,97 @@ way when the admin pressed Reset memory never stores the old memory again.
 The extension's push reads that 409 as the backup off for that push, and
 its next account read turns it on again.
 
+### 6.12 Reset everything
+
+The owner's ask of 2026-12-05: "admin should have a way to reset a user
+completely so they even re-save chats and build memory, that's what reset
+all should do." An admin resets everything of one account on coere.ai
+(docs/admin.md 5.3 in the frontend repository), and Coere starts over like
+a fresh install: onboarding, saving chats and building memory again. v4
+alone, behind `__COERE_VERSION__ === 4`, with no new permission.
+
+**What the site does.** Everything Reset memory does (6.11): its memory
+copy, the organization part, the keyed call answers, the free first build
+again. It also deletes the account's saved chats on the server, where
+migration 17 made the thin v4 tables: `chats`, `chat_chunks`,
+`chat_projects`, `chat_tombstones`, `memory_stores`, `build_runs` with
+their steps and events, and `cloud_call_replay`, then the account's folder
+in the `chats` bucket and its live memory files. `chat_libraries` keeps its
+row at zero with its counter moved on, and the account's build lease is
+ended with a new fence. It stamps `profiles.full_reset_at`. Spend, usage,
+holds and batches stay, as do the account, its sign in, plan, grants,
+devices, frame sessions, settings and security log. `GET /api/v1/account`
+answers the stamp as `fullResetAt` (8.3).
+
+**What the extension does.** The engine worker reads the account as for
+Reset memory and says each `fullResetAt` it reads to the background as
+`account.fullReset`, before any `account.memoryReset` of the same read. The
+background (`background/account/full-reset.ts`) keeps the last full reset
+it applied in `coere.reset.full` (`{v: 1, user, applied, pending, acked}`).
+A stamp newer than that, and newer than this browser's connect, is applied
+in one place, in order:
+
+1. the stamp is written as pending;
+2. the build stops (`memory.control` stop), any Extract all is forgotten
+   through its store, the reset's mark is written with `scope: 'all'`
+   (`lib/memory-reset-mark.ts`), the offscreen host starts a new engine
+   worker, and the background waits until memory answers with the mark
+   gone;
+3. what Reset memory clears goes (`coere.onboarding`,
+   `coere.memory.finish`, `coere.memory.prompt`, `coere.memory.offer`,
+   `coere.cloud.restored`), and with it Extract all's copies
+   (`coere.batch.copy`, `coere.batch.phases`), the first run's tips
+   (`coere.cori.hello`, `coere.cori.hint`, `coere.tour.site`), each AI's
+   run progress and a Memory page ask in `chrome.storage.session`, and the
+   toolbar's done mark;
+4. the stamp is written as applied, onboarding opens (on `/welcome` while
+   online), and `POST /api/v1/account/full-reset` tells the site (8.12).
+
+The new worker removes the library before it opens it
+(`engine/library-reset.ts`, called by the library's opener): with the file
+go every saved chat, its body, its pieces, the projects and the extract
+runs, so each site's chats count as not saved and are saved again. The
+mark then reads `library: 'wiped'`. Memory is wiped as for Reset memory,
+except that nothing is carried (`engine/memory/reset-start.ts`): the
+person's forgotten facts, blocked topics, left out AIs, projects and chats,
+deleted chats, memory settings, Cori's chats and Coere Actions' runs go
+with it. The mark goes only once both are wiped.
+
+The sign in stays, and so do the settings that follow the account
+(`coere.prefs` with search, Cori and the keys, `coere.ais`, `coere.run.settings`,
+`coere.memory.prefs`, `coere.memory.capture`, `coere.memory.recall`,
+`coere.memory.corepack`, `coere.memorylinks`, `coere.stripdisplay`,
+`coere.fileupload`, `coere.devtools`, `coere.voice`, `coere.browser_use`):
+the site holds a copy and would send them back, and onboarding shows the
+chosen AIs ticked. This browser's own settings (the dock, Cori's spot on
+each site, the folder, the local model) and the usage counts stay too.
+The site's language is chosen on coere.ai, not in the extension, and
+stays.
+
+Each step is safe to run again, and the stamp moves to applied only after
+the wipe, so a service worker, an engine worker or a browser that stops
+halfway finishes the reset at its next start. A stamp from before this
+browser connected wipes nothing and only counts as applied, and an old
+stamp seen again does nothing. Reset everything and Reset memory take
+turns, and a memory reset no newer than a full reset applied or under way
+counts as applied by it, so the extension wipes once and tells the site
+both.
+
+**Thin v4.** The thin harness (coere-v2 `docs/design/v4-thin.md`) has no
+engine worker, so it reads `fullResetAt` from `GET /api/v1/account`
+itself: at its start, after a connect, when the browser comes online, and
+at most every 10 minutes while its pages call it
+(`thin/background/full-reset.ts`). Its wipe forgets any Extract all and
+empties what it keeps of the chats here: the outbox of chats not yet
+uploaded (IndexedDB `coere-outbox`), the tails that say what each chat held
+when it was last sent (`coere-tails`), and the cached deleted list
+(`coere.tombstones`). The rest is as above: one record, the same keys,
+onboarding and `POST /api/v1/account/full-reset`.
+
+While a full reset waits for the extension, the site refuses a backup's
+upload and commit as it does for Reset memory (`409 refused`, reason
+`memory_reset`).
+
 ## 7. The person's dashboard on coere.ai
 
 `coere.ai/dashboard` is the extension's own Console page, unchanged, in a
@@ -1409,13 +1500,16 @@ Revokes the calling token (`revoked_reason = 'signed_out'`). `204`.
   "device": { "id": "…", "name": "Chrome on macOS" },
   "org": { "id": "…", "name": "…", "role": "member" },
   "totals": { "tokensSaved": 0, "tokensUsed": 0, "costMicros": 0, "memories": 0, "chats": 0 },
-  "settingsVersion": 0, "shareUsage": true, "memoryResetAt": null }
+  "settingsVersion": 0, "shareUsage": true, "memoryResetAt": null, "fullResetAt": null }
 ```
 
 `memoryResetAt` is when an admin last reset the account's memory, as an ISO
 time to the millisecond, or null (6.11, migration 16 section M). It is read
 on its own and is null on a database before that migration or on any
 failed read, so the account always answers.
+`fullResetAt` is when an admin last reset everything of the account, the
+same way (6.12, migration `20261214000000_full_reset`), read on its own
+and null before that migration or on any failed read.
 
 `plan.monthlyLimitMicros` is the monthly limit in force: the account's own
 or its plan's, held to the account's monthly ceiling
@@ -1627,7 +1721,7 @@ hold and were only metered after the answer.
 
 - **`POST /api/v1/memory/upload`** `{ bytes, digest }`. With the backup off,
   `409 memory_sync_off`. While an admin's Reset memory waits for the
-  extension (6.11), `409 refused` with `reason: 'memory_reset'`, and the
+  extension (6.11), or Reset everything does (6.12), `409 refused` with `reason: 'memory_reset'`, and the
   commit below answers the same, also when the reset came while it ran. Over the plan's storage limit or 50 MiB,
   `413 too_large`. With the same digest already stored, `200 { skip: true }`.
   Otherwise `200 { skip: false, path, url }`, where `url` is a signed upload
@@ -1872,6 +1966,14 @@ it is the account's newest stamp, to the millisecond, so the admin page
 reads Reset applied and backups go again. `204` whether or not it was the
 newest, and before migration 16. A suspended account may send it too.
 
+**`POST /api/v1/account/full-reset`** `{ appliedAt }` says the extension
+applied an admin's Reset everything (6.12): it wiped its saved chats,
+memory and first run for the stamp `GET /api/v1/account` answered as
+`fullResetAt`. The body is checked as for the memory reset, and
+`full_reset_applied` records it only when it is the account's newest full
+reset, to the millisecond. `204` whether or not it was the newest, and
+before the migration. A suspended account may send it too.
+
 **`POST /api/v1/account/delete`** `{ email }` never deletes. A copied
 token could read the account from `GET /account` and type it, so after the
 token and the body check it answers `409 refused` with `reason:
@@ -2081,8 +2183,8 @@ throughout. `spend_state()` resolves all of this in one place, and
 The operator can reset the free first build on the account's page: the
 allowance applies again, counting only what is spent after the reset, and
 the monthly limit waits for the next finished build. Spend in that month
-before the reset no longer counts against it. Reset memory (6.11) resets
-the free first build the same way.
+before the reset no longer counts against it. Reset memory (6.11) and
+Reset everything (6.12) reset the free first build the same way.
 
 **The person never sees a limit.** A signed in session cannot read any of
 the limit columns, `spend_state()` or the holds. The dashboard shows only
@@ -2155,7 +2257,7 @@ sidebar folds into one menu button. Sections:
 | `/admin/growth` | **Growth** (section 17): sign ups, growth rates, sources, the funnel, invites and referrals, active people (Active: a feature used that day; Seen: Coere reached coere.ai), usage, AI tokens, tokens saved and time saved with the formula, cost per seen account, timings and a split by AI site, over 7, 30 or 90 days, 12 months or all time. The **Referrals** table lists every referral with a status filter, 50 a page, with **Void** (asks for a note, takes back any credit) and **Restore**. Data from `GET /api/admin/growth`, `GET /api/admin/growth/referrals` and `GET /api/admin/growth/csv`. |
 | `/admin/retention` | **Retention** (section 17): weekly cohorts, D1, D7 and D30, installs kept, uninstalls and their reasons, joins against leaves, churned and resurrected, usage per retained user, time to first memory, backup on and account lifetime. Data from `GET /api/admin/retention`. |
 | `/admin/custom` | **Custom** (section 17): the invite only switch at the top (3.1.5, data from `GET /api/admin/invite-lock`); make a personal invite link (name, note, company or role, plan, how long it is free, a raised monthly ceiling, link expiry, uses, admin note, language); the full link shows once with Copy. A line counting invites made, opened, claimed, and opened but not claimed, a filter (All, Claimed, Not claimed, Expired or revoked), and every invite with **Claimed** (Not yet, or each account that holds it, linked to its panel, with the day, and given when an admin gave it), its status (Created, Opened, Redeemed, Used up, Expired, Revoked), opens and uses, with **Copy link**, **Edit notes**, **Give to an account** and **Revoke**. Data from `GET /api/admin/custom`. |
-| `/admin/users` | Accounts, 50 a page, paged on the server: username and display name, organization, chats saved, tokens moved, AI spend, last active, joined, whether they share usage statistics, plan, status, devices, this month's cost, whether the free first build is used, memory file size. Searchable by the start of a username; sortable, highest first, by chats saved, tokens moved, AI spend, last active and joined; the numbers over all time or the last 30 days (a 30 day sort by a number lists only the people with some of it). A person who turned usage statistics off shows no feature count, not even one kept from before they turned it off, and has no place in the sorts by chats saved or tokens moved, so no row, rank or page cursor carries one; their AI spend is billing and shows. Counts of accounts, suspended accounts, live devices and this month's cost above, and confirmed sign ups by day. Before migration `20261126300000_admin_people` the list is the newest accounts first, with no activity columns. Opening an account shows its totals, each limit in force with its spend as the gate reads it (the first build against the allowance while it runs, then this month after the build, today when a daily limit is set, and the lifetime limit when there is one), and its knowledge graph, and their own activity over a range and zone: a year graph of chats saved, tokens moved and AI calls, peak times (kept in UTC hours by month and moved by whole hours, so close but not exact across a change of clocks or in a zone half an hour off UTC) and what they moved where; or one line saying they do not share usage statistics, in which case the server reads none of their activity and their feature totals (tokens saved, context imports, transfers, extractions, Cori chats, actions) read Not shared. Actions: change plan, set the person's daily, first build, monthly and lifetime dollar limits (blank means the plan's, shown as the placeholder; a daily limit the plan does not set shows "Off (plan)"), reset the free first build, suspend or restore, revoke every device, set a new password or username for a person who forgot theirs (each writes its own `admin_set_` event naming the account), and under More actions Reset memory (6.11; `admin_reset_memory`), with the last reset's state: waiting for the extension, then applied. Every page shows the username, never the email. |
+| `/admin/users` | Accounts, 50 a page, paged on the server: username and display name, organization, chats saved, tokens moved, AI spend, last active, joined, whether they share usage statistics, plan, status, devices, this month's cost, whether the free first build is used, memory file size. Searchable by the start of a username; sortable, highest first, by chats saved, tokens moved, AI spend, last active and joined; the numbers over all time or the last 30 days (a 30 day sort by a number lists only the people with some of it). A person who turned usage statistics off shows no feature count, not even one kept from before they turned it off, and has no place in the sorts by chats saved or tokens moved, so no row, rank or page cursor carries one; their AI spend is billing and shows. Counts of accounts, suspended accounts, live devices and this month's cost above, and confirmed sign ups by day. Before migration `20261126300000_admin_people` the list is the newest accounts first, with no activity columns. Opening an account shows its totals, each limit in force with its spend as the gate reads it (the first build against the allowance while it runs, then this month after the build, today when a daily limit is set, and the lifetime limit when there is one), and its knowledge graph, and their own activity over a range and zone: a year graph of chats saved, tokens moved and AI calls, peak times (kept in UTC hours by month and moved by whole hours, so close but not exact across a change of clocks or in a zone half an hour off UTC) and what they moved where; or one line saying they do not share usage statistics, in which case the server reads none of their activity and their feature totals (tokens saved, context imports, transfers, extractions, Cori chats, actions) read Not shared. Actions: change plan, set the person's daily, first build, monthly and lifetime dollar limits (blank means the plan's, shown as the placeholder; a daily limit the plan does not set shows "Off (plan)"), reset the free first build, suspend or restore, revoke every device, set a new password or username for a person who forgot theirs (each writes its own `admin_set_` event naming the account), and under More actions Reset memory (6.11; `admin_reset_memory`) and below it Reset everything (6.12; `admin_reset_everything`), each with the last reset's state: waiting for the extension, then applied. Every page shows the username, never the email. |
 | `/admin/organizations` | Every organization: name, members, plan, tokens saved, memories, chats, cost. **Create an organization** (name, plan, first admin picked from existing accounts by username). Opening one shows its members with their roles, access and totals, and the organization's knowledge graph, and lets the operator change its settings, add a member or admin from existing accounts, change roles, remove members and delete it. |
 | `/admin/interested` | **Interested** (section 16): three lists behind one switch, Developers (`developer_waitlist`), Coere Connect and Coere for Teams (`product_interest` by product). Each shows its count, the count by day, the newest entries and a CSV download; **Export all** is every list in one CSV with a product column. `/admin/waitlist` redirects to the Developers list. |
 | `/admin/launch` | **Launch countdown** (section 16): one plain block each for `/install` and `/try-teams`, with the countdown line the page shows (drawn by the page's own component), the moment in the operator's own time zone, +1 day, +1 week and 20 days from now as small text buttons, a show countdown switch, Save and one line that says whether it is saved. A moment in the past saves only after a confirm. Under them, **Sign up** holds the invite only switch (3.1.5), the same as on Custom. |
@@ -2181,7 +2283,7 @@ and is the only thing that writes.
 | Table | Columns | Who reads |
 |---|---|---|
 | `plans` | `id text pk, name, monthly_limit_micros bigint, lifetime_limit_micros bigint (null means none), daily_limit_micros bigint (null means none, the default), first_build_limit_micros bigint default 10000000, storage_limit_bytes bigint, requests_per_minute int, created_at`. Seeds `free` ($5 a month, 25 MiB, 60), `plus` ($20, 100 MiB, 120), `team` ($100, 500 MiB, 300), each with a $10 first build and no daily limit. | everyone signed in: `id`, `name`, `storage_limit_bytes`, `requests_per_minute` and `created_at`, never a spend limit |
-| `profiles` | `id uuid pk references auth.users on delete cascade, email, username unique, display_name, plan_id references plans default 'free', monthly_limit_micros bigint (null means the plan's), lifetime_limit_micros bigint (null means the plan's), daily_limit_micros bigint (null means the plan's), first_build_limit_micros bigint (null means the plan's), first_build_at timestamptz (the first memory_built), first_build_mark_micros bigint default 0 (`user_totals.cost_micros` when the free build began, then when it finished), status ('active'\|'suspended'), memory_sync bool default true, include_sensitive bool default false, created_at, updated_at, last_seen_at`, and from migration 16 (section M) `memory_reset_at timestamptz` (the last Reset memory) and `memory_reset_applied_at timestamptz` (when the extension applied it, null while it waits), and `developer bool default false` (section V, written only by the server, from the admin panel). `email` is the account's own address, confirmed by a code, or for an account made before email codes the placeholder `<username>@users.coere.ai` (section 3.1); never shown to an organization. A trigger on `auth.users` insert makes the row. The username from the sign up data, and the count in `daily_totals.new_users`, wait for the email confirmation, which the server sets when it makes the account, so a user made around the site and never confirmed holds no username. | the owner, every column but the four limits, `first_build_at`, `first_build_mark_micros`, the two reset columns and `developer`; may update `display_name` only, everything else through the server |
+| `profiles` | `id uuid pk references auth.users on delete cascade, email, username unique, display_name, plan_id references plans default 'free', monthly_limit_micros bigint (null means the plan's), lifetime_limit_micros bigint (null means the plan's), daily_limit_micros bigint (null means the plan's), first_build_limit_micros bigint (null means the plan's), first_build_at timestamptz (the first memory_built), first_build_mark_micros bigint default 0 (`user_totals.cost_micros` when the free build began, then when it finished), status ('active'\|'suspended'), memory_sync bool default true, include_sensitive bool default false, created_at, updated_at, last_seen_at`, and from migration 16 (section M) `memory_reset_at timestamptz` (the last Reset memory) and `memory_reset_applied_at timestamptz` (when the extension applied it, null while it waits), and from `20261214000000_full_reset` `full_reset_at timestamptz` (the last Reset everything) and `full_reset_applied_at timestamptz` (when the extension applied it, null while it waits), and `developer bool default false` (section V, written only by the server, from the admin panel). `email` is the account's own address, confirmed by a code, or for an account made before email codes the placeholder `<username>@users.coere.ai` (section 3.1); never shown to an organization. A trigger on `auth.users` insert makes the row. The username from the sign up data, and the count in `daily_totals.new_users`, wait for the email confirmation, which the server sets when it makes the account, so a user made around the site and never confirmed holds no username. | the owner, every column but the four limits, `first_build_at`, `first_build_mark_micros`, the two reset columns and `developer`; may update `display_name` only, everything else through the server |
 | `devices` | `id uuid pk, user_id references profiles cascade, name, token_hash unique, token_hint, extension_id, extension_version, created_at, last_used_at, revoked_at, revoked_reason ('signed_out'\|'user'\|'admin'\|'account')` | the owner, every column but `token_hash` |
 | `device_codes` | `code_hash pk, user_id cascade, challenge, extension_id, device_name, created_at, expires_at, used_at` | server only |
 | `usage_events` | `id bigint identity pk, user_id references profiles on delete set null, device_id references devices on delete set null, kind ('message'\|'count_tokens'\|'batch_result'\|'jev'), model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens, cost_micros bigint, status smallint, duration_ms, request_id, created_at` | the owner |
@@ -2193,7 +2295,7 @@ and is the only thing that writes.
 | `memory_files` | `user_id pk cascade, object_path, index_path, bytes, index_bytes, digest, format_version, generator_version, memories, entities, links, chats, documents, sections, includes_quotes, includes_sensitive, device_id set null, uploaded_at` | the owner |
 | `user_settings` | `user_id pk cascade, settings jsonb (object, at most 64 KiB), version bigint, updated_at, updated_by ('site'\|'extension')` | the owner |
 | `app_events` | `id bigint identity pk, user_id set null, device_id set null, kind (section 6.7), count, created_at` | server only |
-| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, from migration 16 (section M) `admin_reset_memory` and (section V) `admin_set_developer`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
+| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, from migration 16 (section M) `admin_reset_memory` and (section V) `admin_set_developer`, from `20261214000000_full_reset` `admin_reset_everything`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
 | `auth_codes` | From `20261203100000_email_auth.sql`. `id uuid pk` (made on the server), `purpose` ('sign_up'\|'sign_in'\|'reset'\|'add_email'), `email_key` (a keyed hash of the address), `user_id`, `code_hash` (HMAC-SHA256 of the id and the code), `tries` (at most 5), `created_at`, `expires_at` (at most an hour; the site uses 10 minutes), `used_at`. Rows go a day after they were made. Written and read only by `auth_code_start`, `auth_code_supersede` (ends older codes once a new one was sent), `auth_code_take` and `auth_code_use` | server only |
 | `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts`. One account per device (section 3.1.1) | server only |
 | `trusted_devices` | From `20261203100000_email_auth.sql`. `user_id`, `device_key`, `trusted_at`, `last_seen_at`. Trusted while used in the last 30 days (section 3.1.2); a password reset clears the account's rows | server only |
@@ -2231,6 +2333,8 @@ come through signed upload URLs that the server makes.
 | `reset_first_build(p_user uuid)` | The operator's reset: clears `first_build_at` and marks the spend so far, so the allowance counts from now and the monthly limit waits for the next finished build. False for no account. |
 | `reset_account_memory(p_user uuid)` | The admin's Reset memory (6.11), with the profile locked, in one transaction: deletes the `memory_files` row and the account's `call_replay` rows, resets the free first build as `reset_first_build` does, stamps `memory_reset_at` with no applied time and sets the memory totals. Answers `ok`, `not_found`, or `too_soon` within a minute of the last reset. Spend, usage, holds and batches stay. From migration 16, section M. |
 | `memory_reset_applied(p_user uuid, p_at timestamptz)` | Records that the extension applied the reset stamped `p_at`, only when it is the account's newest to the millisecond. From migration 16, section M. |
+| `reset_account_everything(p_user uuid)` | The admin's Reset everything (6.12), with the profile locked, in one transaction: what `reset_account_memory` does (without its stamp), then, for each thin v4 table that exists, deletes the account's `memory_stores`, `build_events`, `build_steps`, `build_runs`, `chat_chunks`, `chats`, `chat_projects`, `chat_tombstones` and `cloud_call_replay` rows, zeroes its `chat_libraries` row and moves its counter on, ends its `account_leases` row with a new fence, and stamps `full_reset_at` with no applied time. Answers `ok`, `not_found`, or `too_soon` within a minute of the last full reset. Spend, usage, holds, batches, devices, frame sessions and settings stay. From `20261214000000_full_reset`. |
+| `full_reset_applied(p_user uuid, p_at timestamptz)` | Records that the extension applied the full reset stamped `p_at`, only when it is the account's newest to the millisecond. From `20261214000000_full_reset`. |
 | `charge_unmetered_batch(p_user uuid, p_batch text)` | Marks a batch deleted before it was metered as metered, and records its reservation as its cost. |
 | `reserve_spend(p_user uuid, p_amount bigint, p_ttl_seconds integer, p_batch boolean)` | Locks the profile, charges batches left unmetered for 30 days, and holds `p_amount` when it fits under every limit in force from `spend_state()` with every pending hold and batch reservation (section 8.10). Answers `hold_id`, or `refused` naming the limit: `lifetime`, `first_build`, `monthly` or `daily`, or `pending` for a message that fits but for other messages' holds. Kept unchanged for the site before 2026-11-24 and as the fallback. |
 | `reserve_spend(p_user uuid, p_amount bigint, p_ttl_seconds integer, p_batch boolean, p_expected bigint, p_overrun bigint, p_max_live integer)` | The same lock and batch charge. A message holds `p_amount` (its worst case) and `p_expected` (never read above it), and is refused as its spent limit, then `pending`, then `concurrency` at `p_max_live` holds or past `p_overrun` (section 8.10). A batch keeps the four argument rules, but for `pending` when only message holds keep it out. Expired holds are charged as spend before they are deleted. While the account is in its first build it is also refused as `site_budget` once the site's first build spend today, with every first build batch not yet metered and the call's own cost, passes `budget.first_build_daily`; from `20261204000000_audit_fixes.sql` that sum also holds every first build hold in flight at its expected cost, counts a batch only in its first 24 hours and each account's batches at most its first build allowance, and is taken under one transaction lock. From `20261124000000_build_lane_holds.sql`, with the last two rules from `20261125000000_proxy_settle.sql`, granted to `service_role` only. |
@@ -2392,6 +2496,11 @@ The README's "What each version sends" gains a v4 paragraph:
   (6.11), coere.ai deletes the copy and where its build stood, and Coere in
   the browser empties its memory, keeps the saved chats and settings, asks
   the person to start again, and tells coere.ai it did with the reset's
+  time and nothing else.
+- When the person who runs Coere resets everything at the person's
+  request (6.12), coere.ai also deletes the saved chats it holds, and Coere
+  in the browser empties its library and memory, keeps the sign in and
+  settings, opens onboarding, and tells coere.ai it did with the reset's
   time and nothing else.
 
 ## 14. Organizations
@@ -2949,6 +3058,12 @@ reset_first_build(p_user uuid) returns boolean
 -- 'ok', 'not_found' or 'too_soon'
 reset_account_memory(p_user uuid) returns text
 memory_reset_applied(p_user uuid, p_at timestamptz) returns boolean
+
+-- 20261214000000_full_reset (6.12). profiles: full_reset_at timestamptz,
+--   full_reset_applied_at timestamptz.
+-- 'ok', 'not_found' or 'too_soon'
+reset_account_everything(p_user uuid) returns text
+full_reset_applied(p_user uuid, p_at timestamptz) returns boolean
 
 record_usage(p_user uuid, p_device uuid, p_kind text, p_model text,
   p_input bigint, p_output bigint, p_cache_write bigint, p_cache_read bigint,

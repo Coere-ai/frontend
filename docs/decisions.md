@@ -4,6 +4,47 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-05: Reset everything for one account
+
+The owner's ask: "admin should have a way to reset a user completely so
+they even re-save chats and build memory, that's what reset all should
+do."
+
+1. **Reset memory, plus the chats.** `reset_account_everything` (migration
+   `20261214000000_full_reset`, file 18) does what `reset_account_memory`
+   does, then deletes the account's thin v4 chat, memory and build rows.
+   It looks each thin v4 table up when it runs, so it works before
+   migration 17 and reaches its tables once 17 runs. A new file, since
+   file 16 is live and 17 is another lane's.
+2. **The change counter and the lease are kept, not deleted.**
+   `chat_libraries` stays at zero with its `seq` moved on, so a reader of
+   "what changed since" never sees the counter go back. `account_leases`
+   moves its fence on and ends, so a build step that holds it writes
+   nothing, where deleting it would start fences at 1 again.
+3. **Tombstones go.** The owner wants chats saved again, and a tombstone
+   refuses a capture of a chat deleted before.
+4. **Its own stamp.** `profiles.full_reset_at`, answered as `fullResetAt`,
+   apart from `memory_reset_at`, so each card says its own state and each
+   read survives the other's columns being missing. A backup waits while
+   either reset waits, with the refusal the extension already reads
+   (`memory_reset`). The extension counts a memory reset no newer than a
+   full one as applied by it.
+5. **What stays, setting by setting.** Spend, usage, holds and batches
+   (money), the account, sign in, plan, grants, devices, frame sessions,
+   the security log and every other account. In the extension, every
+   setting that follows the account (the chosen AIs, preferences, memory
+   and capture switches, voice and the rest) stays: the site holds a copy
+   and would send it back, and onboarding shows the chosen AIs ticked. The
+   person's memory choices go (forgotten facts, blocked topics, left out
+   chats), since they live in the memory file and the owner asked for a
+   fresh start. The site's language is chosen on coere.ai and stays.
+6. **One action for three places**, as for Reset memory: the account
+   page's Reset everything card below Reset memory, the terminal's
+   `reset all`, and the assistant's `reset_everything` card call
+   `resetEverything` with `confirm: true`, behind adminAction with
+   `admin_full_reset.ip` (10 an hour) and a one minute guard. It writes
+   `admin_reset_everything`.
+
 ## 2026-12-05: a context.md in every folder
 
 1. **Every folder says what it holds.** The owner asked for a high level

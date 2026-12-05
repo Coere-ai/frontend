@@ -118,6 +118,7 @@ gives its usage and flags, and marks what asks first.
 | `users revoke-devices <who>` | Disconnects every Coere browser of an account. Asks first. | `revokeAllDevices` |
 | `users delete <username\|email\|id>` | Deletes an account for good (section 5). Prints what goes, then asks `Delete <username>? [y/N]`. | `GET /api/admin/users/<id>/deletion`, `deleteAccount` |
 | `memory reset <email\|id\|username>` | Resets an account's memory so its first build starts over (section 5.2). Prints the account and what goes and stays, then asks first. | `GET /api/admin/lookup`, `resetMemory` |
+| `reset all <email\|id\|username>` | Resets an account completely, so it starts over like a fresh install (section 5.3). Prints the account and what goes and stays, then asks first. | `GET /api/admin/lookup`, `resetEverything` |
 | `emails [list\|problems\|setup] [--days n]` | The email log: the newest messages, the ones that bounced or failed, or how the site sends email. | `GET /api/admin/email` |
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
@@ -331,6 +332,62 @@ backup upload or commit is refused, so a push already under way never
 stores the old memory again. Then it reads `Reset applied`. The page reads
 the account again every minute.
 
+### 5.3 Resetting everything of an account
+
+The owner's ask of 2026-12-05: "admin should have a way to reset a user
+completely so they even re-save chats and build memory." Reset everything
+does what Reset memory does and also deletes the saved chats, so the
+person starts over like a fresh install: onboarding, saving chats and
+building memory again. Three places, one server action, `resetEverything`
+in `src/app/(app)/admin/users/actions.ts`:
+
+- the account's page, under More actions: the Reset everything card,
+  below Reset memory;
+- the terminal: `reset all <email|id|username>`;
+- the AI assistant: `reset_everything`, an approval card (section 10.3).
+
+The card opens the same plain confirm as Reset memory, titled `Reset
+everything of <username>?`, with Cancel focused and two lines
+(`FULL_RESET_LINES` in `src/lib/admin/full-reset.ts`): what goes (every
+saved chat and the memory, on coere.ai and in their browser, with
+forgotten facts, blocked topics and left out chats; Coere opens onboarding
+and the free first build opens again) and what stays (the account, sign
+in, plan, devices, settings, spend and usage). The terminal prints the
+account and the same lines and asks `Are you sure? [y/N]`. The assistant's
+card names the account by username and masked email with the same lines.
+The action runs only with `confirm: true`.
+
+On the server, `reset_account_everything` (migration
+`20261214000000_full_reset`) locks the profile and, in one transaction,
+does what `reset_account_memory` does (the `memory_files` row, the
+`call_replay` rows, the free first build, the memory totals), then deletes
+the account's thin v4 rows where migration 17 made the tables:
+`memory_stores`, `build_runs` with their steps and events, `chats`,
+`chat_chunks`, `chat_projects`, `chat_tombstones` (so a chat deleted
+before can be saved again) and `cloud_call_replay`. `chat_libraries`
+keeps its row with its counts at zero and its counter moved on, and
+`account_leases` moves its fence on and ends, so a build step under way
+writes nothing more. It sets `profiles.full_reset_at` with no applied
+time. Then the action removes the Storage files (the memory copy, its
+index, anything staged and the organization part, as Reset memory does,
+then `memory/<id>/live/` and the account's folder in the `chats` bucket),
+and writes `admin_reset_everything` at route `/admin` with the reason
+`Everything reset by an admin: account <id>`. Spend, usage, holds and
+batches stay. The account, sign in, plan, grants, devices, frame
+sessions, settings, the security log and every other account stay too.
+A second reset within a minute is refused, and the action counts against
+`admin_full_reset.ip` (10 an hour) as well as the admin write limit.
+
+The extension reads `fullResetAt` in `GET /api/v1/account` as it reads
+`memoryResetAt`. When it is newer than the full reset it applied last, it
+stops the build and any Extract all, wipes its saved chats, its memory
+with the person's memory choices, and its first run, opens onboarding and
+says so with `POST /api/v1/account/full-reset` (docs/accounts.md 6.12,
+8.12). Until it does, the card reads `Everything reset, waiting for the
+extension`, and a backup upload or commit is refused as for Reset memory.
+Then it reads `Reset applied`. The page reads the account again every
+minute.
+
 ## 6. Short pages, definitions on the label
 
 The admin pages state figures and little else. A page has at most one
@@ -493,6 +550,8 @@ beyond the blocks the Security page lists, or anything a person typed
 | `src/admin/users/delete-account.tsx` | The Delete account card on an account's page. |
 | `src/lib/admin/memory-reset.ts` | Reset memory's lines, its status words and its steps. Pure and tested. |
 | `src/admin/users/memory-reset.tsx` | The Reset memory card and its confirm on an account's page. |
+| `src/lib/admin/full-reset.ts`, `full-reset-files.ts` | Reset everything's lines, its status words, its steps and the files it removes. Pure and tested. |
+| `src/admin/users/full-reset.tsx` | The Reset everything card on an account's page, with the same confirm. |
 | `src/admin/metrics/registry.ts`, `metric-label.tsx` | Every figure's definition, and the label that shows it on hover or focus. |
 | `src/lib/admin/export/report.ts`, `tables.ts` | The export's model and every page's tables, built from the readers' answers. Pure and tested (`fixtures.ts`). |
 | `src/lib/admin/export/xlsx.ts`, `pdf.ts`, `load.ts`, `src/app/api/admin/export/route.ts` | The two files, what they read, and the route. |
@@ -591,7 +650,7 @@ tools cache, and so does the conversation.
 | `list_invites`, `list_referrals`, `list_blocks`, `security_events` | The Custom, Growth and Security lists. |
 | `list_contact_requests`, `list_access_requests`, `list_applications` | The Inbox, Access and Hiring lists (section 11). A message is what a stranger typed, cut to 300 characters and read as data. Never a resume. |
 | `open` | A link to a registry entry, a page or an account. |
-| `delete_account`, `reset_memory`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite`, `approve_access` | Changes. Each only makes a proposal (10.3). |
+| `delete_account`, `reset_memory`, `reset_everything`, `set_account_status`, `block_address`, `unblock_address`, `revoke_invite`, `void_referral`, `restore_referral`, `create_invite`, `approve_access` | Changes. Each only makes a proposal (10.3). |
 | `list_email_templates`, `read_email_template`, `preview_email_audience` | The Email page's templates, one template whole with the image bank and the variables, and an audience's count after its exclusions (section 12.8). |
 | `draft_email_template`, `send_email_check`, `send_email_campaign` | Email changes. Each only makes a proposal (section 12.8). |
 
