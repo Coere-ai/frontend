@@ -404,6 +404,32 @@ The code reads a few more names that you never set on Vercel: `NODE_ENV`
 and `COERE_V2_DIR` (tests only), and `COERE_TOKEN` and `COERE_URL` (shown in
 the developer docs for the Python SDK, set on a developer's own machine).
 
+**Thin v4's build tick.** Once `apps/cloud` is deployed and file 17
+(`20261213000000_thin_v4.sql`) has run, the memory builds on coere.ai need
+a tick (`docs/design/v4-thin.md` 8.4 in coere-v2). Each step chains the
+next by itself; the tick restarts a chain that broke, and once a day runs
+the upkeep. To turn it on:
+
+1. Make one secret of 32 or more random bytes, for example with
+   `openssl rand -base64 32`. Keep it in your password manager only.
+2. In the `apps/cloud` project on Vercel, set `COERE_CLOUD_TICK_SECRET` to
+   it and redeploy.
+3. In Supabase, **Database, Extensions**: turn on **pg_net** and
+   **pg_cron**.
+4. In Supabase, **Project Settings, Vault** (or **Integrations, Vault**),
+   add two secrets with exactly these names:
+   - `coere_cloud_tick_url`: `https://www.coere.ai/api/v1/cloud/build/tick`
+   - `coere_cloud_tick_secret`: the same secret as step 2
+5. Run file 17 again. It schedules `coere-cloud-tick` every minute,
+   `coere-cloud-upkeep` and `coere-cloud-upkeep-post` once a day. Until
+   both Vault secrets are set the tick does nothing, and while no build
+   is active it sends nothing.
+
+To check it, start a build and look in **Database, Cron Jobs**: the
+`coere-cloud-tick` job runs every minute and succeeds. To change the secret
+later, set the new one in Vault and on Vercel together; ticks in between
+are refused and the next one after both are set goes through.
+
 ### 7.3 Deployment protection
 
 **Settings**, then **Deployment Protection**: if Password Protection or
