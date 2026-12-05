@@ -8,6 +8,10 @@
     "reason": "demos/build.mjs builds every entry of demos/films as a film, so a file there breaks the build. demos/context.md describes it; each film folder has its own."
   },
   {
+    "path": "supabase/migrations",
+    "reason": "The Supabase CLI reads every file in supabase/migrations as a migration and warns on any other name. supabase/context.md describes it."
+  },
+  {
     "path": "src/site/content/docs",
     "reason": "next.config.ts ships src/site/content/docs/*.md with the server build for the developer docs. src/site/content/context.md describes it."
   },
