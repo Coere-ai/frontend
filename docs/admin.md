@@ -1158,7 +1158,23 @@ as a function name and file name without line, column or build hash, so
 one fault groups across deploys. The list holds the newest 200 groups and
 the newest 500 reports.
 
-### 14.1 Files
+### 14.1 Rules
+
+Between the tiles and the list, **Rules** says what coere.ai serves at
+`/api/v1/cloud/rules` (coere-v2 docs/design/v4-thin.md 6): nothing yet,
+or the seq, when it was signed, the minimum version and any switch that
+is off. CI signs and publishes the rules when their source files change
+on main in coere-v2; this page holds no key and changes nothing on the
+server. **Publish rules** asks this browser's Coere (thin v4) to fetch
+them now with the bridge's `coere.rules.refresh`, and says the seq it now
+runs on, or that it kept the rules it had (before the key ceremony it
+refuses every document). Every other Coere fetches them on its next call
+to coere.ai, whose answers name the newest seq. The ids it asks are the
+ones the dashboard asks with `coere.hello`. `src/lib/admin/rules-publish.ts`
+holds the lines (pure and tested), `src/admin/dev/rules-section.tsx` the
+section.
+
+### 14.2 Files
 
 | File | Holds |
 |---|---|
