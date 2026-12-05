@@ -1217,6 +1217,34 @@ section T12; the owner has not run file 17 yet, so it ships with it.
    vectors are stored where pgvector is on and join the rank in Phase 2.
    `cloud_chat_stats` gives the Library's totals.
 
+## Thin v4 importing and Recall: migration 17's section T13 (2026-12-05)
+
+Phase 2 lane G (coere-v2 `apps/cloud/src/context` and `src/recall`).
+Added to migration 17 as section T13; the owner has not run file 17 yet,
+so it ships with it.
+
+1. **Receipts live in a table as well as in memory.** A `/context` answer
+   is named by a receipt, and the send after it needs the AI and the lines
+   each offered memory stood for, which the strip does not send back. The
+   function instance that answered keeps them in memory; a send that
+   reaches another instance reads `cloud_context_receipts`, written after
+   the answer went so the strip never waits on it. A row holds ids and
+   hashes only, never the draft or a line's text, under the SHA-256 of
+   the receipt, and lives 10 minutes.
+2. **A send during a build waits in `cloud_context_sends`.** A build step
+   holds the account for minutes and a page's write meets a held lease,
+   so a send then is queued and the next writer records it: the next
+   send, or the step itself. At most 200 an account, a day at most. It
+   holds ids, versions, counts and the block that went, which Statistics
+   counts and drops.
+3. **Recall's vectors.** `cloud_chunks_unembedded` and `cloud_chunks_embed`
+   fill the pieces' vectors in a background pass, and `cloud_chat_near`
+   gives the nearest piece of each chat to a query, which the cloud joins
+   to the full text rank. It scans the account's own pieces exactly: the
+   shared HNSW index ranks every account's pieces before the account
+   filter, which would lose most of one account's. Where pgvector is off
+   all three answer nothing.
+
 ## Thin v4 rules publishing: the admin's Publish rules button (2026-12-05)
 
 1. **Publishing happens in coere-v2's CI, not here.** The signing key lives

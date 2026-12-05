@@ -102,6 +102,8 @@ export const KNOWN_TABLES: Record<string, { area: AreaId; about: string }> = {
   chat_chunks: { area: "memory", about: "The text pieces of each saved chat, for search." },
   chat_projects: { area: "memory", about: "The projects saved chats belong to on each AI." },
   chat_tombstones: { area: "memory", about: "Chats the person deleted, as hashes, so they are not saved again." },
+  cloud_context_receipts: { area: "memory", about: "What each context answer offered, as ids and hashes, kept 10 minutes for its send." },
+  cloud_context_sends: { area: "memory", about: "Sends that came while a build ran, recorded once it lets go. Kept a day." },
   app_tickets: { area: "accounts", about: "One time tickets that sign an extension frame in." },
   app_sessions: { area: "accounts", about: "Signed in extension frames, ended when the browser is revoked." },
   site_settings: { area: "settings", about: "Site wide settings, such as the monthly ceiling." },
