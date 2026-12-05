@@ -1,0 +1,881 @@
+-- Coere: thin v4, the tables behind the cloud (coere-v2
+-- docs/design/v4-thin.md 8.2, 9, 10 and 3.3). The extension becomes a
+-- harness; chats, memory files and builds live here, read and written by
+-- coere-v2's `apps/cloud`, a second Vercel project reached under
+-- www.coere.ai/api/v1/cloud by a rewrite.
+--
+-- Runs after 20261212000000_dev_round.sql (file 16), so it is file 17.
+-- Paste into the Supabase SQL editor and run. Safe to run again: create if
+-- not exists, add column if not exists, create or replace, drop before add,
+-- and inserts that keep what is there. It changes no existing row and
+-- replaces no existing function. Nothing on the site calls any of it yet.
+--
+-- Sections:
+--
+--   T1. Extensions: pgvector for chat search, pg_cron and pg_net for the
+--       build tick. Each is made only where the project offers it, so the
+--       file also runs on a database without them (the db:check stand in).
+--   T2. plans.chat_storage_limit_bytes: how much chat text an account may
+--       keep, 1 GiB on every plan to start.
+--   T3. Memory: memory_stores (the live memory.db of each account, compare
+--       and swap by version) and account_leases (one step at a time per
+--       account, fenced).
+--   T4. Builds: build_runs (one active per account), build_steps and
+--       build_events (job errors by class, never chat or model text, kept
+--       30 days).
+--   T5. Chats: chat_libraries (each account's change counter and totals),
+--       chats, chat_chunks (text pieces with a tsvector and, where pgvector
+--       is on, a 384 dimension vector), chat_projects and chat_tombstones.
+--   T6. Frame sessions: app_tickets (good once, 60 seconds) and
+--       app_sessions (12 hours, ended by revoking the device).
+--   T7. Storage: the private `chats` bucket, and SQLite files allowed in
+--       the `memory` bucket for the live memory file.
+--   T8. Row Level Security and grants: a person reads their own rows of
+--       the memory, build and chat tables; leases, tickets and sessions are
+--       server only; every write goes through the server.
+--   T9. Server functions: the account for a service credential, leases,
+--       the memory compare and swap, starting a run, the library counter,
+--       tickets and sessions, the runs due a step, the tick and the upkeep.
+--   T10. The pg_cron jobs: the tick every minute and the upkeep daily.
+--
+-- Every function runs for service_role only. The tick's address and secret
+-- live in Supabase Vault (names coere_cloud_tick_url and
+-- coere_cloud_tick_secret), never in this file; until both are set the
+-- tick does nothing.
+
+
+-- ===========================================================================
+-- T1. Extensions
+-- ===========================================================================
+
+-- Supabase puts vector and pg_net in the `extensions` schema and pg_cron in
+-- pg_catalog. A project that already has one keeps it where it is.
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_available_extensions where name = 'vector') then
+    create schema if not exists extensions;
+    create extension if not exists vector with schema extensions;
+  end if;
+  if exists (select 1 from pg_catalog.pg_available_extensions where name = 'pg_net') then
+    create schema if not exists extensions;
+    create extension if not exists pg_net with schema extensions;
+  end if;
+  if exists (select 1 from pg_catalog.pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron with schema pg_catalog;
+  end if;
+end
+$$;
+
+
+-- ===========================================================================
+-- T2. Chat storage per plan
+-- ===========================================================================
+
+-- What an account may keep in chats (doc 10): the gzip bodies and chunk
+-- text, counted in chat_libraries.bytes. 1 GiB on every plan to start; the
+-- owner sets each plan's own from the admin's Plans.
+alter table public.plans add column if not exists chat_storage_limit_bytes bigint not null default 1073741824;
+
+do $$
+begin
+  alter table public.plans add constraint plans_chat_storage_sane check (chat_storage_limit_bytes >= 0);
+exception when duplicate_object then null;
+end
+$$;
+
+
+-- ===========================================================================
+-- T3. Memory
+-- ===========================================================================
+
+-- The live memory.db of each account (doc 9.1), at
+-- memory/<user id>/live/<version>.db. `version` moves from v to v+1 only
+-- through cloud_save_memory, and only for the step holding the lease.
+create table if not exists public.memory_stores (
+  user_id    uuid        primary key references public.profiles (id) on delete cascade,
+  version    bigint      not null default 0,
+  digest     text        not null,
+  bytes      bigint      not null default 0,
+  path       text        not null,
+  updated_at timestamptz not null default now(),
+
+  constraint memory_stores_version_sane check (version >= 0),
+  constraint memory_stores_digest_sane check (digest ~ '^[0-9a-f]{64}$'),
+  constraint memory_stores_bytes_sane check (bytes between 0 and 52428800),
+  constraint memory_stores_path_sane check (char_length(path) between 1 and 200)
+);
+
+-- One build step at a time per account (doc 8.3). A new holder takes an
+-- expired lease with a new fence; a step whose fence moved on writes nothing.
+create table if not exists public.account_leases (
+  user_id uuid        primary key references public.profiles (id) on delete cascade,
+  holder  text        not null,
+  fence   bigint      not null default 1,
+  until   timestamptz not null,
+
+  constraint account_leases_holder_short check (char_length(holder) between 1 and 100),
+  constraint account_leases_fence_sane check (fence >= 1)
+);
+
+
+-- ===========================================================================
+-- T4. Builds
+-- ===========================================================================
+
+create table if not exists public.build_runs (
+  id              uuid        primary key default gen_random_uuid(),
+  user_id         uuid        not null references public.profiles (id) on delete cascade,
+  kind            text        not null,
+  state           text        not null default 'queued',
+  wait_reason     text,
+  chats           integer     not null default 0,
+  jobs_planned    integer     not null default 0,
+  jobs_done       integer     not null default 0,
+  jobs_failed     integer     not null default 0,
+  jobs_refused    integer     not null default 0,
+  memories_added  integer     not null default 0,
+  cost_micros     bigint      not null default 0,
+  stop_class      text,
+  started_at      timestamptz not null default now(),
+  ended_at        timestamptz,
+  finish_seen_at  timestamptz,
+  idempotency_key text        not null,
+  updated_at      timestamptz not null default now(),
+
+  constraint build_runs_kind_known check (kind in ('first', 'update')),
+  constraint build_runs_state_known check (state in ('queued', 'running', 'waiting', 'paused', 'stopped', 'done', 'failed')),
+  constraint build_runs_wait_known check (wait_reason is null or wait_reason in ('usage_limit', 'rate_limited', 'hold', 'batch', 'unavailable')),
+  constraint build_runs_counts_sane check (chats >= 0 and jobs_planned >= 0 and jobs_done >= 0 and jobs_failed >= 0 and jobs_refused >= 0 and memories_added >= 0 and cost_micros >= 0),
+  constraint build_runs_stop_short check (stop_class is null or stop_class ~ '^[a-z_]{1,40}$'),
+  constraint build_runs_key_sane check (idempotency_key ~ '^[A-Za-z0-9_-]{16,64}$'),
+  constraint build_runs_key_unique unique (user_id, idempotency_key)
+);
+
+-- One active run per account (doc 8.2). A paused run is still the account's run.
+create unique index if not exists build_runs_one_active on public.build_runs (user_id)
+  where state in ('queued', 'running', 'waiting', 'paused');
+create index if not exists build_runs_user_idx on public.build_runs (user_id, started_at desc);
+create index if not exists build_runs_due_idx on public.build_runs (updated_at)
+  where state in ('queued', 'running', 'waiting');
+
+create table if not exists public.build_steps (
+  id          bigint      generated always as identity primary key,
+  run_id      uuid        not null references public.build_runs (id) on delete cascade,
+  -- The run's account again, so the read policy needs no join.
+  user_id     uuid        not null references public.profiles (id) on delete cascade,
+  seq         integer     not null,
+  started_at  timestamptz not null default now(),
+  ended_at    timestamptz,
+  jobs_done   integer     not null default 0,
+  jobs_failed integer     not null default 0,
+  calls       integer     not null default 0,
+  cost_micros bigint      not null default 0,
+  end_reason  text,
+
+  constraint build_steps_seq_sane check (seq >= 1),
+  constraint build_steps_counts_sane check (jobs_done >= 0 and jobs_failed >= 0 and calls >= 0 and cost_micros >= 0),
+  constraint build_steps_end_short check (end_reason is null or end_reason ~ '^[a-z_]{1,40}$'),
+  constraint build_steps_seq_unique unique (run_id, seq)
+);
+
+create index if not exists build_steps_user_idx on public.build_steps (user_id);
+
+-- What happened to each job, by class and stage (doc 8.2, 8.8). Ids, counts,
+-- statuses and hashes only: never chat, memory or model text.
+create table if not exists public.build_events (
+  id            bigint      generated always as identity primary key,
+  run_id        uuid        not null references public.build_runs (id) on delete cascade,
+  user_id       uuid        not null references public.profiles (id) on delete cascade,
+  at            timestamptz not null default now(),
+  job_kind      text        not null,
+  stage         text        not null,
+  class         text,
+  status        integer,
+  stop_reason   text,
+  output_tokens integer,
+  prompt_sha    text,
+  request_id    text,
+
+  constraint build_events_kind_short check (job_kind ~ '^[a-z_.]{1,40}$'),
+  constraint build_events_stage_short check (stage ~ '^[a-z_.]{1,40}$'),
+  constraint build_events_class_known check (class is null or class in ('http', 'refused', 'parse', 'validate', 'max_tokens', 'empty', 'stale', 'limit')),
+  constraint build_events_status_sane check (status is null or status between 0 and 999),
+  constraint build_events_stop_short check (stop_reason is null or stop_reason ~ '^[a-z_]{1,40}$'),
+  constraint build_events_tokens_sane check (output_tokens is null or output_tokens >= 0),
+  constraint build_events_sha_sane check (prompt_sha is null or prompt_sha ~ '^[0-9a-f]{64}$'),
+  constraint build_events_request_short check (request_id is null or request_id ~ '^[A-Za-z0-9_-]{1,100}$')
+);
+
+create index if not exists build_events_run_idx on public.build_events (run_id, at);
+create index if not exists build_events_user_idx on public.build_events (user_id);
+create index if not exists build_events_at_idx on public.build_events (at);
+
+
+-- ===========================================================================
+-- T5. Chats
+-- ===========================================================================
+
+-- Each account's library counter (doc 4.2): `seq` grows with every change,
+-- so a page or the extension reads what changed since a seq; `chats` and
+-- `bytes` are checked against the plan's chat_storage_limit_bytes.
+create table if not exists public.chat_libraries (
+  user_id    uuid        primary key references public.profiles (id) on delete cascade,
+  seq        bigint      not null default 0,
+  chats      integer     not null default 0,
+  bytes      bigint      not null default 0,
+  updated_at timestamptz not null default now(),
+
+  constraint chat_libraries_counts_sane check (seq >= 0 and chats >= 0 and bytes >= 0)
+);
+
+-- One row per saved chat (doc 10). The body is a gzip object in the chats
+-- bucket at <user id>/<sha of chat key>.json.gz; a raw body the server
+-- parsed is kept until raw_kept_until (7 days, or 30 while it fails to parse).
+create table if not exists public.chats (
+  id              bigint      generated always as identity primary key,
+  user_id         uuid        not null references public.profiles (id) on delete cascade,
+  -- <platform>:<site id>, and its SHA-256, which the tombstones and paths use.
+  chat_key        text        not null,
+  key_sha         text        not null,
+  platform        text        not null,
+  site_id         text        not null,
+  title           text        not null default '',
+  url             text,
+  project_id      text,
+  project_name    text,
+  site_created_at timestamptz,
+  site_updated_at timestamptz,
+  archived        boolean     not null default false,
+  adapter         text        not null,
+  captured_at     timestamptz not null,
+  message_count   integer     not null default 0,
+  -- The engine's tail hash of the last stored message, which an append names.
+  tail_hash       text,
+  -- SHA-256 of the last body taken; the same body again answers `skip`.
+  body_sha        text        not null,
+  body_path       text        not null,
+  body_bytes      bigint      not null default 0,
+  raw_format      text,
+  raw_path        text,
+  raw_kept_until  timestamptz,
+  parse_state     text        not null default 'parsed',
+  seq             bigint      not null,
+  saved_at        timestamptz not null default now(),
+  changed_at      timestamptz not null default now(),
+
+  constraint chats_key_unique unique (user_id, chat_key),
+  constraint chats_key_sane check (chat_key ~ '^(chatgpt|claude|gemini|deepseek|kimi|perplexity|grok|copilot|meta_ai):[A-Za-z0-9_.:-]{1,200}$'),
+  constraint chats_key_matches check (chat_key = platform || ':' || site_id),
+  constraint chats_key_sha_sane check (key_sha ~ '^[0-9a-f]{64}$'),
+  constraint chats_title_short check (char_length(title) <= 1000),
+  constraint chats_url_short check (url is null or char_length(url) <= 2000),
+  constraint chats_project_short check (char_length(coalesce(project_id, '')) <= 400 and char_length(coalesce(project_name, '')) <= 1000),
+  constraint chats_adapter_short check (char_length(adapter) between 1 and 100),
+  constraint chats_counts_sane check (message_count >= 0 and body_bytes between 0 and 33554432 and seq >= 0),
+  constraint chats_tail_sane check (tail_hash is null or tail_hash ~ '^[0-9a-f]{32}$'),
+  constraint chats_body_sha_sane check (body_sha ~ '^[0-9a-f]{64}$'),
+  constraint chats_paths_short check (char_length(body_path) between 1 and 200 and char_length(coalesce(raw_path, '')) <= 200),
+  constraint chats_raw_known check (raw_format is null or raw_format in ('chatgpt.conversation@1', 'claude.conversation@1', 'gemini.read@1')),
+  constraint chats_parse_known check (parse_state in ('parsed', 'pending', 'failed'))
+);
+
+create index if not exists chats_user_seq_idx on public.chats (user_id, seq);
+create index if not exists chats_user_updated_idx on public.chats (user_id, site_updated_at desc nulls last);
+create index if not exists chats_raw_kept_idx on public.chats (raw_kept_until) where raw_kept_until is not null;
+
+-- The text pieces of each chat, for Recall, Library search and the saved
+-- chat excerpts (doc 10). `tsv` is made by the database; `embedding` (added
+-- below where pgvector is on) by the same MiniLM the extension uses, in Node.
+create table if not exists public.chat_chunks (
+  id        bigint  generated always as identity primary key,
+  chat_id   bigint  not null references public.chats (id) on delete cascade,
+  user_id   uuid    not null references public.profiles (id) on delete cascade,
+  seq       integer not null,
+  msg_start integer not null,
+  msg_end   integer not null,
+  text      text    not null,
+  tsv       tsvector generated always as (to_tsvector('simple', text)) stored,
+
+  constraint chat_chunks_seq_unique unique (chat_id, seq),
+  constraint chat_chunks_range_sane check (seq >= 0 and msg_start >= 0 and msg_end >= msg_start),
+  constraint chat_chunks_text_short check (char_length(text) <= 20000)
+);
+
+create index if not exists chat_chunks_user_idx on public.chat_chunks (user_id);
+create index if not exists chat_chunks_tsv_idx on public.chat_chunks using gin (tsv);
+
+-- The vector column and its index, only where pgvector is on, in whichever
+-- schema the project has it.
+do $$
+declare
+  v_schema text;
+begin
+  select n.nspname into v_schema
+    from pg_catalog.pg_extension e join pg_catalog.pg_namespace n on n.oid = e.extnamespace
+   where e.extname = 'vector';
+  if v_schema is null then
+    return;
+  end if;
+  execute format('alter table public.chat_chunks add column if not exists embedding %I.vector(384)', v_schema);
+  execute format('create index if not exists chat_chunks_embedding_idx on public.chat_chunks using hnsw (embedding %I.vector_cosine_ops)', v_schema);
+end
+$$;
+
+-- Projects and project like containers, as the engine's upsertProject takes them.
+create table if not exists public.chat_projects (
+  user_id      uuid        not null references public.profiles (id) on delete cascade,
+  platform     text        not null,
+  project_id   text        not null,
+  name         text        not null default '',
+  instructions text,
+  file_names   text[]      not null default '{}',
+  updated_at   timestamptz not null default now(),
+
+  primary key (user_id, platform, project_id),
+  constraint chat_projects_platform_known check (platform in ('chatgpt', 'claude', 'gemini', 'deepseek', 'kimi', 'perplexity', 'grok', 'copilot', 'meta_ai')),
+  constraint chat_projects_short check (char_length(project_id) between 1 and 400 and char_length(name) <= 1000 and char_length(coalesce(instructions, '')) <= 200000 and cardinality(file_names) <= 1000)
+);
+
+-- A chat the person deleted (doc 4.2): a capture of the same key is refused
+-- `deleted` unless saved by hand. Kept as the key's SHA-256, never the key.
+create table if not exists public.chat_tombstones (
+  user_id    uuid        not null references public.profiles (id) on delete cascade,
+  key_sha    text        not null,
+  seq        bigint      not null,
+  deleted_at timestamptz not null default now(),
+
+  primary key (user_id, key_sha),
+  constraint chat_tombstones_sha_sane check (key_sha ~ '^[0-9a-f]{64}$'),
+  constraint chat_tombstones_seq_sane check (seq >= 0)
+);
+
+create index if not exists chat_tombstones_seq_idx on public.chat_tombstones (user_id, seq);
+
+
+-- ===========================================================================
+-- T6. Frame sessions
+-- ===========================================================================
+
+-- The one time ticket the extension's frame shell trades for a session
+-- (doc 3.3). Kept as the ticket's SHA-256; good once, for 60 seconds.
+create table if not exists public.app_tickets (
+  ticket_sha text        primary key,
+  user_id    uuid        not null references public.profiles (id) on delete cascade,
+  device_id  uuid        not null references public.devices (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at    timestamptz,
+
+  constraint app_tickets_sha_sane check (ticket_sha ~ '^[0-9a-f]{64}$')
+);
+
+create index if not exists app_tickets_expires_idx on public.app_tickets (expires_at);
+
+-- The `coere_app` cookie's session, kept as the cookie's SHA-256. 12 hours,
+-- and over as soon as its device is revoked.
+create table if not exists public.app_sessions (
+  session_sha text        primary key,
+  user_id     uuid        not null references public.profiles (id) on delete cascade,
+  device_id   uuid        not null references public.devices (id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null,
+
+  constraint app_sessions_sha_sane check (session_sha ~ '^[0-9a-f]{64}$')
+);
+
+create index if not exists app_sessions_device_idx on public.app_sessions (device_id);
+create index if not exists app_sessions_expires_idx on public.app_sessions (expires_at);
+
+
+-- ===========================================================================
+-- T7. Storage
+-- ===========================================================================
+
+-- Chat bodies, raw bodies and the one staged large upload of each account,
+-- all under a folder named by the user id. Uploads come only through
+-- signed upload URLs the server makes. A person may read their own folder;
+-- deletes go through the server, so every delete writes its tombstone.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('chats', 'chats', false, 33554432, array['application/gzip', 'application/json'])
+on conflict (id) do update
+  set public             = false,
+      file_size_limit    = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists coere_chats_read_own on storage.objects;
+create policy coere_chats_read_own on storage.objects
+  for select to authenticated using (
+    bucket_id = 'chats' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- The live memory file is SQLite (doc 9.1). Added to the memory bucket's
+-- list once, after what is there, so a rerun changes nothing.
+update storage.buckets
+   set allowed_mime_types = allowed_mime_types || array['application/vnd.sqlite3']
+ where id = 'memory'
+   and not ('application/vnd.sqlite3' = any (coalesce(allowed_mime_types, array[]::text[])));
+
+
+-- ===========================================================================
+-- T8. Row Level Security and grants
+-- ===========================================================================
+
+alter table public.memory_stores   enable row level security;
+alter table public.account_leases  enable row level security;
+alter table public.build_runs      enable row level security;
+alter table public.build_steps     enable row level security;
+alter table public.build_events    enable row level security;
+alter table public.chat_libraries  enable row level security;
+alter table public.chats           enable row level security;
+alter table public.chat_chunks     enable row level security;
+alter table public.chat_projects   enable row level security;
+alter table public.chat_tombstones enable row level security;
+alter table public.app_tickets     enable row level security;
+alter table public.app_sessions    enable row level security;
+
+revoke all on
+  public.memory_stores, public.account_leases, public.build_runs, public.build_steps, public.build_events,
+  public.chat_libraries, public.chats, public.chat_chunks, public.chat_projects, public.chat_tombstones,
+  public.app_tickets, public.app_sessions
+from anon, authenticated;
+
+grant select, insert, update, delete on
+  public.memory_stores, public.account_leases, public.build_runs, public.build_steps, public.build_events,
+  public.chat_libraries, public.chats, public.chat_chunks, public.chat_projects, public.chat_tombstones,
+  public.app_tickets, public.app_sessions
+to service_role;
+
+-- What a signed in person may read: their own rows, narrowed by the
+-- policies below. Leases, tickets and sessions have no policy and no grant.
+grant select on
+  public.memory_stores, public.build_runs, public.build_steps, public.build_events,
+  public.chat_libraries, public.chats, public.chat_chunks, public.chat_projects, public.chat_tombstones
+to authenticated;
+
+drop policy if exists memory_stores_read_own on public.memory_stores;
+create policy memory_stores_read_own on public.memory_stores
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists build_runs_read_own on public.build_runs;
+create policy build_runs_read_own on public.build_runs
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists build_steps_read_own on public.build_steps;
+create policy build_steps_read_own on public.build_steps
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists build_events_read_own on public.build_events;
+create policy build_events_read_own on public.build_events
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists chat_libraries_read_own on public.chat_libraries;
+create policy chat_libraries_read_own on public.chat_libraries
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists chats_read_own on public.chats;
+create policy chats_read_own on public.chats
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists chat_chunks_read_own on public.chat_chunks;
+create policy chat_chunks_read_own on public.chat_chunks
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists chat_projects_read_own on public.chat_projects;
+create policy chat_projects_read_own on public.chat_projects
+  for select to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists chat_tombstones_read_own on public.chat_tombstones;
+create policy chat_tombstones_read_own on public.chat_tombstones
+  for select to authenticated using (user_id = (select auth.uid()));
+
+
+-- ===========================================================================
+-- T9. Server functions
+-- ===========================================================================
+
+-- T9a. The account behind a service credential (doc 7.2). The same columns
+-- as device_auth(), so the proxy's gate checks a build's call exactly as it
+-- checks a browser's, with no device: device_id is null. Nothing is
+-- touched (no last_used_at), since no browser is in use.
+create or replace function public.cloud_service_account(p_user uuid)
+returns table (
+  device_id uuid, user_id uuid, status text, plan_id text,
+  monthly_limit_micros bigint, lifetime_limit_micros bigint,
+  storage_limit_bytes bigint, requests_per_minute integer,
+  month_cost_micros bigint, lifetime_cost_micros bigint,
+  memory_sync boolean, include_sensitive boolean, org_id uuid,
+  daily_limit_micros bigint, day_cost_micros bigint, first_build_done boolean,
+  first_build_limit_micros bigint, first_build_cost_micros bigint)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return query
+    select null::uuid, p.id, p.status, p.plan_id,
+           s.monthly_limit_micros, s.lifetime_limit_micros,
+           pl.storage_limit_bytes, pl.requests_per_minute,
+           s.month_cost_micros, s.lifetime_cost_micros,
+           p.memory_sync, p.include_sensitive, m.org_id,
+           s.daily_limit_micros, s.day_cost_micros, s.first_build_done,
+           s.first_build_limit_micros, s.first_build_cost_micros
+      from public.profiles p
+      join public.plans pl on pl.id = p.plan_id
+      cross join lateral public.spend_state(p.id) s
+      left join public.org_members m on m.user_id = p.id
+     where p.id = p_user;
+end;
+$$;
+
+
+-- T9b. Leases (doc 8.3). Take answers the new fence, or null while another
+-- holder's lease runs. Renew and release act only for the fence that holds it.
+create or replace function public.cloud_take_lease(p_user uuid, p_holder text, p_seconds integer)
+returns bigint
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_fence bigint;
+begin
+  if p_seconds is null or p_seconds < 1 or p_seconds > 900 then
+    raise exception 'cloud_take_lease: seconds must be 1 to 900';
+  end if;
+  insert into public.account_leases as l (user_id, holder, fence, until)
+  values (p_user, p_holder, 1, now() + make_interval(secs => p_seconds))
+  on conflict (user_id) do update
+    set holder = excluded.holder, fence = l.fence + 1, until = excluded.until
+    where l.until <= now()
+  returning l.fence into v_fence;
+  return v_fence;
+end;
+$$;
+
+create or replace function public.cloud_renew_lease(p_user uuid, p_fence bigint, p_seconds integer)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if p_seconds is null or p_seconds < 1 or p_seconds > 900 then
+    raise exception 'cloud_renew_lease: seconds must be 1 to 900';
+  end if;
+  update public.account_leases l
+     set until = now() + make_interval(secs => p_seconds)
+   where l.user_id = p_user and l.fence = p_fence and l.until > now();
+  return found;
+end;
+$$;
+
+create or replace function public.cloud_release_lease(p_user uuid, p_fence bigint)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  update public.account_leases l set until = now() where l.user_id = p_user and l.fence = p_fence and l.until > now();
+  return found;
+end;
+$$;
+
+
+-- T9c. The memory compare and swap (doc 8.3 step 4). The step uploads the
+-- new file first, then moves the version from p_from to p_from + 1, only
+-- while its fence still holds the lease. Answers the new version, or null
+-- when the lease or the version moved on, and then nothing changed.
+create or replace function public.cloud_save_memory(p_user uuid, p_fence bigint, p_from bigint, p_path text, p_digest text, p_bytes bigint)
+returns bigint
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_version bigint;
+begin
+  perform 1 from public.account_leases l
+   where l.user_id = p_user and l.fence = p_fence and l.until > now()
+     for update;
+  if not found then
+    return null;
+  end if;
+  if p_from = 0 then
+    insert into public.memory_stores (user_id, version, digest, bytes, path)
+    values (p_user, 1, p_digest, p_bytes, p_path)
+    on conflict (user_id) do nothing
+    returning version into v_version;
+  else
+    update public.memory_stores m
+       set version = m.version + 1, digest = p_digest, bytes = p_bytes, path = p_path, updated_at = now()
+     where m.user_id = p_user and m.version = p_from
+    returning m.version into v_version;
+  end if;
+  return v_version;
+end;
+$$;
+
+
+-- T9d. Start a run (doc 8.5): a second start with the same key, or any start
+-- while the account has an active run, answers that run with created false.
+create or replace function public.cloud_start_run(p_user uuid, p_kind text, p_key text)
+returns table (run_id uuid, created boolean)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_id uuid;
+begin
+  select r.id into v_id from public.build_runs r
+   where r.user_id = p_user
+     and (r.idempotency_key = p_key or r.state in ('queued', 'running', 'waiting', 'paused'))
+   order by (r.idempotency_key = p_key) desc
+   limit 1;
+  if v_id is not null then
+    return query select v_id, false;
+    return;
+  end if;
+  insert into public.build_runs (user_id, kind, idempotency_key)
+  values (p_user, p_kind, p_key)
+  on conflict do nothing
+  returning id into v_id;
+  if v_id is not null then
+    return query select v_id, true;
+    return;
+  end if;
+  -- Another start won the race between the read and the insert: answer its run.
+  return query
+    select r.id, false from public.build_runs r
+     where r.user_id = p_user
+       and (r.idempotency_key = p_key or r.state in ('queued', 'running', 'waiting', 'paused'))
+     order by (r.idempotency_key = p_key) desc
+     limit 1;
+end;
+$$;
+
+
+-- T9e. The library counter (doc 4.2): every change to an account's chats
+-- takes the next seq here, with the change in chats and bytes, in the same
+-- transaction as the change. Answers the new seq.
+create or replace function public.cloud_library_bump(p_user uuid, p_chats integer, p_bytes bigint)
+returns bigint
+language sql
+security invoker
+set search_path = ''
+as $$
+  insert into public.chat_libraries as l (user_id, seq, chats, bytes)
+  values (p_user, 1, greatest(p_chats, 0), greatest(p_bytes, 0))
+  on conflict (user_id) do update
+    set seq = l.seq + 1,
+        chats = greatest(l.chats + p_chats, 0),
+        bytes = greatest(l.bytes + p_bytes, 0),
+        updated_at = now()
+  returning seq;
+$$;
+
+
+-- T9f. Tickets and sessions (doc 3.3). The route hashes the ticket and the
+-- cookie before they reach here. A ticket is made only for a live device,
+-- trades once and only within its minute; a session answers only while it
+-- has not expired and its device is not revoked.
+create or replace function public.cloud_issue_ticket(p_device uuid, p_ticket_sha text)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_user uuid;
+  v_expires timestamptz := now() + interval '60 seconds';
+begin
+  select d.user_id into v_user from public.devices d where d.id = p_device and d.revoked_at is null;
+  if v_user is null then
+    return null;
+  end if;
+  insert into public.app_tickets (ticket_sha, user_id, device_id, expires_at)
+  values (p_ticket_sha, v_user, p_device, v_expires);
+  return v_expires;
+end;
+$$;
+
+create or replace function public.cloud_redeem_ticket(p_ticket_sha text, p_session_sha text)
+returns table (user_id uuid, device_id uuid, expires_at timestamptz)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_user uuid;
+  v_device uuid;
+  v_expires timestamptz := now() + interval '12 hours';
+begin
+  update public.app_tickets t set used_at = now()
+   where t.ticket_sha = p_ticket_sha and t.used_at is null and t.expires_at > now()
+     and exists (select 1 from public.devices d where d.id = t.device_id and d.revoked_at is null)
+  returning t.user_id, t.device_id into v_user, v_device;
+  if v_user is null then
+    return;
+  end if;
+  insert into public.app_sessions (session_sha, user_id, device_id, expires_at)
+  values (p_session_sha, v_user, v_device, v_expires);
+  return query select v_user, v_device, v_expires;
+end;
+$$;
+
+create or replace function public.cloud_app_session(p_session_sha text)
+returns table (user_id uuid, device_id uuid, expires_at timestamptz)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select s.user_id, s.device_id, s.expires_at
+    from public.app_sessions s
+    join public.devices d on d.id = s.device_id and d.revoked_at is null
+   where s.session_sha = p_session_sha and s.expires_at > now();
+$$;
+
+
+-- T9g. The runs due a step (doc 8.3 step 1, 8.5): queued or running runs,
+-- and waiting runs not touched for an hour, whose account lease is free.
+-- The tick takes each one's lease itself, so two ticks never step one account.
+create or replace function public.cloud_due_runs(p_limit integer)
+returns table (user_id uuid, run_id uuid)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select r.user_id, r.id
+    from public.build_runs r
+    left join public.account_leases l on l.user_id = r.user_id
+   where (r.state in ('queued', 'running') or (r.state = 'waiting' and r.updated_at < now() - interval '1 hour'))
+     and (l.until is null or l.until <= now())
+   order by r.updated_at
+   limit least(greatest(coalesce(p_limit, 0), 0), 500);
+$$;
+
+
+-- T9h. The tick (doc 8.4). pg_cron calls it every minute. With an active run
+-- somewhere, it posts to apps/cloud's /api/v1/cloud/build/tick with the
+-- secret, both read from Supabase Vault at the moment of the call. It
+-- answers what it did: idle, not_configured, bad_url or posted. pg_net and
+-- Vault are reached through dynamic SQL, so the function exists (and says
+-- not_configured) on a database without them.
+create or replace function public.cloud_tick_post()
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_url text;
+  v_secret text;
+  v_net text;
+begin
+  if not exists (select 1 from public.build_runs r where r.state in ('queued', 'running', 'waiting')) then
+    return 'idle';
+  end if;
+  select n.nspname into v_net
+    from pg_catalog.pg_extension e join pg_catalog.pg_namespace n on n.oid = e.extnamespace
+   where e.extname = 'pg_net';
+  if v_net is null or to_regclass('vault.decrypted_secrets') is null then
+    return 'not_configured';
+  end if;
+  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1' into v_url using 'coere_cloud_tick_url';
+  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1' into v_secret using 'coere_cloud_tick_secret';
+  if v_url is null or v_secret is null then
+    return 'not_configured';
+  end if;
+  if v_url !~ '^https://[a-z0-9.-]+/api/v1/cloud/build/tick$' then
+    return 'bad_url';
+  end if;
+  -- pg_net's own schema is `net` whatever schema the extension row names.
+  execute 'select net.http_post(url := $1, body := ''{}''::jsonb, headers := jsonb_build_object(''content-type'', ''application/json'', ''authorization'', ''Bearer '' || $2), timeout_milliseconds := 10000)'
+    using v_url, v_secret;
+  return 'posted';
+end;
+$$;
+
+
+-- T9i. The daily upkeep: build events older than 30 days (doc 8.2), and
+-- tickets and sessions a day past their end. Storage objects (old memory
+-- versions, raw bodies past raw_kept_until) are removed by apps/cloud,
+-- which can reach Storage; this only forgets rows.
+create or replace function public.cloud_upkeep()
+returns table (events integer, tickets integer, sessions integer)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_events integer;
+  v_tickets integer;
+  v_sessions integer;
+begin
+  delete from public.build_events e where e.at < now() - interval '30 days';
+  get diagnostics v_events = row_count;
+  delete from public.app_tickets t where t.expires_at < now() - interval '1 day';
+  get diagnostics v_tickets = row_count;
+  delete from public.app_sessions s where s.expires_at < now() - interval '1 day';
+  get diagnostics v_sessions = row_count;
+  return query select v_events, v_tickets, v_sessions;
+end;
+$$;
+
+revoke all on function public.cloud_service_account(uuid) from public, anon, authenticated;
+revoke all on function public.cloud_take_lease(uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.cloud_renew_lease(uuid, bigint, integer) from public, anon, authenticated;
+revoke all on function public.cloud_release_lease(uuid, bigint) from public, anon, authenticated;
+revoke all on function public.cloud_save_memory(uuid, bigint, bigint, text, text, bigint) from public, anon, authenticated;
+revoke all on function public.cloud_start_run(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.cloud_library_bump(uuid, integer, bigint) from public, anon, authenticated;
+revoke all on function public.cloud_issue_ticket(uuid, text) from public, anon, authenticated;
+revoke all on function public.cloud_redeem_ticket(text, text) from public, anon, authenticated;
+revoke all on function public.cloud_app_session(text) from public, anon, authenticated;
+revoke all on function public.cloud_due_runs(integer) from public, anon, authenticated;
+revoke all on function public.cloud_tick_post() from public, anon, authenticated;
+revoke all on function public.cloud_upkeep() from public, anon, authenticated;
+
+grant execute on function public.cloud_service_account(uuid) to service_role;
+grant execute on function public.cloud_take_lease(uuid, text, integer) to service_role;
+grant execute on function public.cloud_renew_lease(uuid, bigint, integer) to service_role;
+grant execute on function public.cloud_release_lease(uuid, bigint) to service_role;
+grant execute on function public.cloud_save_memory(uuid, bigint, bigint, text, text, bigint) to service_role;
+grant execute on function public.cloud_start_run(uuid, text, text) to service_role;
+grant execute on function public.cloud_library_bump(uuid, integer, bigint) to service_role;
+grant execute on function public.cloud_issue_ticket(uuid, text) to service_role;
+grant execute on function public.cloud_redeem_ticket(text, text) to service_role;
+grant execute on function public.cloud_app_session(text) to service_role;
+grant execute on function public.cloud_due_runs(integer) to service_role;
+grant execute on function public.cloud_tick_post() to service_role;
+grant execute on function public.cloud_upkeep() to service_role;
+
+
+-- ===========================================================================
+-- T10. The pg_cron jobs
+-- ===========================================================================
+
+-- cron.schedule replaces a job of the same name, so a rerun keeps one of
+-- each. The upkeep runs at 03:17 UTC, off the hour most jobs take.
+do $$
+begin
+  if to_regnamespace('cron') is null then
+    return;
+  end if;
+  execute $sql$select cron.schedule('coere-cloud-tick', '* * * * *', 'select public.cloud_tick_post()')$sql$;
+  execute $sql$select cron.schedule('coere-cloud-upkeep', '17 3 * * *', 'select public.cloud_upkeep()')$sql$;
+end
+$$;
+
+-- PostgREST reads the new tables and functions at once.
+notify pgrst, 'reload schema';
+
+-- ===========================================================================
+-- END migration 20261213000000_thin_v4
+-- ===========================================================================
