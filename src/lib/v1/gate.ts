@@ -4,10 +4,11 @@ import { addressOf, logSecurityEventAfter } from "@/lib/security/events";
 import { hitLimit, ipSubject, userSubject, type LimitAnswer } from "@/lib/security/limit";
 import { securityOnce } from "@/lib/security/once";
 
-import { authenticateDevice, type DeviceAccount } from "./device-auth";
+import { authenticateDevice, type Account, type DeviceAccount } from "./device-auth";
 import type { GateRefusal, SpentLimit } from "./gate-types";
 import { laneBucket, rateRetryAfter, type Lane } from "./lanes";
 import { deviceLimiter } from "./limiter";
+import { authenticateService, hasServiceHeaders } from "./service-account";
 import { spendRetryAfter, spentLimit } from "./spend";
 import { parseBearer } from "./token";
 
@@ -32,10 +33,15 @@ export type { GateRefusal, SpentLimit } from "./gate-types";
  * costs the database nothing.
  * They hold across server instances, where the per minute lanes below are
  * kept in each instance's memory.
+ *
+ * The AI routes also take thin v4's cloud as an account, by the service
+ * credential (`service`, service-account.ts). It then meets the same checks
+ * but the per address one, with its per minute buckets keyed by the account,
+ * since it has no device.
  */
 
-export type GateResult =
-  | { ok: true; account: DeviceAccount }
+export type GateResult<A extends Account = DeviceAccount> =
+  | { ok: true; account: A }
   | { ok: false; refusal: GateRefusal; retryAfter?: number; limit?: SpentLimit };
 
 /**
@@ -43,7 +49,32 @@ export type GateResult =
  * may always do about their own account: see and revoke their browsers,
  * and delete the account.
  */
-export async function gate(req: Request, o: { metered: boolean; lane?: Lane | "later"; suspended?: "allow"; ai?: boolean }): Promise<GateResult> {
+export interface GateOptions {
+  metered: boolean;
+  lane?: Lane | "later";
+  suspended?: "allow";
+  ai?: boolean;
+}
+
+/**
+ * The service path, for the two AI routes alone (service-account.ts): thin
+ * v4's cloud calls them for an account with the service credential. `body`
+ * gives the exact bytes the MAC covers, or null when they could not be
+ * read. A route without this option never takes the service headers.
+ */
+export interface ServiceOption {
+  body: () => Promise<Uint8Array | null>;
+}
+
+export function gate(req: Request, o: GateOptions & { service: ServiceOption }): Promise<GateResult<Account>>;
+export function gate(req: Request, o: GateOptions): Promise<GateResult<DeviceAccount>>;
+export async function gate(req: Request, o: GateOptions & { service?: ServiceOption }): Promise<GateResult<Account>> {
+  if (o.service && hasServiceHeaders(req.headers)) {
+    const auth = await authenticateService(req, o.service.body);
+    if (!auth.ok) return { ok: false, refusal: auth.reason === "unavailable" ? "unavailable" : "signed_out" };
+    // No per address limit: every cloud call comes from a few of Vercel's addresses. The account's limits hold.
+    return checkAccount(req, auth.account, o);
+  }
   // Never rejects (hitLimit falls back to memory), so it can run beside the token check. Counted only for a
   // header with a token's shape: one without is turned away with no database write, as before the shared limits.
   const addressHit = o.ai && parseBearer(req.headers.get("authorization")) ? hitLimit("ai.ip", ipSubject(addressOf(req.headers))) : null;
@@ -51,7 +82,11 @@ export async function gate(req: Request, o: { metered: boolean; lane?: Lane | "l
   const address = addressHit ? await addressHit : null;
   if (address && !address.allowed) return aiRefused(address, "address", null, req.headers);
   if (!auth.ok) return { ok: false, refusal: auth.reason };
-  const account = auth.account;
+  return checkAccount(req, auth.account, o);
+}
+
+/** The checks after the caller is known, the same for a browser and for the cloud. */
+async function checkAccount<A extends Account>(req: Request, account: A, o: GateOptions): Promise<GateResult<A>> {
   if (account.status === "suspended" && o.suspended !== "allow") return { ok: false, refusal: "suspended" };
 
   if (o.ai) {
@@ -74,13 +109,16 @@ export async function gate(req: Request, o: { metered: boolean; lane?: Lane | "l
   return { ok: true, account };
 }
 
+/** The per minute buckets' key: the device, or the account for a call the cloud made with no device. */
+export const rateKey = (account: Pick<Account, "deviceId" | "userId">): string => account.deviceId ?? `service:${account.userId}`;
+
 /**
  * A refusal by one of the shared AI limits. The per minute ones are a rate
  * limit, with a retry-after of 30 seconds at most. The day's is a spent
  * daily limit, so the extension holds its queue and tries again hourly
  * instead of knocking all day. Logged once a minute per account or address.
  */
-function aiRefused(answer: LimitAnswer, which: "address" | "account" | "day", account: DeviceAccount | null, headers: Headers): Extract<GateResult, { ok: false }> {
+function aiRefused(answer: LimitAnswer, which: "address" | "account" | "day", account: Account | null, headers: Headers): Extract<GateResult, { ok: false }> {
   const retry = answer.allowed ? 1 : answer.retryAfterSeconds;
   const who = account?.userId ?? addressOf(headers) ?? "unknown";
   if (securityOnce.firstIn(`ai_limit:${which}:${who}`, 60_000)) {
@@ -96,8 +134,8 @@ function aiRefused(answer: LimitAnswer, which: "address" | "account" | "day", ac
  * bucket (lanes.ts), and calls the gate with `lane: "later"`. Null when
  * the call may go on.
  */
-export function hitRate(account: DeviceAccount, lane: Lane, headers: Headers): Extract<GateResult, { ok: false }> | null {
-  const bucket = laneBucket(lane, account.deviceId, account.requestsPerMinute);
+export function hitRate(account: Account, lane: Lane, headers: Headers): Extract<GateResult, { ok: false }> | null {
+  const bucket = laneBucket(lane, rateKey(account), account.requestsPerMinute);
   const limit = deviceLimiter.hit(bucket.key, bucket.limit);
   if (limit.ok) return null;
   if (securityOnce.firstIn(`rate:${bucket.key}`, 60_000)) logSecurityEventAfter("rate_limited", { userId: account.userId, orgId: account.orgId, headers });
@@ -109,8 +147,8 @@ export function hitRate(account: DeviceAccount, lane: Lane, headers: Headers): E
  * refuses a call as `concurrency`. The per minute lanes are now wide, so this
  * is where a runaway loop on the model calls shows in the security log.
  */
-export function noteConcurrencyLimited(account: DeviceAccount, headers: Headers): void {
-  if (securityOnce.firstIn(`concurrency:${account.deviceId}`, 60_000)) {
+export function noteConcurrencyLimited(account: Account, headers: Headers): void {
+  if (securityOnce.firstIn(`concurrency:${rateKey(account)}`, 60_000)) {
     logSecurityEventAfter("rate_limited", { userId: account.userId, orgId: account.orgId, headers });
   }
 }
@@ -125,8 +163,8 @@ export function holdReason(refused: string): string {
  * refused spend reservation alike. `reason` says which limit, such as the
  * monthly ceiling, so the Security page can tell them apart.
  */
-export function noteUsageLimited(account: DeviceAccount, headers: Headers, reason?: string): void {
-  if (securityOnce.firstIn(`usage:${account.deviceId}`, 3_600_000)) {
+export function noteUsageLimited(account: Account, headers: Headers, reason?: string): void {
+  if (securityOnce.firstIn(`usage:${rateKey(account)}`, 3_600_000)) {
     logSecurityEventAfter("usage_limited", { userId: account.userId, orgId: account.orgId, headers, reason: reason ?? null });
   }
 }

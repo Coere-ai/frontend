@@ -39,10 +39,33 @@ const BULK: Readonly<Record<Exclude<Lane, "default">, { factor: number; floor: n
   count: { factor: 10, floor: 1_000 },
 };
 
-export function laneBucket(lane: Lane, deviceId: string, requestsPerMinute: number): { key: string; limit: number } {
-  if (lane === "default") return { key: deviceId, limit: requestsPerMinute };
+/** `key` is the device, or the account for a call thin v4's cloud made with no device (gate.ts rateKey). */
+export function laneBucket(lane: Lane, key: string, requestsPerMinute: number): { key: string; limit: number } {
+  if (lane === "default") return { key, limit: requestsPerMinute };
   const { factor, floor } = BULK[lane];
-  return { key: `${lane}:${deviceId}`, limit: Math.max(requestsPerMinute * factor, floor) };
+  return { key: `${lane}:${key}`, limit: Math.max(requestsPerMinute * factor, floor) };
+}
+
+/**
+ * Thin v4's cloud routes (coere-v2 docs/design/v4-thin.md 11, and the lane
+ * each route names in `@coere/api/cloud` routes.ts). Fixed counts a minute
+ * per device, or per account for a page with no device, whatever the plan:
+ * capture's upload 120, importing 600 (typing makes many, each debounced),
+ * Recall 300, and the pages and the rest 600. They guard against a loop;
+ * the shared limits in src/lib/security/limit-core.ts (`cloud.*`) hold
+ * across instances.
+ */
+export type CloudLane = "cloud.chats" | "cloud.context" | "cloud.recall" | "cloud.app";
+
+export const CLOUD_LANE_LIMITS: Readonly<Record<CloudLane, number>> = {
+  "cloud.chats": 120,
+  "cloud.context": 600,
+  "cloud.recall": 300,
+  "cloud.app": 600,
+};
+
+export function cloudLaneBucket(lane: CloudLane, key: string): { key: string; limit: number } {
+  return { key: `${lane}:${key}`, limit: CLOUD_LANE_LIMITS[lane] };
 }
 
 /**

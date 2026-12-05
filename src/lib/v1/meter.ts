@@ -2,7 +2,7 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 
-import type { DeviceAccount } from "./device-auth";
+import type { Account } from "./device-auth";
 import type { TokenCounts } from "./prices";
 
 /**
@@ -26,7 +26,7 @@ export interface UsageRow {
   requestId: string | null;
 }
 
-export async function recordUsage(account: Pick<DeviceAccount, "userId" | "deviceId">, row: UsageRow): Promise<boolean> {
+export async function recordUsage(account: Pick<Account, "userId" | "deviceId">, row: UsageRow): Promise<boolean> {
   try {
     const { error } = await supabase().rpc("record_usage", {
       p_user: account.userId,

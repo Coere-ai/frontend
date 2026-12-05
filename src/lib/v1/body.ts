@@ -40,7 +40,11 @@ export type JsonRead = { ok: true; value: unknown; bytes: Uint8Array } | { ok: f
 
 /** The body parsed as JSON. An empty or malformed body is a bad request. */
 export async function readJson(req: Request, cap: number): Promise<JsonRead> {
-  const body = await readBody(req, cap);
+  return parseJson(await readBody(req, cap));
+}
+
+/** Bytes already read, parsed as JSON. */
+export function parseJson(body: BodyRead): JsonRead {
   if (!body.ok) return body;
   try {
     return { ok: true, value: JSON.parse(new TextDecoder().decode(body.bytes)), bytes: body.bytes };

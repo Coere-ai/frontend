@@ -20,6 +20,7 @@ import { checkAppEventsCapped, checkBatchPending, checkExpiredHolds, checkFirstB
 import { checkActivity } from "./checks-activity.mjs";
 import { checkAdminPeople } from "./checks-admin-people.mjs";
 import { checkCallReplay } from "./checks-replay.mjs";
+import { checkCloudReplay } from "./checks-cloud-replay.mjs";
 import { checkShareUsage } from "./checks-share-usage.mjs";
 import { checkSecurityCore } from "./checks-security.mjs";
 import { checkEmailAuth } from "./checks-email-auth.mjs";
@@ -85,6 +86,7 @@ async function main() {
   await checkAppEventsCapped(db);
   await checkExpiredHolds(db);
   await checkCallReplay(db);
+  await checkCloudReplay(db);
   await checkCostReaders(db);
   await checkSpendLocked(db);
   await checkAppEvents(db, org);

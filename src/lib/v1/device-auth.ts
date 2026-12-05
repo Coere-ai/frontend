@@ -16,8 +16,13 @@ import { parseBearer, tokenHash } from "./token";
  * token writes `token_rejected` with the address hash, never the token.
  */
 
-export interface DeviceAccount extends Spend {
-  deviceId: string;
+/**
+ * An account as the AI routes see it. `deviceId` is null for a call thin
+ * v4's cloud made with the service credential (service-account.ts), which
+ * acts for the account with no browser; every other route has a device.
+ */
+export interface Account extends Spend {
+  deviceId: string | null;
   userId: string;
   status: "active" | "suspended";
   planId: string;
@@ -28,10 +33,15 @@ export interface DeviceAccount extends Spend {
   orgId: string | null;
 }
 
+export interface DeviceAccount extends Account {
+  deviceId: string;
+}
+
 export type DeviceAuth = { ok: true; account: DeviceAccount } | { ok: false; reason: "signed_out" | "unavailable" };
 
-interface DeviceAuthRow extends Record<string, unknown> {
-  device_id: string;
+/** device_auth's row, and cloud_service_account's, whose device_id is null. */
+export interface AccountRow extends Record<string, unknown> {
+  device_id: string | null;
   user_id: string;
   status: string;
   plan_id: string;
@@ -42,7 +52,7 @@ interface DeviceAuthRow extends Record<string, unknown> {
   org_id: string | null;
 }
 
-function toAccount(r: DeviceAuthRow): DeviceAccount {
+export function toAccount(r: AccountRow): Account {
   return {
     ...toSpend(r),
     deviceId: r.device_id,
@@ -80,10 +90,11 @@ export async function authenticateDevice(req: Request): Promise<DeviceAuth> {
     console.error("device_auth failed", error.code);
     return { ok: false, reason: "unavailable" };
   }
-  const row = (Array.isArray(data) ? data[0] : data) as DeviceAuthRow | undefined;
-  if (!row) {
+  const row = (Array.isArray(data) ? data[0] : data) as AccountRow | undefined;
+  const account = row ? toAccount(row) : null;
+  if (!account || account.deviceId === null) {
     noteRejected(req.headers);
     return { ok: false, reason: "signed_out" };
   }
-  return { ok: true, account: toAccount(row) };
+  return { ok: true, account: { ...account, deviceId: account.deviceId } };
 }

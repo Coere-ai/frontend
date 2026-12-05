@@ -37,6 +37,8 @@
 --       the memory compare and swap, starting a run, the library counter,
 --       tickets and sessions, the runs due a step, the tick and the upkeep.
 --   T10. The pg_cron jobs: the tick every minute and the upkeep daily.
+--   T11. Added in Phase 1 by lane A: cloud_call_replay, the keyed calls of
+--       the cloud's builds, which have no device.
 --
 -- Every function runs for service_role only. The tick's address and secret
 -- live in Supabase Vault (names coere_cloud_tick_url and
@@ -855,6 +857,120 @@ grant execute on function public.cloud_app_session(text) to service_role;
 grant execute on function public.cloud_due_runs(integer) to service_role;
 grant execute on function public.cloud_tick_post() to service_role;
 grant execute on function public.cloud_upkeep() to service_role;
+
+
+-- ===========================================================================
+-- T11. Lane A (Phase 1): keyed calls of the cloud's builds
+-- ===========================================================================
+
+-- Added by thin v4 Phase 1 lane A. A call apps/cloud makes through the
+-- Anthropic proxy with the service credential has no device, and
+-- call_replay is keyed by the device, so its keyed calls are kept here,
+-- keyed by the account: a step that died and the step after it are the same
+-- account, and the next one finds what the first began, answered with no
+-- second charge (doc 7.2, 8.5). The same rules as call_replay: claim with a
+-- running row, a second look waits, the sealed answer only for the same
+-- body, a running row past 330 s is claimed anew, 24 hours kept, at most
+-- 4,096 rows an account (a build runs up to 100 calls at once, many more
+-- than a browser's 256), expired rows swept a few at a time.
+create table if not exists public.cloud_call_replay (
+  user_id     uuid        not null references public.profiles (id) on delete cascade,
+  call_key    text        not null check (char_length(call_key) = 43),
+  body_sha256 text        not null check (char_length(body_sha256) = 64),
+  state       text        not null check (state in ('running', 'done')),
+  sealed      bytea,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null,
+  primary key (user_id, call_key)
+);
+
+create index if not exists cloud_call_replay_user_idx on public.cloud_call_replay (user_id, created_at);
+create index if not exists cloud_call_replay_expires_idx on public.cloud_call_replay (expires_at);
+
+alter table public.cloud_call_replay enable row level security;
+revoke all on public.cloud_call_replay from anon, authenticated;
+grant select, insert, update, delete on public.cloud_call_replay to service_role;
+
+create or replace function public.cloud_call_replay_begin(p_user uuid, p_key text, p_body text)
+returns table (state text, sealed bytea)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  r record;
+begin
+  delete from public.cloud_call_replay c where c.user_id = p_user and c.expires_at < now();
+  delete from public.cloud_call_replay c
+  where (c.user_id, c.call_key) in (
+    select o.user_id, o.call_key from public.cloud_call_replay o
+    where o.expires_at < now()
+    order by o.expires_at
+    limit 64
+    for update skip locked
+  );
+
+  insert into public.cloud_call_replay (user_id, call_key, body_sha256, state, created_at, expires_at)
+  values (p_user, p_key, p_body, 'running', clock_timestamp(), now() + interval '24 hours')
+  on conflict (user_id, call_key) do nothing;
+  if found then
+    delete from public.cloud_call_replay c
+    where c.user_id = p_user
+      and c.call_key in (
+        select o.call_key from public.cloud_call_replay o
+        where o.user_id = p_user
+        order by o.created_at desc, o.call_key desc
+        offset 4096
+      );
+    return query select 'new'::text, null::bytea;
+    return;
+  end if;
+
+  select c.* into r from public.cloud_call_replay c where c.user_id = p_user and c.call_key = p_key for update;
+  if not found or r.body_sha256 <> p_body then
+    return query select 'mismatch'::text, null::bytea;
+    return;
+  end if;
+  if r.state = 'running' and r.created_at < now() - interval '330 seconds' then
+    update public.cloud_call_replay c set created_at = clock_timestamp(), expires_at = now() + interval '24 hours'
+    where c.user_id = p_user and c.call_key = p_key;
+    return query select 'new'::text, null::bytea;
+    return;
+  end if;
+  return query select r.state::text, case when r.state = 'done' then r.sealed else null::bytea end;
+end;
+$$;
+
+create or replace function public.cloud_call_replay_done(p_user uuid, p_key text, p_sealed bytea)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  update public.cloud_call_replay c
+  set state = 'done', sealed = p_sealed, expires_at = now() + interval '24 hours'
+  where c.user_id = p_user and c.call_key = p_key and c.state = 'running';
+  return found;
+end;
+$$;
+
+create or replace function public.cloud_call_replay_drop(p_user uuid, p_key text)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  delete from public.cloud_call_replay c
+  where c.user_id = p_user and c.call_key = p_key and c.state = 'running';
+$$;
+
+revoke all on function public.cloud_call_replay_begin(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.cloud_call_replay_done(uuid, text, bytea) from public, anon, authenticated;
+revoke all on function public.cloud_call_replay_drop(uuid, text) from public, anon, authenticated;
+grant execute on function public.cloud_call_replay_begin(uuid, text, text) to service_role;
+grant execute on function public.cloud_call_replay_done(uuid, text, bytea) to service_role;
+grant execute on function public.cloud_call_replay_drop(uuid, text) to service_role;
 
 
 -- ===========================================================================

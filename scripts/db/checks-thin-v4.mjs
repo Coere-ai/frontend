@@ -14,12 +14,13 @@ const A = "00000000-0000-4000-8000-0000000017a1";
 const B = "00000000-0000-4000-8000-0000000017b2";
 const SHA = (c) => c.repeat(64);
 
-const TABLES = ["memory_stores", "account_leases", "build_runs", "build_steps", "build_events", "chat_libraries", "chats", "chat_chunks", "chat_projects", "chat_tombstones", "app_tickets", "app_sessions"];
+const TABLES = ["memory_stores", "account_leases", "build_runs", "build_steps", "build_events", "chat_libraries", "chats", "chat_chunks", "chat_projects", "chat_tombstones", "app_tickets", "app_sessions", "cloud_call_replay"];
 const READABLE = ["memory_stores", "build_runs", "build_steps", "build_events", "chat_libraries", "chats", "chat_chunks", "chat_projects", "chat_tombstones"];
 const FUNCTIONS = [
   "cloud_service_account(uuid)", "cloud_take_lease(uuid, text, integer)", "cloud_renew_lease(uuid, bigint, integer)", "cloud_release_lease(uuid, bigint)",
   "cloud_save_memory(uuid, bigint, bigint, text, text, bigint)", "cloud_start_run(uuid, text, text)", "cloud_library_bump(uuid, integer, bigint)",
   "cloud_issue_ticket(uuid, text)", "cloud_redeem_ticket(text, text)", "cloud_app_session(text)", "cloud_due_runs(integer)", "cloud_tick_post()", "cloud_upkeep()",
+  "cloud_call_replay_begin(uuid, text, text)", "cloud_call_replay_done(uuid, text, bytea)", "cloud_call_replay_drop(uuid, text)",
 ];
 
 async function person(db, id, username) {

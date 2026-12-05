@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { laneBucket, MAX_RATE_RETRY_SECONDS, messageLane, rateRetryAfter } from "./lanes";
+import { CLOUD_LANE_LIMITS, cloudLaneBucket, laneBucket, MAX_RATE_RETRY_SECONDS, messageLane, rateRetryAfter } from "./lanes";
 
 describe("laneBucket", () => {
   it("keeps the account, settings, events and memory calls on the device and the plan's limit", () => {
@@ -51,5 +51,18 @@ describe("rateRetryAfter", () => {
     assert.equal(MAX_RATE_RETRY_SECONDS, 30);
     assert.equal(rateRetryAfter(59), 30);
     assert.equal(rateRetryAfter(4), 4);
+  });
+});
+
+describe("cloudLaneBucket", () => {
+  it("gives each cloud lane the design's fixed count a minute, whatever the plan", () => {
+    assert.deepEqual(CLOUD_LANE_LIMITS, { "cloud.chats": 120, "cloud.context": 600, "cloud.recall": 300, "cloud.app": 600 });
+    assert.deepEqual(cloudLaneBucket("cloud.chats", "dev1"), { key: "cloud.chats:dev1", limit: 120 });
+  });
+
+  it("never shares a bucket with the AI lanes or another cloud lane", () => {
+    const cloud = (Object.keys(CLOUD_LANE_LIMITS) as Array<keyof typeof CLOUD_LANE_LIMITS>).map((l) => cloudLaneBucket(l, "dev1").key);
+    const ai = (["default", "message", "haiku", "jev", "count"] as const).map((l) => laneBucket(l, "dev1", 60).key);
+    assert.equal(new Set([...cloud, ...ai]).size, cloud.length + ai.length);
   });
 });

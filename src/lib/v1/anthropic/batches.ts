@@ -2,7 +2,7 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 
-import type { DeviceAccount } from "../device-auth";
+import type { Account } from "../device-auth";
 import { isUnknownFunction } from "../hold-rules";
 import type { TokenCounts } from "../prices";
 import { releaseHold } from "../spend-holds";
@@ -25,7 +25,7 @@ import { releaseHold } from "../spend-holds";
  * cancelled. Before migration 20261125000000_proxy_settle has run, the row
  * is upserted and the hold deleted apart.
  */
-export async function storeBatch(a: DeviceAccount, id: string, requestCount: number, reservedMicros: number, holdId: string | null): Promise<boolean> {
+export async function storeBatch(a: Account, id: string, requestCount: number, reservedMicros: number, holdId: string | null): Promise<boolean> {
   const reserved = Math.max(0, Math.ceil(reservedMicros));
   const args = { p_hold: holdId, p_id: id, p_user: a.userId, p_device: a.deviceId, p_request_count: requestCount, p_reserved: reserved };
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -43,7 +43,7 @@ export async function storeBatch(a: DeviceAccount, id: string, requestCount: num
 }
 
 /** The upsert and the delete store_batch replaced, for the minutes before its migration has run. */
-async function storeApart(a: DeviceAccount, id: string, requestCount: number, reserved: number, holdId: string | null): Promise<boolean> {
+async function storeApart(a: Account, id: string, requestCount: number, reserved: number, holdId: string | null): Promise<boolean> {
   const row = { id, user_id: a.userId, device_id: a.deviceId, request_count: requestCount, reserved_micros: reserved };
   for (let attempt = 0; attempt < 2; attempt++) {
     const { error } = await supabase().from("ai_batches").upsert(row, { onConflict: "id", ignoreDuplicates: true });
@@ -82,7 +82,7 @@ export interface BatchRow {
  * failure.
  */
 export async function meterBatch(
-  a: Pick<DeviceAccount, "userId" | "deviceId">,
+  a: Pick<Account, "userId" | "deviceId">,
   id: string,
   rows: BatchRow[],
   o: { status: number; durationMs: number; requestId: string | null },
