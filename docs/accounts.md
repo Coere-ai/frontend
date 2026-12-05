@@ -781,7 +781,10 @@ loads (its chunks and fonts, read from the built folder by
 `build/console-resources.ts`), with `matches` the site origins of
 `host_permissions` and `use_dynamic_url: false`. `tools/lint-manifest`
 allows that entry in v4 alone, with no wildcard, no other page and no
-`extension_ids`, and refuses a site origin in any other version. When the
+`extension_ids`, and refuses a site origin in any other version. A thin
+v4 build (coere-v2 v4-thin.md 2.3) has no such entry: its pages frame the
+site, so the site frames none of them, and `tools/lint-manifest` refuses
+the entry in a thin folder. When the
 page is framed (`window.top !== window`), it renders only if every entry
 of `location.ancestorOrigins` is a site origin. Otherwise it shows one
 line, "Open Coere from its own button in the Chrome toolbar.", and loads
@@ -1330,6 +1333,37 @@ Any other address below `/dashboard` is a 404. The mapping is
 `src/lib/dashboard/host/console-tab.ts`; the id rules are `frame-id.ts`
 and `find-extension.ts` beside it.
 
+**Thin v4's web Console** (coere-v2 `docs/design/v4-thin.md` 3). A thin v4
+build has no Console of its own to frame: its `console.html`, `popup.html`
+and `onboarding.html` frame the site instead, and the site serves the
+Console, onboarding and the popup's views built for the web from the
+extension's own sources. Which requests get it
+(`src/lib/dashboard/host/web-console.ts`):
+
+- a thin v4 shell's frame, `?shell=ext` or `?shell=popup`, always;
+- `/dashboard/popup`, always, since only the popup's frame loads it;
+- every other `/dashboard` and `/welcome` address only while
+  `COERE_WEB_CONSOLE` is `1`. Until then a tab keeps the frame above,
+  which today's v4 builds need.
+
+The proxy rewrites such a request to `src/app/web-console/[[...path]]/route.ts`,
+which answers a bare document: no site style sheet and no site script, so
+the Console draws exactly as in the extension. It holds
+`<div id="app" data-extensions="<ids>" data-account='{"userId","email","username"}'>`
+(the ids as `helloCandidates` gives them, no token) and the entry as a
+module script with the request's nonce. The entry is read from apps/cloud's
+`/app-assets/manifest.json`, kept 30 seconds per instance
+(`app-manifest.ts`), and the browser loads it and its chunks from
+`/app-assets/<hash>/`, which `next.config.ts` rewrites to apps/cloud. A tab
+must be signed in on the site, or it goes to sign in. A frame signs in by
+its ticket (v4-thin.md 3.3): the account is the `coere_app` cookie's, else
+the site's session (`page-account.ts`), and when the frame's first request
+carries neither, `data-account` is null and the page reads
+`GET /api/v1/account` once it has traded the ticket. The page talks over the
+bridge only to an extension whose `coere.hello` names the same account. The
+host route answers 404 when asked for by its own name. With no manifest it
+answers 503 with the Console's line for coere.ai out of reach.
+
 **What the Console shows from the site.** Statistics, in v4's rail
 without the Dev Tools switch. The Settings Account card: the username,
 connected browsers with **Revoke** (`/devices`), the memory backup and
@@ -1450,12 +1484,29 @@ from a browser must never be able to change how the account signs in.
 All routes are Next.js route handlers with `runtime = "nodejs"` and
 `dynamic = "force-dynamic"`. Every answer carries `cache-control: no-store`
 and `x-robots-tag: noindex`. There are no CORS headers: the extension holds
-the site as a host, and pages never call these routes.
+the site as a host, and only thin v4's web Console, on the site's own
+origin, calls these routes from a page (below).
 
 Auth is `Authorization: Bearer <device token>` except on `/auth/token`. One
 database call, `device_auth(token_hash)` (section 10), checks the token and
 returns the account, its plan, and every spend limit with the spend it is
 checked against (`spend_state()`), so the gate needs no second call.
+
+**The page session.** The routes the web Console's Account card and
+Organization section call (`GET /account`, `POST /account/memory`,
+`GET /devices`, `POST /devices/{id}/revoke`, `GET` and `DELETE /memory`,
+`GET /org`, `/org/page`, `/org/index` and `POST /org/{action}`) also take a
+page's session when no bearer token is sent (`src/lib/v1/page-auth.ts`): a
+thin v4 frame's `coere_app` cookie (coere-v2 v4-thin.md 3.3), which names
+the account and the device its ticket came from, else the site's own
+session. Only a request from this site's own pages counts, by its `Origin`
+or `Sec-Fetch-Site: same-origin`, so another site never spends the cookie.
+The account and its limits come from `cloud_service_account` (migration 17),
+and the checks after it are the device token's. A page session may do only
+what a device token may: every step that answers `web_session` for a token
+answers it for a page too. A page signed in on the site has no device:
+`GET /account` answers `"device": null`, no browser in `GET /devices` is
+`current`, and its per minute bucket is keyed by the account.
 
 Errors outside the Anthropic routes are problem details
 (`application/problem+json`):
@@ -2295,7 +2346,7 @@ and is the only thing that writes.
 | `memory_files` | `user_id pk cascade, object_path, index_path, bytes, index_bytes, digest, format_version, generator_version, memories, entities, links, chats, documents, sections, includes_quotes, includes_sensitive, device_id set null, uploaded_at` | the owner |
 | `user_settings` | `user_id pk cascade, settings jsonb (object, at most 64 KiB), version bigint, updated_at, updated_by ('site'\|'extension')` | the owner |
 | `app_events` | `id bigint identity pk, user_id set null, device_id set null, kind (section 6.7), count, created_at` | server only |
-| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, from migration 16 (section M) `admin_reset_memory` and (section V) `admin_set_developer`, from `20261214000000_full_reset` `admin_reset_everything`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
+| `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, from migration 16 (section M) `admin_reset_memory` and (section V) `admin_set_developer`, from `20261214000000_full_reset` `admin_reset_everything`, from `20261213000000_thin_v4` (section T13a) `cloud_rate_limited`, `cloud_bulk_read`, `frame_session` and `rules_refused`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
 | `auth_codes` | From `20261203100000_email_auth.sql`. `id uuid pk` (made on the server), `purpose` ('sign_up'\|'sign_in'\|'reset'\|'add_email'), `email_key` (a keyed hash of the address), `user_id`, `code_hash` (HMAC-SHA256 of the id and the code), `tries` (at most 5), `created_at`, `expires_at` (at most an hour; the site uses 10 minutes), `used_at`. Rows go a day after they were made. Written and read only by `auth_code_start`, `auth_code_supersede` (ends older codes once a new one was sent), `auth_code_take` and `auth_code_use` | server only |
 | `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts`. One account per device (section 3.1.1) | server only |
 | `trusted_devices` | From `20261203100000_email_auth.sql`. `user_id`, `device_key`, `trusted_at`, `last_seen_at`. Trusted while used in the last 30 days (section 3.1.2); a password reset clears the account's rows | server only |
@@ -2331,7 +2382,7 @@ come through signed upload URLs that the server makes.
 | `device_auth(p_token_hash text)` | One row for a live token, with the columns of Appendix A, every limit and its spend among them (from `spend_state()`). Touches `last_used_at` and `last_seen_at` when older than 5 minutes. No row for an unknown or revoked token. |
 | `spend_state(p_user uuid)` | Every spend limit of one account resolved (the person's own, else the plan's), each with the spend it is checked against, and whether the first build is done (section 8.10). |
 | `reset_first_build(p_user uuid)` | The operator's reset: clears `first_build_at` and marks the spend so far, so the allowance counts from now and the monthly limit waits for the next finished build. False for no account. |
-| `reset_account_memory(p_user uuid)` | The admin's Reset memory (6.11), with the profile locked, in one transaction: deletes the `memory_files` row and the account's `call_replay` rows, resets the free first build as `reset_first_build` does, stamps `memory_reset_at` with no applied time and sets the memory totals. Answers `ok`, `not_found`, or `too_soon` within a minute of the last reset. Spend, usage, holds and batches stay. From migration 16, section M. |
+| `reset_account_memory(p_user uuid)` | The admin's Reset memory (6.11), with the profile locked, in one transaction: deletes the `memory_files` row and the account's `call_replay` rows, resets the free first build as `reset_first_build` does, stamps `memory_reset_at` with no applied time and sets the memory totals. Answers `ok`, `not_found`, or `too_soon` within a minute of the last reset. Spend, usage, holds and batches stay. From migration 16, section M; migration 17 section T13c widens it to thin v4 in the same transaction: the account's `memory_stores` and `cloud_call_replay` rows go, an active run stops with `stop_class` `memory_reset` and its finish counted as seen, and its `account_leases` row ends with a new fence. Saved chats and past runs stay. |
 | `memory_reset_applied(p_user uuid, p_at timestamptz)` | Records that the extension applied the reset stamped `p_at`, only when it is the account's newest to the millisecond. From migration 16, section M. |
 | `reset_account_everything(p_user uuid)` | The admin's Reset everything (6.12), with the profile locked, in one transaction: what `reset_account_memory` does (without its stamp), then, for each thin v4 table that exists, deletes the account's `memory_stores`, `build_events`, `build_steps`, `build_runs`, `chat_chunks`, `chats`, `chat_projects`, `chat_tombstones` and `cloud_call_replay` rows, zeroes its `chat_libraries` row and moves its counter on, ends its `account_leases` row with a new fence, and stamps `full_reset_at` with no applied time. Answers `ok`, `not_found`, or `too_soon` within a minute of the last full reset. Spend, usage, holds, batches, devices, frame sessions and settings stay. From `20261214000000_full_reset`. |
 | `full_reset_applied(p_user uuid, p_at timestamptz)` | Records that the extension applied the full reset stamped `p_at`, only when it is the account's newest to the millisecond. From `20261214000000_full_reset`. |

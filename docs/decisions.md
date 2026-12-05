@@ -1261,3 +1261,30 @@ so it ships with it.
    own, so v4's bridge does not change). The message only makes the
    extension fetch the public rules, and the pages behind `/admin` check
    the admin on the server.
+
+## Thin v4 page hosts: the web Console on /dashboard and /welcome (2026-12-05)
+
+1. **Who gets the web Console.** A thin v4 shell's frame (`?shell=ext` or
+   `?shell=popup`) and `/dashboard/popup` always; every other dashboard
+   and welcome address only while `COERE_WEB_CONSOLE` is `1`. Today's v4
+   build still frames its own Console at `/dashboard` until thin v4 ships,
+   and the site cannot tell the two builds apart on the server, so the
+   switch is the owner's at Phase 3.
+2. **A bare document from a route handler, reached by a rewrite.** The
+   `(app)` layout brings the site's Tailwind sheet, whose reset changes
+   the Console's margins and boxes, and the web build was matched to the
+   extension on a bare page. So the proxy rewrites a web Console request
+   to `src/app/web-console`, which answers that bare page with the nonce
+   policy, and answers 404 by its own name.
+3. **The build comes from apps/cloud.** The site reads apps/cloud's
+   `/app-assets/manifest.json` on the server, keeps it 30 seconds and
+   keeps the last good one on a failed read, and the browser loads the
+   files through the `/app-assets/*` rewrite. A Console fix then needs an
+   apps/cloud deploy only, and this repository holds no copy of
+   coere-v2's build.
+4. **The account rows take the page session.** `/api/v1/account`,
+   `/devices`, `/memory` and `/org/*` take a thin frame's `coere_app`
+   cookie or the site's session when no bearer token comes, from this
+   site's pages only (`src/lib/v1/page-auth.ts`). The cookie stands for a
+   device token, so every `web_session` refusal holds for it. A page
+   signed in on the site has no device: the account's `device` is null.
