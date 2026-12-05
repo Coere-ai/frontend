@@ -14,13 +14,14 @@ const A = "00000000-0000-4000-8000-0000000017a1";
 const B = "00000000-0000-4000-8000-0000000017b2";
 const SHA = (c) => c.repeat(64);
 
-const TABLES = ["memory_stores", "account_leases", "build_runs", "build_steps", "build_events", "chat_libraries", "chats", "chat_chunks", "chat_projects", "chat_tombstones", "app_tickets", "app_sessions", "cloud_call_replay"];
+const TABLES = ["memory_stores", "account_leases", "build_runs", "build_steps", "build_events", "chat_libraries", "chats", "chat_chunks", "chat_projects", "chat_tombstones", "app_tickets", "app_sessions", "cloud_call_replay", "build_live_events", "memory_page_calls"];
 const READABLE = ["memory_stores", "build_runs", "build_steps", "build_events", "chat_libraries", "chats", "chat_chunks", "chat_projects", "chat_tombstones"];
 const FUNCTIONS = [
   "cloud_service_account(uuid)", "cloud_take_lease(uuid, text, integer)", "cloud_renew_lease(uuid, bigint, integer)", "cloud_release_lease(uuid, bigint)",
   "cloud_save_memory(uuid, bigint, bigint, text, text, bigint)", "cloud_start_run(uuid, text, text)", "cloud_library_bump(uuid, integer, bigint)",
   "cloud_issue_ticket(uuid, text)", "cloud_redeem_ticket(text, text)", "cloud_app_session(text)", "cloud_due_runs(integer)", "cloud_tick_post()", "cloud_upkeep()",
   "cloud_call_replay_begin(uuid, text, text)", "cloud_call_replay_done(uuid, text, bytea)", "cloud_call_replay_drop(uuid, text)",
+  "cloud_page_call_put(uuid, text, jsonb)", "cloud_live_put(uuid, uuid, jsonb)", "cloud_old_memory_versions(integer)", "cloud_upkeep_post()",
 ];
 
 async function person(db, id, username) {
@@ -117,6 +118,43 @@ async function checkRuns(db, runA) {
   equal("with nothing active the tick stays idle", await one(db, "idle", "select public.cloud_tick_post()"), "idle");
 }
 
+// T14 (Phase 2, lane F): live rows for the account's own run, page writes capped, waits due by reason, old versions found.
+async function checkBuilds(db) {
+  const run = await one(db, "t13 run", "select run_id from public.cloud_start_run($1, 'update', 'live-key-0123456789ab')", [B]);
+  const last = await one(db, "live put", "select public.cloud_live_put($1, $2, $3)", [B, run, JSON.stringify([{ name: "memory.planning", planned: 1, total: 2 }, { name: "memory.status" }])]);
+  equal("a step's live events land in order", await one(db, "live order", "select array_agg(event->>'name' order by id)::text from public.build_live_events where user_id = $1", [B]), "{memory.planning,memory.status}");
+  check("the put answers the last id", Number(last) > 0, String(last));
+  equal("never for another account's run", await one(db, "live other", "select public.cloud_live_put($1, $2, '[]'::jsonb)", [A, run]), null);
+  const call = await one(db, "page call", "select public.cloud_page_call_put($1, 'memory.setSettings', $2)", [B, JSON.stringify({ timeZone: "Europe/Paris" })]);
+  check("a page write waits for the step", Number(call) > 0, String(call));
+  await refused(db, "a method name is checked", "select public.cloud_page_call_put($1, 'drop table', null)", /memory_page_calls_method_short/, [B]);
+  await db.query("insert into public.memory_page_calls (user_id, method) select $1, 'memory.edit' from generate_series(1, 199)", [B]);
+  equal("at most 200 wait", await one(db, "page cap", "select public.cloud_page_call_put($1, 'memory.edit', null)", [B]), null);
+  await db.query("update public.build_runs set state = 'waiting', wait_reason = 'batch', updated_at = now() - interval '3 minutes' where id = $1", [run]);
+  equal("a batch wait is due after 2 minutes", await one(db, "due batch", "select count(*)::int from public.cloud_due_runs(10) where run_id = $1", [run]), 1);
+  await db.query("update public.build_runs set wait_reason = 'usage_limit' where id = $1", [run]);
+  equal("a limit wait is not due for an hour", await one(db, "due limit", "select count(*)::int from public.cloud_due_runs(10) where run_id = $1", [run]), 0);
+  await db.query("update public.build_runs set updated_at = now() - interval '61 minutes' where id = $1", [run]);
+  equal("and is due after it", await one(db, "due limit later", "select count(*)::int from public.cloud_due_runs(10) where run_id = $1", [run]), 1);
+  await db.query("select public.cloud_take_lease($1, 'step-t13', 60)", [B]);
+  const fence = Number(await one(db, "t13 fence", "select fence from public.account_leases where user_id = $1", [B]));
+  await db.query("select public.cloud_save_memory($1, $2, 0, $3, $4, 1)", [B, fence, `${B}/live/1-${fence}.db`, SHA("7")]);
+  await db.query(
+    `insert into storage.objects (bucket_id, name, created_at) values
+       ('memory', $1, now() - interval '2 days'), ('memory', $2, now() - interval '2 days'), ('memory', $3, now()), ('memory', $4, now() - interval '2 days')`,
+    [`${B}/live/1-${fence}.db`, `${B}/live/0-1.db`, `${B}/live/2-${fence}.db`, `${B}/backup.coere`],
+  );
+  equal("the upkeep finds only old versions no row points at", await one(db, "old versions", "select array_agg(path)::text from public.cloud_old_memory_versions(10)"), `{${B}/live/0-1.db}`);
+  equal("the upkeep's call has no address on this database", await one(db, "upkeep post", "select public.cloud_upkeep_post()"), "not_configured");
+  await db.query("update public.build_live_events set at = now() - interval '2 days' where user_id = $1", [B]);
+  await db.query("update public.memory_page_calls set at = now() - interval '2 days' where user_id = $1", [B]);
+  await db.query("select * from public.cloud_upkeep()");
+  equal("the upkeep forgets day old live rows", await one(db, "live gone", "select count(*)::int from public.build_live_events where user_id = $1", [B]), 0);
+  equal("and day old page writes", await one(db, "calls gone", "select count(*)::int from public.memory_page_calls where user_id = $1", [B]), 0);
+  await db.query("delete from storage.objects where bucket_id = 'memory'");
+  await db.query("update public.build_runs set state = 'done', ended_at = now() where id = $1", [run]);
+}
+
 async function checkTickets(db, deviceA) {
   const expires = await one(db, "issue", "select public.cloud_issue_ticket($1, $2) > now()", [deviceA, SHA("a")]);
   equal("a live device gets a ticket", expires, true);
@@ -160,6 +198,7 @@ export async function checkThinV4(bootDatabase, sql) {
   await checkLeaseAndSave(db);
   await checkRuns(db, runA);
   await checkTickets(db, deviceA);
+  await checkBuilds(db);
   await checkUpkeepAndDelete(db);
 
   // A rerun over real rows keeps them and their policies.
