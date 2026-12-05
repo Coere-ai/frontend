@@ -13,6 +13,7 @@ import { Button, Status, Toggle } from "../controls";
 import { useAction } from "../use-action";
 import { useAdminData } from "../use-admin-data";
 import { DevList } from "./dev-list";
+import { RulesSection } from "./rules-section";
 
 const KINDS: { value: KindFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -41,9 +42,10 @@ function download(text: string, name: string, type: string): void {
  * /admin/dev: what browsers on coere.ai and in Coere's own extension pages
  * reported (docs/admin.md, Dev). Four tiles, then one line a fault,
  * grouped by fingerprint unless Group same errors is off. Copy all,
- * Download .txt and Export .json take exactly what the list shows.
+ * Download .txt and Export .json take exactly what the list shows. The
+ * Rules section sits between the tiles and the list.
  */
-export function DevPanel() {
+export function DevPanel({ extensionIds = [] }: { extensionIds?: string[] }) {
   const { data, error, reload } = useAdminData<DevPayload>("/api/admin/dev");
   const action = useAction(reload);
   const [kind, setKind] = useState<KindFilter>("all");
@@ -95,6 +97,7 @@ export function DevPanel() {
         <Kpi label="Signed in / anonymous" value={`${whole(t?.signedIn ?? 0)} / ${whole(t?.anonymous ?? 0)}`} />
         <Kpi label="Open groups" value={whole(data?.openGroups ?? 0)} />
       </div>
+      <RulesSection extensionIds={extensionIds} />
       <Section
         title="Errors and warnings"
         control={

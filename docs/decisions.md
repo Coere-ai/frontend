@@ -1216,3 +1216,20 @@ section T12; the owner has not run file 17 yet, so it ships with it.
    best piece of each chat with `ts_rank` and counts matches up to 2,000;
    vectors are stored where pgvector is on and join the rank in Phase 2.
    `cloud_chat_stats` gives the Library's totals.
+
+## Thin v4 rules publishing: the admin's Publish rules button (2026-12-05)
+
+1. **Publishing happens in coere-v2's CI, not here.** The signing key lives
+   only in GitHub Actions (coere-v2 docs/design/v4-thin.md 6.2), so the
+   site cannot sign and never holds a key. The Dev page's **Publish rules**
+   button makes this browser's Coere fetch the rules now
+   (`coere.rules.refresh`); every other Coere takes them on its next call to
+   coere.ai, whose answers name the newest seq. The page also says what
+   `/api/v1/cloud/rules` serves, read through the front door like any
+   extension reads it.
+2. **On /admin/dev, not under /dashboard.** The admin lives under `/admin`.
+   The extension's thin bridge now allows `coere.rules.refresh` from
+   `/admin` and below (coere-v2 `lib/bridge-cloud.ts`, a place of thin's
+   own, so v4's bridge does not change). The message only makes the
+   extension fetch the public rules, and the pages behind `/admin` check
+   the admin on the server.
