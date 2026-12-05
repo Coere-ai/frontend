@@ -17,9 +17,10 @@ here. Newest first.
    folder of like files.
 3. **Some folders get none.** A file there would be served, built or read by
    a script: all of `public/` (served on the web), `demos/films` (the demo
-   build treats each entry as a film), `src/site/content/docs` (its `*.md`
-   ship with the server build) and the memory test fixture that is zipped
-   whole. `scripts/context/exclusions.json` lists each with its reason, and
+   build treats each entry as a film), `supabase/migrations` (the Supabase
+   CLI reads each file there as a migration), `src/site/content/docs` (its
+   `*.md` ship with the server build) and the memory test fixture that is
+   zipped whole. `scripts/context/exclusions.json` lists each with its reason, and
    the parent folder's `context.md` describes it. Next's `app/` folders take
    one safely, since only its special file names become routes.
 
