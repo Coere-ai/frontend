@@ -4,7 +4,7 @@ import { safeNext } from "@/lib/auth/next-path";
 import { entryScript, manifestLoader } from "@/lib/dashboard/host/app-manifest";
 import { helloCandidates } from "@/lib/dashboard/host/frame-id";
 import { pageAccount } from "@/lib/dashboard/host/page-account";
-import { hostDocument, hostPageOf, shellOf, unavailableDocument, WEB_CONSOLE_PATH } from "@/lib/dashboard/host/web-console";
+import { hostDocument, hostPageOf, shellOf, unavailableDocument } from "@/lib/dashboard/host/web-console";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
 import { cloudOrigin } from "@/lib/v1/cloud/origin";
 
@@ -21,9 +21,11 @@ const manifests = manifestLoader({ origin: () => cloudOrigin(), fetch: (input, i
 
 const HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow, noarchive" };
 
-export async function GET(req: NextRequest): Promise<Response> {
+export async function GET(req: NextRequest, ctx: RouteContext<"/web-console/[[...path]]">): Promise<Response> {
   const url = req.nextUrl;
-  const path = url.pathname.slice(WEB_CONSOLE_PATH.length) || "/";
+  // The site's own path from the segments, since the request's address may be the one the browser asked for.
+  const parts = (await ctx.params).path ?? [];
+  const path = `/${parts.map((p) => encodeURIComponent(p)).join("/")}`;
   const page = hostPageOf(path);
   const nonce = req.headers.get("x-nonce");
   if (!page || !nonce) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });

@@ -99,7 +99,8 @@ describe("the page session on the account routes", () => {
   });
 
   it("never spends the cookie from another site, and asks the database nothing then", async () => {
-    for (const headers of [{ cookie: COOKIE, "sec-fetch-site": "cross-site" }, { cookie: COOKIE, origin: "https://evil.example" }, { cookie: COOKIE }]) {
+    const asked: Array<Record<string, string>> = [{ cookie: COOKIE, "sec-fetch-site": "cross-site" }, { cookie: COOKIE, origin: "https://evil.example" }, { cookie: COOKIE }];
+    for (const headers of asked) {
       const res = await devices(headers);
       assert.equal(res.status, 401, JSON.stringify(headers));
     }
