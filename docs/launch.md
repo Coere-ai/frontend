@@ -392,6 +392,8 @@ Optional:
 | `RESEND_WEBHOOK_SECRET` | for deliveries and bounces on `/admin/email` | section 3 step 5 (mark it Sensitive) |
 | `ADMIN_NOTIFY_EMAIL` | to hear when a contact request, an access request or a job application arrives | one address, such as the team's inbox. Unset, no notice is sent; the admin tabs still list everything |
 | `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | only for Search Console or Bing Webmaster Tools | their verification codes |
+| `COERE_SERVICE_SECRET` | once thin v4's `apps/cloud` project runs builds | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`, the same value on both Vercel projects (mark it Sensitive). Never paste it anywhere else |
+| `COERE_SERVICE_SECRET_NEXT` | only while rotating the service secret | the new secret; set it on both projects, then make it `COERE_SERVICE_SECRET` and remove this one |
 
 Do not set `ANALYTICS_TRUST_GENERIC_GEO_HEADERS` on Vercel; it is for other
 hosts.

@@ -1054,3 +1054,35 @@ anyone could turn on.
 4. **One action for the page and the terminal.** `setDeveloper` logs
    `admin_set_developer` with the reason on or off. Users shows a small
    word, not a column.
+
+## Thin v4 contracts: migration 17 and the service credential (2026-12-05)
+
+Phase 0 of coere-v2 `docs/design/v4-thin.md`: the extension becomes a
+harness and the app moves to coere.ai. This round fixes what the parallel
+lanes build against. Nothing on the site calls it yet.
+
+1. **One file, `20261213000000_thin_v4.sql`.** The memory, build, chat and
+   frame session tables, the `chats` bucket, SQLite in the `memory`
+   bucket, `plans.chat_storage_limit_bytes` (1 GiB on every plan to
+   start), the server functions and the `pg_cron` jobs. Idempotent, and
+   held by `scripts/db/checks-thin-v4.mjs`.
+2. **A person reads their own rows; only the server writes.** Leases,
+   tickets and sessions have no grant at all. The build and chat tables
+   carry `user_id` on every row, so each read policy is one comparison.
+3. **The real functions, not stubs.** The lease, the memory compare and
+   swap, the start of a run and the ticket trade are short and decide
+   correctness, so they are written and tested here, where the SQL lives,
+   instead of left to a lane that cannot change this repo.
+4. **Extensions only where offered.** pgvector, pg_net and pg_cron are made
+   inside a check of `pg_available_extensions`, and the vector column by
+   dynamic SQL in whichever schema holds the extension. PGlite has none of
+   them, so db:check proves the file runs and skips them cleanly.
+5. **The tick's secret lives in Supabase Vault.** `cloud_tick_post()` reads
+   `coere_cloud_tick_url` and `coere_cloud_tick_secret` when it runs and
+   does nothing until both exist, and nothing while no run is active, so
+   the minute job costs no Vercel call on a quiet day.
+6. **The service credential binds the route.** The MAC covers the method,
+   the path and query, the user id, the time and the body's SHA-256, for 60
+   seconds either side. A captured header cannot be spent on another route
+   or later. A second secret is accepted during a rotation. Both repos
+   check one shared test vector.
