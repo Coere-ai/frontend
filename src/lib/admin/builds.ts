@@ -10,7 +10,7 @@ import { failed, isMissing } from "./growth";
  * docs/design/v4-thin.md 8.8; docs/admin.md, Dev): admin_build_summary
  * and admin_build_runs for the tiles and the runs started in the range,
  * newest 300 first, and admin_build_run for one run's steps and events
- * grouped by class. Migration 17's section T14d holds the three; the
+ * grouped by class. Migration 17's section T15d holds the three; the
  * tables are server only and this runs behind adminRoute. Before file 17
  * runs it answers needsMigration. Counts, states, classes and token
  * counts only: never chat, memory or model text.

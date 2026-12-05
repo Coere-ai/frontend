@@ -167,7 +167,7 @@ async function main() {
   await checkThinChats(bootDatabase, sql.slice(0, thin + 1));
   // File 17's importing and Recall functions (section T13): receipts, sends recorded later, chat vectors.
   await checkThinContext(bootDatabase, sql.slice(0, thin + 1));
-  // File 17's section T14: the cloud's security kinds, the frame session check, Reset memory over the thin tables and the Builds reads.
+  // File 17's section T15: the cloud's security kinds, the frame session check, Reset memory over the thin tables and the Builds reads.
   await checkThinAdmin(bootDatabase, sql.slice(0, thin + 1));
   // Reset everything: what Reset memory does plus the thin v4 rows, with and without file 17 (file 18).
   await checkFullReset(bootDatabase, sql, thin, MIGRATIONS.findIndex((file) => file.endsWith("_full_reset.sql")));

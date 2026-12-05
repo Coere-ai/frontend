@@ -1265,7 +1265,7 @@ so it ships with it.
 ## Thin v4 admin: the Builds tab, the cloud's security events and Reset memory (2026-12-05)
 
 Phase 2 lane I (coere-v2 docs/design/v4-thin.md 8.8, 11, 12). Added to
-migration 17 as section T14; the owner has not run file 17 yet, so it
+migration 17 as section T15; the owner has not run file 17 yet, so it
 ships with it.
 
 1. **Builds is a tab of Dev, not a page.** The design names the Dev page,
@@ -1306,9 +1306,10 @@ ships with it.
    account and reason for an extension batch. A site page cannot report
    one. Anyone can forge a report, so the kind is not suspicious and has
    no block rule.
-8. **Reset memory covers thin v4 in the same transaction.** T14c replaces
+8. **Reset memory covers thin v4 in the same transaction.** T15c replaces
    file 16's `reset_account_memory` with the same steps plus: the live
-   memory row and the cloud's keyed calls go, an active run stops with
+   memory row, the cloud's keyed calls and a page's memory writes waiting
+   for a step go, an active run stops with
    `memory_reset` and its finish counted as seen, and the lease ends with
    a new fence. Past runs stay, so the Builds tab keeps their history;
    Reset everything still deletes them. The action also removes

@@ -325,7 +325,7 @@ describes both.
 ### 5.2 The cloud's events (thin v4)
 
 coere-v2 docs/design/v4-thin.md 11 asks four kinds of the cloud, added by
-migration 17 section T14a. The site writes each; apps/cloud writes none.
+migration 17 section T15a. The site writes each; apps/cloud writes none.
 None has an automatic block rule, since the address is a person's.
 
 | Kind | Suspicious | Written when | Where |

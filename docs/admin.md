@@ -302,7 +302,7 @@ places, one server action, `resetMemory` in
 
 The card opens a plain confirm with Cancel focused and two lines
 (`RESET_LINES` in `src/lib/admin/memory-reset.ts`): what goes (the memory
-on coere.ai, its build checkpoints and the memory in their browser; a
+copy on coere.ai, its build checkpoints and the memory in their browser; a
 running build stops; the free first build opens again) and what stays (the account, plan,
 devices, saved chats, settings, spend and usage). The terminal prints the
 account and the same lines and asks `Are you sure? [y/N]`. The assistant's
@@ -313,8 +313,9 @@ On the server, `reset_account_memory` (migration 16, section M) locks the
 profile and, in one transaction, deletes the `memory_files` row and the
 account's `call_replay` rows, gives the free first build again as
 `reset_first_build` does, and sets `profiles.memory_reset_at` with no
-applied time. File 17 (section T14c) widens it to thin v4 in the same
-transaction: the `memory_stores` row and the `cloud_call_replay` rows go,
+applied time. File 17 (section T15c) widens it to thin v4 in the same
+transaction: the `memory_stores` row, the `cloud_call_replay` rows and a
+page's memory writes waiting for a step (`memory_page_calls`) go,
 an active run stops with `stop_class` `memory_reset` and its finish
 counted as seen, and `account_leases` moves its fence on and ends, so a
 build step under way saves nothing more. Saved chats and past runs with
@@ -1229,7 +1230,7 @@ newest 300 runs of the range.
 | `src/lib/admin/build-rows.ts` | The readers' answers, the flag, the tones, filters and copy text. Pure and tested. |
 | `src/lib/admin/builds.ts`, `src/app/api/admin/builds/route.ts`, `src/app/api/admin/builds/[id]/route.ts` | `GET /api/admin/builds?days=` and `GET /api/admin/builds/<run id>`, behind `adminRoute`. |
 | `src/admin/dev/builds-tab.tsx`, `src/admin/dev/builds-list.tsx` | The tab and its list. |
-| `supabase/migrations/20261213000000_thin_v4.sql` section T14d | `admin_build_runs`, `admin_build_run` and `admin_build_summary`, for service_role only. |
+| `supabase/migrations/20261213000000_thin_v4.sql` section T15d | `admin_build_runs`, `admin_build_run` and `admin_build_summary`, for service_role only. |
 
 Before migration 17 runs, the tab says to run it. Spotlight finds the tab,
 its four tiles and the list (builds, saved nothing, max_tokens, steps).

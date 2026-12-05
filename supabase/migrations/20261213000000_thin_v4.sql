@@ -8,7 +8,7 @@
 -- Paste into the Supabase SQL editor and run. Safe to run again: create if
 -- not exists, add column if not exists, create or replace, drop before add,
 -- and inserts that keep what is there. It changes no existing row and
--- replaces one existing function, reset_account_memory (T14c), with the
+-- replaces one existing function, reset_account_memory (T15c), with the
 -- same steps plus the thin tables.
 --
 -- Sections:
@@ -45,7 +45,12 @@
 --       Library's search and totals.
 --   T13. Added in Phase 2 by lane G: importing's receipts, the sends
 --       recorded later, and the chat vectors for Recall and Library search.
---   T14. Added in Phase 2 by lane I: the cloud's security kinds
+--   T14. Added in Phase 2 by lane F: build_live_events (the live view's
+--       rows) and memory_page_calls (a page's write while a step holds the
+--       lease), the waiting runs due sooner, the upkeep forgetting both, the
+--       old memory versions to remove, and the daily call to apps/cloud's
+--       upkeep. It sits before T10, whose jobs it leaves as they are.
+--   T15. Added in Phase 2 by lane I: the cloud's security kinds
 --       (cloud_rate_limited, cloud_bulk_read, frame_session,
 --       rules_refused), the frame session's address hash and its check,
 --       Reset memory covering the thin tables (this replaces file 16's
@@ -1455,10 +1460,235 @@ grant execute on function public.cloud_chat_near(uuid, text, integer, text[], te
 
 
 -- ===========================================================================
--- T14. Added in Phase 2 by lane I: security events, Reset memory, Builds
+-- T14. Builds (added in Phase 2 by lane F, coere-v2 apps/cloud/src/build)
 -- ===========================================================================
 
--- T14a. The cloud's security kinds (doc 11; docs/security.md 5). Written by
+-- The Memory page's live view (doc 8.7): the engine's events of a running
+-- build (memory.work, memory.status, memory.build, memory.planning,
+-- memory.changed, memory.built), read since a cursor by GET /build. Ids and
+-- counts, and the chat title memory.work carries for the person's own page
+-- (as 8.7 says); never in build_events. Server only, and forgotten a day
+-- after it was written.
+create table if not exists public.build_live_events (
+  id      bigint      generated always as identity primary key,
+  run_id  uuid        not null references public.build_runs (id) on delete cascade,
+  user_id uuid        not null references public.profiles (id) on delete cascade,
+  at      timestamptz not null default now(),
+  event   jsonb       not null,
+
+  constraint build_live_events_event_small check (octet_length(event::text) <= 16384)
+);
+
+create index if not exists build_live_events_user_idx on public.build_live_events (user_id, id);
+create index if not exists build_live_events_run_idx on public.build_live_events (run_id);
+create index if not exists build_live_events_at_idx on public.build_live_events (at);
+
+-- A page's memory write that came while a build step held the account's
+-- lease (doc 8.3, decided in Phase 2): the page answers from its own copy,
+-- the method and its argument wait here, and the step applies them to its
+-- own copy before its next save, then removes them. At most 200 wait per
+-- account; forgotten a day after they were written.
+create table if not exists public.memory_page_calls (
+  id      bigint      generated always as identity primary key,
+  user_id uuid        not null references public.profiles (id) on delete cascade,
+  at      timestamptz not null default now(),
+  method  text        not null,
+  args    jsonb,
+
+  constraint memory_page_calls_method_short check (method ~ '^[a-z][A-Za-z0-9_.]{0,63}$'),
+  constraint memory_page_calls_args_small check (args is null or octet_length(args::text) <= 1048576)
+);
+
+create index if not exists memory_page_calls_user_idx on public.memory_page_calls (user_id, id);
+create index if not exists memory_page_calls_at_idx on public.memory_page_calls (at);
+
+alter table public.build_live_events enable row level security;
+alter table public.memory_page_calls enable row level security;
+revoke all on public.build_live_events, public.memory_page_calls from anon, authenticated;
+grant select, insert, update, delete on public.build_live_events, public.memory_page_calls to service_role;
+
+-- A page write for the running step. Answers its id, or null when 200
+-- already wait (the page then answers `conflict`, as before).
+create or replace function public.cloud_page_call_put(p_user uuid, p_method text, p_args jsonb)
+returns bigint
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_id bigint;
+begin
+  if (select count(*) from public.memory_page_calls c where c.user_id = p_user) >= 200 then
+    return null;
+  end if;
+  insert into public.memory_page_calls (user_id, method, args)
+  values (p_user, p_method, p_args)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- A step's live events, in order, for its own run only. Answers the last id
+-- written, or null when the run is not the account's.
+create or replace function public.cloud_live_put(p_user uuid, p_run uuid, p_events jsonb)
+returns bigint
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_id bigint;
+begin
+  if not exists (select 1 from public.build_runs r where r.id = p_run and r.user_id = p_user) then
+    return null;
+  end if;
+  insert into public.build_live_events (run_id, user_id, event)
+  select p_run, p_user, e.value from jsonb_array_elements(p_events) with ordinality as e(value, n)
+   order by e.n;
+  select max(l.id) into v_id from public.build_live_events l where l.user_id = p_user;
+  return v_id;
+end;
+$$;
+
+-- The runs due a step (replaces T9g): a run that waits on a batch, a per
+-- minute lane or coere.ai itself is looked at again after 2 minutes; one
+-- that waits on the plan's limit or a hold, hourly, as T9g had for all.
+create or replace function public.cloud_due_runs(p_limit integer)
+returns table (user_id uuid, run_id uuid)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select r.user_id, r.id
+    from public.build_runs r
+    left join public.account_leases l on l.user_id = r.user_id
+   where (r.state in ('queued', 'running')
+          or (r.state = 'waiting'
+              and r.updated_at < now() - case when r.wait_reason in ('batch', 'rate_limited', 'unavailable')
+                                              then interval '2 minutes' else interval '1 hour' end))
+     and (l.until is null or l.until <= now())
+   order by r.updated_at
+   limit least(greatest(coalesce(p_limit, 0), 0), 500);
+$$;
+
+-- The daily upkeep (replaces T9i, same answer): also forgets live events and
+-- page writes a day old.
+create or replace function public.cloud_upkeep()
+returns table (events integer, tickets integer, sessions integer)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_events integer;
+  v_tickets integer;
+  v_sessions integer;
+begin
+  delete from public.build_events e where e.at < now() - interval '30 days';
+  get diagnostics v_events = row_count;
+  delete from public.app_tickets t where t.expires_at < now() - interval '1 day';
+  get diagnostics v_tickets = row_count;
+  delete from public.app_sessions s where s.expires_at < now() - interval '1 day';
+  get diagnostics v_sessions = row_count;
+  delete from public.build_live_events l where l.at < now() - interval '1 day';
+  delete from public.memory_page_calls c where c.at < now() - interval '1 day';
+  return query select v_events, v_tickets, v_sessions;
+end;
+$$;
+
+-- Old memory versions (doc 9.1): objects under <user>/live/ in the memory
+-- bucket that no memory_stores row points at and that are a day old. The
+-- upkeep in apps/cloud removes them through Storage, which keeps the files
+-- and the rows together. Read through dynamic SQL, so the function exists on
+-- a database without Storage.
+create or replace function public.cloud_old_memory_versions(p_limit integer)
+returns table (path text)
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+begin
+  if to_regclass('storage.objects') is null then
+    return;
+  end if;
+  return query execute
+    'select o.name::text from storage.objects o
+      where o.bucket_id = ''memory''
+        and o.name ~ ''^[0-9a-f-]{36}/live/[0-9]+-[0-9]+\.db$''
+        and o.created_at < now() - interval ''1 day''
+        and not exists (select 1 from public.memory_stores m where m.path = o.name)
+      order by o.created_at
+      limit $1'
+    using least(greatest(coalesce(p_limit, 0), 0), 1000);
+end;
+$$;
+
+-- The daily call to apps/cloud's upkeep: the tick's address and secret from
+-- Vault, as cloud_tick_post reads them, with the body {"upkeep": true}. It
+-- answers not_configured, bad_url or posted.
+create or replace function public.cloud_upkeep_post()
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_url text;
+  v_secret text;
+  v_net text;
+begin
+  select n.nspname into v_net
+    from pg_catalog.pg_extension e join pg_catalog.pg_namespace n on n.oid = e.extnamespace
+   where e.extname = 'pg_net';
+  if v_net is null or to_regclass('vault.decrypted_secrets') is null then
+    return 'not_configured';
+  end if;
+  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1' into v_url using 'coere_cloud_tick_url';
+  execute 'select decrypted_secret from vault.decrypted_secrets where name = $1' into v_secret using 'coere_cloud_tick_secret';
+  if v_url is null or v_secret is null then
+    return 'not_configured';
+  end if;
+  if v_url !~ '^https://[a-z0-9.-]+/api/v1/cloud/build/tick$' then
+    return 'bad_url';
+  end if;
+  execute 'select net.http_post(url := $1, body := ''{"upkeep": true}''::jsonb, headers := jsonb_build_object(''content-type'', ''application/json'', ''authorization'', ''Bearer '' || $2), timeout_milliseconds := 10000)'
+    using v_url, v_secret;
+  return 'posted';
+end;
+$$;
+
+revoke all on function public.cloud_page_call_put(uuid, text, jsonb) from public, anon, authenticated;
+revoke all on function public.cloud_live_put(uuid, uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.cloud_due_runs(integer) from public, anon, authenticated;
+revoke all on function public.cloud_upkeep() from public, anon, authenticated;
+revoke all on function public.cloud_old_memory_versions(integer) from public, anon, authenticated;
+revoke all on function public.cloud_upkeep_post() from public, anon, authenticated;
+grant execute on function public.cloud_page_call_put(uuid, text, jsonb) to service_role;
+grant execute on function public.cloud_live_put(uuid, uuid, jsonb) to service_role;
+grant execute on function public.cloud_due_runs(integer) to service_role;
+grant execute on function public.cloud_upkeep() to service_role;
+grant execute on function public.cloud_old_memory_versions(integer) to service_role;
+grant execute on function public.cloud_upkeep_post() to service_role;
+
+-- apps/cloud's daily upkeep, after the database's own (T10's 03:17 UTC).
+do $$
+begin
+  if to_regnamespace('cron') is null then
+    return;
+  end if;
+  execute $sql$select cron.schedule('coere-cloud-upkeep-post', '23 3 * * *', 'select public.cloud_upkeep_post()')$sql$;
+end
+$$;
+
+
+-- ===========================================================================
+-- T15. Added in Phase 2 by lane I: security events, Reset memory, Builds
+-- ===========================================================================
+
+-- T15a. The cloud's security kinds (doc 11; docs/security.md 5). Written by
 -- the site, never by apps/cloud:
 --   cloud_rate_limited  the cloud's front door refused a call over a shared
 --                       limit or a lane (src/lib/v1/cloud/door.ts);
@@ -1473,7 +1703,7 @@ insert into public.security_event_kinds (kind, suspicious) values
   ('cloud_rate_limited', true), ('cloud_bulk_read', true), ('frame_session', true), ('rules_refused', false)
 on conflict (kind) do update set suspicious = excluded.suspicious;
 
--- T14b. Where a frame session came from, as the security log's keyed hash
+-- T15b. Where a frame session came from, as the security log's keyed hash
 -- of the address (16 hex characters), never the address itself.
 alter table public.app_sessions add column if not exists ip_hash text;
 
@@ -1524,12 +1754,13 @@ $$;
 revoke all on function public.cloud_frame_session_note(text, text) from public, anon, authenticated;
 grant execute on function public.cloud_frame_session_note(text, text) to service_role;
 
--- T14c. Reset memory covers thin v4 (doc 12). This replaces file 16's
+-- T15c. Reset memory covers thin v4 (doc 12). This replaces file 16's
 -- reset_account_memory (section M3) with the same steps and answers, plus,
 -- in the same transaction: the live memory file's row goes
 -- (memory_stores; the site removes `memory/<user id>/live/` after it), the
 -- keyed calls of the cloud's builds go (cloud_call_replay: their key
--- secret lived in the memory file), an active run stops with stop_class
+-- secret lived in the memory file), a page's memory writes that wait for
+-- a step go (memory_page_calls, T14), an active run stops with stop_class
 -- `memory_reset` and its finish counted as seen (no finish screen for a
 -- run the admin ended), and the lease moves its fence on and ends, so a
 -- step under way saves nothing more. Chats, the library, past runs with
@@ -1557,6 +1788,7 @@ begin
 
   delete from public.memory_stores where user_id = p_user;
   delete from public.cloud_call_replay where user_id = p_user;
+  delete from public.memory_page_calls where user_id = p_user;
   update public.build_runs
      set state = 'stopped',
          wait_reason = null,
@@ -1584,7 +1816,7 @@ $$;
 revoke all on function public.reset_account_memory(uuid) from public, anon, authenticated;
 grant execute on function public.reset_account_memory(uuid) to service_role;
 
--- T14d. The admin Builds tab's reads (doc 8.8; docs/admin.md, Dev). Counts,
+-- T15d. The admin Builds tab's reads (doc 8.8; docs/admin.md, Dev). Counts,
 -- states, classes and token counts only: never chat, memory or model text,
 -- since build_events holds none.
 
