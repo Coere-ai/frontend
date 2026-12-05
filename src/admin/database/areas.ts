@@ -97,6 +97,8 @@ export const KNOWN_TABLES: Record<string, { area: AreaId; about: string }> = {
   build_runs: { area: "memory", about: "Each memory build on the cloud: state, counts and cost." },
   build_steps: { area: "memory", about: "The timed steps a build ran in, with their calls and cost." },
   build_events: { area: "memory", about: "Why build jobs failed, by class and stage, with no text. Kept 30 days." },
+  build_live_events: { area: "memory", about: "The live view's rows of a running build, read by the Memory page. Kept a day." },
+  memory_page_calls: { area: "memory", about: "Memory writes from a page that wait for the running build step. Kept a day." },
   chat_libraries: { area: "memory", about: "Each account's saved chats counter, count and bytes." },
   chats: { area: "memory", about: "One row per chat saved to coere.ai, with where its body is." },
   chat_chunks: { area: "memory", about: "The text pieces of each saved chat, for search." },
