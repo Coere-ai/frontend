@@ -1,7 +1,7 @@
 // Checks of migration 17's chat writes (section T12, coere-v2
 // apps/cloud/src/chats): the batch read, the write with its tombstone,
-// compare and swap and plan limit, the search pieces, and the library
-// delete with its tombstones. Runs on a database of its own, after every
+// compare and swap and plan limit, the search pieces, the library delete
+// with its tombstones, and the Library's search and totals. Runs on a database of its own, after every
 // migration, with two fake accounts whose rows must stay apart.
 
 import { as, equal, one, refused, rows } from "./harness.mjs";
@@ -27,6 +27,7 @@ const row = (user, over = {}) => ({
   tail_hash: "a".repeat(32),
   body_sha: SHA("1"),
   text_sha: SHA("2"),
+  text_bytes: 400,
   body_path: `${user}/x/1.json.gz`,
   body_bytes: 100,
   parse_state: "parsed",
@@ -45,6 +46,7 @@ async function put(db, user, r, chunks, expect, manual = false) {
 
 async function checkWrites(db) {
   same("a new chat is taken at seq 1", await put(db, A, row(A), CHUNKS, null), { outcome: "new", seq: 1 });
+  equal("its text size is kept", Number(await one(db, "text bytes", "select text_bytes from public.chats where user_id = $1", [A])), 400);
   equal("its key hash is made by the database", await one(db, "sha", "select key_sha = encode(sha256(convert_to(chat_key, 'UTF8')), 'hex') from public.chats where user_id = $1", [A]), true);
   equal("its pieces search by text", await one(db, "tsv", "select count(*)::int from public.chat_chunks where user_id = $1 and tsv @@ to_tsquery('simple', 'tomatoes')", [A]), 1);
   equal("the library counts it", (await rows(db, "lib", "select seq::int, chats, bytes::int from public.chat_libraries where user_id = $1", [A]))?.[0], { seq: 1, chats: 1, bytes: 100 });
@@ -81,15 +83,30 @@ async function checkDelete(db) {
   equal("and lifts the tombstone", await one(db, "lifted", "select count(*)::int from public.chat_tombstones where user_id = $1 and key_sha = encode(sha256(convert_to($2, 'UTF8')), 'hex')", [A, KEY]), 0);
 }
 
+async function checkSearch(db) {
+  await put(db, A, row(A, { chat_key: "claude:fake-chat-2", platform: "claude", site_id: "fake-chat-2", body_sha: SHA("6"), body_path: `${A}/y/2.json.gz`, body_bytes: 10 }), [
+    { seq: 0, msg_start: 1, msg_end: 1, text: "fake tomatoes and fake basil" },
+    { seq: 1, msg_start: 2, msg_end: 2, text: "fake tomatoes again, tomatoes twice" },
+  ], null);
+  const found = await one(db, "search", "select public.cloud_chat_search($1, 'tomatoes', 8, null, null, null, null)", [A]);
+  equal("search finds the best piece of each chat", found?.hits?.map((h) => [h.chat_key, h.msg_start]).sort(), [["chatgpt:fake-chat-1", 1], ["claude:fake-chat-2", 2]]);
+  equal("and counts every piece that matched", found?.total, 3);
+  equal("search filters by AI", (await one(db, "by ai", "select public.cloud_chat_search($1, 'tomatoes', 8, array['claude'], null, null, null)", [A]))?.hits?.length, 1);
+  equal("search filters by date", (await one(db, "by date", "select public.cloud_chat_search($1, 'tomatoes', 8, null, null, '2030-01-01', '2031-01-01')", [A]))?.total, 0);
+  equal("search of B finds nothing of A", await one(db, "b search", "select public.cloud_chat_search($1, 'basil', 8, null, null, null, null)", [B]), { hits: [], total: 0 });
+  const stats = await one(db, "stats", "select public.cloud_chat_stats($1)", [A]);
+  equal("the totals count chats, pieces and each AI", [stats?.conversations, stats?.chunks, stats?.by_platform?.claude], [2, 3, { bytes: 10, conversations: 1 }]);
+}
+
 async function checkLocked(db) {
-  for (const fn of ["cloud_chat_heads(uuid, text[])", "cloud_chat_put(uuid, jsonb, jsonb, text, boolean)", "cloud_chats_remove(uuid, text[])"]) {
+  for (const fn of ["cloud_chat_heads(uuid, text[])", "cloud_chat_put(uuid, jsonb, jsonb, text, boolean)", "cloud_chats_remove(uuid, text[])", "cloud_chat_search(uuid, text, integer, text[], text[], timestamptz, timestamptz)", "cloud_chat_stats(uuid)"]) {
     equal(`${fn} is not for a person`, await one(db, `fn ${fn}`, "select has_function_privilege('authenticated', $1, 'execute')", [`public.${fn}`]), false);
     equal(`${fn} is not for anon`, await one(db, `anon ${fn}`, "select has_function_privilege('anon', $1, 'execute')", [`public.${fn}`]), false);
     equal(`${fn} is for the server`, await one(db, `srv ${fn}`, "select has_function_privilege('service_role', $1, 'execute')", [`public.${fn}`]), true);
   }
   await as(db, "authenticated", A, async () => {
     await refused(db, "a person cannot write a chat", "select public.cloud_chat_put($1, '{}'::jsonb, null, null, true)", /permission denied/, [A]);
-    equal("a person reads their own text hash", await one(db, "own", "select count(*)::int from public.chats where text_sha is not null"), 1);
+    equal("a person reads their own text hash", await one(db, "own", "select count(*)::int from public.chats where text_sha is not null"), 2);
   });
 }
 
@@ -101,8 +118,9 @@ export async function checkThinChats(bootDatabase, sql) {
   await checkWrites(db);
   await checkLimit(db);
   await checkDelete(db);
+  await checkSearch(db);
   await checkLocked(db);
   await db.exec(sql.at(-1));
-  equal("a rerun keeps the chats and their text hash", await one(db, "rerun", "select count(*)::int from public.chats where text_sha is not null"), 2);
+  equal("a rerun keeps the chats and their text hash", await one(db, "rerun", "select count(*)::int from public.chats where text_sha is not null"), 3);
   await db.close();
 }

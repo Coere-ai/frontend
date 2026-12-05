@@ -39,8 +39,9 @@
 --   T10. The pg_cron jobs: the tick every minute and the upkeep daily.
 --   T11. Added in Phase 1 by lane A: cloud_call_replay, the keyed calls of
 --       the cloud's builds, which have no device.
---   T12. Added in Phase 1 by lane C: chats.text_sha, and the chat
---       writes (the batch read, the chat write and the library delete).
+--   T12. Added in Phase 1 by lane C: chats.text_sha, the chat writes
+--       (the batch read, the chat write, the library delete) and the
+--       Library's search and totals.
 --
 -- Every function runs for service_role only. The tick's address and secret
 -- live in Supabase Vault (names coere_cloud_tick_url and
@@ -980,13 +981,20 @@ grant execute on function public.cloud_call_replay_drop(uuid, text) to service_r
 -- ===========================================================================
 
 -- The rendered text file's SHA-256, the hash the memory engine's planner
--- compares (body_sha is the upload's own hash, which answers `skip`).
+-- compares (body_sha is the upload's own hash, which answers `skip`), and
+-- its size in UTF-8 bytes, which the planner weighs a chat by and the
+-- Library lists (body_bytes is the gzip object's size, which the plan's
+-- limit counts).
 alter table public.chats add column if not exists text_sha text;
+alter table public.chats add column if not exists text_bytes bigint not null default 0;
 
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'chats_text_sha_sane' and conrelid = 'public.chats'::regclass) then
     alter table public.chats add constraint chats_text_sha_sane check (text_sha is null or text_sha ~ '^[0-9a-f]{64}$');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'chats_text_bytes_sane' and conrelid = 'public.chats'::regclass) then
+    alter table public.chats add constraint chats_text_bytes_sane check (text_bytes >= 0);
   end if;
 end
 $$;
@@ -1061,19 +1069,20 @@ begin
   insert into public.chats as c (
     user_id, chat_key, key_sha, platform, site_id, title, url, project_id, project_name,
     site_created_at, site_updated_at, archived, adapter, captured_at, message_count, tail_hash,
-    body_sha, text_sha, body_path, body_bytes, raw_format, raw_path, raw_kept_until, parse_state, seq, changed_at)
+    body_sha, text_sha, text_bytes, body_path, body_bytes, raw_format, raw_path, raw_kept_until, parse_state, seq, changed_at)
   values (
     p_user, v_key, v_sha, p_row->>'platform', p_row->>'site_id', coalesce(p_row->>'title', ''), p_row->>'url',
     p_row->>'project_id', p_row->>'project_name', (p_row->>'site_created_at')::timestamptz, (p_row->>'site_updated_at')::timestamptz,
     coalesce((p_row->>'archived')::boolean, false), p_row->>'adapter', (p_row->>'captured_at')::timestamptz,
     coalesce((p_row->>'message_count')::integer, 0), p_row->>'tail_hash', p_row->>'body_sha', p_row->>'text_sha',
+    coalesce((p_row->>'text_bytes')::bigint, 0),
     p_row->>'body_path', v_bytes, p_row->>'raw_format', p_row->>'raw_path', (p_row->>'raw_kept_until')::timestamptz,
     coalesce(p_row->>'parse_state', 'parsed'), v_seq, now())
   on conflict on constraint chats_key_unique do update
     set title = excluded.title, url = excluded.url, project_id = excluded.project_id, project_name = excluded.project_name,
         site_created_at = excluded.site_created_at, site_updated_at = excluded.site_updated_at, archived = excluded.archived,
         adapter = excluded.adapter, captured_at = excluded.captured_at, message_count = excluded.message_count,
-        tail_hash = excluded.tail_hash, body_sha = excluded.body_sha, text_sha = excluded.text_sha,
+        tail_hash = excluded.tail_hash, body_sha = excluded.body_sha, text_sha = excluded.text_sha, text_bytes = excluded.text_bytes,
         body_path = excluded.body_path, body_bytes = excluded.body_bytes, raw_format = excluded.raw_format,
         raw_path = excluded.raw_path, raw_kept_until = excluded.raw_kept_until, parse_state = excluded.parse_state,
         seq = excluded.seq, changed_at = now()
@@ -1148,6 +1157,64 @@ revoke all on function public.cloud_chats_remove(uuid, text[]) from public, anon
 grant execute on function public.cloud_chat_heads(uuid, text[]) to service_role;
 grant execute on function public.cloud_chat_put(uuid, jsonb, jsonb, text, boolean) to service_role;
 grant execute on function public.cloud_chats_remove(uuid, text[]) to service_role;
+
+-- Library search over the search pieces (doc 10): the best piece of each
+-- chat that matches, ranked by full text, with the count of pieces that
+-- matched (stopped at 2,000). Vectors, where pgvector is on, join the rank
+-- in Phase 2 with Recall. Filters by AI, project and the chat's date.
+create or replace function public.cloud_chat_search(
+  p_user uuid, p_query text, p_limit integer, p_platforms text[], p_projects text[], p_from timestamptz, p_to timestamptz)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with q as (select websearch_to_tsquery('simple', coalesce(p_query, '')) as tsq),
+  m as (
+    select k.id, k.chat_id, k.msg_start, k.msg_end, k.text, ts_rank(k.tsv, q.tsq) as rank
+      from q
+      join public.chat_chunks k on k.tsv @@ q.tsq
+      join public.chats c on c.id = k.chat_id and c.user_id = p_user
+     where k.user_id = p_user
+       and (p_platforms is null or c.platform = any (p_platforms))
+       and (p_projects is null or c.project_id = any (p_projects))
+       and (p_from is null or coalesce(c.site_updated_at, c.site_created_at, c.captured_at) between p_from and coalesce(p_to, 'infinity'))
+     limit 2000),
+  best as (select distinct on (m.chat_id) m.* from m order by m.chat_id, m.rank desc, m.id),
+  top as (select * from best order by rank desc, id limit least(greatest(coalesce(p_limit, 8), 1), 100))
+  select jsonb_build_object(
+    'total', (select count(*) from m),
+    'hits', coalesce((select jsonb_agg(jsonb_build_object(
+               'chunk_id', t.id, 'chat_key', c.chat_key, 'msg_start', t.msg_start, 'msg_end', t.msg_end,
+               'text', t.text, 'rank', t.rank) order by t.rank desc, t.id)
+             from top t join public.chats c on c.id = t.chat_id), '[]'::jsonb));
+$$;
+
+-- The Library's totals (the engine's `stats`): chats, pieces, projects,
+-- the pieces' text bytes, and chats and body bytes per AI.
+create or replace function public.cloud_chat_stats(p_user uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'conversations', (select count(*) from public.chats c where c.user_id = p_user),
+    'chunks', (select count(*) from public.chat_chunks k where k.user_id = p_user),
+    'projects', (select count(*) from public.chat_projects p where p.user_id = p_user),
+    'text_bytes', (select coalesce(sum(octet_length(k.text)), 0) from public.chat_chunks k where k.user_id = p_user),
+    'by_platform', coalesce((select jsonb_object_agg(g.platform, jsonb_build_object('conversations', g.n, 'bytes', g.bytes))
+                               from (select c.platform, count(*) as n, sum(c.body_bytes) as bytes
+                                       from public.chats c where c.user_id = p_user group by c.platform) g), '{}'::jsonb));
+$$;
+
+revoke all on function public.cloud_chat_search(uuid, text, integer, text[], text[], timestamptz, timestamptz) from public, anon, authenticated;
+revoke all on function public.cloud_chat_stats(uuid) from public, anon, authenticated;
+grant execute on function public.cloud_chat_search(uuid, text, integer, text[], text[], timestamptz, timestamptz) to service_role;
+grant execute on function public.cloud_chat_stats(uuid) to service_role;
+
 
 
 -- ===========================================================================
