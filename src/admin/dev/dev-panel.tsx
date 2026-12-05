@@ -17,6 +17,7 @@ import { useRememberedRange } from "../metrics/range-memory";
 import { useAdminData } from "../use-admin-data";
 import { BUILD_RANGES, BuildsTab } from "./builds-tab";
 import { DevList } from "./dev-list";
+import { RulesSection } from "./rules-section";
 
 const TABS = [
   { id: "errors", label: "Errors" },
@@ -92,10 +93,10 @@ function download(text: string, name: string, type: string): void {
 
 /**
  * /admin/dev (docs/admin.md, Dev), in two tabs: Errors, what browsers on
- * coere.ai and in Coere's own extension pages reported, and Builds, thin
- * v4's memory builds on coere.ai (builds-tab.tsx).
+ * coere.ai and in Coere's own extension pages reported, with the Rules
+ * section, and Builds, thin v4's memory builds on coere.ai (builds-tab.tsx).
  */
-export function DevPanel() {
+export function DevPanel({ extensionIds = [] }: { extensionIds?: string[] }) {
   const [tab, setTab] = useState<DevTab>("errors");
 
   // The address or a jump picks the tab when the page opens, and again when Spotlight or the assistant jumps to an anchor on the other tab.
@@ -124,7 +125,7 @@ export function DevPanel() {
   };
 
   const tabs = <DevTabs tab={tab} onPick={pick} />;
-  return tab === "builds" ? <BuildsPanel tabs={tabs} /> : <ErrorsPanel tabs={tabs} />;
+  return tab === "builds" ? <BuildsPanel tabs={tabs} /> : <ErrorsPanel tabs={tabs} extensionIds={extensionIds} />;
 }
 
 /** The Builds tab with its range, read from /api/admin/builds. */
@@ -144,11 +145,11 @@ function BuildsPanel({ tabs }: { tabs: React.ReactNode }) {
 }
 
 /**
- * The Errors tab: four tiles, then one line a fault, grouped by
- * fingerprint unless Group same errors is off. Copy all, Download .txt and
- * Export .json take exactly what the list shows.
+ * The Errors tab: four tiles, the Rules section, then one line a fault,
+ * grouped by fingerprint unless Group same errors is off. Copy all,
+ * Download .txt and Export .json take exactly what the list shows.
  */
-function ErrorsPanel({ tabs }: { tabs: React.ReactNode }) {
+function ErrorsPanel({ tabs, extensionIds }: { tabs: React.ReactNode; extensionIds: string[] }) {
   const { data, error, reload } = useAdminData<DevPayload>("/api/admin/dev");
   const action = useAction(reload);
   const [kind, setKind] = useState<KindFilter>("all");
@@ -202,6 +203,7 @@ function ErrorsPanel({ tabs }: { tabs: React.ReactNode }) {
           <Kpi label="Signed in / anonymous" value={`${whole(t?.signedIn ?? 0)} / ${whole(t?.anonymous ?? 0)}`} />
           <Kpi label="Open groups" value={whole(data?.openGroups ?? 0)} />
         </div>
+        <RulesSection extensionIds={extensionIds} />
         <Section
           title="Errors and warnings"
           control={

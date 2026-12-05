@@ -313,7 +313,7 @@ On the server, `reset_account_memory` (migration 16, section M) locks the
 profile and, in one transaction, deletes the `memory_files` row and the
 account's `call_replay` rows, gives the free first build again as
 `reset_first_build` does, and sets `profiles.memory_reset_at` with no
-applied time. File 17 (section T13c) widens it to thin v4 in the same
+applied time. File 17 (section T14c) widens it to thin v4 in the same
 transaction: the `memory_stores` row and the `cloud_call_replay` rows go,
 an active run stops with `stop_class` `memory_reset` and its finish
 counted as seen, and `account_leases` moves its fence on and ends, so a
@@ -1164,7 +1164,23 @@ as a function name and file name without line, column or build hash, so
 one fault groups across deploys. The list holds the newest 200 groups and
 the newest 500 reports.
 
-### 14.1 Files
+### 14.1 Rules
+
+Between the tiles and the list, **Rules** says what coere.ai serves at
+`/api/v1/cloud/rules` (coere-v2 docs/design/v4-thin.md 6): nothing yet,
+or the seq, when it was signed, the minimum version and any switch that
+is off. CI signs and publishes the rules when their source files change
+on main in coere-v2; this page holds no key and changes nothing on the
+server. **Publish rules** asks this browser's Coere (thin v4) to fetch
+them now with the bridge's `coere.rules.refresh`, and says the seq it now
+runs on, or that it kept the rules it had (before the key ceremony it
+refuses every document). Every other Coere fetches them on its next call
+to coere.ai, whose answers name the newest seq. The ids it asks are the
+ones the dashboard asks with `coere.hello`. `src/lib/admin/rules-publish.ts`
+holds the lines (pure and tested), `src/admin/dev/rules-section.tsx` the
+section.
+
+### 14.2 Files
 
 | File | Holds |
 |---|---|
@@ -1213,7 +1229,7 @@ newest 300 runs of the range.
 | `src/lib/admin/build-rows.ts` | The readers' answers, the flag, the tones, filters and copy text. Pure and tested. |
 | `src/lib/admin/builds.ts`, `src/app/api/admin/builds/route.ts`, `src/app/api/admin/builds/[id]/route.ts` | `GET /api/admin/builds?days=` and `GET /api/admin/builds/<run id>`, behind `adminRoute`. |
 | `src/admin/dev/builds-tab.tsx`, `src/admin/dev/builds-list.tsx` | The tab and its list. |
-| `supabase/migrations/20261213000000_thin_v4.sql` section T13d | `admin_build_runs`, `admin_build_run` and `admin_build_summary`, for service_role only. |
+| `supabase/migrations/20261213000000_thin_v4.sql` section T14d | `admin_build_runs`, `admin_build_run` and `admin_build_summary`, for service_role only. |
 
 Before migration 17 runs, the tab says to run it. Spotlight finds the tab,
 its four tiles and the list (builds, saved nothing, max_tokens, steps).

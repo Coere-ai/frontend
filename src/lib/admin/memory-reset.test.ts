@@ -115,7 +115,7 @@ describe("the server's side keeps money and other accounts", () => {
     assert.match(body, /perform public\.reset_first_build\(p_user\);/);
   });
 
-  test("file 17's T13c keeps those steps and adds only thin v4's memory, keyed calls, run and lease, scoped to the one account", () => {
+  test("file 17's T14c keeps those steps and adds only thin v4's memory, keyed calls, run and lease, scoped to the one account", () => {
     const sql = read("supabase/migrations/20261213000000_thin_v4.sql");
     const start = sql.indexOf("create or replace function public.reset_account_memory");
     assert.ok(start > 0);

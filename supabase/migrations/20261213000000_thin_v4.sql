@@ -8,7 +8,7 @@
 -- Paste into the Supabase SQL editor and run. Safe to run again: create if
 -- not exists, add column if not exists, create or replace, drop before add,
 -- and inserts that keep what is there. It changes no existing row and
--- replaces one existing function, reset_account_memory (T13c), with the
+-- replaces one existing function, reset_account_memory (T14c), with the
 -- same steps plus the thin tables.
 --
 -- Sections:
@@ -43,7 +43,9 @@
 --   T12. Added in Phase 1 by lane C: chats.text_sha, the chat writes
 --       (the batch read, the chat write, the library delete) and the
 --       Library's search and totals.
---   T13. Added in Phase 2 by lane I: the cloud's security kinds
+--   T13. Added in Phase 2 by lane G: importing's receipts, the sends
+--       recorded later, and the chat vectors for Recall and Library search.
+--   T14. Added in Phase 2 by lane I: the cloud's security kinds
 --       (cloud_rate_limited, cloud_bulk_read, frame_session,
 --       rules_refused), the frame session's address hash and its check,
 --       Reset memory covering the thin tables (this replaces file 16's
@@ -1224,10 +1226,239 @@ grant execute on function public.cloud_chat_stats(uuid) to service_role;
 
 
 -- ===========================================================================
--- T13. Added in Phase 2 by lane I: security events, Reset memory, Builds
+-- T13. Importing and Recall (added in Phase 2 by lane G, coere-v2
+--      apps/cloud/src/context and src/recall)
 -- ===========================================================================
 
--- T13a. The cloud's security kinds (doc 11; docs/security.md 5). Written by
+-- Added by thin v4 Phase 2 lane G (coere-v2 docs/design/v4-thin.md 5, 9.2,
+-- 10). Three parts, all server only:
+--
+--   T13a. cloud_context_receipts: what a /context answer's send needs and
+--         the strip does not send back (the AI, the chat, the options and
+--         the lines each offered memory stood for, as ids and hashes; never
+--         the draft or a line's text), kept 10 minutes under the SHA-256 of
+--         the receipt, so a send that reaches another function instance
+--         records exactly what was offered.
+--   T13b. cloud_context_sends: a send that met a running build step waits
+--         here until the next writer records it (the next send, or the
+--         step). Ids, versions, counts and the block that went, which
+--         Statistics counts and drops. At most 200 an account, a day.
+--   T13c. Chat vectors for Recall and Library search: the pieces still
+--         without a vector, writing vectors, and the nearest piece of each
+--         chat to a query. Where pgvector is off they answer nothing.
+
+-- T13a. Receipts.
+create table if not exists public.cloud_context_receipts (
+  receipt_sha text        primary key check (receipt_sha ~ '^[0-9a-f]{64}$'),
+  user_id     uuid        not null references public.profiles (id) on delete cascade,
+  entry       jsonb       not null check (octet_length(entry::text) <= 262144),
+  expires_at  timestamptz not null
+);
+
+create index if not exists cloud_context_receipts_user_idx on public.cloud_context_receipts (user_id, expires_at);
+
+-- T13b. Sends recorded later.
+create table if not exists public.cloud_context_sends (
+  id          bigint      generated always as identity primary key,
+  user_id     uuid        not null references public.profiles (id) on delete cascade,
+  send        jsonb       not null check (octet_length(send::text) <= 131072),
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists cloud_context_sends_user_idx on public.cloud_context_sends (user_id, id);
+
+alter table public.cloud_context_receipts enable row level security;
+alter table public.cloud_context_sends    enable row level security;
+revoke all on public.cloud_context_receipts, public.cloud_context_sends from anon, authenticated;
+grant select, insert, update, delete on public.cloud_context_receipts, public.cloud_context_sends to service_role;
+
+-- Keeps a receipt, and drops the account's receipts past their time.
+create or replace function public.cloud_receipt_put(p_user uuid, p_sha text, p_entry jsonb, p_until timestamptz)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  delete from public.cloud_context_receipts where user_id = p_user and expires_at < now();
+  insert into public.cloud_context_receipts (receipt_sha, user_id, entry, expires_at)
+  values (p_sha, p_user, p_entry, least(p_until, now() + interval '10 minutes'))
+  on conflict (receipt_sha) do nothing;
+$$;
+
+-- A receipt of this account that still lives, or null.
+create or replace function public.cloud_receipt_get(p_user uuid, p_sha text, p_now timestamptz)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select r.entry from public.cloud_context_receipts r
+   where r.receipt_sha = p_sha and r.user_id = p_user and r.expires_at > coalesce(p_now, now());
+$$;
+
+-- Queues a send, keeping the account's newest 200 of the last day.
+create or replace function public.cloud_sends_push(p_user uuid, p_send jsonb)
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  delete from public.cloud_context_sends where user_id = p_user and created_at < now() - interval '1 day';
+  insert into public.cloud_context_sends (user_id, send) values (p_user, p_send);
+  delete from public.cloud_context_sends
+   where user_id = p_user
+     and id not in (select s.id from public.cloud_context_sends s where s.user_id = p_user order by s.id desc limit 200);
+$$;
+
+-- The account's waiting sends, oldest first.
+create or replace function public.cloud_sends_waiting(p_user uuid, p_limit integer)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'send', s.send) order by s.id), '[]'::jsonb)
+    from (select id, send from public.cloud_context_sends
+           where user_id = p_user and created_at >= now() - interval '1 day'
+           order by id limit least(greatest(coalesce(p_limit, 50), 1), 200)) s;
+$$;
+
+-- Drops recorded sends of this account.
+create or replace function public.cloud_sends_done(p_user uuid, p_ids bigint[])
+returns void
+language sql
+security invoker
+set search_path = ''
+as $$
+  delete from public.cloud_context_sends where user_id = p_user and id = any (coalesce(p_ids, '{}'));
+$$;
+
+-- T13c. Chat vectors. The vector type lives in whichever schema pgvector
+-- was made in (T1), so each function finds it on chat_chunks.embedding and
+-- runs its query as dynamic SQL; with no such column it answers nothing.
+
+-- Pieces of this account with no vector yet, oldest first.
+create or replace function public.cloud_chunks_unembedded(p_user uuid, p_limit integer)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_out jsonb;
+begin
+  if not exists (select 1 from pg_catalog.pg_attribute a
+                  where a.attrelid = 'public.chat_chunks'::regclass and a.attname = 'embedding' and not a.attisdropped) then
+    return '[]'::jsonb;
+  end if;
+  execute $q$
+    select coalesce(jsonb_agg(jsonb_build_object('id', k.id, 'text', k.text) order by k.id), '[]'::jsonb)
+      from (select id, text from public.chat_chunks
+             where user_id = $1 and embedding is null
+             order by id limit least(greatest(coalesce($2, 64), 1), 256)) k
+  $q$ into v_out using p_user, p_limit;
+  return v_out;
+end
+$$;
+
+-- Writes vectors ([{id, embedding: "[0.1,...]"}]) to pieces of this account.
+create or replace function public.cloud_chunks_embed(p_user uuid, p_rows jsonb)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_vector text;
+begin
+  select n.nspname into v_vector
+    from pg_catalog.pg_attribute a
+    join pg_catalog.pg_type t on t.oid = a.atttypid
+    join pg_catalog.pg_namespace n on n.oid = t.typnamespace
+   where a.attrelid = 'public.chat_chunks'::regclass and a.attname = 'embedding' and not a.attisdropped;
+  if v_vector is null or p_rows is null then
+    return;
+  end if;
+  execute format($q$
+    update public.chat_chunks k
+       set embedding = (x.embedding)::%1$I.vector
+      from jsonb_to_recordset($2) as x(id bigint, embedding text)
+     where k.id = x.id and k.user_id = $1
+  $q$, v_vector) using p_user, p_rows;
+end
+$$;
+
+-- The nearest piece of each chat of this account to a query vector, best
+-- first, under the Library search's filters. An exact scan of the
+-- account's pieces: the shared HNSW index ranks every account's pieces
+-- before the account filter, which would lose most of one account's.
+create or replace function public.cloud_chat_near(
+  p_user uuid, p_embedding text, p_limit integer, p_platforms text[], p_projects text[], p_from timestamptz, p_to timestamptz)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  v_vector text;
+  v_out jsonb;
+begin
+  select n.nspname into v_vector
+    from pg_catalog.pg_attribute a
+    join pg_catalog.pg_type t on t.oid = a.atttypid
+    join pg_catalog.pg_namespace n on n.oid = t.typnamespace
+   where a.attrelid = 'public.chat_chunks'::regclass and a.attname = 'embedding' and not a.attisdropped;
+  if v_vector is null or p_embedding is null then
+    return '[]'::jsonb;
+  end if;
+  execute format($q$
+    with scored as materialized (
+      select k.id, k.chat_id, k.msg_start, k.msg_end, k.text,
+             1 - (k.embedding operator(%1$I.<=>) ($1)::%1$I.vector) as score
+        from public.chat_chunks k
+        join public.chats c on c.id = k.chat_id and c.user_id = $2
+       where k.user_id = $2 and k.embedding is not null
+         and ($4 is null or c.platform = any ($4))
+         and ($5 is null or c.project_id = any ($5))
+         and ($6 is null or coalesce(c.site_updated_at, c.site_created_at, c.captured_at) between $6 and coalesce($7, 'infinity'))),
+    best as (select distinct on (s.chat_id) s.* from scored s order by s.chat_id, s.score desc, s.id),
+    top as (select * from best order by score desc, id limit least(greatest(coalesce($3, 8), 1), 100))
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'chunk_id', t.id, 'chat_key', c.chat_key, 'msg_start', t.msg_start, 'msg_end', t.msg_end,
+             'text', t.text, 'score', t.score) order by t.score desc, t.id), '[]'::jsonb)
+      from top t join public.chats c on c.id = t.chat_id
+  $q$, v_vector) into v_out using p_embedding, p_user, p_limit, p_platforms, p_projects, p_from, p_to;
+  return v_out;
+end
+$$;
+
+revoke all on function public.cloud_receipt_put(uuid, text, jsonb, timestamptz) from public, anon, authenticated;
+revoke all on function public.cloud_receipt_get(uuid, text, timestamptz) from public, anon, authenticated;
+revoke all on function public.cloud_sends_push(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.cloud_sends_waiting(uuid, integer) from public, anon, authenticated;
+revoke all on function public.cloud_sends_done(uuid, bigint[]) from public, anon, authenticated;
+revoke all on function public.cloud_chunks_unembedded(uuid, integer) from public, anon, authenticated;
+revoke all on function public.cloud_chunks_embed(uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.cloud_chat_near(uuid, text, integer, text[], text[], timestamptz, timestamptz) from public, anon, authenticated;
+grant execute on function public.cloud_receipt_put(uuid, text, jsonb, timestamptz) to service_role;
+grant execute on function public.cloud_receipt_get(uuid, text, timestamptz) to service_role;
+grant execute on function public.cloud_sends_push(uuid, jsonb) to service_role;
+grant execute on function public.cloud_sends_waiting(uuid, integer) to service_role;
+grant execute on function public.cloud_sends_done(uuid, bigint[]) to service_role;
+grant execute on function public.cloud_chunks_unembedded(uuid, integer) to service_role;
+grant execute on function public.cloud_chunks_embed(uuid, jsonb) to service_role;
+grant execute on function public.cloud_chat_near(uuid, text, integer, text[], text[], timestamptz, timestamptz) to service_role;
+
+
+-- ===========================================================================
+-- T14. Added in Phase 2 by lane I: security events, Reset memory, Builds
+-- ===========================================================================
+
+-- T14a. The cloud's security kinds (doc 11; docs/security.md 5). Written by
 -- the site, never by apps/cloud:
 --   cloud_rate_limited  the cloud's front door refused a call over a shared
 --                       limit or a lane (src/lib/v1/cloud/door.ts);
@@ -1242,7 +1473,7 @@ insert into public.security_event_kinds (kind, suspicious) values
   ('cloud_rate_limited', true), ('cloud_bulk_read', true), ('frame_session', true), ('rules_refused', false)
 on conflict (kind) do update set suspicious = excluded.suspicious;
 
--- T13b. Where a frame session came from, as the security log's keyed hash
+-- T14b. Where a frame session came from, as the security log's keyed hash
 -- of the address (16 hex characters), never the address itself.
 alter table public.app_sessions add column if not exists ip_hash text;
 
@@ -1293,7 +1524,7 @@ $$;
 revoke all on function public.cloud_frame_session_note(text, text) from public, anon, authenticated;
 grant execute on function public.cloud_frame_session_note(text, text) to service_role;
 
--- T13c. Reset memory covers thin v4 (doc 12). This replaces file 16's
+-- T14c. Reset memory covers thin v4 (doc 12). This replaces file 16's
 -- reset_account_memory (section M3) with the same steps and answers, plus,
 -- in the same transaction: the live memory file's row goes
 -- (memory_stores; the site removes `memory/<user id>/live/` after it), the
@@ -1353,7 +1584,7 @@ $$;
 revoke all on function public.reset_account_memory(uuid) from public, anon, authenticated;
 grant execute on function public.reset_account_memory(uuid) to service_role;
 
--- T13d. The admin Builds tab's reads (doc 8.8; docs/admin.md, Dev). Counts,
+-- T14d. The admin Builds tab's reads (doc 8.8; docs/admin.md, Dev). Counts,
 -- states, classes and token counts only: never chat, memory or model text,
 -- since build_events holds none.
 

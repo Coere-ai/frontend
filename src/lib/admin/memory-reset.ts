@@ -6,7 +6,7 @@
  *
  * The server deletes its copies of the account's memory and gives the
  * free first build again (reset_account_memory, migration 16 section M,
- * which file 17's T13c widens to thin v4's live memory, keyed calls, run
+ * which file 17's T14c widens to thin v4's live memory, keyed calls, run
  * and lease), then removes the Storage files, the live memory files and
  * the organization part. The extension
  * sees the new stamp in GET /api/v1/account, wipes its own memory, shows

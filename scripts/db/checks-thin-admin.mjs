@@ -1,4 +1,4 @@
-// Checks of file 17's section T13 (coere-v2 docs/design/v4-thin.md 8.8, 11,
+// Checks of file 17's section T14 (coere-v2 docs/design/v4-thin.md 8.8, 11,
 // 12; docs/admin.md, Dev and 5.2): the cloud's security kinds, the frame
 // session's address check, Reset memory over the thin tables, and the admin
 // Builds tab's three reads. Runs on a database of its own with the files up

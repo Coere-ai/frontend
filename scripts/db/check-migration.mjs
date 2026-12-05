@@ -35,6 +35,7 @@ import { checkMemoryReset } from "./checks-memory-reset.mjs";
 import { checkDevRound } from "./checks-dev-round.mjs";
 import { checkThinV4 } from "./checks-thin-v4.mjs";
 import { checkThinChats } from "./checks-thin-chats.mjs";
+import { checkThinContext } from "./checks-thin-context.mjs";
 import { checkFullReset } from "./checks-full-reset.mjs";
 import { checkThinAdmin } from "./checks-thin-admin.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
@@ -164,7 +165,9 @@ async function main() {
   await checkThinV4(bootDatabase, sql.slice(0, thin + 1));
   // File 17's chat writes (section T12): the batch read, the write, the plan limit and the delete.
   await checkThinChats(bootDatabase, sql.slice(0, thin + 1));
-  // File 17's section T13: the cloud's security kinds, the frame session check, Reset memory over the thin tables and the Builds reads.
+  // File 17's importing and Recall functions (section T13): receipts, sends recorded later, chat vectors.
+  await checkThinContext(bootDatabase, sql.slice(0, thin + 1));
+  // File 17's section T14: the cloud's security kinds, the frame session check, Reset memory over the thin tables and the Builds reads.
   await checkThinAdmin(bootDatabase, sql.slice(0, thin + 1));
   // Reset everything: what Reset memory does plus the thin v4 rows, with and without file 17 (file 18).
   await checkFullReset(bootDatabase, sql, thin, MIGRATIONS.findIndex((file) => file.endsWith("_full_reset.sql")));

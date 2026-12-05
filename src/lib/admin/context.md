@@ -58,6 +58,7 @@ Server logic behind the admin panel: the readers each admin route uses, the shap
 | `retention-rows.ts` | Types the Retention page's data. |
 | `retention.ts` | Loads the Retention page's data. |
 | `route.ts` | The shape of every admin data route. |
+| `rules-publish.ts` | The Dev page's Rules section: the served rules and the answer to Publish rules, as lines. |
 | `security-summary.ts` | Adds up the security log by kind and day. |
 | `security-view.ts` | Labels and shapes for the Security console. |
 | `security.ts` | Loads the Security console. |
