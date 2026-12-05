@@ -33,6 +33,7 @@ import { checkDevErrors } from "./checks-dev-errors.mjs";
 import { checkMemoryReset } from "./checks-memory-reset.mjs";
 import { checkDevRound } from "./checks-dev-round.mjs";
 import { checkThinV4 } from "./checks-thin-v4.mjs";
+import { checkThinChats } from "./checks-thin-chats.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
@@ -155,6 +156,8 @@ async function main() {
   await checkDevRound(bootDatabase, sql.slice(0, MIGRATIONS.findIndex((file) => file.endsWith("_dev_round.sql")) + 1));
   // Thin v4's cloud tables: chats, memory files, builds, leases and frame sessions (file 17).
   await checkThinV4(bootDatabase, sql);
+  // File 17's chat writes (section T11): the batch read, the write, the plan limit and the delete.
+  await checkThinChats(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);
