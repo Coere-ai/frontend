@@ -39,6 +39,9 @@
 --   T10. The pg_cron jobs: the tick every minute and the upkeep daily.
 --   T11. Added in Phase 1 by lane A: cloud_call_replay, the keyed calls of
 --       the cloud's builds, which have no device.
+--   T12. Added in Phase 1 by lane C: chats.text_sha, the chat writes
+--       (the batch read, the chat write, the library delete) and the
+--       Library's search and totals.
 --
 -- Every function runs for service_role only. The tick's address and secret
 -- live in Supabase Vault (names coere_cloud_tick_url and
@@ -73,8 +76,8 @@ $$;
 -- T2. Chat storage per plan
 -- ===========================================================================
 
--- What an account may keep in chats (doc 10): the gzip bodies and chunk
--- text, counted in chat_libraries.bytes. 1 GiB on every plan to start; the
+-- What an account may keep in chats (doc 10): the gzip body objects,
+-- counted in chat_libraries.bytes. 1 GiB on every plan to start; the
 -- owner sets each plan's own from the admin's Plans.
 alter table public.plans add column if not exists chat_storage_limit_bytes bigint not null default 1073741824;
 
@@ -971,6 +974,247 @@ revoke all on function public.cloud_call_replay_drop(uuid, text) from public, an
 grant execute on function public.cloud_call_replay_begin(uuid, text, text) to service_role;
 grant execute on function public.cloud_call_replay_done(uuid, text, bytea) to service_role;
 grant execute on function public.cloud_call_replay_drop(uuid, text) to service_role;
+
+
+-- ===========================================================================
+-- T12. Chat writes (added in Phase 1 by lane C, coere-v2 apps/cloud/src/chats)
+-- ===========================================================================
+
+-- The rendered text file's SHA-256, the hash the memory engine's planner
+-- compares (body_sha is the upload's own hash, which answers `skip`), and
+-- its size in UTF-8 bytes, which the planner weighs a chat by and the
+-- Library lists (body_bytes is the gzip object's size, which the plan's
+-- limit counts).
+alter table public.chats add column if not exists text_sha text;
+alter table public.chats add column if not exists text_bytes bigint not null default 0;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'chats_text_sha_sane' and conrelid = 'public.chats'::regclass) then
+    alter table public.chats add constraint chats_text_sha_sane check (text_sha is null or text_sha ~ '^[0-9a-f]{64}$');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'chats_text_bytes_sane' and conrelid = 'public.chats'::regclass) then
+    alter table public.chats add constraint chats_text_bytes_sane check (text_bytes >= 0);
+  end if;
+end
+$$;
+
+-- The rows and tombstones of a batch of chat keys, in one read. Keys that
+-- are not chat keys are left out.
+create or replace function public.cloud_chat_heads(p_user uuid, p_keys text[])
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'rows', coalesce((select jsonb_agg(to_jsonb(c)) from public.chats c
+                       where c.user_id = p_user and c.chat_key = any (p_keys)), '[]'::jsonb),
+    'tombstoned', coalesce((select jsonb_agg(k) from unnest(p_keys) k
+                             where exists (select 1 from public.chat_tombstones t
+                                            where t.user_id = p_user
+                                              and t.key_sha = encode(sha256(convert_to(k, 'UTF8')), 'hex'))), '[]'::jsonb));
+$$;
+
+-- Writes one chat and, unless p_chunks is null, replaces its search pieces,
+-- in one transaction. The account's library row is locked first, so one
+-- account's writes take turns. Answers {outcome, seq}: `deleted` when a
+-- tombstone stands and the save was not by hand (a save by hand lifts it),
+-- `conflict` when the stored body_sha is no longer p_expect (null for a
+-- chat not held), `storage_full` when a chat that grows would pass the
+-- plan's chat_storage_limit_bytes (a chat that shrinks is always taken),
+-- else `new` or `updated` with the library seq the change took. The key's
+-- hash is made here, so a caller cannot file a chat under another hash.
+create or replace function public.cloud_chat_put(p_user uuid, p_row jsonb, p_chunks jsonb, p_expect text, p_manual boolean)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_key    text   := p_row->>'chat_key';
+  v_sha    text   := encode(sha256(convert_to(coalesce(p_row->>'chat_key', ''), 'UTF8')), 'hex');
+  v_bytes  bigint := coalesce((p_row->>'body_bytes')::bigint, 0);
+  v_held   public.chats%rowtype;
+  v_found  boolean;
+  v_lib    bigint;
+  v_limit  bigint;
+  v_seq    bigint;
+  v_id     bigint;
+  v_vector text;
+begin
+  insert into public.chat_libraries (user_id) values (p_user) on conflict (user_id) do nothing;
+  select l.bytes into v_lib from public.chat_libraries l where l.user_id = p_user for update;
+
+  if not coalesce(p_manual, false) and exists (select 1 from public.chat_tombstones t where t.user_id = p_user and t.key_sha = v_sha) then
+    return jsonb_build_object('outcome', 'deleted');
+  end if;
+
+  select c.* into v_held from public.chats c where c.user_id = p_user and c.chat_key = v_key for update;
+  v_found := found;
+  if (case when v_found then v_held.body_sha end) is distinct from p_expect then
+    return jsonb_build_object('outcome', 'conflict');
+  end if;
+
+  select pl.chat_storage_limit_bytes into v_limit
+    from public.profiles p join public.plans pl on pl.id = p.plan_id where p.id = p_user;
+  if v_bytes > coalesce(v_held.body_bytes, 0) and v_lib - coalesce(v_held.body_bytes, 0) + v_bytes > coalesce(v_limit, 0) then
+    return jsonb_build_object('outcome', 'storage_full');
+  end if;
+
+  delete from public.chat_tombstones t where t.user_id = p_user and t.key_sha = v_sha;
+  v_seq := public.cloud_library_bump(p_user, case when v_found then 0 else 1 end, v_bytes - coalesce(v_held.body_bytes, 0));
+
+  insert into public.chats as c (
+    user_id, chat_key, key_sha, platform, site_id, title, url, project_id, project_name,
+    site_created_at, site_updated_at, archived, adapter, captured_at, message_count, tail_hash,
+    body_sha, text_sha, text_bytes, body_path, body_bytes, raw_format, raw_path, raw_kept_until, parse_state, seq, changed_at)
+  values (
+    p_user, v_key, v_sha, p_row->>'platform', p_row->>'site_id', coalesce(p_row->>'title', ''), p_row->>'url',
+    p_row->>'project_id', p_row->>'project_name', (p_row->>'site_created_at')::timestamptz, (p_row->>'site_updated_at')::timestamptz,
+    coalesce((p_row->>'archived')::boolean, false), p_row->>'adapter', (p_row->>'captured_at')::timestamptz,
+    coalesce((p_row->>'message_count')::integer, 0), p_row->>'tail_hash', p_row->>'body_sha', p_row->>'text_sha',
+    coalesce((p_row->>'text_bytes')::bigint, 0),
+    p_row->>'body_path', v_bytes, p_row->>'raw_format', p_row->>'raw_path', (p_row->>'raw_kept_until')::timestamptz,
+    coalesce(p_row->>'parse_state', 'parsed'), v_seq, now())
+  on conflict on constraint chats_key_unique do update
+    set title = excluded.title, url = excluded.url, project_id = excluded.project_id, project_name = excluded.project_name,
+        site_created_at = excluded.site_created_at, site_updated_at = excluded.site_updated_at, archived = excluded.archived,
+        adapter = excluded.adapter, captured_at = excluded.captured_at, message_count = excluded.message_count,
+        tail_hash = excluded.tail_hash, body_sha = excluded.body_sha, text_sha = excluded.text_sha, text_bytes = excluded.text_bytes,
+        body_path = excluded.body_path, body_bytes = excluded.body_bytes, raw_format = excluded.raw_format,
+        raw_path = excluded.raw_path, raw_kept_until = excluded.raw_kept_until, parse_state = excluded.parse_state,
+        seq = excluded.seq, changed_at = now()
+  returning c.id into v_id;
+
+  if p_chunks is not null then
+    delete from public.chat_chunks k where k.chat_id = v_id;
+    select n.nspname into v_vector
+      from pg_catalog.pg_attribute a
+      join pg_catalog.pg_type ty on ty.oid = a.atttypid
+      join pg_catalog.pg_namespace n on n.oid = ty.typnamespace
+     where a.attrelid = 'public.chat_chunks'::regclass and a.attname = 'embedding' and not a.attisdropped;
+    if v_vector is null then
+      insert into public.chat_chunks (chat_id, user_id, seq, msg_start, msg_end, text)
+      select v_id, p_user, x.seq, x.msg_start, x.msg_end, x.text
+        from jsonb_to_recordset(p_chunks) as x(seq integer, msg_start integer, msg_end integer, text text);
+    else
+      execute format(
+        'insert into public.chat_chunks (chat_id, user_id, seq, msg_start, msg_end, text, embedding)
+         select $1, $2, x.seq, x.msg_start, x.msg_end, x.text, (x.embedding::text)::%I.vector
+           from jsonb_to_recordset($3) as x(seq integer, msg_start integer, msg_end integer, text text, embedding jsonb)', v_vector)
+      using v_id, p_user, p_chunks;
+    end if;
+  end if;
+
+  return jsonb_build_object('outcome', case when v_found then 'updated' else 'new' end, 'seq', v_seq);
+end;
+$$;
+
+-- Library delete: the rows go (their pieces with them through the foreign
+-- key) and every chat key asked gets a tombstone at one new seq, held or
+-- not, as the extension keeps every deleted chat out of later captures.
+-- Answers {removed: [{key, body_path, raw_path}], seq}, the objects for the
+-- server to remove from the bucket.
+create or replace function public.cloud_chats_remove(p_user uuid, p_keys text[])
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_keys    text[];
+  v_removed jsonb;
+  v_count   integer;
+  v_bytes   bigint;
+  v_seq     bigint;
+begin
+  select coalesce(array_agg(distinct k), '{}') into v_keys from unnest(p_keys) k
+   where k ~ '^(chatgpt|claude|gemini|deepseek|kimi|perplexity|grok|copilot|meta_ai):[A-Za-z0-9_.:-]{1,200}$';
+  insert into public.chat_libraries (user_id) values (p_user) on conflict (user_id) do nothing;
+  perform 1 from public.chat_libraries l where l.user_id = p_user for update;
+
+  with gone as (
+    delete from public.chats c where c.user_id = p_user and c.chat_key = any (v_keys)
+    returning c.chat_key, c.body_path, c.raw_path, c.body_bytes)
+  select coalesce(jsonb_agg(jsonb_build_object('key', g.chat_key, 'body_path', g.body_path, 'raw_path', g.raw_path)), '[]'::jsonb),
+         count(*)::integer, coalesce(sum(g.body_bytes), 0)::bigint
+    into v_removed, v_count, v_bytes
+    from gone g;
+
+  v_seq := public.cloud_library_bump(p_user, -v_count, -v_bytes);
+  insert into public.chat_tombstones as t (user_id, key_sha, seq)
+  select p_user, encode(sha256(convert_to(k, 'UTF8')), 'hex'), v_seq from unnest(v_keys) k
+  on conflict (user_id, key_sha) do update set seq = excluded.seq, deleted_at = now();
+  return jsonb_build_object('removed', v_removed, 'seq', v_seq);
+end;
+$$;
+
+revoke all on function public.cloud_chat_heads(uuid, text[]) from public, anon, authenticated;
+revoke all on function public.cloud_chat_put(uuid, jsonb, jsonb, text, boolean) from public, anon, authenticated;
+revoke all on function public.cloud_chats_remove(uuid, text[]) from public, anon, authenticated;
+grant execute on function public.cloud_chat_heads(uuid, text[]) to service_role;
+grant execute on function public.cloud_chat_put(uuid, jsonb, jsonb, text, boolean) to service_role;
+grant execute on function public.cloud_chats_remove(uuid, text[]) to service_role;
+
+-- Library search over the search pieces (doc 10): the best piece of each
+-- chat that matches, ranked by full text, with the count of pieces that
+-- matched (stopped at 2,000). Vectors, where pgvector is on, join the rank
+-- in Phase 2 with Recall. Filters by AI, project and the chat's date.
+create or replace function public.cloud_chat_search(
+  p_user uuid, p_query text, p_limit integer, p_platforms text[], p_projects text[], p_from timestamptz, p_to timestamptz)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  with q as (select websearch_to_tsquery('simple', coalesce(p_query, '')) as tsq),
+  m as (
+    select k.id, k.chat_id, k.msg_start, k.msg_end, k.text, ts_rank(k.tsv, q.tsq) as rank
+      from q
+      join public.chat_chunks k on k.tsv @@ q.tsq
+      join public.chats c on c.id = k.chat_id and c.user_id = p_user
+     where k.user_id = p_user
+       and (p_platforms is null or c.platform = any (p_platforms))
+       and (p_projects is null or c.project_id = any (p_projects))
+       and (p_from is null or coalesce(c.site_updated_at, c.site_created_at, c.captured_at) between p_from and coalesce(p_to, 'infinity'))
+     limit 2000),
+  best as (select distinct on (m.chat_id) m.* from m order by m.chat_id, m.rank desc, m.id),
+  top as (select * from best order by rank desc, id limit least(greatest(coalesce(p_limit, 8), 1), 100))
+  select jsonb_build_object(
+    'total', (select count(*) from m),
+    'hits', coalesce((select jsonb_agg(jsonb_build_object(
+               'chunk_id', t.id, 'chat_key', c.chat_key, 'msg_start', t.msg_start, 'msg_end', t.msg_end,
+               'text', t.text, 'rank', t.rank) order by t.rank desc, t.id)
+             from top t join public.chats c on c.id = t.chat_id), '[]'::jsonb));
+$$;
+
+-- The Library's totals (the engine's `stats`): chats, pieces, projects,
+-- the pieces' text bytes, and chats and body bytes per AI.
+create or replace function public.cloud_chat_stats(p_user uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'conversations', (select count(*) from public.chats c where c.user_id = p_user),
+    'chunks', (select count(*) from public.chat_chunks k where k.user_id = p_user),
+    'projects', (select count(*) from public.chat_projects p where p.user_id = p_user),
+    'text_bytes', (select coalesce(sum(octet_length(k.text)), 0) from public.chat_chunks k where k.user_id = p_user),
+    'by_platform', coalesce((select jsonb_object_agg(g.platform, jsonb_build_object('conversations', g.n, 'bytes', g.bytes))
+                               from (select c.platform, count(*) as n, sum(c.body_bytes) as bytes
+                                       from public.chats c where c.user_id = p_user group by c.platform) g), '{}'::jsonb));
+$$;
+
+revoke all on function public.cloud_chat_search(uuid, text, integer, text[], text[], timestamptz, timestamptz) from public, anon, authenticated;
+revoke all on function public.cloud_chat_stats(uuid) from public, anon, authenticated;
+grant execute on function public.cloud_chat_search(uuid, text, integer, text[], text[], timestamptz, timestamptz) to service_role;
+grant execute on function public.cloud_chat_stats(uuid) to service_role;
+
 
 
 -- ===========================================================================

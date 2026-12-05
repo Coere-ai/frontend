@@ -34,6 +34,7 @@ import { checkDevErrors } from "./checks-dev-errors.mjs";
 import { checkMemoryReset } from "./checks-memory-reset.mjs";
 import { checkDevRound } from "./checks-dev-round.mjs";
 import { checkThinV4 } from "./checks-thin-v4.mjs";
+import { checkThinChats } from "./checks-thin-chats.mjs";
 import { checkFullReset } from "./checks-full-reset.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
@@ -156,10 +157,14 @@ async function main() {
   // Developer accounts: the flag only the server writes (section V of the dev round). It runs the
   // dev round as the last file, so it gets the files up to that one.
   await checkDevRound(bootDatabase, sql.slice(0, MIGRATIONS.findIndex((file) => file.endsWith("_dev_round.sql")) + 1));
-  // Thin v4's cloud tables: chats, memory files, builds, leases and frame sessions (file 17).
-  await checkThinV4(bootDatabase, sql);
+  // Thin v4's cloud tables: chats, memory files, builds, leases and frame sessions (file 17). Both run
+  // file 17 again as the last file, so they get the files up to that one.
+  const thin = MIGRATIONS.findIndex((file) => file.endsWith("_thin_v4.sql"));
+  await checkThinV4(bootDatabase, sql.slice(0, thin + 1));
+  // File 17's chat writes (section T12): the batch read, the write, the plan limit and the delete.
+  await checkThinChats(bootDatabase, sql.slice(0, thin + 1));
   // Reset everything: what Reset memory does plus the thin v4 rows, with and without file 17 (file 18).
-  await checkFullReset(bootDatabase, sql, MIGRATIONS.findIndex((file) => file.endsWith("_thin_v4.sql")), MIGRATIONS.findIndex((file) => file.endsWith("_full_reset.sql")));
+  await checkFullReset(bootDatabase, sql, thin, MIGRATIONS.findIndex((file) => file.endsWith("_full_reset.sql")));
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

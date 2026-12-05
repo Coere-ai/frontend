@@ -1189,3 +1189,30 @@ Phase 1 lane A (coere-v2 docs/design/v4-thin.md 7.1, 7.2, 3.3).
    `frame-ancestors 'self'` and each id in COERE_EXTENSION_IDS, with no
    X-Frame-Options, which cannot name an extension. In production an unset
    list lets none frame; outside it any extension may, as /connect allows.
+
+## Thin v4 chats: migration 17's chat writes (2026-12-05)
+
+Phase 1 lane C (coere-v2 `apps/cloud/src/chats`). Added to migration 17 as
+section T12; the owner has not run file 17 yet, so it ships with it.
+
+1. **Each chat write is one function.** apps/cloud reaches Postgres through
+   PostgREST, one statement per call, so `cloud_chat_put` does the
+   tombstone check, the compare and swap on `body_sha`, the plan's chat
+   limit, the row, the search pieces and the library seq in one
+   transaction, with the account's library row locked so one account's
+   writes take turns. `cloud_chats_remove` deletes and tombstones the same
+   way; `cloud_chat_heads` reads a batch's rows and tombstones at once.
+2. **The key's hash is made in the database.** A caller cannot file a chat
+   under another hash, and a tombstone is written for every chat key a
+   delete names, held or not, as the extension keeps every deleted chat
+   out of later captures.
+3. **Two hashes on a row.** `body_sha` is the upload's hash with the chat's
+   fields, which answers `skip`, so a rename still lands. The new
+   `text_sha` is the rendered text file's, the hash the memory planner
+   compares, and `text_bytes` its size, which the planner weighs a chat by.
+4. **The plan limit counts the gzip bodies only,** and a chat that shrinks
+   is always taken, so a full account can still save smaller copies.
+5. **Library search is full text for now.** `cloud_chat_search` ranks the
+   best piece of each chat with `ts_rank` and counts matches up to 2,000;
+   vectors are stored where pgvector is on and join the rank in Phase 2.
+   `cloud_chat_stats` gives the Library's totals.
