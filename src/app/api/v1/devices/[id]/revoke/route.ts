@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 type Ctx = RouteContext<"/api/v1/devices/[id]/revoke">;
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
-  const g = await gate(req, { metered: false, suspended: "allow" });
+  const g = await gate(req, { metered: false, suspended: "allow", page: true });
   if (!g.ok) return problemFor(g.refusal, g.retryAfter);
   const { id } = await ctx.params;
   if (!isUuid(id)) return problem("not_found");

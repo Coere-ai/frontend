@@ -44,7 +44,8 @@ export interface DeviceItem {
   current: boolean;
 }
 
-export function devicesBody(rows: readonly DeviceRow[], currentId: string): { devices: DeviceItem[] } {
+/** `currentId` is the calling browser, or null for a page signed in on the site, where none is current. */
+export function devicesBody(rows: readonly DeviceRow[], currentId: string | null): { devices: DeviceItem[] } {
   return {
     devices: rows.map((d) => ({
       id: d.id,
@@ -54,7 +55,7 @@ export function devicesBody(rows: readonly DeviceRow[], currentId: string): { de
       createdAt: d.created_at,
       lastUsedAt: d.last_used_at,
       revokedAt: d.revoked_at,
-      current: d.id === currentId,
+      current: currentId !== null && d.id === currentId,
     })),
   };
 }

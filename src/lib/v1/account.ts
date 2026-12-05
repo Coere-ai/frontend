@@ -3,7 +3,7 @@ import "server-only";
 import { supabase } from "@/lib/supabase";
 
 import { accountBody, monthKey, type AccountRows } from "./account-body";
-import type { DeviceAccount } from "./device-auth";
+import type { Account } from "./device-auth";
 import { readDeveloper, type DeveloperDb } from "./developer";
 import { readFullReset, type FullResetDb } from "./full-reset-state";
 import { readMemoryReset, type MemoryResetDb } from "./memory-reset-state";
@@ -14,7 +14,8 @@ import { readShareUsage, type ShareUsageDb } from "./share-usage";
  * every query scoped to the calling account's own id. The limits come from
  * device_auth, already resolved, so the answer matches what the gate checks.
  * Null only when the reads worked and the device or profile is gone (revoked
- * or deleted since the gate); a failed read throws. shareUsage, the usage
+ * or deleted since the gate); a failed read throws. A page signed in on the
+ * site has no device (page-auth.ts), and its answer's device is null. shareUsage, the usage
  * statistics choice, is read on its own and is true on any failure, so a
  * database from before migration 20261126100000_activity answers as before.
  * developer, set only in the admin panel, is read the same way and is false
@@ -28,7 +29,7 @@ import { readShareUsage, type ShareUsageDb } from "./share-usage";
  * its own, and null on any failure; the extension wipes its saved chats,
  * memory and first run when it sees a newer one than it applied.
  */
-export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof accountBody> & { shareUsage: boolean; memoryResetAt: string | null; fullResetAt: string | null; developer: boolean }) | null> {
+export async function readAccount(a: Account): Promise<(ReturnType<typeof accountBody> & { shareUsage: boolean; memoryResetAt: string | null; fullResetAt: string | null; developer: boolean }) | null> {
   const db = supabase();
   const month = monthKey();
   const [profile, plan, usage, memory, device, member, totals, settings, shareUsage, developer, ceilingMicros, reset, fullReset] = await Promise.all([
@@ -36,7 +37,7 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
     db.from("plans").select("id, name, storage_limit_bytes").eq("id", a.planId).maybeSingle(),
     db.from("usage_monthly").select("requests, input_tokens, output_tokens, cost_micros").eq("user_id", a.userId).eq("month", month).maybeSingle(),
     db.from("memory_files").select("uploaded_at, bytes, digest").eq("user_id", a.userId).maybeSingle(),
-    db.from("devices").select("id, name").eq("id", a.deviceId).eq("user_id", a.userId).maybeSingle(),
+    a.deviceId === null ? Promise.resolve({ data: null, error: null }) : db.from("devices").select("id, name").eq("id", a.deviceId).eq("user_id", a.userId).maybeSingle(),
     db.from("org_members").select("role, organizations(id, name)").eq("user_id", a.userId).maybeSingle(),
     db.from("user_totals").select("tokens_saved, input_tokens, output_tokens, cost_micros, memories, chats").eq("user_id", a.userId).maybeSingle(),
     db.from("user_settings").select("version").eq("user_id", a.userId).maybeSingle(),
@@ -51,7 +52,8 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
   // out, and the extension forgets its account on that.
   const failed = [profile, plan, usage, memory, device, member, totals, settings].find((r) => r.error);
   if (failed) throw new Error(`readAccount: ${failed.error?.code ?? "failed"}`);
-  if (!profile.data || !device.data) return null;
+  // A page signed in on the site has no device; a device that is gone signs the caller out.
+  if (!profile.data || (a.deviceId !== null && !device.data)) return null;
   const orgRow = member.data as { role: string; organizations: { id: string; name: string } | { id: string; name: string }[] | null } | null;
   const org = Array.isArray(orgRow?.organizations) ? orgRow?.organizations[0] : orgRow?.organizations;
   const rows: AccountRows = {
@@ -61,7 +63,7 @@ export async function readAccount(a: DeviceAccount): Promise<(ReturnType<typeof 
     limits: { monthlyMicros: a.monthlyLimitMicros, lifetimeMicros: a.lifetimeLimitMicros, ceilingMicros },
     usage: usage.data as AccountRows["usage"],
     memory: memory.data as AccountRows["memory"],
-    device: device.data as AccountRows["device"],
+    device: (device.data ?? null) as AccountRows["device"],
     org: org && orgRow ? { id: org.id, name: org.name, role: orgRow.role } : null,
     totals: totals.data as AccountRows["totals"],
     settingsVersion: (settings.data as { version: number | string } | null)?.version ?? null,
