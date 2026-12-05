@@ -4,6 +4,7 @@ import { adminGate } from "@/lib/auth/admin-gate";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session-token";
 import { shellFrameAncestors } from "@/lib/dashboard/host/frame-ancestors";
 import { frameExtensionId, frameSource } from "@/lib/dashboard/host/frame-id";
+import { servesWebConsole, WEB_CONSOLE_PATH } from "@/lib/dashboard/host/web-console";
 import { createNoteFolder } from "@/lib/security/blocklist";
 import { addressOf } from "@/lib/security/address";
 import { frontDoor, type FrontDoorDeps } from "@/lib/security/front-door";
@@ -45,7 +46,9 @@ import { refreshSession } from "@/lib/supabase/refresh";
  * person's dashboard) pass through here too, for two things only: the
  * Supabase session is refreshed before they render, and they get the same
  * nonce policy and noindex. Who may see what is decided by each page, action
- * and route itself.
+ * and route itself. A dashboard or welcome address that gets thin v4's web
+ * Console (web-console.ts) is rewritten to its host route, which only that
+ * rewrite reaches.
  */
 
 const NOINDEX = "noindex, nofollow, noarchive";
@@ -125,6 +128,12 @@ function newNonce(): string {
  */
 async function accountPage(request: NextRequest): Promise<NextResponse> {
   const refreshed = await refreshSession(request);
+  const { pathname, searchParams } = request.nextUrl;
+  // Thin v4's web Console (web-console.ts): the same address, answered by the bare host document.
+  if (servesWebConsole(pathname, searchParams)) {
+    const to = new URL(`${WEB_CONSOLE_PATH}${pathname}${request.nextUrl.search}`, request.url);
+    return refreshed.apply(withNonce(request, null, shellAncestors(request), to));
+  }
   return refreshed.apply(withNonce(request, dashboardFrame(request), shellAncestors(request)));
 }
 
@@ -136,8 +145,8 @@ function shellAncestors(request: NextRequest): string[] | null {
   });
 }
 
-/** Passes the request on with a fresh nonce policy on the request and the answer, and noindex. */
-function withNonce(request: NextRequest, frameSrc: string | null = null, frameAncestors: string[] | null = null): NextResponse {
+/** Passes the request on, or to `rewrite`, with a fresh nonce policy on the request and the answer, and noindex. */
+function withNonce(request: NextRequest, frameSrc: string | null = null, frameAncestors: string[] | null = null, rewrite: URL | null = null): NextResponse {
   const nonce = newNonce();
   const csp = buildCsp(nonce, process.env.NODE_ENV === "development", frameSrc, frameAncestors);
 
@@ -145,7 +154,7 @@ function withNonce(request: NextRequest, frameSrc: string | null = null, frameAn
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("content-security-policy", csp);
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  const response = rewrite ? NextResponse.rewrite(rewrite, { request: { headers: requestHeaders } }) : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("content-security-policy", csp);
   // frame-ancestors 'none' says the same to every current browser; this is for the old ones. A shell page
   // has none: X-Frame-Options cannot name an extension, and a browser that knows CSP ignores it anyway.
@@ -202,6 +211,8 @@ export async function proxy(request: NextRequest, event?: NextFetchEvent): Promi
   }
   if (door) return refusal(door.status, door.body);
 
+  // The web Console's host route answers only through the rewrite above, never by its own name.
+  if (pathname === WEB_CONSOLE_PATH || pathname.startsWith(`${WEB_CONSOLE_PATH}/`)) return notFound();
   if (ACCOUNT_PATH.test(pathname)) return accountPage(request);
   if (!ADMIN_PATH.test(pathname)) return NextResponse.next();
 
