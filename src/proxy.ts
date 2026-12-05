@@ -2,6 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 
 import { adminGate } from "@/lib/auth/admin-gate";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session-token";
+import { shellFrameAncestors } from "@/lib/dashboard/host/frame-ancestors";
 import { frameExtensionId, frameSource } from "@/lib/dashboard/host/frame-id";
 import { createNoteFolder } from "@/lib/security/blocklist";
 import { addressOf } from "@/lib/security/address";
@@ -57,8 +58,11 @@ const NOINDEX = "noindex, nofollow, noarchive";
  * injected script, with no nonce and no trusted loader, never runs. Frames are
  * same origin only, except on /dashboard, which frames the extension's own
  * Console: there `frameSrc` names exactly that one extension's origin.
+ * Nothing may frame these pages, except thin v4's shell pages
+ * (`/dashboard` and `/welcome` with `?shell=`), which Coere's own extension
+ * pages frame: there `frameAncestors` names them (frame-ancestors.ts).
  */
-function buildCsp(nonce: string, isDev: boolean, frameSrc: string | null = null): string {
+function buildCsp(nonce: string, isDev: boolean, frameSrc: string | null = null, frameAncestors: string[] | null = null): string {
   const directives: Array<[string, string[]]> = [
     ["default-src", ["'self'"]],
     // `https:` is the fallback for browsers that do not know strict-dynamic;
@@ -72,7 +76,7 @@ function buildCsp(nonce: string, isDev: boolean, frameSrc: string | null = null)
     ["object-src", ["'none'"]],
     ["base-uri", ["'none'"]],
     ["form-action", ["'self'"]],
-    ["frame-ancestors", ["'none'"]],
+    ["frame-ancestors", frameAncestors ?? ["'none'"]],
     ["frame-src", frameSrc ? [frameSrc] : ["'self'"]],
   ];
   const policy = directives.map(([name, values]) => `${name} ${values.join(" ")}`).join("; ");
@@ -121,13 +125,21 @@ function newNonce(): string {
  */
 async function accountPage(request: NextRequest): Promise<NextResponse> {
   const refreshed = await refreshSession(request);
-  return refreshed.apply(withNonce(request, dashboardFrame(request)));
+  return refreshed.apply(withNonce(request, dashboardFrame(request), shellAncestors(request)));
+}
+
+/** Who may frame this answer: Coere's extension pages on a shell page, else null for nobody. */
+function shellAncestors(request: NextRequest): string[] | null {
+  return shellFrameAncestors(request.nextUrl.pathname, request.nextUrl.searchParams, {
+    ids: process.env.COERE_EXTENSION_IDS,
+    production: process.env.NODE_ENV === "production",
+  });
 }
 
 /** Passes the request on with a fresh nonce policy on the request and the answer, and noindex. */
-function withNonce(request: NextRequest, frameSrc: string | null = null): NextResponse {
+function withNonce(request: NextRequest, frameSrc: string | null = null, frameAncestors: string[] | null = null): NextResponse {
   const nonce = newNonce();
-  const csp = buildCsp(nonce, process.env.NODE_ENV === "development", frameSrc);
+  const csp = buildCsp(nonce, process.env.NODE_ENV === "development", frameSrc, frameAncestors);
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
@@ -135,8 +147,9 @@ function withNonce(request: NextRequest, frameSrc: string | null = null): NextRe
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("content-security-policy", csp);
-  // frame-ancestors 'none' says the same to every current browser; this is for the old ones.
-  response.headers.set("x-frame-options", "DENY");
+  // frame-ancestors 'none' says the same to every current browser; this is for the old ones. A shell page
+  // has none: X-Frame-Options cannot name an extension, and a browser that knows CSP ignores it anyway.
+  if (frameAncestors === null) response.headers.set("x-frame-options", "DENY");
   response.headers.set("x-robots-tag", NOINDEX);
   return response;
 }

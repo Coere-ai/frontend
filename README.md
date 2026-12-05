@@ -541,6 +541,7 @@ copied here.
 | `RESEND_WEBHOOK_SECRET` | Optional. The signing secret of the Resend webhook to `/api/email/resend`, for deliveries and bounces |
 | `COERE_SERVICE_SECRET` | Thin v4. 32 or more random bytes in unpadded base64url, the same value on this project and on coere-v2's `apps/cloud`. The proxy takes a build's AI call as its account when the call's `x-coere-service` header is signed with it (`src/lib/v1/service-auth.ts`) |
 | `COERE_SERVICE_SECRET_NEXT` | Optional, thin v4. The next service secret during a rotation; either one is accepted |
+| `COERE_CLOUD_ORIGIN` | Thin v4. coere-v2's `apps/cloud` origin, such as `https://coere-cloud.vercel.app` (https, no path). The cloud routes' front door passes calls there, and `/app-assets/*` is rewritten there. Unset, the cloud routes answer 503 |
 
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are the same as for the analytics
 below.

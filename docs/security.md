@@ -71,6 +71,11 @@ The limits (`LIMITS` in `limit-core.ts`):
 | `ai.ip` | 6,000 a minute | every AI request (Anthropic and Jev routes), per address |
 | `ai.user` | 3,000 a minute | the same, per account |
 | `ai.user_day` | 200,000 a day | the same, per account, answered as a spent daily limit |
+| `cloud.ip` | 6,000 a minute | every signed in call to thin v4's cloud routes (`/api/v1/cloud`), per address |
+| `cloud.user` | 3,000 a minute | the same, per account |
+| `cloud.user_day` | 300,000 a day | the same, per account |
+| `cloud.chats.user_day` | 2 GiB a day | chat uploads per account, counted in KiB on the wire |
+| `cloud.session.ip` | 60 a minute | frame sign ins (a ticket traded for the `coere_app` cookie) per address |
 | `sign_up.ip_day` | 3 a day | accounts made per address (read before a sign up, taken in one step right before one is made; section 10) |
 | `email_code.ip` | 10 an hour | email codes that need no password (sign up, reset) per address |
 | `email_code.ip_signed` | 40 an hour | email codes after a right password (sign in, adding an email) per address |

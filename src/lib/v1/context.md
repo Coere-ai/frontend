@@ -8,6 +8,7 @@ The server side of the v1 API the extension calls: token checks, limits, spend, 
 | `account.ts` | Reads everything the account answer needs. |
 | `anthropic/` | The Claude proxy's checks, forwarding, metering and batches. |
 | `body.ts` | Reads a request body under a cap. |
+| `cloud/` | The front door of thin v4's cloud routes: auth, limits, switches, the frame sign in and the forward. |
 | `developer.ts` | Whether the account is a developer account. |
 | `device-auth.ts` | Checks the bearer token and returns the account and its limits. |
 | `devices-body.ts` | Builds the devices answer. |
@@ -27,6 +28,7 @@ The server side of the v1 API the extension calls: token checks, limits, spend, 
 | `outcome-answer.ts` | An organization action's outcome as an answer. |
 | `prices.ts` | What a Claude or Jev call costs. |
 | `refusals.ts` | Gate refusals in each route family's shape. |
+| `service-account.ts` | The gate's service path: the cloud acting for an account. |
 | `service-auth.ts` | Checks the service credential thin v4's cloud signs a build's AI calls with. |
 | `share-usage.ts` | Whether the person shares usage statistics. |
 | `spend-holds.ts` | Spend reservations before a call is forwarded. |

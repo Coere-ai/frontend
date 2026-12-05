@@ -192,3 +192,42 @@ test("every answer carries the site wide security headers, and private pages ref
     assert.match(page.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/, path);
   }
 });
+
+test("only Coere's own extension pages may frame a shell page, and every other page refuses every frame", async () => {
+  const id = "c".repeat(32);
+  const other = "d".repeat(32);
+  process.env.COERE_EXTENSION_IDS = `${id},${other}`;
+  try {
+    for (const path of ["/dashboard?shell=ext", "/dashboard/library?shell=ext", "/dashboard/popup?shell=popup", "/welcome?shell=ext"]) {
+      const res = await proxy(request(path));
+      const csp = res.headers.get("content-security-policy") ?? "";
+      assert.match(csp, new RegExp(`frame-ancestors 'self' chrome-extension://${id} chrome-extension://${other};`), path);
+      assert.equal(res.headers.get("x-frame-options"), null, path);
+      assert.match(csp, /nonce-/, path);
+    }
+    for (const path of ["/dashboard", "/dashboard/memory", "/welcome", "/dashboard?shell=evil", "/account?shell=ext", "/sign-in?shell=ext", "/connect?shell=ext", "/admin?shell=ext"]) {
+      const res = await proxy(request(path));
+      assert.match(res.headers.get("content-security-policy") ?? "", /frame-ancestors 'none'/, path);
+      assert.equal(res.headers.get("x-frame-options"), "DENY", path);
+    }
+  } finally {
+    delete process.env.COERE_EXTENSION_IDS;
+  }
+});
+
+test("the cloud's API routes pass the front door to their own route, and its Console files are rewritten to apps/cloud", async () => {
+  const res = await proxy(request("/api/v1/cloud/state"));
+  assert.equal(res.headers.get("x-middleware-next"), "1");
+  assert.equal(res.headers.get("content-security-policy"), null);
+  const nextConfig = (await import("../next.config")).default;
+  process.env.COERE_CLOUD_ORIGIN = "https://cloud.fake";
+  try {
+    const rewrites = (await nextConfig.rewrites?.()) as { beforeFiles: Array<{ source: string; destination: string }>; afterFiles: Array<{ source: string }> };
+    assert.deepEqual(rewrites.beforeFiles, [{ source: "/app-assets/:path*", destination: "https://cloud.fake/app-assets/:path*" }]);
+    assert.equal([...rewrites.beforeFiles, ...rewrites.afterFiles].some((r) => r.source.startsWith("/api/v1/cloud")), false);
+    process.env.COERE_CLOUD_ORIGIN = "http://cloud.fake";
+    assert.deepEqual(((await nextConfig.rewrites?.()) as { beforeFiles: unknown[] }).beforeFiles, [], "plain http is never an origin");
+  } finally {
+    delete process.env.COERE_CLOUD_ORIGIN;
+  }
+});
