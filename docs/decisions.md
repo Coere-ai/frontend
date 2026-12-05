@@ -4,6 +4,26 @@ Earlier site decisions live in coere-v2's `docs/decisions.md`, as the
 "coere.ai (...)" entries. From the growth round on, the site logs its own
 here. Newest first.
 
+## 2026-12-05: a context.md in every folder
+
+1. **Every folder says what it holds.** The owner asked for a high level
+   map in each folder: a `context.md` with a sentence on the folder's job
+   and one row per file and subfolder. The format and the rule that each
+   change keeps it current are in `CONTRIBUTING.md`.
+2. **A check keeps it true.** `npm run check:context`
+   (`scripts/context/check.mjs`, plain Node) walks the git tracked folders
+   and fails on a folder with no `context.md`, a file or subfolder with no
+   row, or a row for something gone. A glob row such as `*.png` covers a
+   folder of like files.
+3. **Some folders get none.** A file there would be served, built or read by
+   a script: all of `public/` (served on the web), `demos/films` (the demo
+   build treats each entry as a film), `supabase/migrations` (the Supabase
+   CLI reads each file there as a migration), `src/site/content/docs` (its
+   `*.md` ship with the server build) and the memory test fixture that is
+   zipped whole. `scripts/context/exclusions.json` lists each with its reason, and
+   the parent folder's `context.md` describes it. Next's `app/` folders take
+   one safely, since only its special file names become routes.
+
 ## 2026-12-04: Reset memory for one account
 
 The owner's ask: "make it so that in admin panel admin and the AI
