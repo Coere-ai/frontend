@@ -47,6 +47,8 @@ export function MemoryResetCard({ data, pending, run }: { data: UserDetailPayloa
       {asking ? (
         <ResetDialog
           title={resetTitle(user)}
+          lines={RESET_LINES}
+          action="Reset memory"
           pending={pending}
           onCancel={() => setAsking(false)}
           onReset={() => {
@@ -59,8 +61,8 @@ export function MemoryResetCard({ data, pending, run }: { data: UserDetailPayloa
   );
 }
 
-/** The confirm: the two lines, then Cancel (focused) and Reset memory. Esc or Cancel closes it and nothing changes. */
-function ResetDialog({ title, pending, onCancel, onReset }: { title: string; pending: boolean; onCancel: () => void; onReset: () => void }) {
+/** The confirm: the two lines, then Cancel (focused) and the action. Esc or Cancel closes it and nothing changes. Reset everything shows it too. */
+export function ResetDialog({ title, lines, action, pending, onCancel, onReset }: { title: string; lines: readonly string[]; action: string; pending: boolean; onCancel: () => void; onReset: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -85,7 +87,7 @@ function ResetDialog({ title, pending, onCancel, onReset }: { title: string; pen
         {title}
       </h2>
       <ul className="mt-3 space-y-1 text-[13px] leading-[1.5] text-[color:var(--color-muted)]">
-        {RESET_LINES.map((l) => (
+        {lines.map((l) => (
           <li key={l}>{l}</li>
         ))}
       </ul>
@@ -107,7 +109,7 @@ function ResetDialog({ title, pending, onCancel, onReset }: { title: string; pen
           className="rounded-lg border px-3 py-1.5 text-[13px] font-medium hover:opacity-90 disabled:opacity-50"
           style={{ background: "var(--color-negative)", borderColor: "var(--color-negative)", color: "#fff" }}
         >
-          Reset memory
+          {action}
         </button>
       </div>
     </dialog>

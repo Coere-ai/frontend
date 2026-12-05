@@ -127,6 +127,31 @@ test("a memory reset is only a proposal: a card naming the account by its masked
   assert.equal(bad.kind === "result" && bad.isError, true);
 });
 
+test("a full reset is only a proposal: a card naming the account by its masked email and what goes", async () => {
+  const deps = standIns();
+  const out = await runTool("reset_everything", { account: "maya" }, deps);
+  assert.equal(out.kind, "proposal");
+  if (out.kind !== "proposal") return;
+  assert.equal(out.proposal.title, "Reset everything of maya");
+  assert.equal(out.proposal.danger, true);
+  assert.deepEqual(out.proposal.run, { kind: "reset_everything", userId: MAYA_ID });
+  assert.equal(out.proposal.href, `/admin/users/${MAYA_ID}#section-reset-everything`);
+  const lines = out.proposal.lines.join("\n");
+  assert.ok(lines.includes("ma••@fernhill.example"), "the card names the account by its masked email");
+  assert.doesNotMatch(lines, /maya@fernhill\.example/, "never the whole address");
+  assert.match(lines, /Goes: every saved chat and the memory/);
+  assert.match(lines, /Coere opens onboarding/);
+  assert.match(lines, /Stays: .*spend and usage/);
+  assert.doesNotMatch(lines, /[—–·]|please/i);
+  // Only a read happened: the lookup. Allow alone runs the action.
+  assert.deepEqual(deps.calls, ["lookup:maya"]);
+  assert.equal(isActTool("reset_everything"), true);
+  const missing = await runTool("reset_everything", { account: "nobody" }, standIns());
+  assert.equal(missing.kind === "result" && missing.isError, true);
+  const bad = await runTool("reset_everything", {}, standIns());
+  assert.equal(bad.kind === "result" && bad.isError, true);
+});
+
 test("an act tool on an unknown account refuses without a proposal", async () => {
   const out = await result("delete_account", { account: "nobody" });
   assert.equal(out.isError, true);

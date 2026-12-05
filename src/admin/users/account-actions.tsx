@@ -15,6 +15,7 @@ import { useAction } from "../use-action";
 
 import { DeleteAccountCard } from "./delete-account";
 import { DeveloperCard } from "./developer-card";
+import { FullResetCard } from "./full-reset";
 import { MemoryResetCard } from "./memory-reset";
 import { SpendCard } from "./spend-card";
 
@@ -154,6 +155,7 @@ export function AccountActions({ data, reload }: { data: UserDetailPayload; relo
           <DeveloperCard userId={user.id} name={user.username ?? "this account"} developer={user.developer} pending={pending} run={run} />
           <SpendCard data={data} pending={pending} run={run} />
           <MemoryResetCard data={data} pending={pending} run={run} />
+          <FullResetCard data={data} pending={pending} run={run} />
           <DeleteAccountCard userId={user.id} />
         </div>
       </Disclosure>

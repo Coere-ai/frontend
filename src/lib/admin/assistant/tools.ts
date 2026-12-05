@@ -25,6 +25,7 @@ import { readInviteInput } from "@/lib/admin/invite-rows";
 import type { InvitesPayload } from "@/lib/admin/invites";
 import type { EmailPayload } from "@/lib/admin/email";
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
+import { FULL_RESET_LINES } from "@/lib/admin/full-reset";
 import { RESET_LINES } from "@/lib/admin/memory-reset";
 import type { RetentionPayload } from "@/lib/admin/retention";
 import type { AccessPayload, HiringPayload, InboxPayload } from "@/lib/admin/requests";
@@ -83,7 +84,7 @@ const tool = (name: string, description: string, properties: Record<string, unkn
 });
 
 export const READ_TOOLS = ["search_admin", "read_figures", "lookup_accounts", "list_invites", "list_referrals", "list_blocks", "security_events", "list_contact_requests", "list_access_requests", "list_applications", ...EMAIL_READ_TOOLS] as const;
-export const ACT_TOOLS = ["delete_account", "reset_memory", "set_account_status", "block_address", "unblock_address", "revoke_invite", "void_referral", "restore_referral", "create_invite", "approve_access", ...EMAIL_ACT_TOOLS] as const;
+export const ACT_TOOLS = ["delete_account", "reset_memory", "reset_everything", "set_account_status", "block_address", "unblock_address", "revoke_invite", "void_referral", "restore_referral", "create_invite", "approve_access", ...EMAIL_ACT_TOOLS] as const;
 
 /** The tools, in a fixed order so the request's prefix stays the same and caches. */
 export const TOOLS: Anthropic.Beta.BetaTool[] = [
@@ -139,6 +140,12 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
   tool(
     "reset_memory",
     "Ask to reset an account's memory so its first build can start over, for a person whose build broke and who cannot start it again. Shows an approval card; nothing happens unless the admin clicks Allow.",
+    { account: str("The account's exact username, email or id.") },
+    ["account"],
+  ),
+  tool(
+    "reset_everything",
+    "Ask to reset an account completely, so it starts over like a fresh install: every saved chat and the memory go, on coere.ai and in its browser, and its Coere opens onboarding. For when the admin asks to reset everything or reset all, not for a broken build alone (reset_memory). Shows an approval card; nothing happens unless the admin clicks Allow.",
     { account: str("The account's exact username, email or id.") },
     ["account"],
   ),
@@ -522,6 +529,20 @@ export async function runTool(name: string, rawInput: unknown, deps: AssistantDe
             danger: true,
             run: { kind: "reset_memory", userId: a.id },
             href: `/admin/users/${a.id}#section-reset-memory`,
+          },
+        };
+      }
+      case "reset_everything": {
+        const a = await oneAccount(deps, text(i, "account", { required: true, max: 120 })!);
+        if (typeof a === "string") return refuse(a);
+        return {
+          kind: "proposal",
+          proposal: {
+            title: `Reset everything of ${who(a)}`,
+            lines: [`Account: ${who(a)}${a.email ? `, ${maskEmail(a.email)}` : ""} (id ${a.id}).`, ...FULL_RESET_LINES],
+            danger: true,
+            run: { kind: "reset_everything", userId: a.id },
+            href: `/admin/users/${a.id}#section-reset-everything`,
           },
         };
       }

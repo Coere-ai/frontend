@@ -94,6 +94,11 @@ export const COMMANDS: readonly CommandSpec[] = [
     subs: [{ name: "reset", usage: "memory reset <email|id|username>", summary: "Delete its memory copy and build checkpoints. Its Coere wipes its memory and shows Start again.", args: { min: 1, max: 1 }, mutates: true }],
   },
   {
+    name: "reset",
+    summary: "Reset an account completely, so it starts over like a fresh install.",
+    subs: [{ name: "all", usage: "reset all <email|id|username>", summary: "Delete its saved chats and memory on coere.ai and in its browser. Its Coere opens onboarding.", args: { min: 1, max: 1 }, mutates: true }],
+  },
+  {
     name: "emails",
     summary: "The email log: what was sent, to whom, and how it went.",
     defaultSub: "list",

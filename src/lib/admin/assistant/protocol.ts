@@ -29,6 +29,8 @@ export type ProposalRun =
   | { kind: "delete_account"; userId: string }
   /** Allow is the confirm here too; the action is sent `confirm: true`. */
   | { kind: "reset_memory"; userId: string }
+  /** Allow is the confirm here too; the action is sent `confirm: true`. */
+  | { kind: "reset_everything"; userId: string }
   | { kind: "set_account_status"; userId: string; status: "active" | "suspended" }
   | { kind: "block_address"; target: string; minutes: string; reason: string }
   | { kind: "unblock_address"; blockId: number }
