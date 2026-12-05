@@ -199,7 +199,7 @@ describe("the server's side keeps money and other accounts", () => {
     const deletes = [...body.matchAll(/delete from public\.(\w+) where (\w+) = p_user/g)].map((m) => m[1]);
     assert.deepEqual(deletes, ["memory_files", "call_replay"]);
     const thin = body.match(/array\[([^\]]+)\]/)?.[1]?.match(/'(\w+)'/g)?.map((t) => t.slice(1, -1));
-    assert.deepEqual(thin, ["memory_stores", "build_events", "build_steps", "build_runs", "chat_chunks", "chats", "chat_projects", "chat_tombstones", "cloud_call_replay"]);
+    assert.deepEqual(thin, ["memory_page_calls", "cloud_context_sends", "cloud_context_receipts", "memory_stores", "build_live_events", "build_events", "build_steps", "build_runs", "chat_chunks", "chats", "chat_projects", "chat_tombstones", "cloud_call_replay"]);
     assert.match(body, /execute format\('delete from public\.%I where user_id = \$1', v_table\) using p_user;/);
     assert.match(body, /to_regclass\('public\.' \|\| v_table\) is not null/);
     for (const kept of ["usage_events", "usage_monthly", "usage_daily", "user_totals", "spend_holds", "ai_batches", "devices", "user_settings", "security_events", "app_sessions", "app_tickets", "growth_", "auth\\.users"]) {

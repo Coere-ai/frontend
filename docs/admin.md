@@ -315,7 +315,8 @@ account's `call_replay` rows, gives the free first build again as
 `reset_first_build` does, and sets `profiles.memory_reset_at` with no
 applied time. File 17 (section T15c) widens it to thin v4 in the same
 transaction: the `memory_stores` row, the `cloud_call_replay` rows and a
-page's memory writes waiting for a step (`memory_page_calls`) go,
+page's memory writes waiting for a step (`memory_page_calls`) and
+importing's waiting sends and receipts go,
 an active run stops with `stop_class` `memory_reset` and its finish
 counted as seen, and `account_leases` moves its fence on and ends, so a
 build step under way saves nothing more. Saved chats and past runs with

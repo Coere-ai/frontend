@@ -80,6 +80,8 @@ async function seedBuild(db, who, n) {
   await db.query("select public.cloud_save_memory($1, $2, 0, $3, $4, 10)", [who, fence, `${who}/live/1-1.db`, SHA("d")]);
   await db.query("insert into public.cloud_call_replay (user_id, call_key, body_sha256, state, expires_at) values ($1, $2, $3, 'running', now() + interval '1 day')", [who, "k".repeat(43), SHA("b")]);
   await db.query("insert into public.memory_page_calls (user_id, method, args) values ($1, 'memory.setSettings', '{}')", [who]);
+  await db.query("insert into public.cloud_context_sends (user_id, send) values ($1, '{}')", [who]);
+  await db.query("insert into public.cloud_context_receipts (receipt_sha, user_id, entry, expires_at) values ($1, $2, '{}', now() + interval '1 hour')", [SHA(String(n + 6)), who]);
   const seq = await one(db, "bump", "select public.cloud_library_bump($1, 1, 100)", [who]);
   await db.query(
     `insert into public.chats (user_id, chat_key, key_sha, platform, site_id, adapter, captured_at, body_sha, body_path, seq)
@@ -153,6 +155,8 @@ async function thinState(db, who) {
          (select count(*)::int from public.memory_stores where user_id = $1) as memory_stores,
          (select count(*)::int from public.cloud_call_replay where user_id = $1) as keyed_calls,
          (select count(*)::int from public.memory_page_calls where user_id = $1) as page_calls,
+         (select count(*)::int from public.cloud_context_sends where user_id = $1) as sends,
+         (select count(*)::int from public.cloud_context_receipts where user_id = $1) as receipts,
          (select count(*)::int from public.chats where user_id = $1) as chats,
          (select count(*)::int from public.build_runs where user_id = $1) as runs,
          (select count(*)::int from public.build_events where user_id = $1) as events,
@@ -165,10 +169,12 @@ async function thinState(db, who) {
 async function checkMemoryReset(db, a, b) {
   const before = await thinState(db, B);
   equal("the reset answers ok", await asServer(db, () => one(db, "reset A", "select public.reset_account_memory($1)", [A])), "ok");
-  equal("A's live memory, keyed calls and waiting page writes go; chats and past runs stay; the run stops with its finish seen", await thinState(db, A), {
+  equal("A's live memory, keyed calls, waiting page writes, sends and receipts go; chats and past runs stay; the run stops with its finish seen", await thinState(db, A), {
     memory_stores: 0,
     keyed_calls: 0,
     page_calls: 0,
+    sends: 0,
+    receipts: 0,
     chats: 1,
     runs: 1,
     events: 5,

@@ -1760,7 +1760,9 @@ grant execute on function public.cloud_frame_session_note(text, text) to service
 -- (memory_stores; the site removes `memory/<user id>/live/` after it), the
 -- keyed calls of the cloud's builds go (cloud_call_replay: their key
 -- secret lived in the memory file), a page's memory writes that wait for
--- a step go (memory_page_calls, T14), an active run stops with stop_class
+-- a step go (memory_page_calls, T14), importing's waiting sends and
+-- receipts go (cloud_context_sends and cloud_context_receipts, T13), an
+-- active run stops with stop_class
 -- `memory_reset` and its finish counted as seen (no finish screen for a
 -- run the admin ended), and the lease moves its fence on and ends, so a
 -- step under way saves nothing more. Chats, the library, past runs with
@@ -1789,6 +1791,13 @@ begin
   delete from public.memory_stores where user_id = p_user;
   delete from public.cloud_call_replay where user_id = p_user;
   delete from public.memory_page_calls where user_id = p_user;
+  -- Importing's waiting sends and receipts (T13), each only where its table exists.
+  if to_regclass('public.cloud_context_sends') is not null then
+    execute 'delete from public.cloud_context_sends where user_id = $1' using p_user;
+  end if;
+  if to_regclass('public.cloud_context_receipts') is not null then
+    execute 'delete from public.cloud_context_receipts where user_id = $1' using p_user;
+  end if;
   update public.build_runs
      set state = 'stopped',
          wait_reason = null,

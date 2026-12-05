@@ -1308,8 +1308,8 @@ ships with it.
    no block rule.
 8. **Reset memory covers thin v4 in the same transaction.** T15c replaces
    file 16's `reset_account_memory` with the same steps plus: the live
-   memory row, the cloud's keyed calls and a page's memory writes waiting
-   for a step go, an active run stops with
+   memory row, the cloud's keyed calls, a page's memory writes waiting
+   for a step and importing's waiting sends and receipts go, an active run stops with
    `memory_reset` and its finish counted as seen, and the lease ends with
    a new fence. Past runs stay, so the Builds tab keeps their history;
    Reset everything still deletes them. The action also removes
