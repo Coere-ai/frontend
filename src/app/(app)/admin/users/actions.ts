@@ -9,7 +9,7 @@ import { readDeletionWho } from "@/lib/admin/deletion-preview";
 import { isUuid } from "@/lib/admin/http";
 import { LIMIT_COLUMNS, LIMIT_KINDS, readAccountLimits } from "@/lib/admin/limit-input";
 import { fullResetReason, runFullReset } from "@/lib/admin/full-reset";
-import { removeAccountFiles, type FolderStore } from "@/lib/admin/full-reset-files";
+import { removeAccountFiles, removeMemoryAndLiveFiles, type FolderStore } from "@/lib/admin/full-reset-files";
 import { resetReason, runMemoryReset } from "@/lib/admin/memory-reset";
 import { removeMemoryFiles } from "@/lib/memory/user-memory";
 import { setUsername as writeUsername } from "@/lib/account/username";
@@ -203,9 +203,11 @@ const MISSING_FN = new Set(["PGRST202", "42883"]);
  * must be `true`: the admin saw what goes and pressed Reset memory,
  * answered y, or chose Allow on the assistant's card. The database step
  * (reset_account_memory) deletes the memory row and the keyed call
- * answers, gives the free first build again and stamps the reset in one
- * transaction; the Storage files and the organization part go after it.
- * Spend, usage, holds and batches stay. The extension wipes its own memory
+ * answers, and once migration 17 ran also thin v4's live memory row and
+ * keyed calls, stops an active run and ends its lease, gives the free
+ * first build again and stamps the reset in one transaction; the Storage
+ * files (the copy and the live memory files) and the organization part go
+ * after it. Saved chats, spend, usage, holds and batches stay. The extension wipes its own memory
  * when it next reads the account. A second reset within a minute is
  * refused, and the action counts against its own limit of 10 an hour per
  * address on top of the admin write limit. The event is
@@ -235,7 +237,7 @@ export async function resetMemory(input: { userId: string; confirm: true }): Pro
           check(error, "reset_account_memory");
           return data === "ok" || data === "not_found" || data === "too_soon" ? data : "not_found";
         },
-        removeFiles: removeMemoryFiles,
+        removeFiles: (userId, orgId) => removeMemoryAndLiveFiles({ removeMemoryFiles, bucket: folderStore }, userId, orgId),
         log: (userId) => logSecurityEvent("admin_reset_memory", { userId, headers: hdrs, route: "/admin", reason: resetReason(userId) }),
       });
     },

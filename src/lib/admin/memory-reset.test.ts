@@ -115,6 +115,25 @@ describe("the server's side keeps money and other accounts", () => {
     assert.match(body, /perform public\.reset_first_build\(p_user\);/);
   });
 
+  test("file 17's T13c keeps those steps and adds only thin v4's memory, keyed calls, run and lease, scoped to the one account", () => {
+    const sql = read("supabase/migrations/20261213000000_thin_v4.sql");
+    const start = sql.indexOf("create or replace function public.reset_account_memory");
+    assert.ok(start > 0);
+    const body = sql.slice(start, sql.indexOf("$$;", start));
+    const deletes = [...body.matchAll(/delete from public\.(\w+) where (\w+) = p_user/g)].map((m) => m[1]);
+    assert.deepEqual(deletes, ["memory_files", "call_replay", "memory_stores", "cloud_call_replay"]);
+    assert.equal((body.match(/delete from/g) ?? []).length, 4);
+    const updates = [...body.matchAll(/update public\.(\w+)/g)].map((m) => m[1]);
+    assert.deepEqual(updates, ["build_runs", "account_leases", "profiles"]);
+    // Four deletes and the run and lease updates, each naming the account.
+    assert.equal((body.match(/where user_id = p_user/g) ?? []).length, 6);
+    for (const kept of ["chats", "chat_chunks", "chat_libraries", "chat_tombstones", "build_events", "build_steps", "usage_events", "user_totals", "spend_holds", "ai_batches", "devices", "user_settings"]) {
+      assert.doesNotMatch(body, new RegExp(`(delete from|update|truncate)\\s+public\\.${kept}\\b`), kept);
+    }
+    assert.match(body, /stop_class = 'memory_reset'/);
+    assert.match(body, /perform public\.reset_first_build\(p_user\);/);
+  });
+
   test("the action sits behind adminAction with its own limit and writes admin_reset_memory", () => {
     const admin = read("src/app/(app)/admin/users/actions.ts");
     const body = admin.slice(admin.indexOf("export async function resetMemory"));

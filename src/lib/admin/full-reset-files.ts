@@ -57,9 +57,17 @@ export interface FullResetFiles {
   bucket(name: "memory" | "chats"): FolderStore;
 }
 
-/** Every file of the account, after its rows: the memory copy and organization part, the live memory files, then the chats folder. */
-export async function removeAccountFiles(files: FullResetFiles, userId: string, orgId: string | null): Promise<void> {
+/**
+ * Reset memory's files, after its rows (docs/admin.md 5.2): the memory copy
+ * and organization part, then thin v4's live memory files. Saved chats stay.
+ */
+export async function removeMemoryAndLiveFiles(files: FullResetFiles, userId: string, orgId: string | null): Promise<void> {
   await files.removeMemoryFiles(userId, orgId);
   await clearFolder(files.bucket("memory"), `${userId}/live`);
+}
+
+/** Every file of the account, after its rows: the memory copy and organization part, the live memory files, then the chats folder. */
+export async function removeAccountFiles(files: FullResetFiles, userId: string, orgId: string | null): Promise<void> {
+  await removeMemoryAndLiveFiles(files, userId, orgId);
   await clearFolder(files.bucket("chats"), userId);
 }

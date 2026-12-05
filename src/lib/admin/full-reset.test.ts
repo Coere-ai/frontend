@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { clearFolder, removeAccountFiles, type FolderStore, type StorageEntry } from "./full-reset-files";
+import { clearFolder, removeAccountFiles, removeMemoryAndLiveFiles, type FolderStore, type StorageEntry } from "./full-reset-files";
 import {
   FULL_RESET_LINES,
   FULL_RESET_STATUS_WORDS,
@@ -166,6 +166,23 @@ describe("the account's files", () => {
     // The memory copy itself is removeMemoryFiles' to remove, as Reset memory does.
     assert.deepEqual([...memory.files].sort(), [`${OTHER}/live/1.db`, `${MAYA}/memory.coere`]);
     assert.deepEqual([...chats.files], [`${OTHER}/k2.json.gz`]);
+  });
+});
+
+describe("Reset memory's files", () => {
+  test("removeMemoryAndLiveFiles: the memory copy and organization part, then the live memory files; chats stay", async () => {
+    const memory = bucket([`${MAYA}/memory.coere`, `${MAYA}/live/1-1.db`, `${OTHER}/live/1-1.db`]);
+    const steps: string[] = [];
+    await removeMemoryAndLiveFiles(
+      {
+        removeMemoryFiles: async (id, org) => void steps.push(`memory ${id} ${org}`),
+        bucket: (name) => (steps.push(name), memory.store),
+      },
+      MAYA,
+      null,
+    );
+    assert.deepEqual(steps, [`memory ${MAYA} null`, "memory"]);
+    assert.deepEqual([...memory.files].sort(), [`${OTHER}/live/1-1.db`, `${MAYA}/memory.coere`]);
   });
 });
 

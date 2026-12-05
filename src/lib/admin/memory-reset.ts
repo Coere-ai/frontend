@@ -5,8 +5,10 @@
  * server imports, so the terminal and the assistant use it too.
  *
  * The server deletes its copies of the account's memory and gives the
- * free first build again (reset_account_memory, migration 16 section M),
- * then removes the Storage files and the organization part. The extension
+ * free first build again (reset_account_memory, migration 16 section M,
+ * which file 17's T13c widens to thin v4's live memory, keyed calls, run
+ * and lease), then removes the Storage files, the live memory files and
+ * the organization part. The extension
  * sees the new stamp in GET /api/v1/account, wipes its own memory, shows
  * the first run's Start again and says it applied it.
  */
@@ -15,7 +17,7 @@ import type { AdminResult } from "./action";
 
 /** What goes and what stays, one short line each, as the confirm, the terminal and the assistant card show them. */
 export const RESET_LINES: readonly string[] = [
-  "Goes: the memory copy on coere.ai, its build checkpoints and the memory in their browser. The free first build opens again.",
+  "Goes: the memory on coere.ai, its build checkpoints and the memory in their browser. A running build stops. The free first build opens again.",
   "Stays: the account, plan, devices, saved chats, settings, spend and usage.",
 ];
 
