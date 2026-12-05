@@ -14,6 +14,7 @@ The server side of the v1 API the extension calls: token checks, limits, spend, 
 | `devices-body.ts` | Builds the devices answer. |
 | `events.ts` | Checks feature count batches. |
 | `exchange.ts` | Trades a connect code for a device token. |
+| `full-reset-state.ts` | An account's full reset state, and whether a backup waits for a reset. |
 | `gate-types.ts` | Why the gate refused a request. |
 | `gate.ts` | The checks every bearer route makes first. |
 | `hold-rules.ts` | The numbers for spend reservations. |

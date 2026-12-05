@@ -52,6 +52,7 @@ export const KIND_LABEL: Record<string, string> = {
   admin_row_inserted: "Admin added a row",
   admin_row_deleted: "Admin deleted a row",
   admin_reset_memory: "Admin reset memory",
+  admin_reset_everything: "Admin reset everything",
 };
 
 /** A kind's label, or the kind itself with spaces for one added later. */

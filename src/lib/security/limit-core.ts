@@ -61,6 +61,8 @@ export const LIMITS = {
   "admin_rows.ip": { max: 60, windowSeconds: 60 },
   /** Reset memory on an account's page, in the terminal or by the assistant, per address, on top of the admin write limit. */
   "admin_memory_reset.ip": { max: 10, windowSeconds: 3600 },
+  /** Reset everything on an account's page, in the terminal or by the assistant, per address, on top of the admin write limit. */
+  "admin_full_reset.ip": { max: 10, windowSeconds: 3600 },
   /** Row reads of the table browser, per address: a page of rows, one row, or one email revealed. */
   "admin_rows_read.ip": { max: 600, windowSeconds: 60 },
   /** The extension's code for token trade, per address. */

@@ -74,6 +74,7 @@ export type SecurityKind =
   | "admin_row_inserted"
   | "admin_row_deleted"
   | "admin_reset_memory"
+  | "admin_reset_everything"
   | "admin_set_developer";
 
 /** The first 16 hex characters of HMAC-SHA256(address, SECURITY_SALT). Null with no address. */

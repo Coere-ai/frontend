@@ -2,6 +2,7 @@ import "server-only";
 
 import { supabase } from "@/lib/supabase";
 
+import { readFullReset, type FullResetDb } from "@/lib/v1/full-reset-state";
 import { readMemoryReset, type MemoryResetDb } from "@/lib/v1/memory-reset-state";
 import { toSpend } from "@/lib/v1/spend";
 
@@ -62,7 +63,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
   const activityReady = ![days!, peak!, breakdown!].some((x) => isMissing(x.error));
   if (activityReady) for (const x of [days!, peak!, breakdown!]) if (x.error) throw new Error(`activity read failed: ${x.error.code}`);
 
-  const [member, devices, month, totals, file, plans, spend, siteCeiling, accountCeiling, growthView, memoryReset, developers] = await Promise.all([
+  const [member, devices, month, totals, file, plans, spend, siteCeiling, accountCeiling, growthView, memoryReset, fullReset, developers] = await Promise.all([
     db.from("org_members").select("user_id, org_id, role, organizations(name)").eq("user_id", id).maybeSingle(),
     db
       .from("devices")
@@ -79,6 +80,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
     readAccountCeiling(id).catch(() => null),
     db.rpc("growth_account_view", { p_user: id }),
     readMemoryReset(db as unknown as MemoryResetDb, id),
+    readFullReset(db as unknown as FullResetDb, id),
     readDevelopers(db as unknown as DevelopersDb, [id]),
   ]);
   // The account's own ceiling, raised by a live free plan, in place of the site's.
@@ -138,6 +140,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
         }
       : null,
     memoryReset,
+    fullReset,
     spend: withCeiling(toSpend(((Array.isArray(spend.data) ? spend.data[0] : spend.data) as Record<string, unknown> | undefined) ?? {}), ceiling, num(month.data?.cost_micros)),
     activity: {
       ready: activityReady,

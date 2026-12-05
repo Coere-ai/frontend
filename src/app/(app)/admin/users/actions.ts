@@ -8,6 +8,8 @@ import { deletionReason, runAdminDeletion } from "@/lib/admin/account-deletion";
 import { readDeletionWho } from "@/lib/admin/deletion-preview";
 import { isUuid } from "@/lib/admin/http";
 import { LIMIT_COLUMNS, LIMIT_KINDS, readAccountLimits } from "@/lib/admin/limit-input";
+import { fullResetReason, runFullReset } from "@/lib/admin/full-reset";
+import { removeAccountFiles, type FolderStore } from "@/lib/admin/full-reset-files";
 import { resetReason, runMemoryReset } from "@/lib/admin/memory-reset";
 import { removeMemoryFiles } from "@/lib/memory/user-memory";
 import { setUsername as writeUsername } from "@/lib/account/username";
@@ -20,7 +22,7 @@ import { supabase } from "@/lib/supabase";
  * limits (daily, first build, monthly and lifetime), its free first build,
  * suspend or restore, revoking every device, and a new password or
  * username for a person who forgot theirs or has none, resetting its
- * memory, making it a developer account or an ordinary one again, and
+ * memory or everything, making it a developer account or an ordinary one again, and
  * deleting the account. Each re-checks the admin session and writes only the one
  * account it names.
  */
@@ -238,5 +240,69 @@ export async function resetMemory(input: { userId: string; confirm: true }): Pro
       });
     },
     { limit: "admin_memory_reset.ip" },
+  );
+}
+
+/** One bucket through the secret key, as clearFolder takes it. A failed list answers nothing, so a bucket that is not there yet removes nothing. */
+function folderStore(name: "memory" | "chats"): FolderStore {
+  const bucket = () => supabase().storage.from(name);
+  return {
+    list: async (folder) => {
+      const { data, error } = await bucket().list(folder, { limit: 1000 });
+      return error || !data ? [] : data.map((f) => ({ name: f.name, id: f.id ?? null }));
+    },
+    remove: async (paths) => {
+      const { error } = await bucket().remove(paths);
+      if (error) console.error("storage remove failed", error.name);
+    },
+  };
+}
+
+/**
+ * Resets everything of one account (docs/admin.md 5.3) so the person starts
+ * over like a fresh install: onboarding, saving chats and building memory
+ * again. `confirm` must be `true`: the admin saw what goes and pressed
+ * Reset everything, answered y, or chose Allow on the assistant's card.
+ * The database step (reset_account_everything) does what Reset memory's
+ * does, deletes the account's thin v4 chat, memory and build rows where
+ * those tables exist, and stamps the reset, in one transaction; the
+ * Storage files (the memory copy, the live memory files, every chat body)
+ * and the organization part go after it. Spend, usage, holds, batches,
+ * the account, sign in, plan, grants, devices, settings and the security
+ * log stay. The extension wipes its saved chats, memory and first run when
+ * it next reads the account. A second reset within a minute is refused,
+ * and the action counts against its own limit of 10 an hour per address on
+ * top of the admin write limit. The event is `admin_reset_everything`,
+ * naming the account; never the email.
+ *
+ * The page, the terminal and the AI assistant all call this one action.
+ */
+export async function resetEverything(input: { userId: string; confirm: true }): Promise<AdminResult> {
+  return adminAction(
+    "resetEverything",
+    async () => {
+      const hdrs = await headers();
+      const db = supabase();
+      return runFullReset(input ?? { userId: "", confirm: false }, {
+        read: async (userId) => {
+          const [profile, member] = await Promise.all([
+            db.from("profiles").select("id, username").eq("id", userId).maybeSingle<{ id: string; username: string | null }>(),
+            db.from("org_members").select("org_id").eq("user_id", userId).maybeSingle<{ org_id: string }>(),
+          ]);
+          check(profile.error, "profiles read");
+          check(member.error, "org_members read");
+          return profile.data ? { id: profile.data.id, username: profile.data.username, orgId: member.data?.org_id ?? null } : null;
+        },
+        reset: async (userId) => {
+          const { data, error } = await db.rpc("reset_account_everything", { p_user: userId });
+          if (error && MISSING_FN.has(error.code ?? "")) return "missing";
+          check(error, "reset_account_everything");
+          return data === "ok" || data === "not_found" || data === "too_soon" ? data : "not_found";
+        },
+        removeFiles: (userId, orgId) => removeAccountFiles({ removeMemoryFiles, bucket: folderStore }, userId, orgId),
+        log: (userId) => logSecurityEvent("admin_reset_everything", { userId, headers: hdrs, route: "/admin", reason: fullResetReason(userId) }),
+      });
+    },
+    { limit: "admin_full_reset.ip" },
   );
 }

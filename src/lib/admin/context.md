@@ -26,6 +26,8 @@ Server logic behind the admin panel: the readers each admin route uses, the shap
 | `email.ts` | Loads the Email page's log and counts. |
 | `export/` | The PDF and spreadsheet metrics report. |
 | `find-account.ts` | Finds an account by username for the organization forms. |
+| `full-reset.ts` | Reset everything for one account: the lines, the status and the steps. |
+| `full-reset-files.ts` | The files Reset everything removes: the memory copy, live memory files and saved chats. |
 | `growth-csv.ts` | The Growth and Retention CSV files. |
 | `growth-range.ts` | The Growth and Retention range picker. |
 | `growth-rows.ts` | Types the Growth page's data. |

@@ -9,6 +9,7 @@ import type { AccountUsage, CostRange, KindState, KindUsage, ModelDayLine, Model
 import type { SpentFigures } from "./cost-range";
 import type { LimitKind } from "./limit-input";
 import type { DayTotals } from "./totals";
+import type { FullResetState } from "./full-reset";
 import type { MemoryResetState } from "./memory-reset";
 
 /**
@@ -176,6 +177,8 @@ export interface UserDetailPayload {
   spend: Spend;
   /** The last Reset memory and whether the extension applied it (migration 16 section M); no reset before it runs. */
   memoryReset: MemoryResetState;
+  /** The last Reset everything and whether the extension applied it (migration 20261214000000_full_reset); no reset before it runs. */
+  fullReset: FullResetState;
   /** The live free plan, the credit balance and the referrals made (migration 14). Null before it runs. */
   growth: { grant: { planId: string; endsAt: string | null; forever: boolean; source: string } | null; creditMicros: number; joined: number; qualified: number } | null;
   /** Their own activity: a year by day, the peak grid and the AI breakdown over the range. */
