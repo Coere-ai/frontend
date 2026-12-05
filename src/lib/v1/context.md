@@ -27,6 +27,7 @@ The server side of the v1 API the extension calls: token checks, limits, spend, 
 | `outcome-answer.ts` | An organization action's outcome as an answer. |
 | `prices.ts` | What a Claude or Jev call costs. |
 | `refusals.ts` | Gate refusals in each route family's shape. |
+| `service-auth.ts` | Checks the service credential thin v4's cloud signs a build's AI calls with. |
 | `share-usage.ts` | Whether the person shares usage statistics. |
 | `spend-holds.ts` | Spend reservations before a call is forwarded. |
 | `spend.ts` | Which spend limit, if any, stops a call. |
