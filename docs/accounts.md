@@ -1248,8 +1248,8 @@ The sign in stays, and so do the settings that follow the account
 `coere.memory.prefs`, `coere.memory.capture`, `coere.memory.recall`,
 `coere.memory.corepack`, `coere.memorylinks`, `coere.stripdisplay`,
 `coere.fileupload`, `coere.devtools`, `coere.voice`, `coere.browser_use`):
-the site holds a copy and would send them back, and onboarding shows the
-chosen AIs ticked. This browser's own settings (the dock, Cori's spot on
+the site holds a copy and would send them back. Onboarding still asks
+which AIs again, with none ticked, as after Reset memory. This browser's own settings (the dock, Cori's spot on
 each site, the folder, the local model) and the usage counts stay too.
 The site's language is chosen on coere.ai, not in the extension, and
 stays.

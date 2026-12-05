@@ -34,7 +34,7 @@ do."
    the security log and every other account. In the extension, every
    setting that follows the account (the chosen AIs, preferences, memory
    and capture switches, voice and the rest) stays: the site holds a copy
-   and would send it back, and onboarding shows the chosen AIs ticked. The
+   and would send it back. Onboarding asks which AIs again all the same. The
    person's memory choices go (forgotten facts, blocked topics, left out
    chats), since they live in the memory file and the owner asked for a
    fresh start. The site's language is chosen on coere.ai and stays.
