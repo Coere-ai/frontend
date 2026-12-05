@@ -10770,6 +10770,228 @@ grant execute on function public.cloud_chat_stats(uuid) to service_role;
 
 
 -- ===========================================================================
+-- T13. Added in Phase 2 by lane I: security events, Reset memory, Builds
+-- ===========================================================================
+
+-- T13a. The cloud's security kinds (doc 11; docs/security.md 5). Written by
+-- the site, never by apps/cloud:
+--   cloud_rate_limited  the cloud's front door refused a call over a shared
+--                       limit or a lane (src/lib/v1/cloud/door.ts);
+--   cloud_bulk_read     one account's chat body reads passed a day's bound,
+--                       or every account's together passed the fleet's;
+--   frame_session       a device made a second frame session from an
+--                       address none of its live sessions came from;
+--   rules_refused       an extension reported that it refused a rules
+--                       document (counted from its error reports).
+-- No automatic block rule names any of them: the address is a person's.
+insert into public.security_event_kinds (kind, suspicious) values
+  ('cloud_rate_limited', true), ('cloud_bulk_read', true), ('frame_session', true), ('rules_refused', false)
+on conflict (kind) do update set suspicious = excluded.suspicious;
+
+-- T13b. Where a frame session came from, as the security log's keyed hash
+-- of the address (16 hex characters), never the address itself.
+alter table public.app_sessions add column if not exists ip_hash text;
+
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_constraint c
+                  where c.conname = 'app_sessions_ip_hash_sane' and c.conrelid = 'public.app_sessions'::regclass) then
+    alter table public.app_sessions
+      add constraint app_sessions_ip_hash_sane check (ip_hash is null or ip_hash ~ '^[0-9a-f]{16}$');
+  end if;
+end
+$$;
+
+-- The front door calls this right after a ticket became a session. It
+-- stamps the new session's address hash and answers true when the device
+-- holds another live session and none of them came from this address:
+-- the case doc 11 asks a frame_session event for. A session from an
+-- address seen before, the first session, or no hash answers false.
+create or replace function public.cloud_frame_session_note(p_session_sha text, p_ip_hash text)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_device uuid;
+begin
+  if p_ip_hash is null or p_ip_hash !~ '^[0-9a-f]{16}$' then
+    return false;
+  end if;
+  update public.app_sessions s
+     set ip_hash = p_ip_hash
+   where s.session_sha = p_session_sha
+     and s.expires_at > now()
+  returning s.device_id into v_device;
+  if v_device is null then
+    return false;
+  end if;
+  return exists (select 1 from public.app_sessions o
+                  where o.device_id = v_device and o.session_sha <> p_session_sha
+                    and o.expires_at > now() and o.ip_hash is not null)
+     and not exists (select 1 from public.app_sessions o
+                      where o.device_id = v_device and o.session_sha <> p_session_sha
+                        and o.expires_at > now() and o.ip_hash = p_ip_hash);
+end;
+$$;
+
+revoke all on function public.cloud_frame_session_note(text, text) from public, anon, authenticated;
+grant execute on function public.cloud_frame_session_note(text, text) to service_role;
+
+-- T13c. Reset memory covers thin v4 (doc 12). This replaces file 16's
+-- reset_account_memory (section M3) with the same steps and answers, plus,
+-- in the same transaction: the live memory file's row goes
+-- (memory_stores; the site removes `memory/<user id>/live/` after it), the
+-- keyed calls of the cloud's builds go (cloud_call_replay: their key
+-- secret lived in the memory file), an active run stops with stop_class
+-- `memory_reset` and its finish counted as seen (no finish screen for a
+-- run the admin ended), and the lease moves its fence on and ends, so a
+-- step under way saves nothing more. Chats, the library, past runs with
+-- their steps and events, settings, spend and usage stay. Reset
+-- everything (file 18) deletes the thin rows itself and is not changed.
+create or replace function public.reset_account_memory(p_user uuid)
+returns text
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_last timestamptz;
+begin
+  select p.memory_reset_at into v_last from public.profiles p where p.id = p_user for update;
+  if not found then
+    return 'not_found';
+  end if;
+  if v_last is not null and v_last > now() - interval '1 minute' then
+    return 'too_soon';
+  end if;
+  delete from public.memory_files where user_id = p_user;
+  delete from public.call_replay where user_id = p_user;
+  perform public.reset_first_build(p_user);
+
+  delete from public.memory_stores where user_id = p_user;
+  delete from public.cloud_call_replay where user_id = p_user;
+  update public.build_runs
+     set state = 'stopped',
+         wait_reason = null,
+         stop_class = 'memory_reset',
+         ended_at = now(),
+         finish_seen_at = coalesce(finish_seen_at, now()),
+         updated_at = now()
+   where user_id = p_user
+     and state in ('queued', 'running', 'waiting', 'paused');
+  update public.account_leases
+     set fence = fence + 1,
+         until = least(until, now())
+   where user_id = p_user;
+
+  update public.profiles
+     set memory_reset_at = now(),
+         memory_reset_applied_at = null,
+         updated_at = now()
+   where id = p_user;
+  perform public.set_memory_totals(p_user);
+  return 'ok';
+end;
+$$;
+
+revoke all on function public.reset_account_memory(uuid) from public, anon, authenticated;
+grant execute on function public.reset_account_memory(uuid) to service_role;
+
+-- T13d. The admin Builds tab's reads (doc 8.8; docs/admin.md, Dev). Counts,
+-- states, classes and token counts only: never chat, memory or model text,
+-- since build_events holds none.
+
+-- The runs started since p_since, newest first, at most p_limit (1 to 500),
+-- with the account's username, the steps taken and the run's events by
+-- class ({"max_tokens": 12, ...}; a null class counts as "ok").
+create or replace function public.admin_build_runs(p_since timestamptz, p_limit integer default 200)
+returns table (
+  id uuid, user_id uuid, username text, kind text, state text, wait_reason text, stop_class text,
+  chats integer, jobs_planned integer, jobs_done integer, jobs_failed integer, jobs_refused integer,
+  memories_added integer, cost_micros bigint, steps integer, classes jsonb,
+  started_at timestamptz, ended_at timestamptz, updated_at timestamptz
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select r.id, r.user_id, p.username, r.kind, r.state, r.wait_reason, r.stop_class,
+         r.chats, r.jobs_planned, r.jobs_done, r.jobs_failed, r.jobs_refused,
+         r.memories_added, r.cost_micros,
+         (select count(*)::int from public.build_steps s where s.run_id = r.id),
+         coalesce((select jsonb_object_agg(c.k, c.n) from (
+                     select coalesce(e.class, 'ok') as k, count(*)::int as n
+                       from public.build_events e where e.run_id = r.id
+                      group by 1) c), '{}'::jsonb),
+         r.started_at, r.ended_at, r.updated_at
+    from public.build_runs r
+    left join public.profiles p on p.id = r.user_id
+   where r.started_at >= p_since
+   order by r.started_at desc
+   limit greatest(1, least(coalesce(p_limit, 200), 500));
+$$;
+
+-- One run's steps in order, and its events grouped by job kind, stage,
+-- class and stop reason, with how many, the statuses seen, and the output
+-- tokens (most and average), most first.
+create or replace function public.admin_build_run(p_run uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'steps', coalesce((select jsonb_agg(jsonb_build_object(
+                 'seq', s.seq, 'startedAt', s.started_at, 'endedAt', s.ended_at,
+                 'jobsDone', s.jobs_done, 'jobsFailed', s.jobs_failed, 'calls', s.calls,
+                 'costMicros', s.cost_micros, 'endReason', s.end_reason) order by s.seq)
+               from public.build_steps s where s.run_id = p_run), '[]'::jsonb),
+    'events', coalesce((select jsonb_agg(g order by (g->>'n')::int desc) from (
+                 select jsonb_build_object(
+                   'jobKind', e.job_kind, 'stage', e.stage, 'class', e.class, 'stopReason', e.stop_reason,
+                   'n', count(*)::int,
+                   'statuses', coalesce(jsonb_agg(distinct e.status) filter (where e.status is not null), '[]'::jsonb),
+                   'maxOutputTokens', max(e.output_tokens),
+                   'avgOutputTokens', round(avg(e.output_tokens))::int,
+                   'firstAt', min(e.at), 'lastAt', max(e.at)) as g
+                   from public.build_events e where e.run_id = p_run
+                  group by e.job_kind, e.stage, e.class, e.stop_reason) x), '[]'::jsonb));
+$$;
+
+-- The tab's tiles over runs started since p_since: how many, their cost,
+-- the memories they added, the runs active now, and the runs that cost
+-- money and saved no memory (ended or not).
+create or replace function public.admin_build_summary(p_since timestamptz)
+returns table (runs integer, active integer, cost_micros bigint, memories integer, costly_empty integer, failed integer)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select count(*)::int,
+         (count(*) filter (where r.state in ('queued', 'running', 'waiting', 'paused')))::int,
+         coalesce(sum(r.cost_micros), 0)::bigint,
+         coalesce(sum(r.memories_added), 0)::int,
+         (count(*) filter (where r.cost_micros > 0 and r.memories_added = 0
+                             and r.state not in ('queued', 'running', 'waiting', 'paused')))::int,
+         (count(*) filter (where r.state = 'failed'))::int
+    from public.build_runs r
+   where r.started_at >= p_since;
+$$;
+
+revoke all on function public.admin_build_runs(timestamptz, integer) from public, anon, authenticated;
+revoke all on function public.admin_build_run(uuid) from public, anon, authenticated;
+revoke all on function public.admin_build_summary(timestamptz) from public, anon, authenticated;
+grant execute on function public.admin_build_runs(timestamptz, integer) to service_role;
+grant execute on function public.admin_build_run(uuid) to service_role;
+grant execute on function public.admin_build_summary(timestamptz) to service_role;
+
+
+-- ===========================================================================
 -- T10. The pg_cron jobs
 -- ===========================================================================
 
