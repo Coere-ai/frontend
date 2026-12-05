@@ -1,7 +1,9 @@
 import "server-only";
 
+import { after } from "next/server";
+
 import { claimsUser } from "@/lib/auth/claims-user";
-import { logSecurityEventAfter } from "@/lib/security/events";
+import { ipHash, logSecurityEvent, logSecurityEventAfter } from "@/lib/security/events";
 import { hitLimit } from "@/lib/security/limit";
 import { securityOnce } from "@/lib/security/once";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
@@ -48,6 +50,22 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<Rpc | nul
   const answer = (await supabase().rpc(fn, args)) as Rpc;
   if (answer.error) console.error(`${fn} failed`, answer.error.code);
   return answer.error ? null : answer;
+}
+
+/** The words of a frame_session event: what happened, never the address. */
+export const FRAME_SESSION_REASON = "Second frame session for a device from a new address";
+
+/** cloud_frame_session_note, then the event when it answers true. Runs after the answer is sent. */
+function frameSession(sessionSha: string, userId: string, headers: Headers): void {
+  const run = async () => {
+    const answer = await rpc("cloud_frame_session_note", { p_session_sha: sessionSha, p_ip_hash: ipHash(headers) });
+    if (answer?.data === true) await logSecurityEvent("frame_session", { userId, headers, route: "/api/v1/cloud/app/session", reason: FRAME_SESSION_REASON });
+  };
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
 }
 
 async function account(userId: string): Promise<Account | null | "unavailable"> {
@@ -113,5 +131,6 @@ export function liveDoorDeps(): DoorDeps {
     note(key, kind, o) {
       if (securityOnce.firstIn(key, 60_000)) logSecurityEventAfter(kind, o);
     },
+    frameSession,
   };
 }

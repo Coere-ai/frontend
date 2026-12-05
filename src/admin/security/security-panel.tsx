@@ -60,6 +60,10 @@ const TILES: Array<[kind: string, label: string]> = [
   ["account_deleted", "Deleted accounts"],
   ["admin_sign_in_failed", "Failed admin sign ins"],
   ["admin_viewed_memory", "Admin memory views"],
+  ["cloud_rate_limited", "Cloud rate limit hits"],
+  ["cloud_bulk_read", "Bulk chat reads"],
+  ["frame_session", "New frame session addresses"],
+  ["rules_refused", "Rules refused"],
 ];
 
 const WINDOWS = [

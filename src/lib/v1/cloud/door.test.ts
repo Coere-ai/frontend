@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { beforeEach, describe, it } from "node:test";
 
-import type { LimitAnswer, LimitName } from "@/lib/security/limit-core";
+import { LIMITS, type LimitAnswer, type LimitName } from "@/lib/security/limit-core";
 
 import type { Account, DeviceAccount, DeviceAuth } from "../device-auth";
 import { createLimiter } from "../limiter";
@@ -53,6 +53,11 @@ interface World {
   upstream: Array<{ url: string; init: RequestInit; body: Uint8Array }>;
   answer: () => Response;
   notes: string[];
+  /** Each note as "<kind> <key>". */
+  noted: string[];
+  /** The hits each shared limit answers, by name, where a test sets them. */
+  hitsOf: Partial<Record<LimitName, number>>;
+  frames: Array<{ sessionSha: string; userId: string }>;
   limiter: ReturnType<typeof createLimiter>;
 }
 
@@ -72,6 +77,9 @@ beforeEach(() => {
     upstream: [],
     answer: () => new Response(JSON.stringify({ result: "fake" }), { status: 200, headers: { "content-type": "application/json", "set-cookie": "leak=1" } }),
     notes: [],
+    noted: [],
+    hitsOf: {},
+    frames: [],
     limiter: createLimiter(() => NOW),
   };
 });
@@ -101,7 +109,9 @@ function deps(over: Partial<DoorDeps> = {}): DoorDeps {
     },
     shared: async (name, _subject, cost = 1): Promise<LimitAnswer> => {
       w.hits.push({ name, cost });
-      return w.refuse.has(name) ? { allowed: false, hits: 99, retryAfterSeconds: 40 } : { allowed: true, hits: 1 };
+      if (w.refuse.has(name)) return { allowed: false, hits: 99, retryAfterSeconds: 40 };
+      const hits = w.hitsOf[name];
+      return hits !== undefined && hits > LIMITS[name].max ? { allowed: false, hits, retryAfterSeconds: 40 } : { allowed: true, hits: hits ?? 1 };
     },
     lane: (key, limit) => w.limiter.hit(key, limit),
     upstream: async (url, init) => {
@@ -111,7 +121,11 @@ function deps(over: Partial<DoorDeps> = {}): DoorDeps {
     },
     cloudOrigin: CLOUD,
     secret: SECRET,
-    note: (key) => void w.notes.push(key),
+    note: (key, kind) => {
+      w.notes.push(key);
+      w.noted.push(`${kind} ${key}`);
+    },
+    frameSession: (sessionSha, userId) => void w.frames.push({ sessionSha, userId }),
     ...over,
   };
 }
@@ -243,6 +257,7 @@ describe("the limits", () => {
       assert.equal(await problemCode(res), "rate_limited");
       assert.ok(Number(res.headers.get("retry-after")) >= 1);
       assert.equal(w.notes.length, 1);
+      assert.match(w.noted[0]!, /^cloud_rate_limited /);
       assert.equal(w.upstream.length, 0);
     });
   }
@@ -367,6 +382,15 @@ describe("the ticket trade", () => {
     assert.equal(new Headers(w.upstream[0]!.init.headers).get(SERVICE_USER_HEADER), USER);
   });
 
+  it("hands the new session's hash to the frame session check, and nothing for a refused trade", async () => {
+    const t = await ticket();
+    const res = await trade(t);
+    const value = (res.headers.get("set-cookie") ?? "").split(";")[0]!.slice(APP_COOKIE.length + 1);
+    assert.deepEqual(w.frames, [{ sessionSha: secretSha(value), userId: USER }]);
+    await trade(t);
+    assert.equal(w.frames.length, 1);
+  });
+
   it("refuses a late ticket, a made up one and a malformed body", async () => {
     const t = await ticket();
     w.tickets.get(secretSha(t))!.expires = NOW;
@@ -394,5 +418,42 @@ describe("the ticket trade", () => {
     const res = await call("POST", "/api/v1/cloud/app/call", { headers: { origin: SITE, cookie: `${APP_COOKIE}=${value}` }, body: "{}" });
     assert.equal(res.status, 401);
     assert.equal((await call("POST", "/api/v1/cloud/app/ticket", { headers: device() })).status, 401, "a revoked device gets no ticket");
+  });
+});
+
+describe("chat body reads", () => {
+  const appCall = (method: string) => call("POST", "/api/v1/cloud/app/call", { headers: device(), body: json({ method }) });
+  const marks = () => w.hits.filter((h) => h.name.startsWith("cloud.reads.")).map((h) => h.name).sort();
+
+  it("counts a call that answers a chat's text in the account's and the fleet's marks", async () => {
+    for (const method of ["getConversation", "getRawJson", "passage", "memory.quote"]) {
+      w.hits = [];
+      assert.equal((await appCall(method)).status, 200);
+      assert.deepEqual(marks(), ["cloud.reads.all_day", "cloud.reads.user_day"], method);
+    }
+    w.hits = [];
+    await call("POST", "/api/v1/cloud/transfer", { headers: device(), body: json({ key: "claude:x" }) });
+    assert.deepEqual(marks(), ["cloud.reads.all_day", "cloud.reads.user_day"]);
+  });
+
+  it("does not count search, memory or a body that does not parse", async () => {
+    for (const method of ["search", "memory.status", "listConversations"]) await appCall(method);
+    await call("POST", "/api/v1/cloud/app/call", { headers: device(), body: "not json" });
+    await call("POST", "/api/v1/cloud/recall", { headers: device(), body: json({ query: "fake" }) });
+    assert.deepEqual(marks(), []);
+  });
+
+  it("writes cloud_bulk_read on the read that passes a bound, never refuses, and only once", async () => {
+    w.hitsOf["cloud.reads.user_day"] = LIMITS["cloud.reads.user_day"].max;
+    assert.equal((await appCall("getConversation")).status, 200);
+    assert.deepEqual(w.noted, []);
+    w.hitsOf["cloud.reads.user_day"] = LIMITS["cloud.reads.user_day"].max + 1;
+    assert.equal((await appCall("getConversation")).status, 200, "a mark never refuses");
+    assert.deepEqual(w.noted, [`cloud_bulk_read cloud:reads:${USER}`]);
+    w.hitsOf["cloud.reads.user_day"] = LIMITS["cloud.reads.user_day"].max + 2;
+    w.hitsOf["cloud.reads.all_day"] = LIMITS["cloud.reads.all_day"].max + 1;
+    assert.equal((await appCall("getConversation")).status, 200);
+    assert.deepEqual(w.noted, [`cloud_bulk_read cloud:reads:${USER}`, "cloud_bulk_read cloud:reads:all"]);
+    assert.equal(w.upstream.length, 3);
   });
 });

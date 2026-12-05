@@ -2,6 +2,7 @@ import { createAttemptLimiter } from "@/lib/auth/attempts";
 import { claimsUser } from "@/lib/auth/claims-user";
 import { handleIngest, type Source, type StoredRow } from "@/lib/dev-errors/ingest";
 import { addressOf } from "@/lib/security/address";
+import { logSecurityEventAfter } from "@/lib/security/events";
 import { hitLimit, ipSubject } from "@/lib/security/limit";
 import { securityOnce } from "@/lib/security/once";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
@@ -18,7 +19,8 @@ import { isMissingFunction } from "@/lib/v1/events";
 // limiter (after a cheap filter in this instance's memory), and stores
 // what is left with the account when there is one: the site's session
 // cookie for a site page, the device token for the extension. Nothing here
-// is shown to the person; the admin Dev page reads it.
+// is shown to the person; the admin Dev page reads it. A thin v4 report
+// that it refused a rules document also writes rules_refused.
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,6 +59,15 @@ async function store(rows: StoredRow[]): Promise<boolean> {
   }
 }
 
+/** rules_refused, once an hour per account (or address) and refusal, so a loop writes one row. */
+function rulesRefused(reasons: string[], userId: string | null, req: Request): void {
+  const who = userId ?? addressOf(req.headers) ?? "unknown";
+  for (const reason of reasons) {
+    if (!securityOnce.firstIn(`rules_refused:${who}:${reason}`, 3_600_000)) continue;
+    logSecurityEventAfter("rules_refused", { userId, headers: req.headers, route: "/api/dev-errors", reason: `Rules refused: ${reason}` });
+  }
+}
+
 export async function POST(req: Request): Promise<Response> {
-  return handleIngest(req, { limited, account, store });
+  return handleIngest(req, { limited, account, store, rulesRefused });
 }

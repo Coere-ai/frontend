@@ -133,3 +133,18 @@ test("a bad event is dropped alone, repeats are clamped and a bad version is dro
   assert.equal(b.app, null);
   assert.deepEqual(b.events.map((e) => [e.kind, e.repeats, e.page]), [["error", 1000, "/pricing"], ["warning", 1, "/about"]]);
 });
+
+test("a thin extension's rules refusal is stored and reported once per refusal; a site page's line is not", async () => {
+  const { d } = deps({ user: U1 });
+  const seen: Array<{ reasons: string[]; userId: string | null }> = [];
+  d.rulesRefused = (reasons, userId) => void seen.push({ reasons, userId });
+  const lines = ["Coere rules refused: bad_sig", "Coere rules refused: bad_sig", "Coere rules refused: rollback", "Coere rules refused: Bad Sig", "TypeError: x"];
+  const res = await handleIngest(post(batch({ source: "extension", page: "worker", events: lines.map((message) => event({ kind: "warning", message })) }), { origin: EXT, authorization: "Bearer coere_dev_x" }), d);
+  assert.equal(res.status, 204);
+  assert.deepEqual(seen, [{ reasons: ["bad_sig", "rollback"], userId: U1 }]);
+  await handleIngest(post(batch({ events: [event({ kind: "warning", message: "Coere rules refused: bad_sig" })] })), d);
+  assert.equal(seen.length, 1, "a site page cannot report one");
+  const { d: failing } = deps({ stored: false });
+  failing.rulesRefused = () => assert.fail("nothing is reported when nothing was stored");
+  await handleIngest(post(batch({ source: "extension", page: "worker", events: [event({ kind: "warning", message: "Coere rules refused: bad_sig" })] }), { origin: EXT }), failing);
+});

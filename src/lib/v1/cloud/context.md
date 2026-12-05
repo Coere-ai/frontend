@@ -4,10 +4,11 @@ The front door of thin v4's cloud routes (coere-v2 docs/design/v4-thin.md 7.1). 
 
 | Name | What it does |
 |---|---|
-| `door.ts` | The checks in order, the ticket trade and the forward. |
+| `door.ts` | The checks in order, the ticket trade, the forward and the cloud's security events. |
 | `live.ts` | The door's real parts: the database, the limiter, the log and fetch. |
 | `origin.ts` | apps/cloud's origin from COERE_CLOUD_ORIGIN. |
 | `problems.ts` | The cloud's problem answers. |
+| `reads.ts` | Which calls read a chat body, and the day's read marks behind cloud_bulk_read. |
 | `routes.ts` | The site's copy of the cloud route table. |
 | `rules-cache.ts` | The rules document held in memory for a minute. |
 | `rules.ts` | Reads the rules' seq, minimum version and switches. |

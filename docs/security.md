@@ -283,7 +283,8 @@ easy to dodge there.
 - Tiles: sign ins, failed sign ins, rate limit hits, scanner probes,
   suspicious requests, blocked requests, addresses blocked, refused tokens,
   revoked devices, connect refusals, spend limit hits, deleted accounts,
-  failed admin sign ins, admin memory views. Folded rows count every hit.
+  failed admin sign ins, admin memory views, and under More figures thin
+  v4's cloud events (section 5.2). Folded rows count every hit.
 - **Blocked addresses**: the live blocks with why, by whom (you or
   automatic), since and when they end, each with Unblock; and a form to
   block an address or range for an hour, a day, 7 days, 30 days or until
@@ -320,6 +321,19 @@ confirmation. Press `t` for the terminal, whose `security`, `blocks`,
 this console's own server actions, so the same session check, write limit
 and events apply. The account search is `GET /api/admin/lookup`. docs/admin.md
 describes both.
+
+### 5.2 The cloud's events (thin v4)
+
+coere-v2 docs/design/v4-thin.md 11 asks four kinds of the cloud, added by
+migration 17 section T13a. The site writes each; apps/cloud writes none.
+None has an automatic block rule, since the address is a person's.
+
+| Kind | Suspicious | Written when | Where |
+|---|---|---|---|
+| `cloud_rate_limited` | yes | The cloud's front door refuses a call over a shared limit (per address, per account a minute or a day, upload bytes a day, frame sign ins per address) or a route's lane. Once a minute per key. | `src/lib/v1/cloud/door.ts` |
+| `cloud_bulk_read` | yes | A call that reads a stored chat's text (`/transfer`, or `/app/call` with `getConversation`, `getRawJson`, `passage` or `memory.quote`) is the one that passes 2,000 such reads for its account in a UTC day, or 50,000 for every account together. The marks live in the shared limiter (`cloud.reads.user_day`, `cloud.reads.all_day`) and never refuse a read. | `src/lib/v1/cloud/reads.ts`, `door.ts` |
+| `frame_session` | yes | A ticket becomes a frame session for a device that holds another live session, and none of them came from this address. Each session keeps the keyed hash of its address (`app_sessions.ip_hash`), never the address; `cloud_frame_session_note` answers. | `door.ts`, `live.ts` |
+| `rules_refused` | no | A thin v4 extension refused a signed rules document (a bad signature, an unknown key, an older seq, a bad shape, too large). Its worker warns `Coere rules refused: <reason>`, its error report carries that here, and `POST /api/dev-errors` writes one event an hour per account and reason. Being offline is no refusal. | `src/lib/dev-errors/ingest.ts`, `src/app/api/dev-errors/route.ts` |
 
 ## 6. Headers
 

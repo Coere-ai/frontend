@@ -82,6 +82,26 @@ export function parseBatch(body: unknown): Batch | null {
   return events.length ? { source, app, events } : null;
 }
 
+/**
+ * The line thin v4's background warns when it refuses a rules document
+ * (coere-v2 apps/extension/src/thin/background/runtime.ts), which its
+ * error report carries here. Each such report also writes a rules_refused
+ * security event (coere-v2 docs/design/v4-thin.md 11), named by the
+ * refusal: bad_sig, unknown_kid, rollback and the rest.
+ */
+export const RULES_REFUSED_LINE = /^Coere rules refused: ([a-z_]{1,20})$/;
+
+/** The refusals an extension batch reports, each once. A site page never reports one. */
+export function rulesRefusals(batch: Batch): string[] {
+  if (batch.source !== "extension") return [];
+  const out = new Set<string>();
+  for (const e of batch.events) {
+    const m = RULES_REFUSED_LINE.exec(e.message);
+    if (m) out.add(m[1]!);
+  }
+  return [...out];
+}
+
 export interface IngestDeps {
   /** True when this address is over the limits. */
   limited(req: Request): Promise<boolean>;
@@ -89,6 +109,8 @@ export interface IngestDeps {
   account(req: Request, source: Source): Promise<string | null>;
   /** Stores the rows; false when storage did not take them. */
   store(rows: StoredRow[]): Promise<boolean>;
+  /** Writes rules_refused for each refusal a stored extension batch reported. Never waits. */
+  rulesRefused?(reasons: string[], userId: string | null, req: Request): void;
 }
 
 const answer = (status: number, headers: Record<string, string> = {}) => new Response(null, { status, headers: { "cache-control": "no-store", ...headers } });
@@ -125,5 +147,8 @@ export async function handleIngest(req: Request, deps: IngestDeps): Promise<Resp
   const browser = browserFromUa(ua);
   const os = osFromUa(ua);
   const rows: StoredRow[] = batch.events.map((e) => ({ ...e, source: batch.source, browser, os, app_version: batch.app, user_id: userId }));
-  return (await deps.store(rows)) ? answer(204) : answer(503);
+  if (!(await deps.store(rows))) return answer(503);
+  const refusals = rulesRefusals(batch);
+  if (refusals.length) deps.rulesRefused?.(refusals, userId, req);
+  return answer(204);
 }

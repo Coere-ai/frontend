@@ -107,6 +107,15 @@ export const LIMITS = {
   "cloud.chats.user_day": { max: 2 * 1024 * 1024, windowSeconds: 86400 },
   /** Frame sign ins (a ticket traded for the coere_app cookie), per address. */
   "cloud.session.ip": { max: 60, windowSeconds: 60 },
+  /**
+   * Marks, never refusals (src/lib/v1/cloud/reads.ts; v4-thin.md 11): chat
+   * body reads a UTC day, per account and for every account together. The
+   * read that passes either writes cloud_bulk_read. A person reads a few
+   * dozen chats a day in the Library; 2,000 is a scrape, and 50,000 across
+   * every account is far past the fleet's normal day.
+   */
+  "cloud.reads.user_day": { max: 2000, windowSeconds: 86400 },
+  "cloud.reads.all_day": { max: 50_000, windowSeconds: 86400 },
   /** Accounts made from one address a day (docs/accounts.md 3.2). Taken before the account is made, given back when making it fails. */
   "sign_up.ip_day": { max: 3, windowSeconds: 86400 },
   /**

@@ -75,7 +75,11 @@ export type SecurityKind =
   | "admin_row_deleted"
   | "admin_reset_memory"
   | "admin_reset_everything"
-  | "admin_set_developer";
+  | "admin_set_developer"
+  | "cloud_rate_limited"
+  | "cloud_bulk_read"
+  | "frame_session"
+  | "rules_refused";
 
 /** The first 16 hex characters of HMAC-SHA256(address, SECURITY_SALT). Null with no address. */
 export function ipHash(headers: Headers): string | null {

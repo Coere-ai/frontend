@@ -9,6 +9,7 @@ import type { LimitResult } from "../limiter";
 import { signService } from "../service-auth";
 import { parseBearer } from "../token";
 import { cloudProblem, type CloudProblemCode } from "./problems";
+import { FLEET_SUBJECT, passedBound, READ_MARKS, readsBody } from "./reads";
 import {
   CAPTURE_ROUTES,
   CLOUD_MAX_BODY_BYTES,
@@ -42,6 +43,12 @@ import { APP_SESSION_SECONDS, appCookie, newSessionToken, newTicket, readAppCook
  * 8. `/app/ticket` is answered here. Every other call goes to apps/cloud
  *    signed with the service credential over the method, the path with its
  *    query, the account and the exact body, with no token and no cookie.
+ *    A call that reads a chat body counts in the day's read marks beside
+ *    it (reads.ts), which never refuse.
+ *
+ * The security events (doc 11): a refusal over a shared limit or a lane is
+ * `cloud_rate_limited`, a read past a day's bound `cloud_bulk_read`, and a
+ * device's second frame session from a new address `frame_session`.
  *
  * Every answer names the rules seq the door holds, unless apps/cloud named
  * one itself. Pure apart from what it is handed: live.ts gives the real
@@ -86,8 +93,17 @@ export interface DoorDeps {
   /** COERE_SERVICE_SECRET's bytes, or null when unset. */
   secret: Buffer | null;
   /** A security event, written at most once a minute per `key`. */
-  note(key: string, kind: "rate_limited" | "token_rejected", o: { userId?: string | null; orgId?: string | null; headers: Headers; reason: string }): void;
+  note(key: string, kind: DoorNoteKind, o: { userId?: string | null; orgId?: string | null; headers: Headers; reason: string }): void;
+  /**
+   * A ticket just became the session with this SHA-256: stamp where it came
+   * from, and write `frame_session` when the device's other live sessions
+   * all came from elsewhere (cloud_frame_session_note). Never waits.
+   */
+  frameSession(sessionSha: string, userId: string, headers: Headers): void;
 }
+
+/** The kinds the door writes. */
+export type DoorNoteKind = "cloud_rate_limited" | "cloud_bulk_read" | "token_rejected";
 
 interface Caller {
   userId: string;
@@ -126,7 +142,7 @@ export async function cloudDoor(req: Request, d: DoorDeps): Promise<Response> {
   const who = await callerOf(req, url, CLOUD_ROUTES[id], d);
   const address = addressHit ? await addressHit : null;
   if (address && !address.allowed) {
-    d.note(`cloud:ip:${addressOf(req.headers) ?? "unknown"}`, "rate_limited", { headers: req.headers, reason: "Cloud request limit (address)" });
+    d.note(`cloud:ip:${addressOf(req.headers) ?? "unknown"}`, "cloud_rate_limited", { headers: req.headers, reason: "Cloud request limit (address)" });
     return fail("rate_limited", rateRetryAfter(address.retryAfterSeconds));
   }
   if (!who.ok) return fail(who.code);
@@ -148,7 +164,18 @@ export async function cloudDoor(req: Request, d: DoorDeps): Promise<Response> {
   }
 
   if (id === "appTicket") return issueTicket(caller, d, seq);
-  return forward(req, url, caller, body, d, seq);
+  const marks = readsBody(id, body) ? countRead(req, caller, d) : null;
+  const answer = await forward(req, url, caller, body, d, seq);
+  await marks;
+  return answer;
+}
+
+/** One chat body read in the day's marks; the read past a bound writes cloud_bulk_read. Never refuses, never throws. */
+async function countRead(req: Request, c: Caller, d: DoorDeps): Promise<void> {
+  const [account, fleet] = await Promise.all([d.shared(READ_MARKS.account, userSubject(c.userId)), d.shared(READ_MARKS.fleet, FLEET_SUBJECT)]);
+  const ctx = { userId: c.userId, orgId: c.account.orgId, headers: req.headers };
+  if (passedBound(READ_MARKS.account, account)) d.note(`cloud:reads:${c.userId}`, "cloud_bulk_read", { ...ctx, reason: "Chat body reads past the day's bound (account)" });
+  if (passedBound(READ_MARKS.fleet, fleet)) d.note("cloud:reads:all", "cloud_bulk_read", { headers: req.headers, reason: "Chat body reads past the day's bound (every account)" });
 }
 
 /** True for a request a page on this site made: its Origin is this origin, or the browser says so. */
@@ -197,7 +224,7 @@ async function hitLimits(req: Request, id: CloudRouteId, c: Caller, body: Uint8A
   const ctx = { userId: c.userId, orgId: c.account.orgId, headers: req.headers };
   for (const [answer, which] of [[minute, "account"], [day, "day"], [bytes, "uploads a day"]] as const) {
     if (answer && !answer.allowed) {
-      d.note(`cloud:${which}:${c.userId}`, "rate_limited", { ...ctx, reason: `Cloud request limit (${which})` });
+      d.note(`cloud:${which}:${c.userId}`, "cloud_rate_limited", { ...ctx, reason: `Cloud request limit (${which})` });
       // A day's limit waits for its window; the extension's queue backs off on its own.
       return which === "account" ? rateRetryAfter(answer.retryAfterSeconds) : answer.retryAfterSeconds;
     }
@@ -207,7 +234,7 @@ async function hitLimits(req: Request, id: CloudRouteId, c: Caller, body: Uint8A
   const bucket = cloudLaneBucket(lane, c.deviceId ?? `page:${c.userId}`);
   const hit = d.lane(bucket.key, bucket.limit);
   if (hit.ok) return null;
-  d.note(`cloud:lane:${bucket.key}`, "rate_limited", { ...ctx, reason: `Cloud request limit (${lane})` });
+  d.note(`cloud:lane:${bucket.key}`, "cloud_rate_limited", { ...ctx, reason: `Cloud request limit (${lane})` });
   return rateRetryAfter(hit.retryAfterSeconds);
 }
 
@@ -240,7 +267,7 @@ async function appSession(req: Request, url: URL, body: Uint8Array, d: DoorDeps,
   const address = addressOf(req.headers);
   const hit = await d.shared("cloud.session.ip", ipSubject(address));
   if (!hit.allowed) {
-    d.note(`cloud:session:${address ?? "unknown"}`, "rate_limited", { headers: req.headers, reason: "Frame sign in limit (address)" });
+    d.note(`cloud:session:${address ?? "unknown"}`, "cloud_rate_limited", { headers: req.headers, reason: "Frame sign in limit (address)" });
     return cloudProblem("rate_limited", { seq, retryAfter: rateRetryAfter(hit.retryAfterSeconds) });
   }
   const ticket = readTicketBody(body);
@@ -252,6 +279,7 @@ async function appSession(req: Request, url: URL, body: Uint8Array, d: DoorDeps,
     d.note(`cloud:ticket:${address ?? "unknown"}`, "token_rejected", { headers: req.headers, reason: "Frame ticket refused" });
     return cloudProblem("signed_out", { seq });
   }
+  d.frameSession(secretSha(token), session.userId, req.headers);
   const ends = Date.parse(session.expiresAt);
   const maxAge = Math.min(APP_SESSION_SECONDS, Math.floor((ends - d.now()) / 1000));
   return json({ expiresAt: new Date(ends).toISOString() }, 200, { ...seqHeader(seq), "set-cookie": appCookie(token, maxAge) });
