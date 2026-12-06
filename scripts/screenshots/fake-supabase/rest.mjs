@@ -89,13 +89,21 @@ export async function createRest(db) {
   async function procInfo(name) {
     if (procs.has(name)) return procs.get(name);
     const { rows } = await db.query(
-      `select p.proretset as set, t.typtype as kind, t.typname as type
+      `select p.proretset as set, t.typtype as kind, t.typname as type, pg_get_function_identity_arguments(p.oid) as args
        from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_type t on t.oid = p.prorettype
        where n.nspname = 'public' and p.proname = $1 limit 1`,
       [name],
     );
-    procs.set(name, rows[0] ?? null);
-    return rows[0] ?? null;
+    const info = rows[0] ?? null;
+    // The arguments of an array type (`p_keys text[]`), which take a JSON array as PostgREST passes it.
+    if (info) info.arrays = new Set(String(info.args ?? "").split(",").map((a) => a.trim().split(/\s+/)).filter((w) => w.length > 1 && w.at(-1).endsWith("[]")).map((w) => w[0]));
+    procs.set(name, info);
+    return info;
+  }
+
+  /** A JSON array as a Postgres array literal, every element quoted. */
+  function arrayLiteral(values) {
+    return `{${values.map((v) => (v === null ? "NULL" : `"${String(v).replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`)).join(",")}}`;
   }
 
   /** A table request: GET, HEAD, POST, PATCH or DELETE. */
@@ -178,7 +186,7 @@ export async function createRest(db) {
     const info = await procInfo(name);
     if (!info) throw Object.assign(new Error(`function ${name} not found`), { code: "PGRST202" });
     const args = Object.entries(body ?? {});
-    const params = args.map(([, v]) => (v === null || v === undefined ? null : typeof v === "object" ? JSON.stringify(v) : String(v)));
+    const params = args.map(([k, v]) => (v === null || v === undefined ? null : Array.isArray(v) && info.arrays.has(k) ? arrayLiteral(v) : typeof v === "object" ? JSON.stringify(v) : String(v)));
     const call = `public.${ident(name)}(${args.map(([k], i) => `${ident(k)} => $${i + 1}`).join(", ")})`;
     return asRole(db, who, async (tx) => {
       if (info.type === "void") {

@@ -55,6 +55,18 @@ export function ident(name) {
   return `"${name}"`;
 }
 
+/** A filter's column over `t0`: a plain name, or a JSON path PostgREST takes (`event->>name`, `a->b->>c`), each key a plain name too. */
+function columnRef(column) {
+  const parts = column.split(/(->>|->)/);
+  let sql = `t0.${ident(parts[0])}`;
+  for (let i = 1; i < parts.length; i += 2) {
+    const key = parts[i + 1] ?? "";
+    if (!/^[a-z_][a-z0-9_]*$/i.test(key)) throw Object.assign(new Error(`unsupported column ${column}`), { code: "PGRST100" });
+    sql += `${parts[i]}'${key}'`;
+  }
+  return sql;
+}
+
 /** Splits `a,b` inside `in.(a,b)`, honouring double quotes. */
 function listValues(inner) {
   const out = [];
@@ -85,7 +97,7 @@ export function filterSql(column, value, params) {
   const dot = rest.indexOf(".");
   const op = rest.slice(0, dot);
   const arg = rest.slice(dot + 1);
-  const col = `t0.${ident(column)}`;
+  const col = columnRef(column);
   let sql;
   if (op === "is") {
     const lit = { null: "NULL", true: "TRUE", false: "FALSE", unknown: "UNKNOWN" }[arg.toLowerCase()];
