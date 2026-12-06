@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { CLASS_WORD, costlyEmpty, failureClasses, failureLine, KIND_WORD, runText, runTone, stateLine, stepTime, type BuildRun, type BuildRunDetail, type RunTone } from "@/lib/admin/build-rows";
 import { ago, day, dollars, whole } from "@/lib/dashboard/format";
-import { MoreMenu, useShowMore } from "@/stats/panel/parts";
+import { MoreMenu, PlusMinus, useShowMore } from "@/stats/panel/parts";
 import { EmptyCard } from "@/stats/panel/ui";
 import { Avatar } from "@/site/ui/avatar";
 
@@ -19,7 +19,7 @@ const TONE: Record<RunTone, string> = {
   quiet: "var(--color-muted-soft)",
 };
 // The figures' columns, the same in the head and every row so they line up. On a phone: the run, its cost and the ... menu.
-const COLS = "grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-x-4 md:grid-cols-[minmax(0,1fr)_7.5rem_3.5rem_4.5rem_4.5rem_8rem_6.5rem_2rem] xl:grid-cols-[minmax(0,1fr)_10rem_3.5rem_4.5rem_4.5rem_8rem_6.5rem_2rem]";
+const COLS = "grid grid-cols-[minmax(0,1fr)_auto_3.5rem] items-center gap-x-4 md:grid-cols-[minmax(0,1fr)_7.5rem_3.5rem_4.5rem_4.5rem_8rem_6.5rem_3.5rem] xl:grid-cols-[minmax(0,1fr)_10rem_3.5rem_4.5rem_4.5rem_8rem_6.5rem_3.5rem]";
 
 function Dot({ run }: { run: BuildRun }) {
   const label = stateLine(run);
@@ -249,11 +249,9 @@ export function BuildsList({ runs, anyAtAll, onAccount }: { runs: BuildRun[]; an
                     {fails || "None"}
                   </span>
                   <span className="hidden text-right text-[13px] whitespace-nowrap text-[color:var(--color-muted)] md:block">{ago(r.startedAt)}</span>
-                  {/* The ... shows while the row is hovered or focused, while open, and always on a phone width or where nothing hovers. */}
-                  <span
-                    className="flex justify-end opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-md:opacity-100 [@media(hover:none)]:opacity-100"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  {/* The ... sits before the plus that opens the run. */}
+                  <span className="flex items-center justify-end gap-1.5">
+                    <span onClick={(e) => e.stopPropagation()}>
                     <MoreMenu
                       label={`More for the run of ${name}`}
                       items={[
@@ -275,6 +273,10 @@ export function BuildsList({ runs, anyAtAll, onAccount }: { runs: BuildRun[]; an
                         },
                       ]}
                     />
+                    </span>
+                    <span aria-hidden className="text-[color:var(--color-ink)]">
+                      <PlusMinus open={open} />
+                    </span>
                   </span>
                 </div>
                 {open ? <RunDetails run={r} id={detailsId} onDetail={remember} /> : null}

@@ -12,5 +12,5 @@ The Users pages: every account, and one account with its actions.
 | `page-trail.ts` | Back and next through the accounts list. |
 | `page-trail.test.ts` | Tests for the page trail. |
 | `spend-card.tsx` | The account's spend against its limits. |
-| `user-panel.tsx` | One account's page. |
-| `users-panel.tsx` | The accounts list. |
+| `user-panel.tsx` | One account's page: figures on top, limit bars, then folds. |
+| `users-panel.tsx` | The accounts list: usage bar, cost and paid per account, rows that open in place. |

@@ -27,6 +27,7 @@ const PAGES = [
   ["retention", "/admin/retention"],
   ["interested", "/admin/interested"],
   ["launch", "/admin/launch"],
+  ["subscriptions", "/admin/subscriptions"],
   ["spending", "/admin/spending"],
   ["limits", "/admin/limits"],
   ["email", "/admin/email"],
@@ -228,14 +229,6 @@ async function shootActivity(browser, base, shooter, { session, mayaId, scale })
         await settle(page);
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         if (wide > 0) problems.push(`${name} ${width} ${scheme}: the page scrolls ${wide}px sideways`);
-        if (name === "statistics") {
-          // The year graph opens on its newest week.
-          const seen = await page.evaluate(() => {
-            const box = document.querySelector('[role="grid"]')?.closest(".overflow-x-auto");
-            return box ? box.scrollLeft + box.clientWidth >= box.scrollWidth - 2 : false;
-          });
-          if (!seen) problems.push(`statistics ${width} ${scheme}: the newest week is not in view`);
-        }
         await shooter.shot(page, "admin", `${name}-${width}-${scheme}`, { full: true, ...(name === "users" ? { clip: { x: 0, y: 0, width, height: width === 390 ? 3200 : 2200 } } : {}) });
         if (width === 1440) problems.push(...(await checkA11y(page, name, scheme)));
       }
@@ -245,11 +238,11 @@ async function shootActivity(browser, base, shooter, { session, mayaId, scale })
   if (problems.length) throw new Error(`activity pages:\n${problems.join("\n")}`);
 }
 
-/** axe on the grids and the table, then the year graph and peak grid from the keyboard. */
+/** axe on the year graph, the peak times and the accounts list. */
 async function checkA11y(page, name, scheme) {
   const out = [];
   await page.addScriptTag({ path: AXE });
-  const targets = name === "users" ? ["table"] : ['[role="grid"]'];
+  const targets = name === "users" ? ["#section-accounts"] : ["#section-the-last-year", "#section-peak-times", "#section-their-last-year", "#section-when-they-are-busy"];
   const found = await page.evaluate(
     async ({ targets }) => {
       const nodes = targets.flatMap((t) => [...document.querySelectorAll(t)]);
@@ -264,26 +257,13 @@ async function checkA11y(page, name, scheme) {
   );
   if (!found.count) out.push(`${name} ${scheme}: nothing to check`);
   for (const v of found.res) out.push(`${name} ${scheme} axe ${v}`);
-  if (name !== "users" && scheme === "light") {
-    for (const [i, grid] of (await page.locator('[role="grid"]').all()).entries()) {
-      const cell = grid.locator('[role="gridcell"][tabindex="0"]');
-      await cell.focus();
-      const first = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
-      await page.keyboard.press("ArrowLeft");
-      await page.keyboard.press("ArrowUp");
-      const moved = await page.evaluate(() => ({ label: document.activeElement?.getAttribute("aria-label"), role: document.activeElement?.getAttribute("role") }));
-      const readout = await grid.locator("xpath=following-sibling::p[1]").innerText();
-      if (moved.role !== "gridcell" || moved.label === first) out.push(`${name} grid ${i}: the arrow keys do not move the focus`);
-      if (moved.label && moved.label !== "No data" && readout.trim() !== moved.label) out.push(`${name} grid ${i}: the readout does not follow the focus`);
-    }
-  }
   if (name === "users") {
-    const sort = page.getByRole("button", { name: /Chats saved/ });
-    await sort.focus();
+    // A row opens in place with its figures and the way to the account's page.
+    const row = page.locator('[role="button"][aria-expanded="false"]').first();
+    await row.focus();
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => /Sorted by chats saved/.test(document.body.innerText), null, { timeout: 15_000 }).catch(() => out.push("users: Enter on a header did not sort"));
-    const aria = await page.locator('th[aria-sort="descending"]').innerText().catch(() => "");
-    if (!/Chats saved/i.test(aria)) out.push("users: the sorted header is not marked");
+    await page.waitForFunction(() => /Open account/.test(document.body.innerText), null, { timeout: 15_000 }).catch(() => out.push("users: Enter on a row did not open it"));
+    await page.keyboard.press("Enter");
   }
   return out;
 }

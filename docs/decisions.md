@@ -1436,3 +1436,19 @@ COERE_SERVICE_SECRET is not set". The fix is the variable (set it with
 redeploy). The door now writes one line, at most once a minute per kind,
 whenever it answers 503 past every check: no apps/cloud, a refused secret
 (named in words, never shown), a throw from apps/cloud, or a redirect.
+
+## The admin panel takes backbond's layout, and payments get a place (2026-12-06)
+
+The owner found backbond's admin easier to read. The panel keeps its dark
+tokens and its pages, and takes backbond's parts in the shared components
+so every page follows at once: small capital labels, capsule switches,
+rows that open in place with a plus and minus, framed folds, inline chart
+shape icons, and cost marks. The year heat grid and the peak heat grid
+became bar charts, since a shade of blue per day was hard to read. Users
+rows open in place instead of only leading to the account's page, which
+stays one click away. There is no billing, so payments and subscriptions
+get their own server only tables now (file 21,
+`20261217000000_billing.sql`) and every read treats a missing table as
+"not yet", so the pages show $0 before and after it runs until billing
+writes there. A payment outlives its account with no account named, as
+the books need it. docs/admin.md 16 has the rest.

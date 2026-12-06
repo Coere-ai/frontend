@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { browserLabel, eventText, groupText, kindWord, placeLabel, type DevCount, type DevEvent, type DevGroup, type DevStatus } from "@/lib/admin/dev-rows";
 import { ago, day, whole } from "@/lib/dashboard/format";
-import { MoreMenu, useShowMore } from "@/stats/panel/parts";
+import { MoreMenu, PlusMinus, useShowMore } from "@/stats/panel/parts";
 import { EmptyCard } from "@/stats/panel/ui";
 import { Avatar } from "@/site/ui/avatar";
 
@@ -13,12 +13,12 @@ const quiet = "text-[12px] text-[color:var(--color-muted)]";
 const linkClass = "text-[color:var(--color-ink)] underline decoration-[color:var(--color-muted-soft)] underline-offset-[3px] hover:decoration-[color:var(--color-ink)]";
 const DOT: Record<DevStatus, string> = { open: "var(--color-negative)", resolved: "var(--color-muted-soft)" };
 // The figures' columns, kept the same in the head and every row so they line up. A report's third column names who, so it is wider.
-const GROUP_COLS = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_4rem_4rem_7.5rem_2rem]";
-const EVENT_COLS = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_4rem_9rem_7.5rem_2rem]";
+const GROUP_COLS = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_4rem_4rem_7.5rem_3.5rem]";
+const EVENT_COLS = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_4rem_9rem_7.5rem_3.5rem]";
 
 function Dot({ status }: { status: DevStatus }) {
   const label = status === "open" ? "Open" : "Resolved";
-  return <span role="img" aria-label={label} title={label} className="h-2 w-2 shrink-0 rounded-full" style={{ background: DOT[status] }} />;
+  return <span role="img" aria-label={label} title={label} className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: DOT[status] }} />;
 }
 
 function Fact({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
@@ -225,27 +225,26 @@ export function DevList({
   const { shown, more } = useShowMore(lines, 50);
   const COLS = grouped ? GROUP_COLS : EVENT_COLS;
 
-  if (!lines.length) return <EmptyCard>{anyAtAll ? "None in this range." : "Not yet."}</EmptyCard>;
+  if (!lines.length) return <EmptyCard>{anyAtAll ? "No errors match these filters." : "Nothing has gone wrong."}</EmptyCard>;
 
   return (
     <>
-      <div className="rounded-2xl border" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }} data-dev-list>
-        <div className={`${COLS} border-b py-2.5 pr-2 pl-4 ${quiet}`} style={{ borderColor: "var(--color-rule-subtle)" }} aria-hidden>
+      <div data-dev-list>
+        <div className={`${COLS} py-2 pr-3 pl-4 text-[11px] font-medium tracking-wider text-[color:var(--color-muted)] uppercase`} aria-hidden>
           <span className="pl-5">{grouped ? "Error" : "Report"}</span>
           <span className="text-right">{grouped ? "Count" : "Times"}</span>
           <span className="hidden text-right sm:block">{grouped ? "Users" : "Who"}</span>
           <span className="hidden text-right sm:block">{grouped ? "Last seen" : "When"}</span>
           <span />
         </div>
-        <ul>
-          {shown.map((l, n) => {
+        <ul className="space-y-2">
+          {shown.map((l) => {
             const open = expanded === l.key;
             const detailsId = `dev-${l.key}-details`;
             const toggle = () => setExpanded(open ? null : l.key);
-            const last = n === shown.length - 1;
             return (
-              <li key={l.key} className={n ? "border-t" : undefined} style={{ borderColor: "var(--color-rule-subtle)" }} data-dev-row={l.status}>
-                <div className={`group ${COLS} min-h-12 cursor-pointer py-1.5 pr-2 pl-4 transition-colors hover:bg-[color:var(--color-canvas-soft)] ${last && !open ? "rounded-b-2xl" : ""}`} onClick={toggle}>
+              <li key={l.key} className={`overflow-hidden rounded-xl border ${l.status === "resolved" ? "opacity-70" : ""}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }} data-dev-row={l.status}>
+                <div className={`group ${COLS} min-h-14 cursor-pointer py-2 pr-3 pl-4 transition-colors hover:bg-[color:var(--color-canvas-soft)]`} onClick={toggle}>
                   <button
                     type="button"
                     aria-expanded={open}
@@ -269,8 +268,8 @@ export function DevList({
                   <span className="text-right text-[13px] text-[color:var(--color-ink)] tabular-nums">{l.count}</span>
                   <span className={`hidden truncate text-right text-[13px] tabular-nums sm:block ${l.whoQuiet ? "text-[color:var(--color-muted-soft)]" : "text-[color:var(--color-ink)]"}`}>{l.who}</span>
                   <span className="hidden text-right text-[13px] whitespace-nowrap text-[color:var(--color-muted)] sm:block">{l.last}</span>
-                  {/* The ... shows while the row is hovered or focused, while open, and always on a phone width or where nothing hovers. */}
-                  <span className="flex justify-end opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
+                  {/* The ... sits before the plus, so a fault can be resolved without opening it. */}
+                  <span className="flex items-center justify-end gap-1.5">
                     <MoreMenu
                       label={`More for ${l.message.slice(0, 60)}`}
                       items={[
@@ -287,9 +286,12 @@ export function DevList({
                         },
                       ]}
                     />
+                    <span aria-hidden className="text-[color:var(--color-ink)]">
+                      <PlusMinus open={open} />
+                    </span>
                   </span>
                 </div>
-                {open ? l.details(detailsId) : null}
+                {open ? <div className="border-t" style={{ borderColor: "var(--color-rule-subtle)" }}>{l.details(detailsId)}</div> : null}
               </li>
             );
           })}

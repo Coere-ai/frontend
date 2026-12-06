@@ -11,7 +11,7 @@ import type { OutboundPayload } from "@/lib/email/campaign/outbound-load";
 import type { CampaignTotals } from "@/lib/email/campaign/server";
 import { whole } from "@/lib/dashboard/format";
 import { MultiLineChart } from "@/stats/charts/multi-line-chart";
-import { Disclosure, StatusDot, type DotTone } from "@/stats/panel/parts";
+import { Disclosure, PlusMinus, StatusDot, type DotTone } from "@/stats/panel/parts";
 import { bodyCellClass, Framed, headCellClass, Kpi, Section, Segmented, StatList, Table } from "@/stats/panel/ui";
 
 import { fieldClass, fieldStyle } from "../controls";
@@ -117,6 +117,7 @@ function OutboundTable({ rows }: { rows: OutboundRow[] }) {
                 {h}
               </th>
             ))}
+            <th aria-label="Open" className={headCellClass} />
           </tr>
         </thead>
         <tbody>
@@ -148,10 +149,13 @@ function OutboundTable({ rows }: { rows: OutboundRow[] }) {
                       <td className={`${bodyCellClass} text-right text-[color:var(--color-ink)] tabular-nums`}>{r.clicks || ""}</td>
                     </>
                   ) : null}
+                  <td className="w-10 py-3 pr-4 text-right text-[color:var(--color-ink)]">
+                    <PlusMinus open={isOpen} />
+                  </td>
                 </tr>
                 {isOpen ? (
                   <tr style={{ background: "var(--color-canvas-soft)" }}>
-                    <td colSpan={head.length} className="px-4 py-3">
+                    <td colSpan={head.length + 1} className="px-4 py-3">
                       <ol className="flex flex-wrap gap-x-6 gap-y-1.5">
                         <li className={muted}>
                           <span className="text-[color:var(--color-ink)]">{from(r)}</span>

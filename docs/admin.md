@@ -1280,3 +1280,71 @@ next time the person opens the dashboard.
 | `src/lib/v1/developer.ts` | The account answer's read, false on any failure. |
 | `src/lib/admin/developers.ts` | Which accounts of a page are developers, for Users and an account's page. |
 | `src/admin/users/developer-card.tsx` | The card on an account's page. |
+
+## 16. Subscriptions, payments and the panel's look
+
+### 16.1 Subscriptions
+
+`/admin/subscriptions`, under Money in the sidebar, has four tabs as
+capsules: Overview, Subscribers, Statistics and Payments.
+
+- **Overview**: lifetime revenue, lifetime AI cost and the profit between
+  them, then revenue this month, monthly and annual recurring revenue and
+  paying accounts. Under them each plan as a card with its price, its
+  monthly limit, its accounts and their share. Edit limits opens Limits.
+- **Subscribers**: the accounts that used AI this month and every live
+  subscription, fullest first, at most 300. Each row has the plan, the
+  subscription's status (Free without one), a usage bar of this month's
+  spend against the monthly limit that holds (the account's own, else its
+  plan's), lifetime cost, what it paid and when it renews. The bar turns
+  amber at 80% and red at the limit. Capsules keep All, Near the limit,
+  At the limit or Paying; a list picks a plan. A row opens in place.
+- **Statistics**: the same money figures, accounts by plan, use of the
+  monthly limit in four steps, money in by day and paying against free.
+- **Payments**: the newest 50 charges and refunds.
+
+There is no billing yet, so every paid figure reads $0.00 and the lists
+say "No payments yet". The data route is `GET /api/admin/subscriptions`
+(`src/lib/admin/subscriptions.ts`).
+
+### 16.2 What each account paid
+
+Migration `20261217000000_billing.sql` (file 21) adds:
+
+| Part | What it holds |
+|---|---|
+| `plans.price_micros` | A plan's list price a month, 0 for every seed. |
+| `subscriptions` | One row per account on a paid plan: plan, status (`trialing`, `active`, `past_due`, `canceled`), price, interval, source and its own id, dates. Gone with the account. |
+| `payments` | Every charge (zero or more) and refund (zero or less), in micro dollars, with its source and its own id. Kept when the account goes, with no account. |
+| `admin_payments(ids)` | What each account paid, refunds taken off, its charges and its last one. |
+| `admin_revenue()` | Paid all time and this UTC month, paying accounts, live subscriptions and monthly recurring revenue (a yearly price counts a twelfth). |
+
+Both tables are server only and every function runs for `service_role`.
+Until the file runs, every read answers "not yet"
+(`src/lib/admin/billing.ts`): Users, an account's page and Subscriptions
+show $0. The checks are `scripts/db/checks-billing.mjs`.
+
+Users shows each account's usage bar for this month, its cost over the
+window and what it paid, with Paid this month among the figures on top.
+An account's page has Paid all time and Usage this month on top, each
+limit in force as a bar, and Subscription and payments as a fold.
+
+### 16.3 The look
+
+The panel stays dark, on the tokens in `src/stats/stats.css`. Shared
+parts carry the look, so every page follows:
+
+- **Labels** over figures and blocks are small spaced capitals.
+- **Switches** between kinds, ranges and tabs are capsules: the picked one
+  filled off white (`Segmented` and `TabCapsules` in
+  `src/stats/panel/ui.tsx`).
+- **Rows that open in place** (Users, Subscribers, Dev errors and builds,
+  Inbox, Access, Hiring, Invites, Email) end in a plus that turns to a
+  minus (`PlusMinus`). `Table` takes `open` and `detail` for it. Folds
+  (`Disclosure`) are framed rows with the same mark.
+- **Charts** carry their shape as three icons (line, area, bar), a Total
+  switch and the range as capsules. The year graph is a bar chart a week
+  at a time; peak times are bars by hour and by day of the week.
+- **Cost marks**: the Claude mark beside AI cost, a drum beside storage,
+  an upward arrow beside money in (`src/admin/cost-icons.tsx`).
+- A comparison with nothing before it shows no line at all.

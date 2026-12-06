@@ -69,7 +69,6 @@ export function InboxPanel() {
   return (
     <AdminPanel title="Inbox" ready={!!data} error={error} reload={reload}>
       {data?.needsMigration ? <NeedsMigration /> : null}
-      {opened ? <Opened row={opened} pending={action.pending} message={action.message} onStatus={(s) => action.run(() => setContactStatus(opened.id, s))} onClose={() => setOpenId(null)} /> : null}
       <Section title="Contact requests" control={<Segmented value={filter} onChange={(v) => setFilter(v as Filter)} options={FILTERS.map((f) => ({ value: f.value, label: label(f) }))} />}>
         <div className="mb-3">
           <SearchBox value={query} onChange={setQuery} label="Search name, email or message" />
@@ -78,7 +77,9 @@ export function InboxPanel() {
           left={4}
           head={["From", "Topic", "Message", "Status", "Received"]}
           empty={query ? "Nothing matches that search." : "No contact requests here yet."}
-          onRowClick={(i) => setOpenId(rows[i]?.id ?? null)}
+          onRowClick={(i) => setOpenId((cur) => (cur === rows[i]?.id ? null : (rows[i]?.id ?? null)))}
+          open={opened ? rows.findIndex((r) => r.id === opened.id) : null}
+          detail={() => (opened ? <Opened row={opened} pending={action.pending} message={action.message} onStatus={(s) => action.run(() => setContactStatus(opened.id, s))} onClose={() => setOpenId(null)} /> : null)}
           rows={rows.map((r) => [
             <span key="from" className={`block min-w-[8rem] ${r.status === "new" ? "font-medium" : ""}`} title={r.email}>
               {r.name}

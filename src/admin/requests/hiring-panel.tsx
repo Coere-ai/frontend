@@ -57,25 +57,6 @@ export function HiringPanel() {
   return (
     <AdminPanel title="Hiring" ready={!!data} error={error} reload={reload} control={<Segmented value={role} onChange={(v) => setRole(v as RoleFilter)} options={roleOptions} />}>
       {data?.needsMigration ? <NeedsMigration /> : null}
-      {opened ? (
-        <Opened
-          key={opened.id}
-          row={opened}
-          pending={action.pending}
-          message={action.message}
-          onStatus={(s) => action.run(() => setApplicationStatus(opened.id, s))}
-          onNotes={(notes) => action.run(() => saveApplicationNotes(opened.id, notes))}
-          onDelete={() => {
-            if (!window.confirm(`Delete the application from ${opened.name} and their resume? This cannot be undone.`)) return;
-            action.run(async () => {
-              const r = await deleteApplication(opened.id);
-              if (r.ok) setOpenId(null);
-              return r;
-            });
-          }}
-          onClose={() => setOpenId(null)}
-        />
-      ) : null}
       <Section title="Applications" control={<Segmented value={status} onChange={(v) => setStatus(v as StatusFilter)} options={statusOptions} />}>
         <div className="mb-3">
           <SearchBox value={query} onChange={setQuery} label="Search name, email, link or notes" />
@@ -84,7 +65,27 @@ export function HiringPanel() {
           left={3}
           head={["Applicant", "Role", "Status", "Applied"]}
           empty={query ? "Nothing matches that search." : "No applications here yet."}
-          onRowClick={(i) => setOpenId(rows[i]?.id ?? null)}
+          onRowClick={(i) => setOpenId((cur) => (cur === rows[i]?.id ? null : (rows[i]?.id ?? null)))}
+          open={opened ? rows.findIndex((r) => r.id === opened.id) : null}
+          detail={() => (opened ? (
+              <Opened
+                key={opened.id}
+                row={opened}
+                pending={action.pending}
+                message={action.message}
+                onStatus={(s) => action.run(() => setApplicationStatus(opened.id, s))}
+                onNotes={(notes) => action.run(() => saveApplicationNotes(opened.id, notes))}
+                onDelete={() => {
+                  if (!window.confirm(`Delete the application from ${opened.name} and their resume? This cannot be undone.`)) return;
+                  action.run(async () => {
+                    const r = await deleteApplication(opened.id);
+                    if (r.ok) setOpenId(null);
+                    return r;
+                  });
+                }}
+                onClose={() => setOpenId(null)}
+              />
+            ) : null)}
           rows={rows.map((r) => [
             <span key="who" className={`block min-w-[8rem] ${r.status === "new" ? "font-medium" : ""}`} title={r.email}>
               {r.name}

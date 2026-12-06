@@ -25,5 +25,6 @@ The admin panel's routes. Each section has a thin page that draws its panel from
 | `retention/` | Retention cohorts. |
 | `security/` | The security console: blocked addresses and sign up limit lifts. |
 | `spending/` | What Coere pays for AI, by day and account. |
+| `subscriptions/` | Each account's use of its plan, what it costs and what it paid. |
 | `users/` | Accounts and each account's own page. |
 | `waitlist/` | Old address that now leads to the Interested page. |

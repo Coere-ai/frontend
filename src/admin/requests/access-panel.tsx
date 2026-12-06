@@ -108,7 +108,6 @@ export function AccessPanel() {
   return (
     <AdminPanel title="Access" ready={!!data} error={error} reload={reload}>
       {data?.needsMigration ? <NeedsMigration /> : null}
-      {opened ? <Opened row={opened} now={now} pending={action.pending} onApprove={() => approve([opened])} onDecline={() => decline([opened])} onClose={() => setOpenId(null)} /> : null}
 
       <Section
         title="Access requests"
@@ -152,7 +151,9 @@ export function AccessPanel() {
           left={3}
           head={["Name", "Email", "Status", "Asked"]}
           empty={query ? "Nothing matches that search." : filter === "pending" ? "No requests are waiting." : "No requests here yet."}
-          onRowClick={(i) => setOpenId(rows[i]?.id ?? null)}
+          onRowClick={(i) => setOpenId((cur) => (cur === rows[i]?.id ? null : (rows[i]?.id ?? null)))}
+          open={opened ? rows.findIndex((r) => r.id === opened.id) : null}
+          detail={() => (opened ? <Opened row={opened} now={now} pending={action.pending} onApprove={() => approve([opened])} onDecline={() => decline([opened])} onClose={() => setOpenId(null)} /> : null)}
           rows={rows.map((r) => [
             <label key="name" className="flex min-w-[11rem] items-center gap-2.5" onClick={(e) => e.stopPropagation()}>
               <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Pick ${r.name}`} />

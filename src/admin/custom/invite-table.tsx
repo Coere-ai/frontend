@@ -6,7 +6,7 @@ import { editInvite, giveInvite, revokeInvite } from "@/app/(app)/admin/custom/a
 import { inviteDot, linkLine, orderInvites, planLength, type DotTone, type InviteRow } from "@/lib/admin/invite-rows";
 import { ago, day } from "@/lib/dashboard/format";
 import { localeLabels } from "@/site/i18n/locales";
-import { MoreMenu } from "@/stats/panel/parts";
+import { MoreMenu, PlusMinus } from "@/stats/panel/parts";
 import { EmptyCard, Section } from "@/stats/panel/ui";
 
 import { Button, fieldClass, fieldStyle, Label, Status } from "../controls";
@@ -158,8 +158,8 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
                   >
                     {copied === inv.id ? "Copied" : "Copy link"}
                   </button>
-                  {/* The ... shows while the row is hovered or focused, while open, and always on a phone width or where nothing hovers. */}
-                  <span className="shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 max-sm:opacity-100 [@media(hover:none)]:opacity-100">
+                  {/* The ... sits before the plus that opens the invite. */}
+                  <span className="flex shrink-0 items-center gap-1.5">
                     <MoreMenu
                       label={`More for ${inv.name}`}
                       items={[
@@ -178,6 +178,9 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
                         },
                       ]}
                     />
+                    <span aria-hidden className="text-[color:var(--color-ink)]">
+                      <PlusMinus open={open} />
+                    </span>
                   </span>
                 </div>
 

@@ -5,12 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { setDevErrorStatus } from "@/app/(app)/admin/dev/actions";
 import type { BuildsPayload } from "@/lib/admin/build-rows";
 import { filterEvents, filterGroups, shownJson, shownText, devFileName, type DevPayload, type DevStatus, type KindFilter } from "@/lib/admin/dev-rows";
-import { whole } from "@/lib/dashboard/format";
+import { ago, whole } from "@/lib/dashboard/format";
 import { MoreMenu } from "@/stats/panel/parts";
-import { Kpi, Section, Segmented } from "@/stats/panel/ui";
+import { Kpi, Section, Segmented, TabCapsules } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
-import { Button, Status, Toggle } from "../controls";
+import { Button, fieldClass, fieldStyle, Status, Toggle } from "../controls";
 import { useAction } from "../use-action";
 import { JUMP_WANTED_EVENT, wantedAnchor } from "../metrics/jump";
 import { useRememberedRange } from "../metrics/range-memory";
@@ -44,28 +44,7 @@ function tabFromLocation(): DevTab | null {
 
 /** The tab bar under the title; the tab is kept in the address (?tab=builds). */
 function DevTabs({ tab, onPick }: { tab: DevTab; onPick: (t: DevTab) => void }) {
-  return (
-    <div role="tablist" aria-label="Dev" className="-mt-2 flex gap-1 overflow-x-auto border-b" style={{ borderColor: "var(--color-border)" }}>
-      {TABS.map((t) => {
-        const on = t.id === tab;
-        return (
-          <button
-            key={t.id}
-            id={`dev-tab-${t.id}`}
-            role="tab"
-            type="button"
-            aria-selected={on}
-            aria-controls={`dev-panel-${t.id}`}
-            onClick={() => onPick(t.id)}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-[14px] transition-colors ${on ? "text-[color:var(--color-ink)]" : "border-transparent text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"}`}
-            style={on ? { borderColor: "var(--color-accent)" } : undefined}
-          >
-            {t.label}
-          </button>
-        );
-      })}
-    </div>
-  );
+  return <TabCapsules id="dev" label="Dev" tabs={TABS} value={tab} onPick={onPick} />;
 }
 
 const KINDS: { value: KindFilter; label: string }[] = [
@@ -157,8 +136,13 @@ function ErrorsPanel({ tabs, extensionIds }: { tabs: React.ReactNode; extensionI
   const [grouped, setGrouped] = useState(true);
   const [copied, setCopied] = useState(false);
 
-  const groups = useMemo(() => filterGroups(data?.groups ?? [], kind, status), [data, kind, status]);
-  const events = useMemo(() => filterEvents(data?.events ?? [], kind, status), [data, kind, status]);
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const groups = useMemo(() => filterGroups(data?.groups ?? [], kind, status).filter((g) => !needle || g.message.toLowerCase().includes(needle)), [data, kind, status, needle]);
+  const events = useMemo(() => filterEvents(data?.events ?? [], kind, status).filter((e) => !needle || e.message.toLowerCase().includes(needle)), [data, kind, status, needle]);
+  const all = data?.groups ?? [];
+  const open = all.filter((g) => g.status === "open");
+  const lastSeen = all.reduce<string | null>((m, g) => (!m || g.lastSeen > m ? g.lastSeen : m), null);
   const view = () => ({ grouped, groups, events, kind, status, now: new Date().toISOString() });
   const empty = grouped ? groups.length === 0 : events.length === 0;
 
@@ -197,28 +181,32 @@ function ErrorsPanel({ tabs, extensionIds }: { tabs: React.ReactNode; extensionI
             Run migration 20261212000000_dev_round to collect browser errors.
           </p>
         ) : null}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Kpi label="Errors today" value={whole(t?.errors ?? 0)} />
-          <Kpi label="Warnings today" value={whole(t?.warnings ?? 0)} />
-          <Kpi label="Signed in / anonymous" value={`${whole(t?.signedIn ?? 0)} / ${whole(t?.anonymous ?? 0)}`} />
-          <Kpi label="Open groups" value={whole(data?.openGroups ?? 0)} />
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Kpi label="Errors today" value={whole(t?.errors ?? 0)} />
+            <Kpi label="Warnings today" value={whole(t?.warnings ?? 0)} />
+            <Kpi label="Open groups" value={whole(data?.openGroups ?? 0)} />
+            <Kpi label="Users affected" value={whole(open.reduce((n, g) => n + g.users, 0))} />
+          </div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Kpi label="Signed in / anonymous" value={`${whole(t?.signedIn ?? 0)} / ${whole(t?.anonymous ?? 0)}`} />
+            <Kpi label="Resolved groups" value={whole(all.length - open.length)} />
+            <Kpi label="Came back" value={whole(open.filter((g) => g.cameBackAt).length)} />
+            <Kpi label="Last seen" value={lastSeen ? ago(lastSeen) : "Never"} />
+          </div>
         </div>
-        <RulesSection extensionIds={extensionIds} />
-        <Section
-          title="Errors and warnings"
-          control={
-            <div className="flex flex-wrap items-center gap-2">
-              <Segmented value={kind} onChange={(v) => setKind(v as KindFilter)} options={KINDS} />
-              <Segmented value={status} onChange={(v) => setStatus(v as DevStatus)} options={STATUSES} />
-              <span className="ml-1 inline-flex items-center gap-2">
-                <span id="dev-group-label" className="text-[12px] whitespace-nowrap text-[color:var(--color-muted)]">
-                  Group same errors
-                </span>
-                <Toggle id="dev-group" on={grouped} onChange={setGrouped} labelledBy="dev-group-label" />
+        <Section title="Errors and warnings">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <input type="search" aria-label="Search messages" placeholder="Search messages" value={q} onChange={(e) => setQ(e.target.value)} className={`${fieldClass} max-w-[280px] min-w-[180px] flex-1 rounded-full px-3.5`} style={fieldStyle} />
+            <Segmented value={kind} onChange={(v) => setKind(v as KindFilter)} options={KINDS} />
+            <Segmented value={status} onChange={(v) => setStatus(v as DevStatus)} options={STATUSES} />
+            <span className="ml-1 inline-flex items-center gap-2">
+              <span id="dev-group-label" className="text-[12px] whitespace-nowrap text-[color:var(--color-muted)]">
+                Group same errors
               </span>
-            </div>
-          }
-        >
+              <Toggle id="dev-group" on={grouped} onChange={setGrouped} labelledBy="dev-group-label" />
+            </span>
+          </div>
           <DevList
             grouped={grouped}
             groups={groups}
@@ -231,6 +219,7 @@ function ErrorsPanel({ tabs, extensionIds }: { tabs: React.ReactNode; extensionI
             <Status text={action.message} />
           </div>
         </Section>
+        <RulesSection extensionIds={extensionIds} />
       </div>
     </AdminPanel>
   );

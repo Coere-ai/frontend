@@ -5,6 +5,8 @@ import { limitsInForce } from "@/lib/admin/limits-in-force";
 import type { UserDetailPayload } from "@/lib/admin/types";
 import { day, dollars } from "@/lib/dashboard/format";
 
+import { Meter } from "@/stats/panel/ui";
+
 import { Button, Card } from "../controls";
 
 /**
@@ -37,10 +39,15 @@ export function SpendCard({ data, pending, run }: { data: UserDetailPayload; pen
           </li>
         ) : null}
         {lines.map((l) => (
-          <li key={l.label} className="tabular-nums">
-            <span className="text-[color:var(--color-muted)]">{l.label}: </span>
-            {dollars(l.spentMicros)} of {dollars(l.limitMicros)}
-            {l.reached ? <span style={{ color: "var(--color-negative)" }}>, paused</span> : null}
+          <li key={l.label} className="pt-1.5 tabular-nums">
+            <div className="mb-1 flex items-baseline justify-between gap-3">
+              <span className="text-[color:var(--color-muted)]">{l.label}</span>
+              <span>
+                {dollars(l.spentMicros)} of {dollars(l.limitMicros)}
+                {l.reached ? <span style={{ color: "var(--color-negative)" }}>, paused</span> : null}
+              </span>
+            </div>
+            <Meter used={l.spentMicros} limit={l.limitMicros} label={l.label} wide />
           </li>
         ))}
       </ul>

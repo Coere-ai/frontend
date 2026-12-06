@@ -28,5 +28,6 @@ Read routes for the admin panel's pages. Writes go through server actions in src
 | `security/` | The security log. |
 | `session/` | The terminal's whoami. |
 | `statistics/` | The product's running totals. |
+| `subscriptions/` | Plans, accounts with their usage bars, cost and payments. |
 | `users/` | Accounts, one account, its deletion preview and its memory graph. |
 | `waitlist/` | The developer waitlist and its CSV file. |

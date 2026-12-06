@@ -278,14 +278,23 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-labelledby="qs-title"
         onKeyDown={onDialogKey}
-        className="quick-security flex max-h-[76vh] w-full max-w-[680px] flex-col overflow-hidden rounded-xl border"
+        className="quick-security flex max-h-[76vh] w-full max-w-[660px] flex-col overflow-hidden rounded-2xl border"
         style={{ background: "var(--color-surface)", borderColor: "var(--color-border)", boxShadow: "0 24px 64px rgba(0,0,0,0.5)" }}
       >
-        <h2 id="qs-title" className="sr-only">
-          Quick security
-        </h2>
-        <div className="flex items-center gap-3 border-b px-4" style={{ borderColor: "var(--color-border)" }}>
-          <span className="shrink-0 text-[12px] text-[color:var(--color-muted-soft)]">Security</span>
+        <div className="flex items-center justify-between gap-3 border-b px-5 py-4" style={{ borderColor: "var(--color-border)" }}>
+          <h2 id="qs-title" className="flex items-center gap-2 text-[16px] font-semibold text-[color:var(--color-ink)]">
+            <svg aria-hidden width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+            </svg>
+            Security
+          </h2>
+          <button type="button" onClick={onClose} className="rounded-lg px-2.5 py-1 text-[12.5px] font-medium text-[color:var(--color-ink)] transition-colors hover:bg-[color:var(--color-raised)]">
+            Close
+          </button>
+        </div>
+        <div className="space-y-2 px-5 pt-4 pb-2">
+          <p className="text-[11px] font-semibold tracking-widest text-[color:var(--color-ink)] uppercase">Find an account or address</p>
+          <div className="flex items-center gap-2 rounded-lg border px-3" style={{ borderColor: "var(--color-border)", background: "var(--color-raised)" }}>
           <input
             ref={search}
             value={typed}
@@ -305,17 +314,18 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
             aria-label="Search accounts or an address"
             autoComplete="off"
             spellCheck={false}
-            className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-muted-soft)]"
+            className="h-10 min-w-0 flex-1 bg-transparent text-[14px] text-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-muted-soft)]"
           />
           <kbd className="hidden shrink-0 rounded border px-1.5 text-[11px] text-[color:var(--color-muted-soft)] sm:inline" style={{ borderColor: "var(--color-border)" }}>
             Esc
           </kbd>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {picked ? (
-            <div className="p-3">
-              <div className="mb-2 flex items-center justify-between gap-3 px-2">
+            <div className="px-5 py-3">
+              <div className="mb-2 flex items-center justify-between gap-3">
                 <p className="truncate text-[13px] text-[color:var(--color-ink)]">{title}</p>
                 <button
                   type="button"
@@ -329,7 +339,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                 </button>
               </div>
               {asking ? (
-                <div className="rounded-lg border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
+                <div className="rounded-xl border p-4" style={{ borderColor: "var(--color-border)", background: "var(--color-canvas-soft)" }}>
                   {asking.kind === "delete" && deletion ? (
                     <>
                       <p className="text-[14px] font-medium text-[color:var(--color-ink)]">Delete {accountName(deletion)}?</p>
@@ -393,7 +403,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                   </div>
                 </div>
               ) : (
-                <ul ref={actList} role="listbox" tabIndex={0} aria-label={`What to do with ${title}`} aria-activedescendant={`qs-act-${actAt}`} className="outline-none">
+                <ul ref={actList} role="listbox" tabIndex={0} aria-label={`What to do with ${title}`} aria-activedescendant={`qs-act-${actAt}`} className="overflow-hidden rounded-xl border outline-none" style={{ borderColor: "var(--color-border)" }}>
                   {acts.map((a, i) => (
                     <li
                       key={a.id}
@@ -402,8 +412,8 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                       aria-selected={i === actAt}
                       onMouseEnter={() => setActAt(i)}
                       onClick={() => void choose(a)}
-                      className="flex h-10 cursor-pointer items-center rounded-lg border px-3 text-[13px]"
-                      style={i === actAt ? { background: "var(--color-raised)", borderColor: "var(--color-border)", color: "var(--color-ink)" } : { borderColor: "transparent", color: "var(--color-muted)" }}
+                      className={`flex h-10 cursor-pointer items-center px-3.5 text-[13px] ${i ? "border-t" : ""}`}
+                      style={{ borderColor: "var(--color-rule-subtle)", ...(i === actAt ? { background: "var(--color-raised)", color: "var(--color-ink)" } : { color: "var(--color-ink)" }) }}
                     >
                       {a.label}
                     </li>
@@ -412,7 +422,7 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
               )}
             </div>
           ) : (
-            <ul id="qs-results" role="listbox" aria-label="Results" className="p-2">
+            <ul id="qs-results" role="listbox" aria-label="Results" className={`mx-5 my-3 overflow-hidden rounded-xl ${rows.length ? "border" : ""}`} style={{ borderColor: "var(--color-border)" }}>
               {rows.map((r, i) => (
                 <li
                   key={rowKey(r)}
@@ -425,8 +435,8 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                     setActAt(0);
                     setNotice(null);
                   }}
-                  className="cursor-pointer rounded-lg border px-3 py-2.5"
-                  style={i === active ? { background: "var(--color-raised)", borderColor: "var(--color-border)" } : { borderColor: "transparent" }}
+                  className={`cursor-pointer px-3.5 py-2.5 ${i ? "border-t" : ""}`}
+                  style={{ borderColor: "var(--color-rule-subtle)", background: i === active ? "var(--color-raised)" : undefined }}
                 >
                   {r.kind === "address" ? (
                     <>
@@ -444,8 +454,8 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                   ) : (
                     <>
                       <p className="flex flex-wrap items-baseline gap-x-3 text-[14px] text-[color:var(--color-ink)]">
-                        <span className="inline-flex items-center gap-2 self-center">
-                          <Avatar src={r.account.avatarUrl} name={name(r.account)} size={20} tone="admin" />
+                        <span className="inline-flex items-center gap-2.5 self-center text-[13.5px] font-medium">
+                          <Avatar src={r.account.avatarUrl} name={name(r.account)} size={26} tone="admin" />
                           {name(r.account)}
                         </span>
                         {r.account.email ? <span className="text-[12px] text-[color:var(--color-muted)]">{r.account.email}</span> : null}

@@ -273,6 +273,13 @@ export const REGISTRY: readonly RegistryEntry[] = [
   table("hiring", "Applications", "Each application with its role, status and resume. Kept 12 months.", { keywords: ["candidates", "resume", "cv"] }),
 
   // Spending
+  page("subscriptions", "Each account's use of its monthly limit, what it costs and what it paid, the plans and their prices, and payments.", ["billing", "revenue", "payments", "plans", "usage bar", "mrr"]),
+  tile("subscriptions", "Revenue this month", "Payments this UTC month, refunds taken off. Billing is not on yet, so it reads $0.", { keywords: ["money in", "income"] }),
+  tile("subscriptions", "Monthly recurring revenue", "What the active subscriptions bring in a month. A yearly price counts a twelfth.", { keywords: ["mrr"] }),
+  tile("subscriptions", "Paying accounts", "Accounts that ever made a payment.", { keywords: ["customers", "paid users"] }),
+  tile("subscriptions", "Near the limit", "Accounts that used 80% or more of their monthly limit this month, but not all of it.", { keywords: ["almost at limit"] }),
+  tile("subscriptions", "At the limit", "Accounts whose AI use this month reached their monthly limit, so it is paused.", { keywords: ["paused", "limit reached"] }),
+  tile("users", "Paid this month", "What every account paid this UTC month, refunds taken off. Billing is not on yet, so it reads $0.", { keywords: ["revenue", "payments"] }),
   page("spending", "AI spend by day, model, kind of call and account, and storage's cost.", ["cost", "money", "bill"]),
   tile("spending", "Spent", "AI spend over the range picked. This month is against the same days of last month, the last 30 days against the 30 before; today names yesterday's whole spend and all time its first day of spend.", { keywords: ["month spend", "spent this month", "all time spend", "cost"], value: v("cost", "spent.micros", "money") }),
   tile("spending", "Today", "AI spend since midnight UTC, with yesterday's whole spend under it. Shown beside any range but Today.", { keywords: ["spend today"], value: v("cost", "todayMicros", "money") }),

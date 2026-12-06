@@ -26,7 +26,7 @@ const plural = (n: number, one: string, many: string) => `${compact(n)} ${Math.r
 export const YEAR_METRICS: DayMetric[] = [
   { key: "chats", label: "Chats saved", unit: (n) => plural(n, "chat saved", "chats saved"), value: (d) => d.chatsSaved },
   { key: "tokens", label: "Tokens moved", unit: (n) => plural(n, "token sent into chats", "tokens sent into chats"), value: (d) => d.tokensSent },
-  { key: "active", label: "Active accounts", unit: (n) => plural(n, "active account", "active accounts"), value: (d) => d.activeAccounts },
+  { key: "active", label: "Active accounts", unit: (n) => plural(n, "active account", "active accounts"), value: (d) => d.activeAccounts, level: true },
 ];
 
 const PEAK_METRICS: PeakMetric[] = [
