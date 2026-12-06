@@ -10,7 +10,7 @@ import { earlyFrameId, extensionCookie, firstAnswering, hostStep } from "@/lib/d
 import { helloMessage, readHello } from "@/site/bridge/messages";
 import { DarkPage } from "@/site/ui/page-theme";
 
-import { InstallNote } from "./install-note";
+import { DownloadCoere, InstallNote } from "./install-note";
 
 /**
  * The dashboard host: finds Coere in this browser with coere.hello, then
@@ -63,7 +63,7 @@ async function answersHello(id: string): Promise<boolean> {
   return sent.ok && readHello(sent.answer) !== null;
 }
 
-export function ConsoleHost({ target, frameId, candidates }: { target: FrameTarget; frameId: string | null; candidates: string[] }) {
+export function ConsoleHost({ target, frameId, candidates, storeHref = "/install" }: { target: FrameTarget; frameId: string | null; candidates: string[]; storeHref?: string }) {
   const [view, setView] = useState<View>({ kind: "checking" });
   const frame = useRef<HTMLIFrameElement>(null);
   const key = candidates.join(",");
@@ -113,7 +113,10 @@ export function ConsoleHost({ target, frameId, candidates }: { target: FrameTarg
     if (next) history.replaceState(history.state, "", next);
   }, [shownId, onConsole]);
 
-  if (view.kind === "missing") return <InstallNote page={target.page} />;
+  if (view.kind === "missing") {
+    if (target.page === "onboarding") return <InstallNote page="onboarding" />;
+    return <DownloadCoere storeHref={storeHref} reload={typeof location === "undefined" ? "/dashboard" : location.pathname + location.search} />;
+  }
   const shown = view.kind === "frame";
   // One tree for both states, so the frame that loaded hidden is the one that shows, never loaded twice.
   return (

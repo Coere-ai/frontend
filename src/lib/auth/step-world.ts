@@ -102,6 +102,8 @@ export interface World {
   noInviteHolds: boolean;
   /** The request headers next/headers' headers() answers, for the server action. */
   head: Headers;
+  /** Emails with an approved access request, and the invite each approval made when it still works (approved-access.ts). */
+  approved: Map<string, string | null>;
 }
 
 /** Everything a test may set or read. `reset()` puts it back before each test. */
@@ -137,6 +139,7 @@ export const world: World = {
   inviteHolds: new Map(),
   noInviteHolds: false,
   head: new Headers({ "x-forwarded-for": "203.0.113.10" }),
+  approved: new Map(),
 };
 
 export function reset(): void {
@@ -165,6 +168,7 @@ export function reset(): void {
   world.growthFails = 0;
   world.inviteOnly = false;
   world.inviteStates = new Map();
+  world.approved = new Map();
   world.inviteSeats = new Map();
   world.inviteHolds = new Map();
   world.noInviteHolds = false;
@@ -408,6 +412,9 @@ stub(local.resolve("next/server"), {
   },
 });
 stub(src("lib/supabase.ts"), { supabase: () => client, supabaseConfigured: () => true });
+stub(src("lib/growth/approved-access.ts"), {
+  approvedAccess: async (email: string) => (world.approved.has(email) ? { invite: world.approved.get(email) ?? null } : null),
+});
 stub(src("lib/supabase/server.ts"), { accountsConfigured: () => true, sessionClient: async () => client });
 stub(src("lib/security/events.ts"), {
   addressOf,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, it, test } from "node:test";
 
-import { carriedInstall, helloAddress, installFromNext, mayAskHello, refusalCopy, resolveInstall, type InstallState } from "./sign-up-gate";
+import { carriedInstall, helloAddress, installFromNext, mayAskHello, refusalCopy, resolveInstall, signUpPass, type InstallState } from "./sign-up-gate";
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 const idAt = (ms: number) => {
@@ -64,4 +64,15 @@ test("a fast clock passes the gate, a stale id gets a clear line and a way forwa
   assert.match(refusalCopy("uninstalled").title, /again/);
   assert.equal(refusalCopy("no_install").title, "Install Coere first");
   for (const why of ["no_install", "malformed", "stale", "uninstalled"] as const) assert.doesNotMatch(JSON.stringify(refusalCopy(why)), /[–—]/);
+});
+
+describe("signUpPass", () => {
+  const ok = { ok: true, id: "0193a9a2-7c41-7d3e-9b1a-4f0c2d8e6a15" } as const;
+  const no = { ok: false, why: "no_install" } as const;
+  it("lets an installed Coere, a live invite or an admin's grant through, and nothing else", () => {
+    assert.equal(signUpPass({ install: ok, invite: null, approved: false }), "install");
+    assert.equal(signUpPass({ install: no, invite: "live", approved: false }), "invite");
+    assert.equal(signUpPass({ install: no, invite: null, approved: true }), "approved");
+    for (const invite of [null, "expired", "revoked", "used_up", "unknown", "missing"]) assert.equal(signUpPass({ install: no, invite, approved: false }), null, String(invite));
+  });
 });

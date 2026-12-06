@@ -4,6 +4,7 @@ Invites, referrals, installs and the sign up gate that turn installs into accoun
 
 | Name | What it does |
 |---|---|
+| `approved-access.ts` | Whether an admin approved access for an email, with the approval's invite. |
 | `account-view-core.ts` | Checks and words for the growth part of /account. |
 | `account-view.ts` | Loads the person's plan, grant and referral code for /account. |
 | `codes.ts` | Makes invite and referral codes. |

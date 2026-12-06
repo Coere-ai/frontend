@@ -23,6 +23,7 @@ import { AuthShell } from "@/site/account/auth-shell";
 import { FindInstall } from "@/site/growth/find-install";
 import { InstallFirst } from "@/site/growth/install-first";
 import { InviteOnly } from "@/site/growth/invite-only";
+import { AccessForm } from "@/site/requests/access-form";
 import { Underlined } from "@/site/ui/underlined";
 
 import { enterInvite, passOnInstall } from "./actions";
@@ -60,8 +61,11 @@ async function helloCandidates(): Promise<string[]> {
  * The form shows only with the id of an installed Coere (docs/accounts.md
  * 3.1.4): from ?i=, or inside a /connect next, which is how the extension's
  * connect tab arrives. Otherwise the page says why, with a way forward, and
- * quietly asks the installed Coere for its id once (FindInstall). This is a
- * funnel step, not a security boundary.
+ * quietly asks the installed Coere for its id once (FindInstall). With no
+ * installed Coere and no invite, sign up is Request access: the request
+ * form, filled with what the visitor typed (`email`, `name`), and Install
+ * Coere for those who want it first. The sign up action keeps the same rule
+ * on the server (sign-up-steps.ts).
  */
 export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/sign-up">) {
   // In English only for now; /es/sign-in and the rest are a 404.
@@ -94,6 +98,18 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
     }
   }
 
+  // No Coere and no invite in this browser: sign up is a request for access.
+  if (!gate.ok && (gate.why === "no_install" || gate.why === "malformed") && !growth?.invite) {
+    if (securityOnce.firstIn(`signup_gate:${gate.why}:${ipSubject(addressOf(head))}`, 3600_000)) await noteGrowthEvent("signup_gate_shown", gate.why);
+    const typed = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
+    return (
+      <AuthShell eyebrow="Early access" title="Request access" lede="Coere is in early access. Tell us who you are and we email you an invite.">
+        <AccessForm signIn={signIn} defaults={{ name: typed(query.name, 60), email: typed(query.email, 254) }} installHref={storeRule()} />
+        {mayAskHello(gate, query) ? <FindInstall candidates={await helloCandidates()} next={next} passOn={passOnInstall} /> : null}
+      </AuthShell>
+    );
+  }
+
   if (!gate.ok) {
     // Once an hour per address and reason.
     if (securityOnce.firstIn(`signup_gate:${gate.why}:${ipSubject(addressOf(head))}`, 3600_000)) await noteGrowthEvent("signup_gate_shown", gate.why);
@@ -108,7 +124,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
 
   return (
     <AuthShell eyebrow="Account" title="Create your account" lede="Pick a username and a password, and give your email. We send a code to it to make sure it is yours.">
-      <SignUpForm next={next} installId={gate.id} invite={Boolean(growth?.invite)} referral={Boolean(growth?.ref)} />
+      <SignUpForm next={next} installId={gate.id} invite={Boolean(growth?.invite)} referral={Boolean(growth?.ref)} signIn={signIn} storeHref={storeRule()} />
       <p className="mt-6 text-[14px] leading-relaxed text-neutral-500 dark:text-white/60">
         Your new account starts with the{" "}
         <Link href="/privacy#backup" className={NOTICE_LINK}>

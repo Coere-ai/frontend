@@ -94,7 +94,7 @@ function notFound(): NextResponse {
 }
 
 /** The private account paths, which get a session refresh and the nonce policy. */
-const ACCOUNT_PATH = /^\/(sign-in|sign-up|reset-password|sign-out|connect|account|welcome)$|^\/dashboard(\/|$)/;
+const ACCOUNT_PATH = /^\/(sign-in|sign-up|reset-password|sign-out|connect|account|welcome|get-coere)$|^\/dashboard(\/|$)/;
 
 /** The dashboard and welcome host pages, the two places an extension frame may load. */
 const DASHBOARD_PATH = /^\/dashboard(\/|$)|^\/welcome$/;

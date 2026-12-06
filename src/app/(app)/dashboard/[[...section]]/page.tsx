@@ -7,6 +7,7 @@ import { darkViewport } from "@/lib/seo";
 import { consoleTabFor, dashboardPath } from "@/lib/dashboard/host/console-tab";
 import { frameExtensionId, helloCandidates } from "@/lib/dashboard/host/frame-id";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
+import { storeRule } from "@/lib/growth/store";
 import { ConsoleHost } from "@/site/console-host/console-host";
 
 /**
@@ -39,5 +40,5 @@ export default async function DashboardPage({ params, searchParams }: PageProps<
 
   const cookie = (await cookies()).get(EXTENSION_COOKIE)?.value;
   const rules = { ids: process.env.COERE_EXTENSION_IDS, production: process.env.NODE_ENV === "production" };
-  return <ConsoleHost target={{ page: "console", tab, tour, finish }} frameId={frameExtensionId(cookie, rules)} candidates={helloCandidates(cookie, rules)} />;
+  return <ConsoleHost target={{ page: "console", tab, tour, finish }} frameId={frameExtensionId(cookie, rules)} candidates={helloCandidates(cookie, rules)} storeHref={storeRule()} />;
 }

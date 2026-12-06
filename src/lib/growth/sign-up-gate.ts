@@ -56,6 +56,23 @@ export async function resolveInstall(o: {
   return isFresh(parsed.at, o.now) ? { ok: true, id: parsed.id, fresh: true } : { ok: false, why: "stale" };
 }
 
+/** What lets a person make an account (docs/accounts.md 3.1.4). */
+export type SignUpPass = "install" | "invite" | "approved";
+
+/**
+ * The server's rule for making an account: an installed Coere (the gate
+ * above, the extension's own handoff), a live invite, or an admin's grant
+ * (an approved access request for the email). Anything else is a request
+ * for access, and makes no account. Checked when the code is sent and again
+ * right before the account is made.
+ */
+export function signUpPass(o: { install: GateAnswer; invite: string | null; approved: boolean }): SignUpPass | null {
+  if (o.install.ok) return "install";
+  if (o.invite === "live") return "invite";
+  if (o.approved) return "approved";
+  return null;
+}
+
 /**
  * After the gate refused, the page asks the installed Coere for its install
  * id once (`coere.hello`), and only when this visit is not already the one

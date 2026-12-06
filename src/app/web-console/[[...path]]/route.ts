@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/auth/next-path";
 import { entryScript, manifestLoader } from "@/lib/dashboard/host/app-manifest";
 import { helloCandidates } from "@/lib/dashboard/host/frame-id";
-import { pageAccount } from "@/lib/dashboard/host/page-account";
+import { everConnected, pageAccount } from "@/lib/dashboard/host/page-account";
 import { hostDocument, hostPageOf, shellOf, unavailableDocument } from "@/lib/dashboard/host/web-console";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
 import { cloudOrigin } from "@/lib/v1/cloud/origin";
@@ -35,6 +35,12 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/web-console/[[..
   if (!account && !shell) {
     const next = safeNext(`${path}${url.search}`);
     return NextResponse.redirect(new URL(`/sign-in?next=${encodeURIComponent(next)}`, url.origin), 303);
+  }
+
+  // A tab (no shell) for an account that never connected Coere has nothing to show yet: Download Coere instead.
+  // A shell's frame comes from Coere itself, so it never meets this.
+  if (page === "dashboard" && !shell && account && !(await everConnected(account.userId))) {
+    return NextResponse.redirect(new URL("/get-coere", url.origin), 303);
   }
 
   const manifest = await manifests.get();

@@ -11,6 +11,7 @@ import { CodeStepLinks } from "@/site/account/code-step";
 import { buttonClass } from "@/site/ui/button";
 import { FormField, inputClass } from "@/site/ui/form-field";
 import { LockIcon, MailIcon, UserIcon } from "@/site/ui/icons/interface-icons";
+import { AccessForm } from "@/site/requests/access-form";
 
 import { signUp } from "./actions";
 
@@ -27,7 +28,7 @@ function Banner({ children }: { children: React.ReactNode }) {
  * and goes straight on, signed in. It carries the install id the gate
  * passed, and takes an invite or referral code typed by hand.
  */
-export function SignUpForm({ next, installId, invite, referral }: { next: string; installId: string; invite: boolean; referral: boolean }) {
+export function SignUpForm({ next, installId, invite, referral, signIn, storeHref }: { next: string; installId: string; invite: boolean; referral: boolean; signIn: string; storeHref: string }) {
   const [state, action, pending] = useActionState(signUp, signUpState(next));
   const [codeOpen, setCodeOpen] = useState(false);
   const showCode = codeOpen || Boolean(state.growthCode) || Boolean(state.errors.growthCode);
@@ -39,6 +40,16 @@ export function SignUpForm({ next, installId, invite, referral }: { next: string
     "aria-describedby": state.errors[id] ? `${id}-error` : undefined,
     invalid: Boolean(state.errors[id]),
   });
+
+  // The server found no installed Coere, invite or grant: no account, a request for access instead.
+  if (state.requestAccess) {
+    return (
+      <>
+        <Banner>Coere is in early access. Request access and we email you an invite.</Banner>
+        <AccessForm signIn={signIn} defaults={{ email: state.email }} installHref={storeHref} />
+      </>
+    );
+  }
 
   if (state.step === "code") {
     return (

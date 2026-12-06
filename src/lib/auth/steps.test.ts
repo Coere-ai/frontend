@@ -208,15 +208,16 @@ describe("sign up", () => {
     return startSignUp(signUpState("/"), form({ username: fields.username, email: fields.email, password, confirm: password, ...extra }), from(ip));
   }
 
-  it("without an installed Coere it shows Install first, and sends nothing", async () => {
+  it("without an installed Coere, an invite or a grant it turns into Request access, and sends nothing", async () => {
     const s = await start({ username: "cara", email: "cara@fernhill.co", installId: "" });
-    assert.match(s.error ?? "", /Install Coere first/);
+    assert.deepEqual([s.requestAccess, s.step, s.error, s.email], [true, "form", null, "cara@fernhill.co"]);
     const stale = await start({ username: "cara", email: "cara@fernhill.co", installId: "0193a9a2-7c41-7d3e-9b1a-4f0c2d8e6a15" });
-    assert.match(stale.error ?? "", /Install Coere first/, "an old id the site never heard of");
+    assert.equal(stale.requestAccess, true, "an old id the site never heard of");
     const id = freshInstallId();
     world.installs.set(id, "uninstalled");
-    assert.match((await start({ username: "cara", email: "cara@fernhill.co", installId: id })).error ?? "", /Install Coere first/);
+    assert.equal((await start({ username: "cara", email: "cara@fernhill.co", installId: id })).requestAccess, true);
     assert.deepEqual(world.sent, []);
+    assert.deepEqual(world.made, []);
   });
 
   it("an old id the site heard of passes, as does any well formed id when the database cannot answer", async () => {
@@ -308,6 +309,83 @@ describe("sign up", () => {
     await Promise.all(browsers.map((b) => inBrowser(b.jar, () => finishSignUp(b.state, form({ code: lastCode(b.email) ?? "" }), from(HOME)))));
     assert.ok(world.made.length <= 3, `${world.made.length} accounts were made`);
     assert.equal(world.made.length, 3);
+  });
+});
+
+describe("sign up: an installed Coere, an invite or a grant", () => {
+  const INVITE = "Abcdefghijklmnopqrstu9";
+  async function start(fields: { email?: string; installId?: string; growthCode?: string } = {}): Promise<SignUpState> {
+    const { startSignUp } = await signUpSteps;
+    const extra: Record<string, string> = { installId: fields.installId ?? "" };
+    if (fields.growthCode !== undefined) extra.growthCode = fields.growthCode;
+    return startSignUp(signUpState("/"), form({ username: "maya_c", email: fields.email ?? "maya@fernhill.co", password: "green paper kite", confirm: "green paper kite", ...extra }), from(HOME));
+  }
+  async function finish(s: SignUpState, email = "maya@fernhill.co") {
+    const { finishSignUp } = await signUpSteps;
+    return finishSignUp(s, form({ code: lastCode(email) ?? "" }), from(HOME));
+  }
+
+  it("refuses an account with none of the three: no code, no account", async () => {
+    world.codeKinds.set("abcd2345", "referral");
+    const s = await start({ growthCode: "abcd2345" });
+    assert.equal(s.requestAccess, true, "a referral alone is not enough");
+    assert.deepEqual([world.sent, world.made], [[], []]);
+  });
+
+  it("allows it with an installed Coere, as the extension's handoff sends", async () => {
+    const s = await start({ installId: freshInstallId() });
+    assert.equal(s.step, "code", s.error ?? "");
+    assert.equal(await finish(s), null);
+    assert.equal(world.made.length, 1);
+  });
+
+  it("allows it with a live invite and no Coere, and takes the invite's use", async () => {
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteSeats.set(INVITE, { uses: 0, max: 1 });
+    const s = await start({ growthCode: INVITE });
+    assert.equal(s.step, "code", s.error ?? "");
+    assert.equal(await finish(s), null);
+    assert.equal(world.made.length, 1);
+    assert.equal(world.growthSignUps[0].p_invite, INVITE);
+    assert.equal(world.growthSignUps[0].p_install, null);
+    assert.deepEqual(world.inviteSeats.get(INVITE), { uses: 1, max: 1 });
+  });
+
+  it("allows it for an email an admin approved, with the approval's invite", async () => {
+    world.approved.set("maya@fernhill.co", INVITE);
+    const s = await start();
+    assert.equal(s.step, "code", s.error ?? "");
+    assert.equal(await finish(s), null);
+    assert.equal(world.made.length, 1);
+    assert.equal(world.growthSignUps[0].p_invite, INVITE);
+    assert.equal((await start({ email: "theo@fernhill.co" })).requestAccess, true, "another email is not approved");
+  });
+
+  it("an invite used up between the email and the code makes no account", async () => {
+    world.codeKinds.set(INVITE, "invite_live");
+    world.inviteStates.set(INVITE, "live");
+    const s = await start({ growthCode: INVITE });
+    assert.equal(s.step, "code");
+    world.inviteStates.set(INVITE, "used_up");
+    const after = await finish(s);
+    assert.deepEqual([after?.requestAccess, after?.step], [true, "form"]);
+    assert.deepEqual(world.made, []);
+  });
+
+  it("an approval taken back between the email and the code makes no account", async () => {
+    world.approved.set("maya@fernhill.co", null);
+    const s = await start();
+    assert.equal(s.step, "code");
+    world.approved.clear();
+    assert.equal((await finish(s))?.requestAccess, true);
+    assert.deepEqual(world.made, []);
+  });
+
+  it("the server action itself refuses a post with no Coere, invite or grant", async () => {
+    const { signUp } = await import("../../app/[lang]/(site)/sign-up/actions");
+    const state = await signUp(signUpState("/"), form({ intent: "start", username: "maya_c", email: "maya@fernhill.co", password: "green paper kite", confirm: "green paper kite" }));
+    assert.equal(state.requestAccess, true);
+    assert.deepEqual([world.sent, world.made], [[], []]);
   });
 });
 
