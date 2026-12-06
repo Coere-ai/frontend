@@ -17,7 +17,8 @@ import { ADMIN_POLL_MS } from "./use-admin-data";
  * `heading` titles it with the page's own words in the same way, such as
  * the range a page shows ("All time"). `back` puts the way up ("Users")
  * above the title of a page one level down, in the same place on every
- * page; `line` is the one short line a page may have under its title.
+ * page; `line` is the one short line a page may have under its title;
+ * `leading` sits before the title, such as an account's picture.
  */
 export function AdminPanel({
   title,
@@ -29,11 +30,13 @@ export function AdminPanel({
   control,
   back,
   line,
+  leading,
   children,
 }: {
   title: string;
   back?: { href: string; label: string };
   line?: React.ReactNode;
+  leading?: React.ReactNode;
   period?: boolean;
   heading?: { main: string; soft?: string };
   ready: boolean;
@@ -64,7 +67,10 @@ export function AdminPanel({
                 {month.year ? <span className="text-[color:var(--color-muted-soft)]"> {month.year}</span> : null}
               </>
             ) : (
-              title
+              <>
+                {leading ? <span className="mr-3 inline-flex align-middle">{leading}</span> : null}
+                {title}
+              </>
             )}
           </h1>
           {line ? <p className="mt-2 truncate text-[14px] text-[color:var(--color-muted)]">{line}</p> : null}

@@ -69,6 +69,8 @@ export interface ActivityPayload {
 export interface UserRow {
   id: string;
   username: string | null;
+  /** The profile picture Google gave (profiles.avatar_url); missing or null shows the initials. */
+  avatarUrl?: string | null;
   plan: string;
   status: string;
   org: { id: string; name: string; role: string } | null;

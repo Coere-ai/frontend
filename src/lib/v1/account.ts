@@ -1,5 +1,6 @@
 import "server-only";
 
+import { avatarOf } from "@/lib/account/avatar-read";
 import { supabase } from "@/lib/supabase";
 
 import { accountBody, monthKey, type AccountRows } from "./account-body";
@@ -29,10 +30,10 @@ import { readShareUsage, type ShareUsageDb } from "./share-usage";
  * its own, and null on any failure; the extension wipes its saved chats,
  * memory and first run when it sees a newer one than it applied.
  */
-export async function readAccount(a: Account): Promise<(ReturnType<typeof accountBody> & { shareUsage: boolean; memoryResetAt: string | null; fullResetAt: string | null; developer: boolean }) | null> {
+export async function readAccount(a: Account): Promise<(Omit<ReturnType<typeof accountBody>, "user"> & { user: ReturnType<typeof accountBody>["user"] & { avatarUrl: string | null }; shareUsage: boolean; memoryResetAt: string | null; fullResetAt: string | null; developer: boolean }) | null> {
   const db = supabase();
   const month = monthKey();
-  const [profile, plan, usage, memory, device, member, totals, settings, shareUsage, developer, ceilingMicros, reset, fullReset] = await Promise.all([
+  const [profile, plan, usage, memory, device, member, totals, settings, shareUsage, developer, ceilingMicros, reset, fullReset, avatarUrl] = await Promise.all([
     db.from("profiles").select("id, email, username, created_at, memory_sync, include_sensitive").eq("id", a.userId).maybeSingle(),
     db.from("plans").select("id, name, storage_limit_bytes").eq("id", a.planId).maybeSingle(),
     db.from("usage_monthly").select("requests, input_tokens, output_tokens, cost_micros").eq("user_id", a.userId).eq("month", month).maybeSingle(),
@@ -46,6 +47,7 @@ export async function readAccount(a: Account): Promise<(ReturnType<typeof accoun
     readCeiling(db as unknown as CeilingDb, a.userId),
     readMemoryReset(db as unknown as MemoryResetDb, a.userId),
     readFullReset(db as unknown as FullResetDb, a.userId),
+    avatarOf(a.userId),
   ]);
   // supabase-js reports a failed query in its result rather than throwing.
   // A failed read must not look like a missing row: null below means signed
@@ -68,7 +70,9 @@ export async function readAccount(a: Account): Promise<(ReturnType<typeof accoun
     totals: totals.data as AccountRows["totals"],
     settingsVersion: (settings.data as { version: number | string } | null)?.version ?? null,
   };
-  return { ...accountBody(rows), shareUsage, memoryResetAt: reset.at, fullResetAt: fullReset.at, developer };
+  const body = accountBody(rows);
+  // The profile picture Google gave, beside the user; null shows the initials.
+  return { ...body, user: { ...body.user, avatarUrl }, shareUsage, memoryResetAt: reset.at, fullResetAt: fullReset.at, developer };
 }
 
 type CeilingDb = { rpc(fn: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }> };

@@ -6,6 +6,7 @@ import { CLASS_WORD, costlyEmpty, failureClasses, failureLine, KIND_WORD, runTex
 import { ago, day, dollars, whole } from "@/lib/dashboard/format";
 import { MoreMenu, useShowMore } from "@/stats/panel/parts";
 import { EmptyCard } from "@/stats/panel/ui";
+import { Avatar } from "@/site/ui/avatar";
 
 import { useAdminData } from "../use-admin-data";
 
@@ -224,6 +225,7 @@ export function BuildsList({ runs, anyAtAll, onAccount }: { runs: BuildRun[]; an
                     className="flex min-w-0 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--color-muted)]"
                   >
                     <Dot run={r} />
+                    <Avatar src={r.avatarUrl} name={r.username} size={18} tone="admin" />
                     <span className="truncate text-[13px] text-[color:var(--color-ink)]">{name}</span>
                     <span className="hidden shrink-0 text-[12px] text-[color:var(--color-muted)] sm:inline">{KIND_WORD[r.kind]}</span>
                     {empty ? (

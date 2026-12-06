@@ -15,6 +15,7 @@ import { YearGraph, type DayMetric } from "../activity/year-graph";
 import { AdminPanel } from "../admin-panel";
 import { MemoryGraph } from "../memory-graph";
 import { useAdminData } from "../use-admin-data";
+import { Avatar } from "@/site/ui/avatar";
 
 import { AccountActions } from "./account-actions";
 
@@ -76,6 +77,7 @@ export function UserPanel({ id }: { id: string }) {
     <AdminPanel
       title={u ? (u.username ?? "Account") : "Account"}
       back={{ href: "/admin/users", label: "Users" }}
+      leading={u ? <Avatar src={u.avatarUrl} name={u.displayName ?? u.username} size={40} tone="admin" /> : undefined}
       line={u?.status === "suspended" ? <StatusDot tone="negative">{`Suspended. ${line}`}</StatusDot> : line}
       ready={!!data}
       error={error}

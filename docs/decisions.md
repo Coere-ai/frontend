@@ -1384,3 +1384,26 @@ chats' text, so Search chats missed a chat by its title, which the
 extension's own search weighs above the text. It now matches titles too
 (file 17; run it again, it is safe to). See coere-v2
 `docs/design/v4-thin.md` 13.10.
+
+## Continue with Google and profile pictures (2026-12-06)
+
+Google sign in uses Supabase Auth's Google provider behind `GOOGLE_AUTH=1`,
+so nothing changes until the owner turns the provider on. Supabase makes
+the Google user before the site sees it, so the sign up rule runs in
+`/auth/callback` (`src/lib/auth/google-steps.ts`): an existing account
+signs in, with Supabase's automatic linking, which needs a verified email
+on both sides; a new email stays only with an installed Coere, a live
+invite or an approved access request, and is otherwise deleted at once and
+sent to Request access filled with the Google name and email. This needs
+Supabase's Allow new users to sign up on, which was off. Confirm email
+stays on, so a password sign up sent straight to Supabase cannot sign in.
+A Google user made straight through Supabase, around the site's callback,
+would stay until someone deletes it; it has no username. A Supabase
+Before User Created hook would close that and is left for later.
+
+Pictures are only the address Google gives, in `profiles.avatar_url`
+(file 19), only from `lh3.googleusercontent.com`, written only by the
+server. Pages show a plain `img` with a set size and no referrer, not
+next/image, so next.config gains no image domain; the pages' CSP allows
+that one host. Admin reads add the pictures with one extra profiles read
+beside each existing read, so no admin SQL function changes shape.

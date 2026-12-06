@@ -328,6 +328,54 @@ to the person, so the form never says which usernames exist, and the
 server logs their code. Each outcome writes a `security_events` row
 (section 8.9).
 
+#### 3.1.6 Continue with Google
+
+Sign in and sign up show **Continue with Google** above the form while the
+server has `GOOGLE_AUTH=1` (section 12). It uses Supabase Auth's Google
+provider with the basic scopes only (`openid`, `email`, `profile`), so
+Google shares the name, email and profile picture, and the privacy policy
+says so.
+
+- The button posts to the server, which seals where to go next and the
+  install id the sign up page carried into a 10 minute, SameSite=Lax cookie
+  and asks Supabase for Google's address (`signInWithOAuth`, PKCE, the
+  verifier in the session cookies). Google sends the person back through
+  Supabase to `/auth/callback`, which trades the code for the session
+  cookies (`src/lib/auth/google.ts`, `google-steps.ts`).
+- An email Google has not verified signs in to nothing, and a user made
+  for it just now is deleted again.
+- An email with an account signs in to it. Supabase links the Google
+  identity to the account with the same email only when both emails are
+  verified, which every account's is (the server confirms it when it makes
+  the account). Google proved the email, so the browser becomes a trusted
+  device (3.1.2) with no code.
+- A new email makes an account only under the sign up rule (3.1.4): an
+  installed Coere (the install id the sign up page carried, checked again),
+  a live invite in the browser, or an approved access request for the
+  email, and while invite only is on (3.1.5) a live invite. One account per
+  device and the 3 a day per network still hold. The account gets a free
+  username from the email, the Google name as its display name, and its
+  invite, referral and install as a sign up by code does. Without a pass
+  the new Google user is deleted on the server at once, the browser is
+  signed out, and the page is Request access filled with the Google name
+  and email. Nothing is left in `auth.users` or `profiles`.
+- An email held by an account Supabase did not link (an address never
+  confirmed) makes no second account: the new user is deleted and the
+  page says to sign in with the password.
+- Supabase's **Allow new users to sign up** must be on for a new email to
+  reach the callback at all (`docs/launch.md` 15). Off, only existing
+  accounts can use Google, and a new email lands on Request access empty.
+
+The profile picture: each Google sign in stores Google's picture address
+(`user_metadata.avatar_url`, else `picture`) in `profiles.avatar_url`
+(migration 20261215000000_google_avatar), only from
+`https://lh3.googleusercontent.com/`, written only by the server. A small
+round picture shows on `/account`, in the web Console's Account card, and
+in the admin Users list, user page, quick security search, Spotlight, Dev
+page accounts and Builds rows, each as a plain `img` with a set size and
+no referrer, and the initials when there is none or it does not load. The
+pages' image policy allows that one host.
+
 ### 3.2 The session
 
 `@supabase/ssr` keeps the Supabase session in cookies. The cookies are
@@ -1582,7 +1630,7 @@ Revokes the calling token (`revoked_reason = 'signed_out'`). `204`.
 ### 8.3 `GET /api/v1/account`
 
 ```json
-{ "user": { "id": "…", "email": "…", "username": null, "createdAt": "…" },
+{ "user": { "id": "…", "email": "…", "username": null, "createdAt": "…", "avatarUrl": null },
   "plan": { "id": "free", "name": "Free", "monthlyLimitMicros": 5000000, "lifetimeLimitMicros": null, "storageLimitBytes": 26214400 },
   "usage": { "month": "2026-11-01", "costMicros": 0, "requests": 0, "inputTokens": 0, "outputTokens": 0 },
   "memory": { "sync": true, "includeSensitive": false, "uploadedAt": null, "bytes": null, "digest": null },
@@ -2504,6 +2552,7 @@ When `prices.ts` changes, change the site's copy in the same week.
 | `EMAIL_SINK_DIR` | Optional, local runs only. Where the email sink writes messages. Never read in production or on Vercel |
 | `SECURITY_ALLOW_IPS` | Optional. Addresses or ranges, comma separated, that are never blocked |
 | `USER`, `PASSWORD` | The admin guard |
+| `GOOGLE_AUTH` | Optional. `1` shows Continue with Google and opens `/auth/callback` (section 3.1.6). Anything else hides it |
 
 Supabase's own settings (the owner sets these in the Supabase dashboard,
 listed in the frontend README and `docs/launch.md` 4.4): Allow new users to
@@ -2513,7 +2562,9 @@ the Email provider on (it holds each account's email and runs the
 password sign in), Confirm email on (the server confirms each account
 itself, and on, a person cannot change their own address straight through
 Supabase without a confirmation link, which nobody outside the project
-team receives), Secure password change off, every other provider off,
+team receives), Secure password change off, every other provider off (Google on once
+`docs/launch.md` 15 is done, with Allow new users to sign up on and
+`https://www.coere.ai/auth/callback` in the redirect URLs),
 every security notification email off, the Site URL set to the site, and
 no session time limit or inactivity timeout. No sender, SMTP or email
 template is set up in Supabase: Coere sends its own codes through Resend. DNS publishes a null MX for `users.coere.ai`

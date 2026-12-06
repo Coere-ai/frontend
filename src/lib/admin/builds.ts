@@ -1,5 +1,6 @@
 import "server-only";
 
+import { avatarsFor } from "@/lib/account/avatar-read";
 import { supabase } from "@/lib/supabase";
 
 import { EMPTY_BUILDS, toBuildRun, toBuildRunDetail, toBuildSummary, type BuildRun, type BuildRunDetail, type BuildsPayload } from "./build-rows";
@@ -25,7 +26,9 @@ export async function loadBuilds(days: number, now = Date.now()): Promise<Builds
   if (isMissing(summary.error) || isMissing(runs.error)) return { ...EMPTY_BUILDS, days, needsMigration: true };
   if (summary.error) throw failed("admin_build_summary", summary.error);
   if (runs.error) throw failed("admin_build_runs", runs.error);
-  const rows = (Array.isArray(runs.data) ? runs.data : []).map(toBuildRun).filter((r): r is BuildRun => r !== null);
+  const read = (Array.isArray(runs.data) ? runs.data : []).map(toBuildRun).filter((r): r is BuildRun => r !== null);
+  const avatars = await avatarsFor(read.map((r) => r.userId));
+  const rows = read.map((r) => ({ ...r, avatarUrl: avatars.get(r.userId) ?? null }));
   return {
     needsMigration: false,
     days,

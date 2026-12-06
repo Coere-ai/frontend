@@ -8,6 +8,7 @@ import type { AdminResult } from "@/lib/admin/action";
 import { accountName, type DeletionPreview } from "@/lib/admin/account-deletion";
 import type { LookupAccount, LookupBlock, LookupPayload } from "@/lib/admin/lookup";
 import { ago, day } from "@/lib/dashboard/format";
+import { Avatar } from "@/site/ui/avatar";
 
 import { BLOCK_FOR, BLOCK_FOR_FORM } from "../terminal/commands";
 import { devicesStop } from "../terminal/run";
@@ -443,7 +444,10 @@ export function QuickSecurity({ onClose }: { onClose: () => void }) {
                   ) : (
                     <>
                       <p className="flex flex-wrap items-baseline gap-x-3 text-[14px] text-[color:var(--color-ink)]">
-                        <span>{name(r.account)}</span>
+                        <span className="inline-flex items-center gap-2 self-center">
+                          <Avatar src={r.account.avatarUrl} name={name(r.account)} size={20} tone="admin" />
+                          {name(r.account)}
+                        </span>
                         {r.account.email ? <span className="text-[12px] text-[color:var(--color-muted)]">{r.account.email}</span> : null}
                       </p>
                       <p className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[12px] text-[color:var(--color-muted)]">

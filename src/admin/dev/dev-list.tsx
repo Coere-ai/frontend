@@ -7,6 +7,7 @@ import { browserLabel, eventText, groupText, kindWord, placeLabel, type DevCount
 import { ago, day, whole } from "@/lib/dashboard/format";
 import { MoreMenu, useShowMore } from "@/stats/panel/parts";
 import { EmptyCard } from "@/stats/panel/ui";
+import { Avatar } from "@/site/ui/avatar";
 
 const quiet = "text-[12px] text-[color:var(--color-muted)]";
 const linkClass = "text-[color:var(--color-ink)] underline decoration-[color:var(--color-muted-soft)] underline-offset-[3px] hover:decoration-[color:var(--color-ink)]";
@@ -58,12 +59,15 @@ function Stack({ text }: { text: string | null }) {
 }
 
 /** An account by its username, linked to its page, or Anonymous. */
-function Who({ userId, username }: { userId: string | null; username: string | null }) {
+function Who({ userId, username, avatarUrl }: { userId: string | null; username: string | null; avatarUrl?: string | null }) {
   if (!userId) return <span className="text-[color:var(--color-muted)]">Anonymous</span>;
   return (
-    <Link href={`/admin/users/${userId}`} className={linkClass} onClick={(e) => e.stopPropagation()}>
-      {username ?? "An account"}
-    </Link>
+    <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
+      <Avatar src={avatarUrl} name={username} size={18} tone="admin" />
+      <Link href={`/admin/users/${userId}`} className={linkClass} onClick={(e) => e.stopPropagation()}>
+        {username ?? "An account"}
+      </Link>
+    </span>
   );
 }
 
@@ -92,7 +96,7 @@ function GroupDetails({ g, id }: { g: DevGroup; id: string }) {
           <span className="flex flex-col gap-0.5">
             {g.accounts.map((a) => (
               <span key={a.id} className="flex justify-between gap-3">
-                <Who userId={a.id} username={a.username} />
+                <Who userId={a.id} username={a.username} avatarUrl={a.avatarUrl} />
                 <span className="text-[color:var(--color-muted)] tabular-nums">{whole(a.n)}</span>
               </span>
             ))}
@@ -116,7 +120,7 @@ function GroupDetails({ g, id }: { g: DevGroup; id: string }) {
                 <span className={`truncate ${r.source === "site" ? "font-mono text-[12px]" : ""}`}>{placeLabel(r.source, r.page)}</span>
                 <span className="hidden truncate text-[color:var(--color-muted)] sm:block">{browserLabel(r.browser, r.os)}</span>
                 <span className="truncate text-right">
-                  <Who userId={r.userId} username={r.username} />
+                  <Who userId={r.userId} username={r.username} avatarUrl={r.avatarUrl} />
                 </span>
               </li>
             ))}
@@ -140,7 +144,7 @@ function EventDetails({ e, id }: { e: DevEvent; id: string }) {
         <Fact label="Browser">{browserLabel(e.browser, e.os)}</Fact>
         <Fact label="Version">{e.appVersion ?? "Unknown"}</Fact>
         <Fact label="Who">
-          <Who userId={e.userId} username={e.username} />
+          <Who userId={e.userId} username={e.username} avatarUrl={e.avatarUrl} />
         </Fact>
         <Fact label="Times">{whole(e.repeats)}</Fact>
         <Fact label="Fingerprint">
@@ -212,7 +216,7 @@ export function DevList({
         message: e.message,
         cameBack: false,
         count: whole(e.repeats),
-        who: <Who userId={e.userId} username={e.username} />,
+        who: <Who userId={e.userId} username={e.username} avatarUrl={e.avatarUrl} />,
         whoQuiet: false,
         last: ago(e.at),
         copy: eventText(e),

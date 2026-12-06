@@ -1,5 +1,6 @@
 import "server-only";
 
+import { avatarsFor } from "@/lib/account/avatar-read";
 import { supabase } from "@/lib/supabase";
 
 import { EMPTY_DEV, toDevPayload, type DevPayload } from "./dev-rows";
@@ -16,5 +17,12 @@ export async function loadDevErrors(): Promise<DevPayload> {
   const { data, error } = await supabase().rpc("admin_dev_errors", { p_groups: 200, p_events: 500 });
   if (isMissing(error)) return { ...EMPTY_DEV, needsMigration: true };
   if (error) throw failed("admin_dev_errors", error);
-  return toDevPayload(data);
+  const payload = toDevPayload(data);
+  const avatars = await avatarsFor([...payload.groups.flatMap((g) => [...g.accounts.map((a) => a.id), ...g.recent.map((r) => r.userId)]), ...payload.events.map((e) => e.userId)]);
+  const pic = (id: string | null) => (id ? (avatars.get(id) ?? null) : null);
+  return {
+    ...payload,
+    groups: payload.groups.map((g) => ({ ...g, accounts: g.accounts.map((a) => ({ ...a, avatarUrl: pic(a.id) })), recent: g.recent.map((r) => ({ ...r, avatarUrl: pic(r.userId) })) })),
+    events: payload.events.map((e) => ({ ...e, avatarUrl: pic(e.userId) })),
+  };
 }

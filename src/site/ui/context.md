@@ -5,6 +5,7 @@ Small shared parts used across the site.
 | Name | What it does |
 |---|---|
 | `arrow-link.tsx` | A link with an arrow. |
+| `avatar.tsx` | A small round profile picture with an initials fallback. |
 | `button.tsx` | The site's buttons. |
 | `container.tsx` | The page frame. |
 | `film-frame.tsx` | A live film in a frame. |

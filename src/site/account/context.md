@@ -10,6 +10,8 @@ Parts shared by the sign in, sign up, reset and account pages.
 | `code-input.test.ts` | Tests for the code input. |
 | `code-input.tsx` | The six box email code input. |
 | `code-step.tsx` | New code and start over buttons under a code step. |
+| `google-action.ts` | The server action that sends a person to Google's sign in. |
+| `google-button.tsx` | The Continue with Google button above the sign in and sign up forms. |
 | `sign-out-button.tsx` | A sign out button that works before scripts load. |
 | `sign-out-form.tsx` | A sign out form that also signs the extension out. |
 | `web/` | The sections of the /account page. |

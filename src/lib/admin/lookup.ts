@@ -1,5 +1,6 @@
 import "server-only";
 
+import { avatarsFor } from "@/lib/account/avatar-read";
 import { isPlaceholderEmail } from "@/lib/auth/identity";
 import { parseIp, parseRange, rangeHas } from "@/lib/security/ip";
 import { supabase } from "@/lib/supabase";
@@ -33,6 +34,8 @@ export interface LookupBlock {
 export interface LookupAccount {
   id: string;
   username: string | null;
+  /** The profile picture, or null for the initials. */
+  avatarUrl?: string | null;
   displayName: string | null;
   /** The account's own email; null for a placeholder address, which is never shown. */
   email: string | null;
@@ -165,7 +168,7 @@ export async function lookupAccounts(raw: string | null | undefined, db: Db = su
   const [{ profiles, events }, blocks] = await Promise.all([findProfiles(db, query, kind), liveBlocks(db)]);
   const ids = profiles.map((p) => p.id);
 
-  const [devices, lastIps] = await Promise.all([
+  const [devices, lastIps, avatars] = await Promise.all([
     ids.length ? db.from("devices").select("user_id").in("user_id", ids).is("revoked_at", null).limit(LOOKUP_LIMIT * 200) : Promise.resolve({ data: [], error: null }),
     // One small read per account, each by the (user_id, created_at) index.
     Promise.all(
@@ -173,6 +176,7 @@ export async function lookupAccounts(raw: string | null | undefined, db: Db = su
         db.from("security_events").select("ip, created_at").eq("user_id", id).not("ip", "is", null).gte("created_at", windowStart(IP_DAYS)).order("created_at", { ascending: false }).limit(1),
       ),
     ),
+    avatarsFor(ids),
   ]);
   if (devices.error) throw new Error(`devices read failed: ${devices.error.code ?? "unknown"}`);
   const live = new Map<string, number>();
@@ -184,6 +188,7 @@ export async function lookupAccounts(raw: string | null | undefined, db: Db = su
     return {
       id: p.id,
       username: p.username,
+      avatarUrl: avatars.get(p.id) ?? null,
       displayName: p.display_name,
       email: p.email && !isPlaceholderEmail(p.email) ? p.email : null,
       plan: p.plan_id,
