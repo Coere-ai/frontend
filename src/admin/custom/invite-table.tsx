@@ -125,7 +125,7 @@ export function InviteTable({ invites, reload }: { invites: InviteRow[]; reload:
             const round = `${n === 0 ? "rounded-t-2xl" : ""} ${n === shown.length - 1 && !open && form?.id !== inv.id ? "rounded-b-2xl" : ""}`;
             return (
               <li key={inv.id} className={n ? "border-t" : undefined} style={{ borderColor: "var(--color-rule-subtle)" }} data-invite-row={dot.word ?? dot.label ?? ""}>
-                <div className={`group flex min-h-14 cursor-pointer items-center gap-2 py-2 pr-2 pl-4 transition-colors hover:bg-[color:var(--color-canvas-soft)] ${round}`} onClick={toggle}>
+                <div className={`group flex min-h-14 cursor-pointer items-center gap-2 py-2 pr-2 pl-4 transition-colors ${open ? "" : "hover:bg-[color:var(--color-canvas-soft)]"} ${round}`} onClick={toggle}>
                   <button
                     type="button"
                     aria-expanded={open}

@@ -211,7 +211,7 @@ export function BuildsList({ runs, anyAtAll, onAccount }: { runs: BuildRun[]; an
             return (
               <li key={r.id} className={n ? "border-t" : undefined} style={{ borderColor: "var(--color-rule-subtle)" }} data-build-row={empty ? "empty" : r.state}>
                 <div
-                  className={`group ${COLS} min-h-12 cursor-pointer py-1.5 pr-2 pl-4 transition-colors hover:bg-[color:var(--color-canvas-soft)] ${last && !open ? "rounded-b-2xl" : ""}`}
+                  className={`group ${COLS} min-h-12 cursor-pointer py-1.5 pr-2 pl-4 transition-colors ${open ? "" : "hover:bg-[color:var(--color-canvas-soft)]"} ${last && !open ? "rounded-b-2xl" : ""}`}
                   onClick={toggle}
                 >
                   <button

@@ -97,8 +97,7 @@ function Row({ r, plans, open, onToggle, window }: { r: PersonRow; plans: readon
           e.preventDefault();
           onToggle();
         }}
-        className={`${GRID} cursor-pointer px-4 py-3 transition-colors hover:bg-[color:var(--color-canvas-soft)]`}
-        style={open ? { background: "var(--color-canvas-soft)" } : undefined}
+        className={`${GRID} cursor-pointer px-4 py-3 transition-colors ${open ? "" : "hover:bg-[color:var(--color-canvas-soft)]"}`}
       >
         <div className="flex min-w-0 items-center gap-3">
           <Avatar src={r.avatarUrl} name={r.displayName ?? r.username} size={30} tone="admin" />

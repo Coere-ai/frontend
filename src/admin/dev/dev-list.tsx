@@ -244,7 +244,7 @@ export function DevList({
             const toggle = () => setExpanded(open ? null : l.key);
             return (
               <li key={l.key} className={`overflow-hidden rounded-xl border ${l.status === "resolved" ? "opacity-70" : ""}`} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }} data-dev-row={l.status}>
-                <div className={`group ${COLS} min-h-14 cursor-pointer py-2 pr-3 pl-4 transition-colors hover:bg-[color:var(--color-canvas-soft)]`} onClick={toggle}>
+                <div className={`group ${COLS} min-h-14 cursor-pointer py-2 pr-3 pl-4 transition-colors ${open ? "" : "hover:bg-[color:var(--color-canvas-soft)]"}`} onClick={toggle}>
                   <button
                     type="button"
                     aria-expanded={open}
