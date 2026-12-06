@@ -178,11 +178,24 @@ async function countRead(req: Request, c: Caller, d: DoorDeps): Promise<void> {
   if (passedBound(READ_MARKS.fleet, fleet)) d.note("cloud:reads:all", "cloud_bulk_read", { headers: req.headers, reason: "Chat body reads past the day's bound (every account)" });
 }
 
-/** True for a request a page on this site made: its Origin is this origin, or the browser says so. */
+/**
+ * True for a request a page on this site made: its Origin is this origin,
+ * or the https host the browser asked for, or the browser says so. On
+ * Vercel the route's URL names www.coere.ai; behind any other proxy (next
+ * start or next dev with one in front) it names the server's own address,
+ * while the browser's Origin and Host still name the site. A page on
+ * another site cannot send this site's Host, nor add a forwarded host to a
+ * request that carries the cookie.
+ */
 export function fromThisSite(req: Request, url: URL): boolean {
   const origin = req.headers.get("origin");
-  if (origin !== null) return origin === url.origin;
+  if (origin !== null) return origin === url.origin || origin === askedOrigin(req.headers);
   return req.headers.get("sec-fetch-site") === "same-origin";
+}
+
+function askedOrigin(headers: Headers): string | null {
+  const host = headers.get("x-forwarded-host")?.split(",")[0]?.trim() || headers.get("host");
+  return host ? `https://${host}` : null;
 }
 
 async function callerOf(req: Request, url: URL, route: CloudRoute, d: DoorDeps): Promise<Who> {

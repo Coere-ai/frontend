@@ -334,6 +334,15 @@ describe("a page's calls", () => {
     assert.equal(w.upstream.length, 1);
   });
 
+  it("takes a page call behind a proxy, where the route's URL names the server's own address", async () => {
+    w.sessionUser = USER;
+    const behind = (origin: string) =>
+      cloudDoor(new Request("https://localhost:3230/api/v1/cloud/app/call", { method: "POST", headers: { ...page({ origin }), "x-forwarded-host": new URL(SITE).host }, body: json({ method: "memory.status" }) }), deps());
+    assert.equal((await behind(SITE)).status, 200);
+    assert.equal((await behind("https://evil.fake")).status, 401);
+    assert.equal((await behind(SITE.replace("https:", "http:"))).status, 401);
+  });
+
   it("refuses a page with no session", async () => {
     assert.equal((await call("POST", "/api/v1/cloud/app/call", { headers: page(), body: "{}" })).status, 401);
   });
