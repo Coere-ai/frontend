@@ -22,13 +22,13 @@ import type { Utm } from "@/lib/growth/utm";
 
 import { checkCode, codeRefusal, maskEmail, NOT_SET_UP, sendCode, sendRefusal } from "./challenge";
 import { createAccount, removeAccount } from "./create-account";
-import { claimDeviceSignUp, currentDevice, EmailMigrationMissing, ensureDevice, gateDeps, trustDevice } from "./device";
+import { claimDeviceSignUp, currentDevice, deviceAccountLimit, EmailMigrationMissing, ensureDevice, gateDeps, trustDevice } from "./device";
 import { overLimit, signUpOverLimit } from "./guard";
 import { normalizeEmail, normalizeUsername, ownEmailProblem, passwordProblem, usernameProblem } from "./identity";
 import { accountByEmail, usernameTaken } from "./lookup";
 import { emailStepsReady, signInBrowser } from "./password-check";
 import { clearPending, readPending, writePending, type Pending } from "./pending";
-import { checkSignUpGate, releaseSignUp, reserveSignUp, type Gate } from "./sign-up-gate";
+import { checkSignUpGate, DEVICE_ACCOUNTS_DEFAULT, deviceRefusal, releaseSignUp, reserveSignUp, type Gate } from "./sign-up-gate";
 import type { SignUpField, SignUpState } from "./sign-up-state";
 
 /**
@@ -75,20 +75,22 @@ async function growthSnapshot(form: FormData, headers: Headers): Promise<{ ok: t
   return { ok: true, invite, ref, utm: cookie?.utm ?? null };
 }
 
-function gateRefusal(gate: Exclude<Gate, { ok: true }>, deviceId: string | null): string {
+function gateRefusal(gate: Exclude<Gate, { ok: true }>, deviceId: string | null, limit: number): string {
   if (gate.reason === "device") {
-    return `This browser already made a Coere account, and each device may make one. Sign in to it instead. If you need another account, write to ${siteConfig.email} and give this reference: ${deviceId}.`;
+    return `${deviceRefusal(limit)}, and this browser has made that many. Sign in to one of them instead. If you need another account, write to ${siteConfig.email} and give this reference: ${deviceId}.`;
   }
   if (gate.reason === "address_day") return "Too many accounts were made from this network today. Try again tomorrow.";
   return "Your browser did not keep the cookie sign up needs. Allow cookies for coere.ai and try again.";
 }
 
 async function refuseGate(gate: Exclude<Gate, { ok: true }>, deviceId: string | null, headers: Headers): Promise<string> {
+  const limit = gate.reason === "device" ? await deviceAccountLimit() : DEVICE_ACCOUNTS_DEFAULT;
   if (gate.reason !== "no_device" && securityOnce.firstIn(`sign_up_refused:${gate.reason}:${ipSubject(addressOf(headers))}`, 3600_000)) {
-    const reason = gate.reason === "device" ? `One account per device. Device ${deviceId}` : "Accounts per address a day";
+    // The Security page reads the id after "Device " to offer its Lift (refusedDevice).
+    const reason = gate.reason === "device" ? `${deviceRefusal(limit)}. Device ${deviceId}` : "Accounts per address a day";
     await logSecurityEvent("sign_up_refused", { headers, route: ROUTE, reason });
   }
-  return gateRefusal(gate, deviceId);
+  return gateRefusal(gate, deviceId, limit);
 }
 
 export async function startSignUp(prev: SignUpState, form: FormData, headers: Headers): Promise<SignUpState> {
@@ -286,7 +288,7 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
       await releaseSignUp(gateDeps, addressOf(headers));
       await giveBack();
       await clearPending();
-      return { ...base, step: "form", sentTo: null, error: gateRefusal({ ok: false, reason: "device" }, deviceId) };
+      return { ...base, step: "form", sentTo: null, error: gateRefusal({ ok: false, reason: "device" }, deviceId, await deviceAccountLimit()) };
     }
     // The install, invite and referral, before the browser is signed in.
     // With invite only off it never stops the sign up.

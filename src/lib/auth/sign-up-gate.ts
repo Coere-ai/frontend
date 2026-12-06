@@ -4,9 +4,11 @@ import { deviceSubject, ipSubject } from "../security/limit-core";
  * Who may make an account (docs/accounts.md 3.2), apart from the database
  * so the tests hand it a stand in:
  *
- * - One account per device. A device is the signed device cookie
- *   (device.ts); a device that made an account may not make another, even
- *   after deleting it, unless the operator lifted it on the Security page.
+ * - Up to 3 accounts per browser (site_settings sign_up.device_accounts).
+ *   A browser is the signed device cookie (device.ts); one with that many
+ *   live accounts may not make another until one is deleted, unless the
+ *   operator lifted it on the Security page, which also starts its count
+ *   again from zero.
  * - At most 3 accounts a day from one address (an IPv6 /64 counts as one),
  *   unless the operator lifted the address.
  *
@@ -16,7 +18,14 @@ import { deviceSubject, ipSubject } from "../security/limit-core";
 
 export const SIGN_UPS_PER_ADDRESS_DAY = 3;
 
+/** Live accounts one browser may have made when sign_up.device_accounts is not set (device_sign_up_limit()). */
+export const DEVICE_ACCOUNTS_DEFAULT = 3;
+
+/** The refusal's first words, from the limit in force. */
+export const deviceRefusal = (limit: number): string => `Up to ${limit} ${limit === 1 ? "account" : "accounts"} per browser`;
+
 export interface GateDeps {
+  /** Whether the device already has as many live accounts as the limit. */
   deviceTaken(deviceId: string): Promise<boolean>;
   isLifted(kind: "ip" | "device", subject: string): Promise<boolean>;
   /** How many accounts the address made in its day window. */

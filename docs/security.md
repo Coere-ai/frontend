@@ -295,10 +295,13 @@ easy to dodge there.
   is one press. The operator's own address is marked and has no button.
 - **Recent events**: the newest 200, suspicious only or all, with the
   address, account, route and reason. Pressing an address puts it in the
-  block form.
+  block form. A refused sign up that names its browser has a **Lift**: it
+  lifts that device for 7 days and clears its count of accounts, so the
+  browser may sign up again.
 - **Lifts**: lift a device or an address from the sign up limits for 1, 7,
-  30 or 90 days with a reason, and end a lift early. A lift also clears
-  every limiter window of that key, lifts a block of exactly that address
+  30 or 90 days with a reason, and end a lift early. A device lift also
+  deletes its `device_sign_ups` row, so its count of accounts starts again
+  from zero. A lift also clears every limiter window of that key, lifts a block of exactly that address
   or its IPv6 /64, clears its automatic counters, and keeps the automatic
   rules off it while it lasts.
 - Blocks that ended in the last 30 days, the sign ins and failures chart,
@@ -498,11 +501,16 @@ Migration `20261203100000_email_auth`, runs after the security core.
   every name alike. Sign in sends a code only after a right password, and
   sets the device cookie before the lookup, so a wrong name and a wrong
   password set the same cookies and wait alike.
-- **One account per device.** `coere_device`: 16 random bytes and an
+- **Up to 3 accounts per browser.** `coere_device`: 16 random bytes and an
   HMAC-SHA256 signature, HttpOnly, 400 days. `device_sign_ups` keeps the
   limiter's keyed hash of the id, so `security_lifted('device', ...)` and
-  the console's lift name the same key. A deleted account keeps its device
-  marked. Accounts per address a day use `sign_up.ip_day`; the address lift
+  the console's lift name the same key, and counts the browser's live
+  accounts (`device_sign_up_accounts`, one row per account). The limit is
+  `site_settings` `sign_up.device_accounts` `{"max": 3}`, read by
+  `device_sign_up_limit()`, and the refusal says it ("Up to 3 accounts per
+  browser"). Deleting an account, by any path, ends in `auth.users`, whose
+  cascade frees its place; the row goes at 0. A device lift clears the
+  count (`20261215000000_device_accounts`). Accounts per address a day use `sign_up.ip_day`; the address lift
   lets an address past it. Both are checked when the code is sent and again
   when the account is made, where the day's place is taken in one limiter
   step before the account is made and given back if it is not, so sign ups

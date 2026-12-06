@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import {
   blockAddress,
   endLift,
+  liftDevice,
   liftLimit,
   unblockAddress,
 } from "@/app/(app)/admin/security/actions";
@@ -13,6 +14,7 @@ import {
   BLOCK_FOR,
   kindLabel,
   LIFT_FOR,
+  refusedDevice,
   SUSPICIOUS,
   type SecurityBlockView,
 } from "@/lib/admin/security-view";
@@ -121,6 +123,26 @@ function until(b: SecurityBlockView): string {
   return hours < 48
     ? `${hours} hours left`
     : `${Math.round(hours / 24)} days left`;
+}
+
+/**
+ * An event's detail. A refused sign up that names its browser gets a Lift,
+ * which clears that browser's count of accounts and lets it sign up again.
+ */
+function DetailCell({ kind, reason, route, pending, onLift }: { kind: string; reason: string | null; route: string | null; pending: boolean; onLift: (id: string) => void }) {
+  const device = refusedDevice(kind, reason);
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="text-[color:var(--color-muted)]" title={route ?? undefined}>
+        {reason ? reason.charAt(0).toUpperCase() + reason.slice(1) : (route ?? "")}
+      </span>
+      {device ? (
+        <RowAction onClick={() => onLift(device)} disabled={pending} label={`Lift the browser ${device.slice(0, 8)}: clears its accounts count so it may sign up again`}>
+          Lift
+        </RowAction>
+      ) : null}
+    </span>
+  );
 }
 
 /** The Security console: what the log says, who looks suspicious, and the blocks and lifts the operator controls. */
@@ -398,9 +420,7 @@ export function SecurityPanel() {
                         ""
                       ),
                       e.account ?? "",
-                      <span key="d" className="text-[color:var(--color-muted)]" title={e.route ?? undefined}>
-                        {e.reason ? e.reason.charAt(0).toUpperCase() + e.reason.slice(1) : (e.route ?? "")}
-                      </span>,
+                      <DetailCell key="d" kind={e.kind} reason={e.reason} route={e.route} pending={action.pending} onLift={(id) => action.run(() => liftDevice(id))} />,
                     ])}
                   />
                   {recent.more}
@@ -409,6 +429,7 @@ export function SecurityPanel() {
 
               <Section title="Lifts">
                 <div className="space-y-4">
+                  <p className={muted}>Lifting a device clears its count of accounts, so that browser may sign up again. Lift on a refused sign up does it in one click.</p>
                   <div className="whitespace-nowrap">
                     <Table
                       left={3}

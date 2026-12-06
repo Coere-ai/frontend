@@ -30,7 +30,7 @@ const REFUSED: Record<ConnectRefusal, string> = {
   challenge: "This link is incomplete. Open Coere and click Sign in to get a new one.",
 };
 
-/** Whether this browser's device cookie already made an account. False when it cannot tell. */
+/** Whether this browser already made as many accounts as it may (device_sign_up_taken). False when it cannot tell. */
 async function deviceMadeAccount(): Promise<boolean> {
   const id = await currentDevice();
   if (!id || !supabaseConfigured()) return false;

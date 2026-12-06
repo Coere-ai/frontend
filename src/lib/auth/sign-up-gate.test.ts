@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { checkSignUpGate, releaseSignUp, reserveSignUp, SIGN_UPS_PER_ADDRESS_DAY, type GateDeps } from "./sign-up-gate";
+import { checkSignUpGate, DEVICE_ACCOUNTS_DEFAULT, deviceRefusal, releaseSignUp, reserveSignUp, SIGN_UPS_PER_ADDRESS_DAY, type GateDeps } from "./sign-up-gate";
 
 /** A stand in for the database: devices that made an account, lifts, and the per address day counter. */
 function world(o: { taken?: string[]; lifted?: string[]; dayHits?: Record<string, number> } = {}) {
@@ -86,5 +86,13 @@ describe("sign ups per address a day", () => {
   it("checks the device before the address", async () => {
     const { deps } = world({ taken: ["dev1"], dayHits: { "ip:203.0.113.7": 3 } });
     assert.deepEqual(await checkSignUpGate(deps, "dev1", "203.0.113.7"), { ok: false, reason: "device" });
+  });
+});
+
+describe("accounts per browser", () => {
+  it("defaults to 3 and says so in the refusal", () => {
+    assert.equal(DEVICE_ACCOUNTS_DEFAULT, 3);
+    assert.equal(deviceRefusal(3), "Up to 3 accounts per browser");
+    assert.equal(deviceRefusal(1), "Up to 1 account per browser");
   });
 });

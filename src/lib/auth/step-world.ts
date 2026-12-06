@@ -18,6 +18,7 @@ import path from "node:path";
 
 import { createSharedLimiter, deviceSubject, ipSubject, limitKey, LIMITS, userSubject, type LimitName, type SharedLimiter } from "../security/limit-core";
 import { addressOf } from "../security/address";
+import { DEVICE_ACCOUNTS_DEFAULT } from "./sign-up-gate";
 
 const SRC = path.join(process.cwd(), "src");
 const local = createRequire(`${process.cwd()}/package.json`);
@@ -338,18 +339,14 @@ const rpcs: Record<string, (a: Record<string, unknown>) => unknown> = {
     }
     return onSignUp(a);
   },
-  device_sign_up_taken: (a) => ok(world.deviceSignUps.has(String(a.p_device_key))),
+  device_sign_up_limit: () => ok(DEVICE_ACCOUNTS_DEFAULT),
+  device_sign_up_taken: (a) => ok((world.deviceSignUps.get(String(a.p_device_key)) ?? 0) >= DEVICE_ACCOUNTS_DEFAULT),
   device_sign_up_claim(a) {
     const key = String(a.p_device_key);
-    if (!world.deviceSignUps.has(key)) {
-      world.deviceSignUps.set(key, 1);
-      return ok(true);
-    }
-    if (a.p_lifted) {
-      world.deviceSignUps.set(key, (world.deviceSignUps.get(key) ?? 0) + 1);
-      return ok(true);
-    }
-    return ok(false);
+    const n = world.deviceSignUps.get(key) ?? 0;
+    if (n >= DEVICE_ACCOUNTS_DEFAULT && !a.p_lifted) return ok(false);
+    world.deviceSignUps.set(key, n + 1);
+    return ok(true);
   },
 };
 

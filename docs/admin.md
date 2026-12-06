@@ -141,6 +141,7 @@ gives its usage and flags, and marks what asks first.
 | `block ip <address>`, `block net <address/bits>` `[--for 1h\|1d\|7d\|30d\|forever] [--reason text]` | Blocks an address or a network from the whole site, a day unless set. A network is no wider than /8 (IPv4) or /32 (IPv6). Asks first. | `blockAddress` |
 | `block email <email>`, `block user <id\|username\|email>` | Suspends the account. Its devices stop working at their next request. Asks first. | `setStatus` |
 | `unblock ip\|net\|email\|user <target>` | Lifts the block on exactly that address or network, or restores the account. Asks first. | `unblockAddress`, `setStatus` |
+| `unblock device <device id>` | Lets a browser refused for accounts per browser sign up again: lifts it for 7 days and clears its count of accounts. The id is in the refused sign up's event. Asks first. | `liftDevice` |
 | `spend [today\|month]` | AI spend today (UTC) and this month, by model, with the totals. | `GET /api/admin/cost` |
 | `limits [show]` | The monthly ceiling every account has, who reached it, each plan's limits and the accounts with their own. | `GET /api/admin/limits` |
 | `limits set <dollars>` | Sets the monthly ceiling. Asks first, showing the old and the new. | `setSpendCeiling` |
@@ -245,6 +246,10 @@ action:
 - the account's page, `/admin/users/<id>`: the Delete account card;
 - the terminal: `users delete <username|email|id>`;
 - the quick security panel: Delete the account.
+
+Deleting an account frees its place in its browser's accounts per browser
+count (`device_sign_up_accounts` goes with the auth user), so that browser
+may make another. Reset everything keeps the account and the count.
 
 Each first reads `GET /api/admin/users/<id>/deletion`, which answers what
 goes (one short line each) and whether the deletion would be refused. The

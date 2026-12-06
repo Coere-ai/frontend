@@ -1384,3 +1384,18 @@ chats' text, so Search chats missed a chat by its title, which the
 extension's own search weighs above the text. It now matches titles too
 (file 17; run it again, it is safe to). See coere-v2
 `docs/design/v4-thin.md` 13.10.
+
+## Up to 3 accounts per browser, freed by a deletion and by a lift (2026-12-06)
+
+The owner deleted their only account and could not sign up again from the
+same browser: `device_sign_ups` kept the device marked after its account
+was gone (on purpose until now), and the Security page's device lift was a
+form defaulting to an address, with no Lift on the refused event and none
+in the terminal. Now sign up needs email verification, so a browser may
+have up to 3 live accounts (`site_settings` `sign_up.device_accounts`,
+default 3). `device_sign_up_accounts` records which account each browser
+made and cascades from `auth.users`, so every way of deleting an account
+frees its place; the device row goes at 0. `security_lift` of a device
+deletes the row. A refused sign up's event has a Lift, and the terminal has
+`unblock device <id>`. Migration `20261215000000_device_accounts.sql`
+(file 19) must run on the live database.

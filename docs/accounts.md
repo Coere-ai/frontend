@@ -150,17 +150,19 @@ stops working; a send that fails leaves the older one working.
    **Revoke every device**. **Set the username** works the same way and
    writes `admin_set_username`.
 
-#### 3.1.1 One account per device
+#### 3.1.1 Up to 3 accounts per browser
 
 A device is the browser's `coere_device` cookie: a random id signed by the
-server, HttpOnly, kept 400 days. A device that made an account may not make
-another, even after deleting it (`device_sign_ups` keeps a keyed hash of
-the id), and one network makes at most 3 accounts a day (an IPv6 /64 counts
+server, HttpOnly, kept 400 days. A browser may have made up to 3 live
+accounts (`site_settings` `sign_up.device_accounts`; `device_sign_ups`
+keeps a keyed hash of the id and the count, `device_sign_up_accounts`
+which accounts). Deleting one of them frees its place. One network makes at most 3 accounts a day (an IPv6 /64 counts
 as one network; the day's place is taken in one step right before the
 account is made, so sign ups finishing at once cannot pass it together). A
 browser that keeps no cookie cannot sign up. The
-operator lifts a device or an address on the Security page; the refusal
-shows the device id for the person to quote. These raise the cost of making
+operator lifts a device or an address on the Security page (a device lift
+also clears its count); the refusal, "Up to 3 accounts per browser", shows
+the device id for the person to quote. These raise the cost of making
 many accounts; they cannot make it impossible. Clearing cookies, a new
 browser profile or a new network gets around them.
 
@@ -2394,7 +2396,8 @@ and is the only thing that writes.
 | `app_events` | `id bigint identity pk, user_id set null, device_id set null, kind (section 6.7), count, created_at` | server only |
 | `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, from migration 16 (section M) `admin_reset_memory` and (section V) `admin_set_developer`, from `20261214000000_full_reset` `admin_reset_everything`, from `20261213000000_thin_v4` (section T15a) `cloud_rate_limited`, `cloud_bulk_read`, `frame_session` and `rules_refused`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
 | `auth_codes` | From `20261203100000_email_auth.sql`. `id uuid pk` (made on the server), `purpose` ('sign_up'\|'sign_in'\|'reset'\|'add_email'), `email_key` (a keyed hash of the address), `user_id`, `code_hash` (HMAC-SHA256 of the id and the code), `tries` (at most 5), `created_at`, `expires_at` (at most an hour; the site uses 10 minutes), `used_at`. Rows go a day after they were made. Written and read only by `auth_code_start`, `auth_code_supersede` (ends older codes once a new one was sent), `auth_code_take` and `auth_code_use` | server only |
-| `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts`. One account per device (section 3.1.1) | server only |
+| `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts` (its live accounts, from `20261215000000_device_accounts`; the row goes at 0 and on a device lift). Accounts per browser (section 3.1.1) | server only |
+| `device_sign_up_accounts` | From `20261215000000_device_accounts.sql`. `user_id` pk (cascade from `auth.users`), `device_key` (cascade from `device_sign_ups`), `created_at`. Which account each browser made, so deleting it frees the place | server only |
 | `trusted_devices` | From `20261203100000_email_auth.sql`. `user_id`, `device_key`, `trusted_at`, `last_seen_at`. Trusted while used in the last 30 days (section 3.1.2); a password reset clears the account's rows | server only |
 | `email_log` | From `20261203100000_email_auth.sql`. `id`, `created_at`, `updated_at`, `kind`, `to_address`, `user_id` (set null when the account goes), `status` (moves forward only), `provider_id` (Resend's id), `error`. Never a body or a code. Rows go after 90 days | server only |
 | `security_event_kinds`, `rate_limits`, `ip_blocks`, `security_lifts` | The kinds as rows, the shared limiter's windows (keyed hashes only), blocked addresses and ranges, and lifts from the sign up limits. From `20261203000000_security_core.sql`; docs/security.md in the frontend repository. | server only |

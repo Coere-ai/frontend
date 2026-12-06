@@ -225,13 +225,14 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     name: "unblock",
-    summary: "Lift a block on an address, a network, an email's account or an account.",
+    summary: "Lift a block on an address, a network, an email's account or an account, or lift a browser's accounts limit.",
     mutates: true,
     subs: [
       { name: "ip", usage: "unblock ip <address>", summary: "Lift the block on one address.", args: { min: 1, max: 1 }, mutates: true },
       { name: "net", usage: "unblock net <address/bits>", summary: "Lift the block on a network.", args: { min: 1, max: 1 }, mutates: true },
       { name: "email", usage: "unblock email <email>", summary: "Restore the account that uses this email.", args: { min: 1, max: 1 }, mutates: true },
       { name: "user", usage: "unblock user <id|username|email>", summary: "Restore a suspended account.", args: { min: 1, max: 1 }, mutates: true },
+      { name: "device", usage: "unblock device <device id>", summary: "Let a browser make accounts again: clears its count, lifted for 7 days.", args: { min: 1, max: 1 }, mutates: true },
     ],
   },
   {

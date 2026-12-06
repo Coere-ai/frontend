@@ -7,11 +7,11 @@ import { supabase, supabaseConfigured } from "@/lib/supabase";
 
 import { mintDevice, readDevice } from "./device-id";
 import { authSecret } from "./secret";
-import type { GateDeps } from "./sign-up-gate";
+import { DEVICE_ACCOUNTS_DEFAULT, type GateDeps } from "./sign-up-gate";
 
 /**
  * This browser as a device (docs/accounts.md 3.2, 3.3): a signed, HttpOnly
- * cookie with a random id, kept 400 days. It decides one account per device
+ * cookie with a random id, kept 400 days. It decides accounts per browser
  * and which devices an account trusts, so a sign in there needs no email
  * code. The database only ever sees the id's keyed hash, the same key an
  * operator's lift on the Security page names.
@@ -100,6 +100,16 @@ export const gateDeps: GateDeps = {
   takeDay: async (subject) => (await hitLimit("sign_up.ip_day", subject)).allowed,
   giveBackDay: (subject) => refundLimit("sign_up.ip_day", subject),
 };
+
+/** Live accounts one browser may have made (device_sign_up_limit()); the default when the database cannot say. */
+export async function deviceAccountLimit(): Promise<number> {
+  try {
+    const { data, error } = await supabase().rpc("device_sign_up_limit");
+    return !error && typeof data === "number" && data >= 1 ? data : DEVICE_ACCOUNTS_DEFAULT;
+  } catch {
+    return DEVICE_ACCOUNTS_DEFAULT;
+  }
+}
 
 /** Marks the device as having made the account. False when another sign up from it won the race. */
 export async function claimDeviceSignUp(deviceId: string, userId: string, lifted: boolean): Promise<boolean> {

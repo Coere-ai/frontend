@@ -72,17 +72,31 @@ export async function liftLimit(form: FormData): Promise<AdminResult> {
         check(error, "security_lift");
         return done(`Lifted ${ip.text}. Its limits start again from zero, and a block of it is lifted.`);
       }
-      if (kind === "device") {
-        const id = cleanDeviceId(raw);
-        if (!id) return refused("Paste the device id: 8 to 128 letters, digits, dashes or underscores.");
-        const { error } = await supabase().rpc("security_lift", { p_kind: "device", p_key_hash: limitKey(deviceSubject(id)), p_label: `${id.slice(0, 8)}…`, p_reason: reason, p_hours: hours });
-        check(error, "security_lift");
-        return done("Lifted the device. It may make another account while the lift lasts.");
-      }
+      if (kind === "device") return await lift(raw, reason, hours);
       return refused("Pick a device or an address.");
     },
     LIMIT,
   );
+}
+
+const BAD_DEVICE = "Paste the device id: 8 to 128 letters, digits, dashes or underscores.";
+
+/**
+ * Lifts a device: security_lift clears its count of accounts per browser
+ * (20261215000000_device_accounts) and lets it past the limit while the
+ * lift lasts.
+ */
+async function lift(raw: unknown, reason: string, hours: number): Promise<AdminResult> {
+  const id = cleanDeviceId(raw);
+  if (!id) return refused(BAD_DEVICE);
+  const { error } = await supabase().rpc("security_lift", { p_kind: "device", p_key_hash: limitKey(deviceSubject(id)), p_label: `${id.slice(0, 8)}…`, p_reason: reason, p_hours: hours });
+  check(error, "security_lift");
+  return done("Lifted the device. Its count of accounts starts again from zero, and it may make more while the lift lasts.");
+}
+
+/** The Lift on a refused sign up's row and the terminal's unblock device: a week, for the accounts per browser refusal. */
+export async function liftDevice(id: string): Promise<AdminResult> {
+  return adminAction("liftDevice", () => lift(id, "Sign up refused: accounts per browser", 168), LIMIT);
 }
 
 export async function endLift(id: number): Promise<AdminResult> {

@@ -20,7 +20,7 @@ import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
 import { FULL_RESET_LINES } from "@/lib/admin/full-reset";
 import { RESET_LINES } from "@/lib/admin/memory-reset";
 import type { RetentionPayload } from "@/lib/admin/retention";
-import type { SecurityEventView } from "@/lib/admin/security-view";
+import { cleanDeviceId, type SecurityEventView } from "@/lib/admin/security-view";
 import type { CostPayload, DatabasePayload, InterestedPayload, LimitsPayload, OrgDetailPayload, OrgsPayload, SecurityPayload, StatisticsPayload, UserDetailPayload, UsersPayload } from "@/lib/admin/types";
 import type { ReferralRow } from "@/lib/admin/growth-rows";
 import { bytes, compact, dollars, whole } from "@/lib/dashboard/format";
@@ -41,6 +41,7 @@ export type InviteMade = AdminResult & { link?: string };
 export interface Actions {
   blockAddress(form: FormData): Promise<AdminResult>;
   unblockAddress(id: number): Promise<AdminResult>;
+  liftDevice(id: string): Promise<AdminResult>;
   setStatus(userId: string, status: string): Promise<AdminResult>;
   setPlan(userId: string, form: FormData): Promise<AdminResult>;
   revokeAllDevices(userId: string): Promise<AdminResult>;
@@ -349,6 +350,12 @@ async function block(io: Io, p: Parsed): Promise<void> {
 }
 
 async function unblock(io: Io, p: Parsed): Promise<void> {
+  if (p.sub === "device") {
+    const id = cleanDeviceId(p.args[0]);
+    if (!id) return io.print("Paste the device id from the refused sign up: 8 to 128 letters, digits, dashes or underscores.", "error");
+    if (!(await io.confirm([`Lift the browser ${id.slice(0, 8)}… for 7 days.`, "Its count of accounts starts again from zero, so it may sign up again."]))) return;
+    return report(io, await io.actions.liftDevice(id));
+  }
   const t = readTarget(p.sub, p.args[0]);
   if (!("range" in t)) return setAccountStatus(io, await resolveAccount(io, t.text), "active");
   const want = t.range.text;

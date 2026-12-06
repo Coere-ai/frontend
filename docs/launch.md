@@ -116,9 +116,11 @@ no username, give it one with **Set the username** and a password with
 
 What the email steps refuse, so a support message makes sense:
 
-- One browser makes one account, and one network 3 accounts a day. A
-  person who needs another writes in with the reference the page shows;
-  lift that device (or their address) on `/admin/security`, **Lifts**.
+- One browser has up to 3 live accounts (deleting one frees its place),
+  and one network makes 3 accounts a day. A person who needs another writes
+  in with the reference the page shows; press **Lift** on their refused
+  sign up in `/admin/security` (or lift the device or address under
+  **Lifts**, or `unblock device <id>` in the terminal).
   Clearing cookies or changing networks gets around both rules: they raise
   the cost of many accounts, they cannot make it impossible.
 - A code lasts 10 minutes and allows 5 tries; a new one can be sent once a

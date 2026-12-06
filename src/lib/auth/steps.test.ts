@@ -250,6 +250,17 @@ describe("sign up", () => {
     assert.match(String(call.p_device_key), /^[0-9a-f]{32}$/);
   });
 
+  it("a browser may make up to 3 accounts, then is refused in those words", async () => {
+    const s = await start({ username: "cara", email: "cara@fernhill.co" });
+    const { finishSignUp } = await signUpSteps;
+    assert.equal(await finishSignUp(s, form({ code: lastCode("cara@fernhill.co") ?? "" }), from(HOME)), null);
+    const [key] = [...world.deviceSignUps.keys()];
+    assert.equal(world.deviceSignUps.get(key), 1);
+    world.deviceSignUps.set(key, 3);
+    const refused = await start({ username: "dana", email: "dana@fernhill.co" });
+    assert.match(refused.error ?? "", /^Up to 3 accounts per browser, and this browser has made that many\./);
+  });
+
   it("a growth failure is tried again, then left behind, and the account stands", async () => {
     world.growthFails = 2;
     const s = await start({ username: "cara", email: "cara@fernhill.co" });

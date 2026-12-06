@@ -15,7 +15,7 @@ Sign in, sign up and password reset for accounts, the admin sign in, devices and
 | `credentials.ts` | The admin username and password check. |
 | `current-password.ts` | Asks for the current password before sign in details change. |
 | `device-id.ts` | The device cookie's signed id. |
-| `device.ts` | This browser as a device: one account per device and trusted devices. |
+| `device.ts` | This browser as a device: up to 3 accounts per browser and trusted devices. |
 | `guard.ts` | Limits on every sign in path. |
 | `hint-cookie.ts` | The signed in hint the navbar reads. |
 | `identity.ts` | Rules for usernames, passwords and emails. |

@@ -164,6 +164,13 @@ export function cleanDeviceId(raw: unknown): string | null {
   return /^[A-Za-z0-9_-]{8,128}$/.test(s) ? s : null;
 }
 
+/** The device id of an accounts per browser refusal (sign-up-steps.ts writes "... Device <id>"), or null. */
+export function refusedDevice(kind: string, reason: string | null): string | null {
+  if (kind !== "sign_up_refused" || !reason) return null;
+  const m = /\bDevice ([A-Za-z0-9_-]{8,128})$/.exec(reason.trim());
+  return m ? m[1] : null;
+}
+
 /** A short plain reason: one line, at most 200 characters, no control characters. */
 export function cleanReason(raw: unknown): string {
   return (typeof raw === "string" ? raw : "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);

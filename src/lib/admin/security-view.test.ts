@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { describe, it, test } from "node:test";
 
-import { blockMinutes, blockView, cleanDeviceId, cleanReason, ipView, kindLabel, liftHours } from "./security-view";
+import { blockMinutes, blockView, cleanDeviceId, cleanReason, ipView, kindLabel, liftHours, refusedDevice } from "./security-view";
 
 test("each kind has a plain label, and a later one reads well", () => {
   assert.equal(kindLabel("scanner_probe"), "Scanner probe");
@@ -36,4 +36,16 @@ test("the forms take only what they offer", () => {
   assert.equal(cleanDeviceId("has space in it"), null);
   assert.equal(cleanReason("  a\nscraper\u0000 here  "), "a scraper here");
   assert.equal(cleanReason("x".repeat(300)).length, 200);
+});
+
+describe("refusedDevice", () => {
+  it("reads the device id of an accounts per browser refusal", () => {
+    assert.equal(refusedDevice("sign_up_refused", "Up to 3 accounts per browser. Device AbCdEfGhIjKlMnOpQrStUv"), "AbCdEfGhIjKlMnOpQrStUv");
+    assert.equal(refusedDevice("sign_up_refused", "One account per device. Device AbCdEfGhIjKlMnOpQrStUv"), "AbCdEfGhIjKlMnOpQrStUv");
+  });
+  it("is null for anything else", () => {
+    assert.equal(refusedDevice("sign_up_refused", "Accounts per address a day"), null);
+    assert.equal(refusedDevice("rate_limited", "Device AbCdEfGhIjKlMnOpQrStUv"), null);
+    assert.equal(refusedDevice("sign_up_refused", null), null);
+  });
 });

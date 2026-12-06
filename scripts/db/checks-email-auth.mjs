@@ -85,6 +85,8 @@ async function checkCodes(db) {
 async function checkDevices(db) {
   const claim = (key, user, lifted) => asServer(db, () => one(db, "claim", "select public.device_sign_up_claim($1, $2, $3)", [key, user, lifted]));
   const taken = (key) => asServer(db, () => one(db, "taken", "select public.device_sign_up_taken($1)", [key]));
+  // With the limit at one (checks-device-accounts.mjs checks the default of three).
+  await db.query(`update public.site_settings set value = '{"max": 1}' where key = 'sign_up.device_accounts'`);
   equal("a new device is free", await taken(DEVICE), false);
   equal("a new device makes its account", await claim(DEVICE, U1, false), true);
   equal("then it is taken", await taken(DEVICE), true);
@@ -92,7 +94,9 @@ async function checkDevices(db) {
   equal("a lifted device may make another", await claim(DEVICE, U2, true), true);
   equal("and the count says two", await one(db, "accounts", "select accounts from public.device_sign_ups where device_key = $1", [DEVICE]), 2);
   await db.query("delete from auth.users where id = $1", [U2]);
-  equal("a deleted account keeps its device marked", await taken(DEVICE), true);
+  equal("a deleted account frees its place", await one(db, "accounts", "select accounts from public.device_sign_ups where device_key = $1", [DEVICE]), 1);
+  equal("with one account left it is still taken", await taken(DEVICE), true);
+  await db.query(`update public.site_settings set value = '{"max": 3}' where key = 'sign_up.device_accounts'`);
   await users(db);
 
   const trusted = (user) => asServer(db, () => one(db, "trusted", "select public.device_trusted($1, $2)", [user, DEVICE]));

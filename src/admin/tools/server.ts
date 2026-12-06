@@ -4,7 +4,7 @@ import { approveAccess, declineAccess } from "@/app/(app)/admin/access/actions";
 import { createInvite, revokeInvite, setInviteLock } from "@/app/(app)/admin/custom/actions";
 import { restoreReferral, voidReferral } from "@/app/(app)/admin/growth/actions";
 import { setSpendCeiling } from "@/app/(app)/admin/limits/actions";
-import { blockAddress, unblockAddress } from "@/app/(app)/admin/security/actions";
+import { blockAddress, liftDevice, unblockAddress } from "@/app/(app)/admin/security/actions";
 import { deleteAccount, resetEverything, resetMemory, revokeAllDevices, setDeveloper, setPlan, setStatus } from "@/app/(app)/admin/users/actions";
 import type { AdminResult } from "@/lib/admin/action";
 
@@ -26,6 +26,7 @@ function safe<A extends unknown[], R extends AdminResult>(fn: (...a: A) => Promi
 export const ACTIONS: Actions = {
   blockAddress: safe(blockAddress),
   unblockAddress: safe(unblockAddress),
+  liftDevice: safe(liftDevice),
   setStatus: safe(setStatus),
   setPlan: safe(setPlan),
   revokeAllDevices: safe(revokeAllDevices),

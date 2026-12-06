@@ -950,7 +950,8 @@ create table if not exists public.site_settings (
 -- do nothing, so a moment the operator set survives a rerun.
 insert into public.site_settings (key, value) values
   ('launch.connect', '{"at": "2026-11-23T17:00:00.000Z", "show": true}'),
-  ('launch.teams',   '{"at": "2026-11-23T17:00:00.000Z", "show": true}')
+  ('launch.teams',   '{"at": "2026-11-23T17:00:00.000Z", "show": true}'),
+  ('sign_up.device_accounts', '{"max": 3}')
 on conflict (key) do nothing;
 
 
@@ -4407,6 +4408,10 @@ begin
           case when v_unit is not null then public.security_auto_key(v_unit) end)
   returning id into v_id;
   perform public.rate_limit_clear(p_key_hash);
+  -- A device lift starts the browser again from zero (20261215000000_device_accounts).
+  if p_kind = 'device' then
+    delete from public.device_sign_ups d where d.device_key = p_key_hash;
+  end if;
   if v_ip is not null then
     update public.ip_blocks b set lifted_at = now()
      where b.lifted_at is null and (b.target = v_ip::cidr or b.target = v_unit);
@@ -4883,8 +4888,9 @@ $$;
 
 -- device_key is the shared limiter's keyed hash of the device cookie's id
 -- (limitKey("device:<id>")), the same key an operator's lift names, so
--- security_lifted() answers for it. A deleted account keeps its device
--- marked: deleting and making again is still one account per device.
+-- security_lifted() answers for it. accounts counts the device's live
+-- accounts (device_sign_up_accounts); up to device_sign_up_limit() of them,
+-- 3 unless site_settings sign_up.device_accounts says otherwise.
 create table if not exists public.device_sign_ups (
   device_key  text        primary key,
   user_id     uuid        references auth.users (id) on delete set null,
@@ -4899,40 +4905,99 @@ alter table public.device_sign_ups enable row level security;
 revoke all on public.device_sign_ups from anon, authenticated;
 grant select, insert, update, delete on public.device_sign_ups to service_role;
 
--- True when this device already made an account.
+-- How many live accounts one browser may have made: the setting, 3 when it
+-- is missing or not a whole number, kept within 1 to 1000.
+create or replace function public.device_sign_up_limit()
+returns integer
+language sql
+stable
+set search_path = ''
+as $$
+  select least(greatest(coalesce(
+    (select case when jsonb_typeof(s.value -> 'max') = 'number' then floor((s.value ->> 'max')::numeric)::integer end
+       from public.site_settings s where s.key = 'sign_up.device_accounts'),
+    3), 1), 1000);
+$$;
+
+
+create table if not exists public.device_sign_up_accounts (
+  user_id     uuid        primary key references auth.users (id) on delete cascade,
+  device_key  text        not null references public.device_sign_ups (device_key) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists device_sign_up_accounts_device_idx on public.device_sign_up_accounts (device_key);
+
+alter table public.device_sign_up_accounts enable row level security;
+revoke all on public.device_sign_up_accounts from anon, authenticated;
+grant select, insert, update, delete on public.device_sign_up_accounts to service_role;
+
+-- When an account goes, its device counts what is left, and its row goes
+-- at 0. Security definer: the cascade from auth.users runs it as the auth
+-- service, which cannot write these tables itself.
+create or replace function public.device_sign_up_account_gone()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_left integer;
+begin
+  select count(*)::integer into v_left from public.device_sign_up_accounts a where a.device_key = old.device_key;
+  if v_left = 0 then
+    delete from public.device_sign_ups d where d.device_key = old.device_key;
+  else
+    update public.device_sign_ups d set accounts = least(v_left, 1000000)
+     where d.device_key = old.device_key and d.accounts <> v_left;
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function public.device_sign_up_account_gone() from public, anon, authenticated;
+
+drop trigger if exists device_sign_up_account_gone on public.device_sign_up_accounts;
+create trigger device_sign_up_account_gone
+  after delete on public.device_sign_up_accounts
+  for each row execute function public.device_sign_up_account_gone();
+
+-- True when this device already has as many live accounts as the limit.
 create or replace function public.device_sign_up_taken(p_device_key text)
 returns boolean
 language sql
 stable
 set search_path = ''
 as $$
-  select exists (select 1 from public.device_sign_ups d where d.device_key = p_device_key);
+  select coalesce((select d.accounts from public.device_sign_ups d where d.device_key = p_device_key), 0)
+         >= public.device_sign_up_limit();
 $$;
 
--- Marks the device as having made this account. A device that already made
--- one is refused (false), unless p_lifted: an operator's lift lets it make
--- another, and the count goes up. Two sign ups at once from one device: the
--- primary key lets one through.
+-- Records that the device made this account. Refused (false) when the
+-- device is at the limit, unless p_lifted: an operator's lift lets it make
+-- more. Two sign ups at once from one device wait on each other.
 create or replace function public.device_sign_up_claim(p_device_key text, p_user uuid, p_lifted boolean)
 returns boolean
 language plpgsql
 security invoker
 set search_path = ''
 as $$
+declare
+  v_n integer;
 begin
-  insert into public.device_sign_ups (device_key, user_id) values (p_device_key, p_user)
-  on conflict (device_key) do nothing;
-  if found then
-    return true;
+  perform pg_advisory_xact_lock(hashtext('device_sign_up:' || p_device_key));
+  select count(*)::integer into v_n from public.device_sign_up_accounts a where a.device_key = p_device_key;
+  if v_n >= public.device_sign_up_limit() and not coalesce(p_lifted, false) then
+    return false;
   end if;
-  if coalesce(p_lifted, false) then
-    update public.device_sign_ups d set user_id = p_user, accounts = least(d.accounts + 1, 1000000)
-     where d.device_key = p_device_key;
-    return true;
-  end if;
-  return false;
+  insert into public.device_sign_ups (device_key, user_id, accounts) values (p_device_key, p_user, least(v_n + 1, 1000000))
+  on conflict (device_key) do update set user_id = excluded.user_id, accounts = excluded.accounts;
+  insert into public.device_sign_up_accounts (user_id, device_key) values (p_user, p_device_key)
+  on conflict (user_id) do nothing;
+  return true;
 end;
 $$;
+
 
 
 -- 4. Trusted devices ---------------------------------------------------------------
@@ -5131,6 +5196,7 @@ revoke all on function public.auth_code_start(uuid, text, text, uuid, text, inte
 revoke all on function public.auth_code_take(uuid, text) from public, anon, authenticated;
 revoke all on function public.auth_code_use(uuid) from public, anon, authenticated;
 revoke all on function public.auth_code_supersede(uuid) from public, anon, authenticated;
+revoke all on function public.device_sign_up_limit() from public, anon, authenticated;
 revoke all on function public.device_sign_up_taken(text) from public, anon, authenticated;
 revoke all on function public.device_sign_up_claim(text, uuid, boolean) from public, anon, authenticated;
 revoke all on function public.device_trusted(uuid, text) from public, anon, authenticated;
@@ -5145,6 +5211,7 @@ grant execute on function public.auth_code_start(uuid, text, text, uuid, text, i
 grant execute on function public.auth_code_take(uuid, text) to service_role;
 grant execute on function public.auth_code_use(uuid) to service_role;
 grant execute on function public.auth_code_supersede(uuid) to service_role;
+grant execute on function public.device_sign_up_limit() to service_role;
 grant execute on function public.device_sign_up_taken(text) to service_role;
 grant execute on function public.device_sign_up_claim(text, uuid, boolean) to service_role;
 grant execute on function public.device_trusted(uuid, text) to service_role;

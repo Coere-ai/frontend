@@ -4,7 +4,7 @@ import { subKey } from "./secret";
 
 /**
  * The device cookie's value: a random id and its signature, `<id>.<sig>`.
- * The id names this browser for one account per device and for trusted
+ * The id names this browser for accounts per browser and for trusted
  * devices; the signature means a made up id is refused, so nobody can pick
  * another device's id or a fresh one per try without a server round trip.
  * The id alone grants nothing, so the operator may see it on the Security

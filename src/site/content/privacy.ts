@@ -174,7 +174,7 @@ export const privacySections: PrivacySection[] = [
       "coere_consent remembers your cookie choice for 180 days.",
       "The sign in cookies, sb-<project>-auth-token, keep your session for up to 400 days, until you sign out. Scripts cannot read them.",
       "coere_signed_in holds only the value 1, so the menu shows Dashboard instead of Sign in.",
-      "coere_device holds a random id for this browser, signed by coere.ai, for one account per device and trusted devices. It lasts 400 days.",
+      "coere_device holds a random id for this browser, signed by coere.ai, for the limit of accounts per browser and trusted devices. It lasts 400 days.",
       "coere_pending holds a sign up, sign in or password reset for up to 15 minutes while you type the code from your email, sealed so only coere.ai can read it.",
       "coere_connect holds the random state of a connect request for up to 15 minutes after you sign in or sign up from the page Coere opens to connect, so that page can connect Coere without a press. Scripts cannot read it.",
       "coere_growth holds an invite or a friend's referral code for up to 30 days, until you make your account, sealed so only coere.ai can read it.",

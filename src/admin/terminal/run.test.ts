@@ -77,6 +77,7 @@ function rig(o: { answer?: string; typed?: string | null; routes?: Record<string
   const actions: Actions = {
     blockAddress: record("blockAddress"),
     unblockAddress: record("unblockAddress"),
+    liftDevice: record("liftDevice", ok("Lifted the device.")),
     setStatus: record("setStatus"),
     setPlan: record("setPlan"),
     revokeAllDevices: record("revokeAllDevices"),
@@ -206,6 +207,16 @@ describe("what a change shows before it runs", () => {
     await runLine(r.io, "block user may");
     assert.deepEqual(r.calls, []);
     assert.match(r.printed.at(-1)!.text, /^Several accounts match may: mayab, mayac\./);
+  });
+
+  test("unblock device lifts the browser's accounts per browser refusal", async () => {
+    const r = rig({ answer: "y" });
+    await runLine(r.io, "unblock device AbCdEfGhIjKlMnOpQrStUv");
+    assert.match(r.asked[0][0], /AbCdEfGh/);
+    assert.deepEqual(r.calls, [{ name: "liftDevice", args: ["AbCdEfGhIjKlMnOpQrStUv"] }]);
+    const bad = rig({ answer: "y" });
+    await runLine(bad.io, "unblock device not/an/id");
+    assert.deepEqual(bad.calls, []);
   });
 
   test("unblock ip lifts the block on exactly that address", async () => {
