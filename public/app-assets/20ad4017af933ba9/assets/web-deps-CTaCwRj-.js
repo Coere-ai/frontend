@@ -1,0 +1,1 @@
+import{a as e}from"./preload-helper-BsgRFXBP.js";import{z as t}from"./start-hh3d836Q.js";function n(e){return t(e)}var r={type:e};function i(e=window.parent===window?null:window.parent){e?.postMessage(r,`*`)}export{r as POPUP_CLOSE_MESSAGE,i as closePopupFrame,n as webPopupDeps};
