@@ -133,14 +133,14 @@ export const COMMANDS: readonly CommandSpec[] = [
       { name: "list", usage: "invites [list]", summary: "Every invite with its status, opens and uses.", flags: LIST },
       {
         name: "new",
-        usage: "invites new <name> [--note text] [--company text] [--plan premium|plus] [--months n | --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note text] [--lang en|es|fr|nl|ja]",
+        usage: "invites new <name> [--note text] [--company text] [--plan premium|ultra] [--months n | --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note text] [--lang en|es|fr|nl|ja]",
         summary: "Make a personal invite link.",
         args: { min: 1, max: 6 },
         mutates: true,
         flags: [
           { name: "note", value: "text", help: "A personal note shown on their page." },
           { name: "company", value: "text", help: "A company or role line." },
-          { name: "plan", value: "plan", choices: ["premium", "plus"], help: "The free plan, premium unless set." },
+          { name: "plan", value: "plan", choices: ["premium", "ultra"], help: "The free plan, premium unless set." },
           { name: "months", value: "n", int: { min: 1, max: 36 }, help: "Free for this many months. Free for good unless set." },
           { name: "until", value: "yyyy-mm-dd", help: "Free until this day." },
           { name: "ceiling", value: "dollars", help: "A higher monthly AI ceiling, 10.01 to 100." },

@@ -14,7 +14,7 @@ test("the plan line", () => {
   assert.equal(planLine({ planId: "premium", planName: "Premium", grant: { planId: "premium", endsAt: null, forever: true } }), "Coere Premium, free for good.");
   assert.equal(planLine({ planId: "premium", planName: "Premium", grant: { planId: "premium", endsAt: "2027-04-01T00:00:00+00:00", forever: false } }), "Coere Premium, free until March 31, 2027.");
   assert.equal(planLine({ planId: "free", planName: "Free", grant: null }), "Free");
-  assert.equal(planLine({ planId: "plus", planName: "Plus", grant: null }), "Plus");
+  assert.equal(planLine({ planId: "ultra", planName: "Ultra", grant: null }), "Ultra");
 });
 
 test("credit and the link", () => {

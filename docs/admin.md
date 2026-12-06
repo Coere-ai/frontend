@@ -123,7 +123,7 @@ gives its usage and flags, and marks what asks first.
 | `orgs [list]`, `orgs show <name\|slug\|id>` | Organizations with plan and totals, or one with its members. | `GET /api/admin/organizations`, `GET /api/admin/organizations/<id>` |
 | `interested [developers\|connect\|teams]` | The waitlist and the interest lists, with each list's count. | `GET /api/admin/interested` |
 | `invites [list]` | Every invite with its status, who claimed it (`no`, or the first account and its day, with `+n` for more), plan, uses, opens and dates. Never a link or a code. | `GET /api/admin/custom` |
-| `invites new <name> [--note] [--company] [--plan premium\|plus] [--months n \| --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note] [--lang en\|es\|fr\|nl\|ja]` | Makes a personal invite link with the Custom page's fields, and prints the link once. Asks first. | `createInvite` |
+| `invites new <name> [--note] [--company] [--plan premium\|ultra] [--months n \| --until yyyy-mm-dd] [--ceiling dollars] [--link-days n] [--uses n] [--admin-note] [--lang en\|es\|fr\|nl\|ja]` | Makes a personal invite link with the Custom page's fields, and prints the link once. Asks first. | `createInvite` |
 | `invites link <id>` | Prints one invite's link to copy. | `GET /api/admin/custom` |
 | `invites revoke <id>` | Ends an invite link. A plan it gave stays. Asks first. | `revokeInvite` |
 | `inbox [list] [--status open\|new\|read\|replied\|archived\|all]`, `inbox show <id>` | Contact requests, open unless set, or one printed whole. | `GET /api/admin/inbox` |
@@ -1292,6 +1292,9 @@ capsules: Overview, Subscribers, Statistics and Payments.
   them, then revenue this month, monthly and annual recurring revenue and
   paying accounts. Under them each plan as a card with its price, its
   monthly limit, its accounts and their share. Edit limits opens Limits.
+  The plans are Free ($5 a month), Premium ($10), Ultra ($100) and Team
+  ($10 for each member's own account), every price $0 until billing
+  (migration `20261217200000_plans_ultra`; Plus is gone).
 - **Subscribers**: the accounts that used AI this month and every live
   subscription, fullest first, at most 300. Each row has the plan, the
   subscription's status (Free without one), a usage bar of this month's

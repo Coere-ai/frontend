@@ -12,7 +12,7 @@ const muted = "text-[12px] text-[color:var(--color-muted)]";
 
 const PLANS = [
   { value: "premium", label: "Coere Premium" },
-  { value: "plus", label: "Plus" },
+  { value: "ultra", label: "Coere Ultra" },
 ];
 const LANGUAGES = locales.map((l) => ({ value: l, label: localeLabels[l] }));
 const DURATIONS = [

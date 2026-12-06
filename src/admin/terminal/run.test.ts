@@ -48,7 +48,7 @@ function account(over: Partial<LookupAccount> = {}): LookupAccount {
     username: "maya",
     displayName: "Maya Collins",
     email: "maya@fernhillcreative.co",
-    plan: "plus",
+    plan: "ultra",
     status: "active",
     createdAt: "2026-10-02T09:00:00.000Z",
     lastSeenAt: "2026-12-03T17:20:00.000Z",
@@ -348,7 +348,7 @@ describe("reads", () => {
     const [head, rule, row] = r.printed[1].text.split("\n");
     assert.match(head, /^USERNAME\s+EMAIL\s+PLAN\s+STATUS\s+JOINED\s+LAST SEEN\s+DEVICES\s+LAST IP$/);
     assert.match(rule, /^-+ +-+/);
-    assert.match(row, /^maya\s+maya@fernhillcreative\.co\s+plus\s+active\s+2026-10-02/);
+    assert.match(row, /^maya\s+maya@fernhillcreative\.co\s+ultra\s+active\s+2026-10-02/);
     assert.equal(head.indexOf("EMAIL"), row.indexOf("maya@"));
   });
 
@@ -469,7 +469,7 @@ describe("users delete", () => {
     username: "maya",
     email: "maya@fernhillcreative.co",
     displayName: "Maya Collins",
-    plan: "plus",
+    plan: "ultra",
     liveDevices: 2,
     org: null,
     lines: ["Deletes maya (6f1d7a52-1c1e-4f0b-9a55-0b8d7c0e5a11) for good.", "Its 2 live devices are disconnected."],

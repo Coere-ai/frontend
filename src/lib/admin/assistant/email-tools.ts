@@ -80,7 +80,7 @@ const AUDIENCE = {
   properties: {
     kind: str("The audience.", { enum: ["waitlist", "accounts", "invites", "pasted"] }),
     list: str("For waitlist: which list. all unless asked.", { enum: ["all", "developers", "connect", "teams"] }),
-    plan: str("For accounts: a plan id such as free, plus, premium or team. Leave out for every plan."),
+    plan: str("For accounts: a plan id such as free, premium, ultra or team. Leave out for every plan."),
     verified_only: { type: "boolean", description: "For accounts: only accounts with a verified email. True unless asked." },
     addresses: { type: "array", items: { type: "string" }, description: "For pasted: the addresses, up to 500." },
   },

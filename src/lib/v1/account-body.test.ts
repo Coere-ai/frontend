@@ -33,7 +33,7 @@ describe("accountBody", () => {
     const body = accountBody({
       month: "2026-11-01",
       profile: { id: "u1", email: null, username: null, created_at: "2026-11-01T00:00:00Z", memory_sync: false, include_sensitive: false },
-      plan: { id: "plus", name: "Plus", storage_limit_bytes: 104857600 },
+      plan: { id: "ultra", name: "Ultra", storage_limit_bytes: 104857600 },
       limits: { monthlyMicros: 7000000, lifetimeMicros: 50000000 },
       usage: null,
       memory: null,
@@ -42,7 +42,7 @@ describe("accountBody", () => {
       totals: null,
       settingsVersion: 3,
     });
-    assert.deepEqual(body.plan, { id: "plus", name: "Plus", monthlyLimitMicros: 7000000, lifetimeLimitMicros: 50000000, storageLimitBytes: 104857600 });
+    assert.deepEqual(body.plan, { id: "ultra", name: "Ultra", monthlyLimitMicros: 7000000, lifetimeLimitMicros: 50000000, storageLimitBytes: 104857600 });
   });
 });
 
@@ -55,8 +55,8 @@ describe("monthKey", () => {
 
 describe("the monthly limit in force", () => {
   it("is held to the account's monthly ceiling", () => {
-    assert.equal(monthInForce(100_000_000, 10_000_000), 10_000_000, "Premium's $100 under the site's $10");
-    assert.equal(monthInForce(20_000_000, "10000000"), 10_000_000, "Plus's $20 too");
+    assert.equal(monthInForce(100_000_000, 10_000_000), 10_000_000, "Ultra's $100 under the site's $10");
+    assert.equal(monthInForce(20_000_000, "10000000"), 10_000_000, "a $20 month too");
     assert.equal(monthInForce(100_000_000, 25_000_000), 25_000_000, "an invite's raised ceiling");
     assert.equal(monthInForce(5_000_000, 10_000_000), 5_000_000, "Free's $5 is already lower");
     assert.equal(monthInForce(20_000_000, null), 20_000_000, "no ceiling read: the plan's limit");

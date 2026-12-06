@@ -1472,3 +1472,15 @@ get their own server only tables now (file 22,
 "not yet", so the pages show $0 before and after it runs until billing
 writes there. A payment outlives its account with no account named, as
 the books need it. docs/admin.md 16 has the rest.
+
+## The plans are Free, Premium, Ultra and Team (2026-12-06)
+
+The owner's decision. Monthly AI limits: Free $5, Premium $10 (down from
+$100), Ultra $100 (new, with Premium's other limits) and Team $10 for each
+member's own account. Prices stay $0, as there is no billing. Plus goes:
+the live database had no account on it, and file 23
+(`20261217200000_plans_ultra.sql`) moves anything still on it to Free,
+then deletes the row. Only the old $100 seed values change, so an
+operator's later edit survives a rerun. Invites offer Premium or Ultra,
+and a raised ceiling still runs $10.01 to $100. Ultra takes Plus's place
+among the paid plans whose prompt check only reports.

@@ -11971,3 +11971,45 @@ notify pgrst, 'reload schema';
 -- ===========================================================================
 -- END migration 20261217100000_billing
 -- ===========================================================================
+
+
+-- ===========================================================================
+-- BEGIN migration 20261217200000_plans_ultra (Free, Premium, Ultra and Team)
+-- The same statements as migrations/20261217200000_plans_ultra.sql: Ultra
+-- with Premium's limits and a $100 month, Premium and Team at $10 a month,
+-- and Plus gone, with anything on it moved to Free.
+-- ===========================================================================
+
+-- P1. Ultra ----------------------------------------------------------------------------
+
+insert into public.plans (id, name, monthly_limit_micros, lifetime_limit_micros, daily_limit_micros,
+                          first_build_limit_micros, storage_limit_bytes, requests_per_minute, price_micros)
+select 'ultra', 'Ultra', 100000000, p.lifetime_limit_micros, p.daily_limit_micros,
+       p.first_build_limit_micros, p.storage_limit_bytes, p.requests_per_minute, 0
+  from public.plans p
+ where p.id = 'premium'
+on conflict (id) do nothing;
+
+
+-- P2. Premium and Team at $10 a month ----------------------------------------------------
+
+update public.plans set monthly_limit_micros = 10000000
+ where id in ('premium', 'team') and monthly_limit_micros = 100000000;
+
+
+-- P3. Plus goes ------------------------------------------------------------------------
+
+update public.profiles set plan_id = 'free', updated_at = now() where plan_id = 'plus';
+update public.organizations set plan_id = 'free' where plan_id = 'plus';
+update public.subscriptions set plan_id = 'free' where plan_id = 'plus';
+update public.growth_invites set plan_id = 'free' where plan_id = 'plus';
+update public.growth_plan_grants set plan_id = 'free' where plan_id = 'plus';
+update public.growth_plan_grants set previous_plan_id = 'free' where previous_plan_id = 'plus';
+-- payments.plan_id is set null by its own foreign key.
+delete from public.plans where id = 'plus';
+
+notify pgrst, 'reload schema';
+
+-- ===========================================================================
+-- END migration 20261217200000_plans_ultra
+-- ===========================================================================

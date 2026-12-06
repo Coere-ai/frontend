@@ -131,12 +131,12 @@ export const ANALYTICS = {
 
 const PLANS = [
   { id: "free", name: "Free", monthlyLimitMicros: 5_000_000, lifetimeLimitMicros: null, dailyLimitMicros: null, firstBuildLimitMicros: 10_000_000 },
-  { id: "plus", name: "Plus", monthlyLimitMicros: 20_000_000, lifetimeLimitMicros: null, dailyLimitMicros: 2_000_000, firstBuildLimitMicros: 10_000_000 },
+  { id: "ultra", name: "Ultra", monthlyLimitMicros: 100_000_000, lifetimeLimitMicros: null, dailyLimitMicros: 2_000_000, firstBuildLimitMicros: 10_000_000 },
 ];
 
 export const USERS = {
   ready: true,
-  rows: [{ id: "u1", username: "maya_collins", displayName: "Maya Collins", plan: "plus", status: "active", org: null, createdAt: "2026-10-02T09:00:00Z", lastSeenAt: "2026-12-03T17:20:00Z", devices: 2, monthCostMicros: 0, monthRequests: 0, lifetimeCostMicros: 0, monthlyLimitMicros: null, lifetimeLimitMicros: null, dailyLimitMicros: null, firstBuildLimitMicros: null, firstBuildAt: null, tokensSaved: 0, memoryBytes: 0, shareUsage: true, chatsSaved: 120, memorySent: 30, tokensSent: 40_000, aiTokens: 90_000, periodCostMicros: 3_210_000 }],
+  rows: [{ id: "u1", username: "maya_collins", displayName: "Maya Collins", plan: "ultra", status: "active", org: null, createdAt: "2026-10-02T09:00:00Z", lastSeenAt: "2026-12-03T17:20:00Z", devices: 2, monthCostMicros: 0, monthRequests: 0, lifetimeCostMicros: 0, monthlyLimitMicros: null, lifetimeLimitMicros: null, dailyLimitMicros: null, firstBuildLimitMicros: null, firstBuildAt: null, tokensSaved: 0, memoryBytes: 0, shareUsage: true, chatsSaved: 120, memorySent: 30, tokensSent: 40_000, aiTokens: 90_000, periodCostMicros: 3_210_000 }],
   next: null,
   sort: "spend",
   window: "30d",

@@ -9,7 +9,7 @@ import { Select, type SelectProps } from "./select";
 
 const options = [
   { value: "premium", label: "Coere Premium" },
-  { value: "plus", label: "Plus" },
+  { value: "ultra", label: "Ultra" },
 ];
 
 const html = (props: Partial<SelectProps>) => renderToStaticMarkup(createElement(Select, { options, ...props }));
@@ -29,7 +29,7 @@ const fieldText = (markup: string) => /<button[^>]*>.*?<span[^>]*>(.*?)<\/span>/
 
 describe("Select in a form", () => {
   it("sends its default value under its name, as a native select does", () => {
-    assert.deepEqual(formData(html({ name: "plan", defaultValue: "plus" })), [["plan", "plus"]]);
+    assert.deepEqual(formData(html({ name: "plan", defaultValue: "ultra" })), [["plan", "ultra"]]);
   });
 
   it("sends the first option when nothing is given, as a native select does", () => {
@@ -68,9 +68,9 @@ describe("Select in a form", () => {
 
 describe("Select, controlled", () => {
   it("shows and sends the value it is given, not its default", () => {
-    const markup = html({ name: "plan", value: "plus", defaultValue: "premium" });
-    assert.equal(fieldText(markup), "Plus");
-    assert.deepEqual(formData(markup), [["plan", "plus"]]);
+    const markup = html({ name: "plan", value: "ultra", defaultValue: "premium" });
+    assert.equal(fieldText(markup), "Ultra");
+    assert.deepEqual(formData(markup), [["plan", "ultra"]]);
   });
 
   it("shows the placeholder for a value no option has", () => {

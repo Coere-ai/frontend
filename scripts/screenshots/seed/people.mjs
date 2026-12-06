@@ -122,7 +122,7 @@ export function accounts(count = 312) {
       username,
       role: null,
       email: `${username.replace("_", ".")}@${r.pick(PROVIDERS)}`,
-      plan: r.chance(0.12) ? "plus" : "free",
+      plan: r.chance(0.12) ? "ultra" : "free",
       org: null,
       createdDaysAgo,
       active: r.chance(0.62),

@@ -442,7 +442,7 @@ async function interested(io: Io, p: Parsed): Promise<void> {
 }
 
 const planWords = (r: Pick<InviteRow, "planId" | "grantMonths" | "grantUntil">) => {
-  const plan = r.planId === "premium" ? "Coere Premium" : r.planId === "plus" ? "Plus" : r.planId;
+  const plan = r.planId === "premium" ? "Coere Premium" : r.planId === "ultra" ? "Coere Ultra" : r.planId;
   if (r.grantMonths) return `${plan}, free ${r.grantMonths} ${r.grantMonths === 1 ? "month" : "months"}`;
   if (r.grantUntil) return `${plan}, free until ${r.grantUntil}`;
   return `${plan}, free for good`;

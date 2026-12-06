@@ -128,7 +128,7 @@ describe("the prompt check", () => {
 
   it("refuses an unknown prompt for the free plan and only reports it for a paid one", () => {
     assert.equal(rulesFor("free").mode, "enforce");
-    assert.equal(rulesFor("plus").mode, PROMPT_CHECK);
+    assert.equal(rulesFor("ultra").mode, PROMPT_CHECK);
     assert.equal(rulesFor("team").mode, PROMPT_CHECK);
     // A plan the site does not know is held to the free plan's rule.
     assert.equal(rulesFor("").mode, "enforce");

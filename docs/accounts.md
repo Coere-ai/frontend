@@ -1654,7 +1654,7 @@ and null before that migration or on any failed read.
 or its plan's, held to the account's monthly ceiling
 (`account_ceiling_micros`: the site's $10, or an invite's raised one;
 before migration 14, `spend_ceiling_micros`), since the gate holds both.
-So Premium's $100 and Plus's $20 answer $10 under the site's ceiling. When
+So Ultra's $100 answers $10 under the site's ceiling. When
 the ceiling cannot be read, it is the limit alone.
 
 A suspended account gets this answer too, since the Console's backup
@@ -1719,7 +1719,7 @@ Another path answers 404. Before forwarding:
   does not know, a miss is a `400 bad_request` (from 2026-12-02, the
   security audit: every system prompt in coere-v2's prompt registries is
   listed, and every way the extension sends one matches the shape). For
-  Plus and Team the check still only reports and the call goes on; once
+  Ultra and Team the check still only reports and the call goes on; once
   the logs show every v2 to v4 prompt, `PROMPT_CHECK` turns to `enforce`
   for them too. A package that adds a prompt version adds its SHA to the
   list first, and the site deploys before the extension.
@@ -2134,7 +2134,7 @@ coere.ai/account and delete it there." The account is deleted on
 |---|---|
 | Requests per minute per device | held in memory per server instance, in lanes (`src/lib/v1/lanes.ts`). The `default` lane, the plan's `requests_per_minute`, holds only the account, settings, events and memory routes, so a build never starves them. A message that is not Haiku, and every batch call, counts in `message`: five times that and at least 600, since a build with about 100 calls in flight starts about 300 a minute. A Haiku message counts in `haiku`, thirty times that and at least 2,000, since without Jev Haiku sorts every chat of a build. Jev calls and `count_tokens` each keep their own, ten times that and at least 1,000. A message's lane is chosen by its model, so its per minute check runs once the body is read. A refusal's `retry-after` is at most 30 seconds (MAX_RATE_RETRY_SECONDS), the longest the extension waits before giving an item up. The guard against a runaway loop on the model calls rests on the spend limits, the live holds cap and the overrun bound below |
 | Monthly ceiling | $10 for every account, whatever its plan or its own limits (`site_settings` key `spend.monthly_ceiling`, `{"micros": N}`, set on `/admin/limits`), per UTC month, against the month's whole spend, the first build's included. Held hard before every metered call: see below |
-| Monthly spend | the person's own `monthly_limit_micros` when the operator set one, else the plan's ($5 on Free, $20 on Plus, $100 on Team), per UTC month, once the account's free first build has finished, against the month's spend after that build, checked before every metered call, and held as hard as the ceiling |
+| Monthly spend | the person's own `monthly_limit_micros` when the operator set one, else the plan's ($5 on Free, $10 on Premium, $100 on Ultra, $10 on Team, for each member's own account), per UTC month, once the account's free first build has finished, against the month's spend after that build, checked before every metered call, and held as hard as the ceiling |
 | Lifetime spend | the person's own `lifetime_limit_micros` when set, else the plan's (null on every seeded plan, meaning none), against `user_totals.cost_micros`, checked before every metered call, always |
 | First build allowance | the person's own `first_build_limit_micros` when set, else the plan's ($10 on every seeded plan), in place of the monthly and daily limits until the first memory build finishes, against everything spent since the free build began |
 | Daily spend | the person's own `daily_limit_micros` when set, else the plan's: null on every seeded plan, meaning none. When the operator sets one, it applies per UTC day once the free first build has finished, against the day's spend after that build |
@@ -2429,7 +2429,7 @@ and is the only thing that writes.
 
 | Table | Columns | Who reads |
 |---|---|---|
-| `plans` | `id text pk, name, monthly_limit_micros bigint, lifetime_limit_micros bigint (null means none), daily_limit_micros bigint (null means none, the default), first_build_limit_micros bigint default 10000000, storage_limit_bytes bigint, requests_per_minute int, created_at`. Seeds `free` ($5 a month, 25 MiB, 60), `plus` ($20, 100 MiB, 120), `team` ($100, 500 MiB, 300), each with a $10 first build and no daily limit. | everyone signed in: `id`, `name`, `storage_limit_bytes`, `requests_per_minute` and `created_at`, never a spend limit |
+| `plans` | `id text pk, name, monthly_limit_micros bigint, lifetime_limit_micros bigint (null means none), daily_limit_micros bigint (null means none, the default), first_build_limit_micros bigint default 10000000, storage_limit_bytes bigint, requests_per_minute int, created_at`. Seeds `free` ($5 a month, 25 MiB, 60) and `team` (500 MiB, 300), each with a $10 first build and no daily limit. Since `20261217200000_plans_ultra` (file 23) the plans are Free ($5), Premium ($10, 100 MiB, 120), Ultra ($100, Premium's other limits) and Team ($10 for each member's own account), every price $0; `plus` is gone, and anything on it moved to Free. | everyone signed in: `id`, `name`, `storage_limit_bytes`, `requests_per_minute` and `created_at`, never a spend limit |
 | `profiles` | `id uuid pk references auth.users on delete cascade, email, username unique, display_name, plan_id references plans default 'free', monthly_limit_micros bigint (null means the plan's), lifetime_limit_micros bigint (null means the plan's), daily_limit_micros bigint (null means the plan's), first_build_limit_micros bigint (null means the plan's), first_build_at timestamptz (the first memory_built), first_build_mark_micros bigint default 0 (`user_totals.cost_micros` when the free build began, then when it finished), status ('active'\|'suspended'), memory_sync bool default true, include_sensitive bool default false, created_at, updated_at, last_seen_at`, and from migration 16 (section M) `memory_reset_at timestamptz` (the last Reset memory) and `memory_reset_applied_at timestamptz` (when the extension applied it, null while it waits), and from `20261214000000_full_reset` `full_reset_at timestamptz` (the last Reset everything) and `full_reset_applied_at timestamptz` (when the extension applied it, null while it waits), and `developer bool default false` (section V, written only by the server, from the admin panel). `email` is the account's own address, confirmed by a code, or for an account made before email codes the placeholder `<username>@users.coere.ai` (section 3.1); never shown to an organization. A trigger on `auth.users` insert makes the row. The username from the sign up data, and the count in `daily_totals.new_users`, wait for the email confirmation, which the server sets when it makes the account, so a user made around the site and never confirmed holds no username. | the owner, every column but the four limits, `first_build_at`, `first_build_mark_micros`, the two reset columns and `developer`; may update `display_name` only, everything else through the server |
 | `devices` | `id uuid pk, user_id references profiles cascade, name, token_hash unique, token_hint, extension_id, extension_version, created_at, last_used_at, revoked_at, revoked_reason ('signed_out'\|'user'\|'admin'\|'account')` | the owner, every column but `token_hash` |
 | `device_codes` | `code_hash pk, user_id cascade, challenge, extension_id, device_name, created_at, expires_at, used_at` | server only |
@@ -2507,7 +2507,7 @@ come through signed upload URLs that the server makes.
 | `admin_usage_by_kind(p_from date)` | Requests, input and output tokens and cost per `usage_events` kind (message, batch_result, count_tokens, jev), from a UTC day on, read by the `created_at` index. The Spending page always passes a day: the range's first, or 90 days back for all time. |
 
 Migration `20261210000000_growth` (file 14) adds the plan `premium`
-("Premium", shown as Coere Premium: Plus's limits with a $100 month) and
+("Premium", shown as Coere Premium: the old Plus limits with a $100 month, $10 since file 23) and
 these tables, each with Row Level Security on, no policy and the server's
 secret key alone reading and writing: `growth_invites`,
 `growth_plan_grants` (one live grant per account), `growth_invite_redemptions`,
@@ -2921,7 +2921,9 @@ caller treats a missing function as "not yet" and carries on as before.
 ### 17.1 Coere Premium
 
 The plan `premium`, named "Premium" and shown to people as Coere Premium:
-Plus's limits with a $100 month and a $10 first build. There is no billing:
+100 MiB, 120 requests a minute, a $10 month (since `20261217200000_plans_ultra`,
+file 23; $100 before) and a $10 first build. Ultra (`ultra`) has the same
+limits with a $100 month. There is no billing:
 Premium comes only as a free grant (`growth_plan_grants`), from an invite
 or an admin, for good or until a date. The site wide monthly ceiling
 (`spend.monthly_ceiling`, $10) still applies. A grant may raise one
@@ -2940,7 +2942,7 @@ back.
 
 An admin makes one on `/admin/custom`: a name (1 to 60 characters), an
 optional note shown on the page (600) and company or role line (80), the
-plan (Premium, or Plus), how long it is free (for good, 1 to 36 months, or
+plan (Premium, or Ultra), how long it is free (for good, 1 to 36 months, or
 until a date), an optional raised ceiling, how long the link works (1 to
 365 days, 30 by default), how many may use it (1 to 100, 1 by default), an
 admin note (600, admins only) and the page's language (en, es, fr, nl, ja).

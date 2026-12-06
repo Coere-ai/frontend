@@ -123,5 +123,5 @@ test("an invite row reads its plan and length", () => {
   assert.deepEqual([r.id, r.lang, r.status, r.redemptions], [4, "en", "created", []]);
   assert.equal(planLength(r), "Premium, until 2027-03-31");
   assert.equal(planLength({ planId: "premium", grantMonths: 1, grantUntil: null }), "Premium, 1 month");
-  assert.equal(planLength({ planId: "plus", grantMonths: null, grantUntil: null }), "Plus, for good");
+  assert.equal(planLength({ planId: "ultra", grantMonths: null, grantUntil: null }), "Ultra, for good");
 });

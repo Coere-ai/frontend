@@ -20,9 +20,9 @@ export async function checkBilling(bootDatabase, sql) {
   equal("no account has paid", await asServer(db, () => one(db, "paid", "select count(*)::int from public.admin_payments($1::uuid[])", [U])), 0);
 
   await asServer(db, async () => {
-    await db.query(`insert into public.subscriptions (user_id, plan_id, price_micros) values ($1, 'plus', 20000000)`, [U[0]]);
+    await db.query(`insert into public.subscriptions (user_id, plan_id, price_micros) values ($1, 'ultra', 20000000)`, [U[0]]);
     await db.query(`insert into public.subscriptions (user_id, plan_id, price_micros, billing_interval) values ($1, 'team', 120000000, 'year')`, [U[1]]);
-    await db.query(`insert into public.subscriptions (user_id, plan_id, price_micros, status) values ($1, 'plus', 20000000, 'canceled')`, [U[2]]);
+    await db.query(`insert into public.subscriptions (user_id, plan_id, price_micros, status) values ($1, 'ultra', 20000000, 'canceled')`, [U[2]]);
     await db.query(`insert into public.payments (user_id, amount_micros) values ($1, 20000000), ($1, 20000000), ($2, 120000000)`, [U[0], U[1]]);
     await db.query(`insert into public.payments (user_id, amount_micros, kind) values ($1, -5000000, 'refund')`, [U[0]]);
   });
@@ -34,7 +34,7 @@ export async function checkBilling(bootDatabase, sql) {
 
   await refused(db, "a charge cannot be negative", `insert into public.payments (user_id, amount_micros) values ('${U[0]}', -1)`, /payments_amount_sane/);
   await refused(db, "a refund cannot be positive", `insert into public.payments (user_id, amount_micros, kind) values ('${U[0]}', 1, 'refund')`, /payments_amount_sane/);
-  await refused(db, "a status must be known", `insert into public.subscriptions (user_id, plan_id, status) values ('${U[2]}', 'plus', 'paused') on conflict (user_id) do update set status = excluded.status`, /subscriptions_status_known/);
+  await refused(db, "a status must be known", `insert into public.subscriptions (user_id, plan_id, status) values ('${U[2]}', 'ultra', 'paused') on conflict (user_id) do update set status = excluded.status`, /subscriptions_status_known/);
 
   for (const role of ["anon", "authenticated"]) {
     await as(db, role, role === "authenticated" ? U[0] : null, async () => {

@@ -582,7 +582,7 @@ these on the site. Each has a test that failed before its fix.
 | The admin cookie was a fast, unsalted check of `USER` and `PASSWORD`, and sign out never ended it | Key with the server secret (scrypt without one); sign out ends earlier cookies | `session-token.test.ts` |
 | A flood of security rows cut the console's counts short | `admin_security_counts` adds them up in the database; refusals were already logged once per window (security core) | `checks-audit-fixes.mjs` |
 | The Jev route forwarded the caller's raw bytes | It forwards the checked body written out again, and sizes the hold by it (the hold itself came with the spend cap) | `jev-rules.test.ts` |
-| The prompt allowlist only reported | Enforced for the Free plan and any unknown plan, with each listed prompt bound to one system block and `max_tokens` at most 16,000; Plus and Team still report (docs/accounts.md 8.4) | `prepare.test.ts`, `ai-gate.test.ts` |
+| The prompt allowlist only reported | Enforced for the Free plan and any unknown plan, with each listed prompt bound to one system block and `max_tokens` at most 16,000; Ultra and Team still report (docs/accounts.md 8.4) | `prepare.test.ts`, `ai-gate.test.ts` |
 | Device tokens survived a password change | `/account`'s password change revokes every device | `password-change.test.ts` |
 | A .coere file of very many tiny entries held a function for minutes | At most 50,000 entries, counted before any is skipped | `hostile-files.test.ts` |
 | Upload addresses asked for before any upload could each fill Storage | One fixed staged path per account, signed with upsert | `hostile-files.test.ts`, `upload-rules.test.ts` |

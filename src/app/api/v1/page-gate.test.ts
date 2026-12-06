@@ -24,7 +24,7 @@ const OTHER = "00000000-0000-4000-8000-0000000007d2";
 const COOKIE = `coere_app=${"A".repeat(43)}`;
 
 const ACCOUNT_ROW = {
-  device_id: null, user_id: USER, status: "active", plan_id: "plus", monthly_limit_micros: 5_000_000, lifetime_limit_micros: null,
+  device_id: null, user_id: USER, status: "active", plan_id: "ultra", monthly_limit_micros: 5_000_000, lifetime_limit_micros: null,
   storage_limit_bytes: 1_000_000, requests_per_minute: 600, month_cost_micros: 0, lifetime_cost_micros: 0, memory_sync: true,
   include_sensitive: false, org_id: null, daily_limit_micros: null, day_cost_micros: 0, first_build_done: true,
   first_build_limit_micros: 10_000_000, first_build_cost_micros: 0,

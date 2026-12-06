@@ -156,9 +156,9 @@ const db = {
   /**
    * The account's plan. The test prompt is not one of Coere's pinned ones,
    * which only a paid plan's report mode lets through (prepare.ts rulesFor),
-   * so the hold checks run on Plus; the free plan's refusal is checked on its own.
+   * so the hold checks run on Ultra; the free plan's refusal is checked on its own.
    */
-  plan: "plus",
+  plan: "ultra",
   /** Buckets rate_limit_hit refuses. */
   refuse: new Set<string>(),
   steps: [] as Step[],
@@ -264,7 +264,7 @@ after(async () => {
 
 beforeEach(() => {
   db.reserve = { grant: true };
-  db.plan = "plus";
+  db.plan = "ultra";
   db.refuse.clear();
   db.steps = [];
   db.providerDelayMs = 0;

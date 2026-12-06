@@ -122,7 +122,11 @@ async function checkShape(bootDatabase, sql) {
 
   // Premium.
   const premium = await rows(db, "premium", "select name, monthly_limit_micros::bigint as m, daily_limit_micros as d, first_build_limit_micros::int as f, storage_limit_bytes::bigint as s, requests_per_minute as r from public.plans where id = 'premium'");
-  equal("Premium is seeded with Plus's limits and a $100 month", premium, [{ name: "Premium", m: 100000000, d: null, f: 10000000, s: 104857600, r: 120 }]);
+  equal("Premium has the old Plus limits and a $10 month (file 23)", premium, [{ name: "Premium", m: 10000000, d: null, f: 10000000, s: 104857600, r: 120 }]);
+
+  const ultra = await rows(db, "ultra", "select name, monthly_limit_micros::bigint as m, daily_limit_micros as d, first_build_limit_micros::int as f, storage_limit_bytes::bigint as s, requests_per_minute as r, price_micros::int as p from public.plans where id = 'ultra'");
+  equal("Ultra has Premium's limits, a $100 month and a $0 price", ultra, [{ name: "Ultra", m: 100000000, d: null, f: 10000000, s: 104857600, r: 120, p: 0 }]);
+  equal("Plus is gone", await one(db, "plus", "select count(*)::int from public.plans where id = 'plus'"), 0);
 
   // 14. The sign up row.
   equal("a new account gets an organic sign up row", await one(db, "signup row", "select source from public.growth_signups where user_id = $1", [who]), "organic");

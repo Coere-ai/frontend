@@ -67,9 +67,9 @@ export async function checkSpendColumns(db) {
     await rows(db, "plan seeds", "select id, monthly_limit_micros::int as monthly, daily_limit_micros as daily, first_build_limit_micros::int as first from public.plans order by id"),
     [
       { id: "free", monthly: 5000000, daily: null, first: 10000000 },
-      { id: "plus", monthly: 20000000, daily: null, first: 10000000 },
-      { id: "premium", monthly: 100000000, daily: null, first: 10000000 },
-      { id: "team", monthly: 100000000, daily: null, first: 10000000 },
+      { id: "premium", monthly: 10000000, daily: null, first: 10000000 },
+      { id: "team", monthly: 10000000, daily: null, first: 10000000 },
+      { id: "ultra", monthly: 100000000, daily: null, first: 10000000 },
     ],
   );
   equal(
@@ -278,13 +278,13 @@ export async function checkSpendLocked(db) {
 // Values the operator and the first memory_built set, before the third run,
 // so the rerun can be shown to keep them.
 export async function setSpendValues(db) {
-  await db.query("update public.plans set daily_limit_micros = 3500000, first_build_limit_micros = 12000000 where id = 'plus'");
+  await db.query("update public.plans set daily_limit_micros = 3500000, first_build_limit_micros = 12000000 where id = 'ultra'");
   await db.query("update public.profiles set daily_limit_micros = 4000000, first_build_at = '2026-11-01T00:00:00Z', first_build_mark_micros = 1500 where id = $1", [A]);
 }
 
 export async function checkSpendKept(db) {
-  equal("a rerun keeps a plan's edited daily limits", await rows(db, "plus kept", "select daily_limit_micros::int as d, first_build_limit_micros::int as f from public.plans where id = 'plus'"), [{ d: 3500000, f: 12000000 }]);
-  equal("and the plans left alone still have no daily limit", await one(db, "others kept", "select count(*)::int from public.plans where id <> 'plus' and daily_limit_micros is null"), 3);
+  equal("a rerun keeps a plan's edited daily limits", await rows(db, "ultra kept", "select daily_limit_micros::int as d, first_build_limit_micros::int as f from public.plans where id = 'ultra'"), [{ d: 3500000, f: 12000000 }]);
+  equal("and the plans left alone still have no daily limit", await one(db, "others kept", "select count(*)::int from public.plans where id <> 'ultra' and daily_limit_micros is null"), 3);
   equal(
     "a rerun keeps an account's own daily limit and first build",
     await rows(db, "A kept", "select daily_limit_micros::int as d, first_build_at = '2026-11-01T00:00:00Z' as at, first_build_mark_micros::int as m from public.profiles where id = $1", [A]),

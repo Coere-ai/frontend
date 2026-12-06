@@ -18,7 +18,7 @@ const PERIOD = "2026-11-05 to 2026-12-04";
 const BLOCKS: PageBlock[] = [
   { page: "statistics", tables: statisticsTables(STATISTICS, ACTIVITY), period: PERIOD },
   { page: "analytics", tables: analyticsTables(ANALYTICS), period: "the last 30 days to 2026-12-04" },
-  { page: "users", tables: usersTables(USERS, { free: 200, plus: 112 }), period: "as of 2026-12-04" },
+  { page: "users", tables: usersTables(USERS, { free: 200, ultra: 112 }), period: "as of 2026-12-04" },
   { page: "organizations", tables: organizationsTables(ORGS), period: "as of 2026-12-04" },
   { page: "interested", tables: interestedTables(INTERESTED_COUNTS, INTERESTED_BY_DAY), period: "as of 2026-12-04" },
   { page: "growth", tables: growthTables(GROWTH), period: PERIOD },
@@ -85,7 +85,7 @@ describe("every page's tables, from fixed reader output", () => {
     assert.equal(find("statistics", /^The last year/).rows.length, 2);
     assert.equal(valueOf(find("analytics", /^Headline/), "Unique visitors"), "640");
     assert.equal(valueOf(find("analytics", /^Headline/), "Conversion rate"), "4.0");
-    assert.deepEqual(find("users", /^Plans/).rows[1]!.slice(0, 3), ["Plus", "plus", 112]);
+    assert.deepEqual(find("users", /^Plans/).rows[1]!.slice(0, 3), ["Ultra", "ultra", 112]);
     assert.equal(find("users", /^Top accounts/).rows[0]![0], "maya_collins");
     assert.equal(valueOf(find("organizations", /^Headline/), "Members"), "7");
     assert.deepEqual(find("interested", /^Joined by day/).rows, [["2026-12-03", 0, 1, 0], ["2026-12-04", 2, 0, 0]]);

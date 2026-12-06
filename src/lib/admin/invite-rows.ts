@@ -98,9 +98,9 @@ export function toInviteRows(rows: readonly Row[] | null | undefined, site = INV
   });
 }
 
-/** "Premium, 3 months", "Premium, for good", "Plus, until 2027-03-31". */
+/** "Premium, 3 months", "Premium, for good", "Ultra, until 2027-03-31". */
 export function planLength(r: Pick<InviteRow, "planId" | "grantMonths" | "grantUntil">): string {
-  const plan = r.planId === "premium" ? "Premium" : r.planId === "plus" ? "Plus" : r.planId;
+  const plan = r.planId === "premium" ? "Premium" : r.planId === "ultra" ? "Ultra" : r.planId;
   if (r.grantMonths) return `${plan}, ${r.grantMonths} ${r.grantMonths === 1 ? "month" : "months"}`;
   if (r.grantUntil) return `${plan}, until ${r.grantUntil}`;
   return `${plan}, for good`;
@@ -173,7 +173,7 @@ export interface InviteInput {
   name: string;
   note: string | null;
   company: string | null;
-  planId: "premium" | "plus";
+  planId: "premium" | "ultra";
   grantMonths: number | null;
   grantUntil: string | null;
   ceilingMicros: number | null;
@@ -212,7 +212,7 @@ export function readInviteInput(get: (name: string) => unknown, today: string): 
   if (!name) return { ok: false, error: "Type the person's name." };
   if (name.length > 60) return { ok: false, error: "Keep the name to 60 characters." };
   const plan = String(get("plan") ?? "premium");
-  if (plan !== "premium" && plan !== "plus") return { ok: false, error: "Pick Premium or Plus." };
+  if (plan !== "premium" && plan !== "ultra") return { ok: false, error: "Pick Premium or Ultra." };
   const duration = String(get("duration") ?? "forever");
   let grantMonths: number | null = null;
   let grantUntil: string | null = null;

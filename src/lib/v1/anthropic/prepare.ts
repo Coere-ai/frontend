@@ -50,7 +50,7 @@ const SITE_RULES: PromptRules = { prompts: PROMPT_SHAS, mode: PROMPT_CHECK };
 const FREE_RULES: PromptRules = { prompts: PROMPT_SHAS, mode: FREE_PROMPT_CHECK };
 
 /** Paid plans whose misses are only reported for now; every other plan, Free and any the site does not know, is enforced. */
-const REPORTED_PLANS: ReadonlySet<string> = new Set(["plus", "team"]);
+const REPORTED_PLANS: ReadonlySet<string> = new Set(["ultra", "team"]);
 
 /** The prompt rules for an account's plan. */
 export function rulesFor(planId: string): PromptRules {

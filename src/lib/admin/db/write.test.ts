@@ -140,7 +140,7 @@ describe("the write runner", () => {
 test("reads never select hidden columns, and mask emails and cut long text", () => {
   assert.ok(!selectList(table("devices")).split(",").includes("token_hash"));
   assert.ok(selectList(table("devices")).split(",").includes("name"));
-  const row = shapeRow(table("profiles"), { id: ID, email: "maya@fernhill.example", username: "maya_c", display_name: "x".repeat(2000), plan_id: "plus" });
+  const row = shapeRow(table("profiles"), { id: ID, email: "maya@fernhill.example", username: "maya_c", display_name: "x".repeat(2000), plan_id: "ultra" });
   assert.deepEqual(row.key, { id: ID });
   assert.deepEqual(row.cells.email, { $masked: "email", text: "ma••@fernhill.example" });
   assert.deepEqual((row.cells.display_name as { $cut: boolean; length: number }).length, 2000);

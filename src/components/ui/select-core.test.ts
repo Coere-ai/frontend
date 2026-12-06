@@ -5,7 +5,7 @@ import { flatten, keyIntent, move, place, startIndex, typeahead, type SelectItem
 
 const plans: SelectOption[] = [
   { value: "free", label: "Free" },
-  { value: "plus", label: "Plus", disabled: true },
+  { value: "ultra", label: "Ultra", disabled: true },
   { value: "premium", label: "Premium" },
   { value: "pro", label: "Pro" },
   { value: "team", label: "Team" },
@@ -88,12 +88,12 @@ describe("Select type ahead", () => {
 describe("Select options", () => {
   it("opens groups into one list in the order they show", () => {
     const items: SelectItem[] = [{ value: "all", label: "All" }, { label: "Plans", options: plans.slice(0, 2) }];
-    assert.deepEqual(flatten(items).map((o) => o.value), ["all", "free", "plus"]);
+    assert.deepEqual(flatten(items).map((o) => o.value), ["all", "free", "ultra"]);
   });
 
   it("starts at the picked option unless it is disabled", () => {
     assert.equal(startIndex(plans, "premium"), 2);
-    assert.equal(startIndex(plans, "plus"), 0);
+    assert.equal(startIndex(plans, "ultra"), 0);
     assert.equal(startIndex(plans, "nothing"), 0);
   });
 
