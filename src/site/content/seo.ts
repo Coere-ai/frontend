@@ -112,6 +112,6 @@ export const pricingSeo: Seo = {
 export const privacySeo: Seo = {
   title: "Privacy policy: what Coere reads, keeps and sends",
   description:
-    "What the Coere extension and coere.ai read, keep and send. Your chats stay in your browser, and the memory backup is yours to turn off.",
+    "What the Coere extension and coere.ai read, keep and send. Your chats and memory are kept for your account only, until you delete them.",
   keywords: ["Coere privacy policy", "Coere Connect privacy", "AI memory privacy", "Chrome extension privacy policy"],
 };

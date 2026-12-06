@@ -97,9 +97,9 @@ export const industryCompliance: Record<string, IndustryCompliance> = {
 
 /** What Coere already does today, in the privacy policy's own facts. */
 export const inPlaceToday: string[] = [
-  "Saved chats stay in the browser. coere.ai never stores them.",
+  "Saved chats and memory are stored encrypted at rest, for the person's account only, and kept until they delete them.",
   "Card numbers, passwords and API keys Coere finds are removed before anything is sent.",
-  "Memories marked sensitive, such as health and money, stay out of the backup unless the person turns them on.",
+  "Memories marked sensitive, such as health and money, stay out of an organization's shared memory, and out of Add my context unless the person turns them on.",
   "Sign ins and connected browsers are recorded, and every support view of a memory is logged.",
   "Coere does not sell data or train any model on it.",
 ];

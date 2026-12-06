@@ -33,7 +33,7 @@ test("HIPAA is named only where it applies, and says where", () => {
 
 test("what is in place today is said in the privacy policy too", () => {
   const policy = [...privacySummary, ...privacySections.flatMap((s) => [...s.paragraphs, ...(s.list ?? []), ...(s.after ?? [])])].join(" ");
-  for (const fact of ["never stores", "card numbers", "sensitive", "every view is logged", "does not sell", "does not train"]) {
+  for (const fact of ["encrypted at rest", "card numbers", "sensitive", "every view is logged", "does not sell", "does not train"]) {
     assert.ok(policy.includes(fact), fact);
   }
 });

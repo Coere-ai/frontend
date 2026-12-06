@@ -59,8 +59,19 @@ test("the policy says saved chat excerpts may go in front of a message before me
   for (const words of ["Until your memory has enough in it", "short excerpts of the closest chats", "each with its chat's title, the AI site it came from and its date", "API keys, card numbers and passwords are taken out of the excerpts", "In Suggest, it only shows them", "temporary chat", "the chat you are in", "Include sensitive memories"]) {
     assert.ok(said.includes(words), words);
   }
-  // The draft itself still never leaves the browser.
-  assert.ok(said.includes("Your draft is never saved, never logged and never sent to coere.ai or to a model."));
+  // Thin v4 (coere-v2 docs/design/v4-thin.md 5, 10.1): the draft's last words go to coere.ai to pick memory, and are never kept.
+  assert.ok(said.includes("the last words of your draft, up to 200, to coere.ai"));
+  assert.ok(said.includes("coere.ai never keeps your draft and never logs its words."));
+});
+
+test("the policy says chats are stored on coere.ai, for how long, and how to delete them", () => {
+  // coere-v2 docs/design/v4-thin.md 10: what is uploaded, raw bodies kept 7 days, kept until deleted.
+  const chats = text("chats");
+  for (const words of ["right after it is saved", "never a temporary chat", "keeps it 7 days", "until you delete them or your account", "Deleting a chat in your Library", "encrypted at rest"]) {
+    assert.ok(chats.includes(words), words);
+  }
+  assert.ok(privacySummary.some((line) => line.includes("saves the AI chats you choose to your coere.ai account")));
+  assert.ok(!whole().includes("coere.ai never stores"));
 });
 
 test("the policy names what v4 sends through coere.ai and what the backup leaves out", () => {

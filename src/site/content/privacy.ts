@@ -10,8 +10,8 @@ import type { AppEvent, AppEventKind } from "@/lib/v1/events";
  */
 
 /** The day this text took effect, as a date and as the page says it. */
-export const PRIVACY_EFFECTIVE = "2026-12-04";
-export const PRIVACY_EFFECTIVE_LABEL = "December 4, 2026";
+export const PRIVACY_EFFECTIVE = "2026-12-06";
+export const PRIVACY_EFFECTIVE_LABEL = "December 6, 2026";
 
 /**
  * What each field of a usage statistics entry holds, as POST
@@ -50,9 +50,9 @@ export type PrivacySection = { id: string; title: string; paragraphs: string[]; 
 const AI_SITES = "ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Grok, Copilot, Meta AI and Kimi";
 
 export const privacySummary: string[] = [
-  "Your saved chats stay in your browser. coere.ai never stores them.",
-  "To build your memory, Coere sends cleaned parts of your saved chats through coere.ai to Anthropic's Claude. coere.ai keeps no request and no answer, only counts.",
-  "With the backup on, coere.ai keeps a copy of your memory, never your chats. You can turn it off, and that deletes the copy.",
+  "Coere saves the AI chats you choose to your coere.ai account, and builds your memory from them on coere.ai using Anthropic's Claude. coere.ai's proxy keeps no request and no answer to Claude, only counts.",
+  "When you type in a chat, Coere sends the last words of your draft to coere.ai to pick the memories that fit. coere.ai never keeps your draft.",
+  "Your chats and memory are stored encrypted at rest, kept only for your account until you delete them, and never used to train a model.",
   "You can see, download and delete what coere.ai keeps on your account page, turn usage statistics off, and change your cookie choice at any time.",
   "Coere does not sell your data and does not train any model on it.",
 ];
@@ -70,20 +70,20 @@ export const privacySections: PrivacySection[] = [
     id: "extension",
     title: "What the extension reads on AI sites",
     paragraphs: [
-      `Coere works on ${AI_SITES}. It reads a chat there only when you ask it to: Extract chat, Extract all, Transfer chat, or a request to Cori, Coere's agent. It saves what it reads in your browser, and in a folder on your computer if you choose one.`,
+      `Coere works on ${AI_SITES}. It reads a chat there only when you ask it to: Extract chat, Extract all, Transfer chat, or a request to Cori, Coere's agent. It saves what it reads to your coere.ai account, and in a folder on your computer if you choose one.`,
       "If you turn on Save new chats as they happen for an AI, Coere saves each new exchange there once the reply has finished. It never saves a temporary chat.",
       "Coere reads the text in an AI's chat box only for features that need it:",
     ],
     list: [
-      "With Search as I type on, it reads the box after each pause to search your saved chats in your browser. With it off, it reads the box only while the search sheet is open.",
-      "With Add my context to chats on, it matches what you type against your memory in your browser. When you send, it puts the matching memories in front of your message, so the AI site receives them as part of your message.",
-      "Until your memory has enough in it, Add my context to chats matches what you type against your saved chats instead, also in your browser. In Auto, when you send, it puts short excerpts of the closest chats in front of your message, each with its chat's title, the AI site it came from and its date, so the AI site receives them as part of your message. API keys, card numbers and passwords are taken out of the excerpts. In Suggest, it only shows them. It never takes them from a temporary chat, the chat you are in, a chat outside what Coere builds memory from, or a sensitive chat unless Include sensitive memories in Add my context is on.",
+      "With Search as I type on, it reads the box after each pause and sends what you typed to coere.ai, which searches your saved chats and memory. With it off, it reads the box only while the search sheet is open, and sends what you type in the sheet.",
+      "With Add my context to chats on, it sends the last words of your draft, up to 200, to coere.ai as you type, and coere.ai picks the memories that fit. When you send, it puts them in front of your message, so the AI site receives them as part of your message.",
+      "Until your memory has enough in it, Add my context to chats picks from your saved chats instead. In Auto, when you send, it puts short excerpts of the closest chats in front of your message, each with its chat's title, the AI site it came from and its date, so the AI site receives them as part of your message. API keys, card numbers and passwords are taken out of the excerpts. In Suggest, it only shows them. It never takes them from a temporary chat, the chat you are in, a chat outside what Coere builds memory from, or a sensitive chat unless Include sensitive memories in Add my context is on.",
     ],
     after: [
-      "Your draft is never saved, never logged and never sent to coere.ai or to a model.",
+      "coere.ai never keeps your draft and never logs its words. What it keeps of an answer, for 10 minutes so the send can be recorded, is the ids and hashes of the memories it offered. Your draft is never sent to a model.",
       "Browser Use is off until you turn it on. When you then ask Cori to act on a page, Coere reads that page and sends a short text view of it to Claude, and the names of its buttons and fields to Jev (below). When a page can only be read as a picture, it sends a screenshot of that tab for that step and keeps no copy. To write an email it sends your request, your writing style, related memories and up to three of your past emails it found in Gmail, and for a reply the email you are answering. For a task that uses workers, Chrome asks for access to all sites while it runs; the workers send the text of every page they read to Claude, and Coere gives the access back when the task ends. It never sends passwords, card numbers or one time codes.",
       "Coere Actions send Claude what each one needs. Rewrite sends the text you selected, in Google Docs or any text box, with your writing style and related memories. Coere Forms and Apply send a form's field names to Jev to match them to your memories, and send Claude only the questions that need a written answer, with the memories that may answer them, such as your name, contact details, schooling and past jobs. Apply also sends the job's text from its page. You review every answer before anything is sent to the form.",
-      "With Add memory on any website turned on, Coere reads the text of the box you are in only when you press its shortcut or the toolbar button. It uses those words in your browser to choose memories and never keeps them. Nothing goes to the site until you press Add, and then only the memories you left ticked. Sensitive memories are always left out.",
+      "With Add memory on any website turned on, Coere reads the text of the box you are in only when you press its shortcut or the toolbar button. It sends those words to coere.ai to choose memories, and coere.ai keeps no copy. Nothing goes to the site until you press Add, and then only the memories you left ticked. Sensitive memories are always left out.",
       "Voice mode turns your speech into text on your computer. The audio never leaves it and is never stored. The words then go to Cori like a typed line. The speech models download once from Hugging Face.",
     ],
   },
@@ -91,33 +91,40 @@ export const privacySections: PrivacySection[] = [
     id: "browser",
     title: "What stays in your browser",
     paragraphs: [
-      "Your saved chats and the library they make, the full text of every chat, your drafts, your chats with Cori and your memory itself are kept in your browser's storage on your computer. The extension also keeps your coere.ai sign in there: a device token, your username and your account's email (below).",
-      "coere.ai never stores your chats. The parts of them that Coere sends to build your memory pass through coere.ai on their way to Anthropic, as the next section says.",
+      "The extension keeps your coere.ai sign in in your browser's storage: a device token, your username and your account's email (below). A chat it saved waits there until it reaches your coere.ai account, which is at once while you are online, and the titles of chats still waiting show in your dashboard.",
+      "Your saved chats and your memory are kept on coere.ai, as the next sections say.",
+    ],
+  },
+  {
+    id: "chats",
+    title: "Your saved chats on coere.ai",
+    paragraphs: [
+      "Each chat Coere saves goes to your coere.ai account right after it is saved, or when your browser is next online: its messages, its title, the AI it came from, the chat's id on that site, its project's name and its times. Coere saves only chats from the AIs you chose, never a temporary chat, and never a chat from an AI or project you left out.",
+      "For ChatGPT, Claude and Gemini, Coere sends the site's own data for the chat. coere.ai reads it at once and keeps it 7 days, so a fix to how it is read can read it again, then deletes it. Data that could not be read is kept until it can be, for 30 days at most.",
+      "coere.ai keeps your saved chats until you delete them or your account. Your account sees them in every browser it signs in to. Deleting a chat in your Library removes it, its text pieces and the memory only it backed, and Coere does not save that chat again unless you save it by hand. Each plan has a limit on how much chat it stores.",
+      "Your chats sit in coere.ai's database and in a private storage bucket, encrypted at rest. Only coere.ai's server reads them, for your account alone. The admin panel never shows chat text.",
     ],
   },
   {
     id: "requests",
     title: "What goes to coere.ai and on to Anthropic",
     paragraphs: [
-      "Coere builds your memory with Claude, Anthropic's model. When a chat is saved, Coere sends its new messages, a few earlier messages for context, and the memories they may update. Before sending, it removes API keys, card numbers and passwords it finds. A question you ask Cori, the page text Browser Use and its workers read, and what Rewrite, Coere Forms and Apply send go the same way.",
-      "These requests go to coere.ai, which checks your account, adds Coere's own key and forwards them to Anthropic's API. Anthropic's terms for API data apply to them. Large reads can go as a batch, which Anthropic keeps for 29 days.",
+      "Coere builds your memory with Claude, Anthropic's model, on coere.ai, from the chats you saved there. For each chat it sends its new messages, a few earlier messages for context, and the memories they may update. Before sending, it removes API keys, card numbers and passwords it finds. A build goes on with your browser closed. A question you ask Cori, the page text Browser Use and its workers read, and what Rewrite, Coere Forms and Apply send go the same way.",
+      "These requests go to coere.ai's proxy, which checks your account, adds Coere's own key and forwards them to Anthropic's API. Anthropic's terms for API data apply to them. Large reads can go as a batch, which Anthropic keeps for 29 days.",
       "Some text also goes through coere.ai to Jev, a classifier run by TypeSafe: short pieces of your saved chats, which it sorts into categories; each line you type to Cori that its own rules do not understand, so Jev can tell what you are asking before Claude sees it; for Ask for more, your request with the names and first lines of the memories it may add; for Ask Cori, the names of the memories your draft matched, never the draft; and the names of a page's buttons and fields for Browser Use. When coere.ai has no Jev key, the chat pieces and Cori's lines go to Claude instead.",
-      "coere.ai keeps no request and no answer. For each one it records only the account, the device, the model, the token numbers, the cost, the status, how long it took and Anthropic's id for the request.",
+      "coere.ai's proxy keeps no request and no answer. For each one it records only the account, the device, the model, the token numbers, the cost, the status, how long it took and Anthropic's id for the request.",
       "Coere's admins can ask an assistant in the admin panel about the site, which also uses Claude. Their question and what the assistant reads to answer it go through coere.ai to Anthropic. That is mostly totals, such as sign ups or spend. When the question is about a person, it can include their username, display name, plan, dates, device count and last network address, and their email only when the question is about an email address. It never includes your chats, memories, codes, keys or passwords. coere.ai keeps no question and no answer, only the same usage record, with no account on it.",
-      "One exception keeps you from paying twice. Each request carries two codes the extension makes on your device, which name no chat. If you close your browser, your laptop sleeps or your network drops while a request runs, coere.ai lets it finish and keeps its answer for 24 hours, locked with one of the codes, which coere.ai does not keep. When the extension asks again, it gets that answer back and nothing is charged again. coere.ai cannot read the kept answer, and it is deleted after 24 hours.",
+      "One exception keeps you from paying twice. Each memory request carries two codes kept with your memory, which name no chat. If a build stops while a request runs, coere.ai lets it finish and keeps its answer for 24 hours, locked with one of the codes, which the proxy does not keep. When the build asks again, it gets that answer back and nothing is charged again. The kept answer is deleted after 24 hours.",
     ],
   },
   {
     id: "backup",
-    title: "The memory backup",
+    title: "Your memory on coere.ai",
     paragraphs: [
-      "The backup is on by default. With it on, the extension uploads a copy of your memory to coere.ai a few minutes after your memory changes. The copy holds your memories with their quotes, the documents Coere writes from them (such as a project's notes or plan), and the titles of the chats they come from. It never holds the chats themselves, their links or the projects they sit in, or a document Coere keeps word for word from a chat, such as a resume, offer or contract you pasted, your own draft or code you used. It keeps each chat's id on its AI's site, which is part of the chat's link, so each memory can name the chat it came from. Opening that link still needs your own sign in to that site.",
-      "Memories Coere marks sensitive are left out unless you turn on Include sensitive memories in the backup, under Memory backup on your account page. That switch is for the backup only: Add my context has its own, and so does each export file you save. With it off, the Health, Money, and Beliefs and values sections are left out whole, with their folders, their documents and the titles of chats only they came from. A memory Coere holds for you to confirm is never in the copy.",
-      "While a memory build runs, the copy also holds where it stands, so if you sign in on a new browser it carries on instead of starting over. For each chat the copy already names, this is which parts were read and how they were sorted, as hashes, positions and category names, and how much is left, as numbers. It never holds chat text or a title, and it follows the same rule for sensitive memories as the rest of the copy. The extension uploads the copy every few minutes while a build runs, and again when you come back after closing your browser.",
-      "When you sign in on a new browser, the extension downloads the copy and puts it in that browser's memory, so you carry on where you left off. If that browser already has a memory, the two are joined, so one browser never replaces another's copy.",
-      "coere.ai uses the copy to show your memory and the titles of its chats in your dashboard, to let you download it, and to build your organization's shared memory if you are in one. You can download it from any browser with Download memory file on your account page at coere.ai/account, so a lost laptop does not lock it away.",
-      "To turn it off, use Memory backup on your account page at coere.ai/account, or turn off Back up memory to coere.ai in Coere's Settings. Either deletes the stored copy, its index and your part of your organization's shared memory, and the extension stops uploading. Your memory in Coere stays in your browser. Delete memory copy, in Coere's Settings, deletes the stored copy too, but with the backup on a new copy arrives at the next upload.",
-      "If a memory build breaks and you cannot start it again, the person who runs Coere can reset your memory when you ask. coere.ai then deletes the stored copy, its build checkpoints, its index and your part of your organization's shared memory, and gives you the free first build again. Coere in your browser empties its memory and asks you to start again. Your account, saved chats, settings and usage records stay.",
+      "Coere keeps your memory on coere.ai, in a private file for your account that only coere.ai's server opens: your memories with their quotes, the documents Coere writes from them (such as a project's notes or plan), where each build stands, and your memory choices, such as forgotten facts and blocked topics. Add my context, Search chats and your dashboard read it there. You can download it at any time with Download memory file on your account page at coere.ai/account.",
+      "If you are in an organization, your memories in its shared sections also go into its shared memory, as the Coere for Teams part below says.",
+      "The Memory backup part of your account page, and Back up memory to coere.ai, Include sensitive memories in the backup and Delete memory copy in Coere's Settings, are for a separate memory copy that earlier test builds of Coere uploaded. Such a copy holds your memories with their quotes and the titles of the chats they come from. It never holds the chats themselves, their links or the projects they sit in, or a document Coere keeps word for word from a chat, such as a resume, offer or contract you pasted, your own draft or code you used. It keeps each chat's id on its AI's site, which is part of the chat's link. With Include sensitive memories in the backup off, the Health, Money, and Beliefs and values sections are left out whole, and a memory Coere holds for you to confirm is never in the copy. Turning the backup off or Delete memory copy deletes that copy. Neither changes your memory on coere.ai.",
+      "If a memory build breaks and you cannot start it again, the person who runs Coere can reset your memory when you ask. coere.ai then stops the build, deletes your memory, where its build stood, any memory copy and your part of your organization's shared memory, and gives you the free first build again. Coere in your browser asks you to start again. Your account, saved chats, settings and usage records stay.",
     ],
   },
   {
@@ -298,8 +305,8 @@ export const privacySections: PrivacySection[] = [
     id: "deletion",
     title: "How long Coere keeps your data, and deleting it",
     paragraphs: [
-      "Your account and what it holds stay until you delete them. The memory copy stays until you turn the backup off, delete the copy or delete your account. You can download the stored .coere file at any time with Download memory file on your account page.",
-      "To delete your account, sign in at coere.ai/account, choose Delete account and type your username. coere.ai then removes your part of your organization's shared memory, your memory copy and every other file in your folder, revokes your browsers, and deletes your profile, settings, devices, totals and the usage statistics kept for you. If you are your organization's only admin, make another member an admin first.",
+      "Your account and what it holds stay until you delete them. Your saved chats stay until you delete them, and your memory until it is reset at your request or you delete your account. You can download your memory as a .coere file at any time with Download memory file on your account page.",
+      "To delete your account, sign in at coere.ai/account, choose Delete account and type your username. coere.ai then removes your part of your organization's shared memory, your saved chats, your memory, any memory copy and every other file in your folder, revokes your browsers, and deletes your profile, settings, devices, totals and the usage statistics kept for you. If you are your organization's only admin, make another member an admin first.",
       "Some records stay after you delete your account, with your account removed from them: the usage records of each model request (model, tokens, cost, status, duration and Anthropic's id for the request), the feature counts and the security records. They no longer carry your account, but they are pseudonymous, not anonymous: a security record keeps the keyed hash of a network address, and a usage record keeps Anthropic's request id, so someone with access to coere.ai's systems could in some cases link them back to you. The product's totals and your organization's past totals keep your numbers too, in sums that name nobody. The record of emails sent to you keeps your address until it is 90 days old, then it is deleted. The list of who got a campaign keeps your address for 400 days. If you unsubscribed, your address stays on the unsubscribed list, so no campaign email reaches you again.",
     ],
     list: [
@@ -314,7 +321,7 @@ export const privacySections: PrivacySection[] = [
       "Each cookie lasts as the list under Cookies and storage says.",
     ],
     after: [
-      "Removing the extension from Chrome removes what it keeps in your browser. Files it saved to a folder you chose stay there until you delete them.",
+      "Removing the extension from Chrome removes what it keeps in your browser, chats still waiting to upload among them. Your chats and memory on coere.ai stay with your account until you delete them. Files it saved to a folder you chose stay there until you delete them.",
     ],
   },
   {
@@ -322,9 +329,9 @@ export const privacySections: PrivacySection[] = [
     title: "Your rights",
     paragraphs: ["Depending on where you live, you have these rights over the data coere.ai keeps about you, and Coere gives them to everyone:"],
     list: [
-      "To see it and get a copy: Your data on your account page shows what coere.ai keeps, Download my data gives all of it as one JSON file, and Download memory file gives your memory copy.",
+      "To see it and get a copy: Your data on your account page shows what coere.ai keeps, Download my data gives all of it as one JSON file, and Download memory file gives your memory.",
       "To correct it: change your name, username and password on your account page.",
-      "To delete it: Delete account, Memory backup and Delete my usage statistics on your account page.",
+      "To delete it: Delete in your Library for a saved chat, and Delete account, Memory backup and Delete my usage statistics on your account page.",
       "To object to or limit a use: turn usage statistics off on your account page, and say no to site statistics in Cookie settings.",
       "To withdraw consent at any time, with Cookie settings. It does not undo what was done before.",
       "To take your data elsewhere: the JSON file and the .coere file are open formats.",
@@ -343,7 +350,7 @@ export const privacySections: PrivacySection[] = [
       "Device tokens and connect codes are stored only as SHA-256 hashes, never as the plain value.",
       "Network addresses are kept only in security records, for 30 days, and after that only as a keyed hash, except a blocked or excepted address, which is kept while the block or exception lasts and 30 days after.",
       "Every database table has row level security on, so a signed in person can read only their own rows.",
-      "Memory copies sit in a private bucket. Only you and coere.ai's server can read your folder, and an organization's shared memory is read through the server after it checks you are a member.",
+      "Saved chats, memory files and memory copies sit in private storage, encrypted at rest. Only coere.ai's server reads them, for your account alone, and an organization's shared memory is read through the server after it checks you are a member.",
       "Coere's secret keys for Anthropic, TypeSafe and Supabase live only on coere.ai's server, never in the extension.",
     ],
   },

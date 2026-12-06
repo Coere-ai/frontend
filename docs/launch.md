@@ -318,29 +318,39 @@ make it private and set its limits by hand.
 
 ## 6. Build the v4 extension zip
 
-Build it from the latest `main` of coere-v2. `COERE_SITE_URL` is set on the
-command line, so a different value in your `.env` (a dev server, say) can
-never end up in the store build:
+The store gets thin v4 (coere-v2 docs/design/v4-thin.md): the extension
+captures chats and does the in page part of importing, and everything else
+runs on coere.ai. Build it from the latest `main` of coere-v2.
+`COERE_SITE_URL` is set on the command line, so a different value in your
+`.env` (a dev server, say) can never end up in the store build:
 
 ```bash
 cd coere-v2
 git pull
 pnpm install --frozen-lockfile
-COERE_SITE_URL=https://www.coere.ai pnpm build:v4
+COERE_SITE_URL=https://www.coere.ai pnpm build:v4:thin
 pnpm lint:manifest
-cd apps/extension/.output/chrome-mv3-v4
-rm -f ../coere-v4-1.1.3.zip && zip -r -X ../coere-v4-1.1.3.zip . -x '.*'
+pnpm zip:store apps/extension/.output/chrome-mv3-v4-thin
 ```
 
-`pnpm lint:manifest` must print `chrome-mv3-v4 (v4) is clean`. Then open
-`apps/extension/.output/chrome-mv3-v4/manifest.json` and check that
+`pnpm lint:manifest` must print `chrome-mv3-v4-thin (v4) is clean`.
+`pnpm zip:store` refuses a test or fake folder and any manifest with a
+`key`, and writes `apps/extension/.output/chrome-mv3-v4-thin.zip`. Open
+`apps/extension/.output/chrome-mv3-v4-thin/manifest.json` and check that
 `host_permissions` ends with `https://www.coere.ai/*` and `https://coere.ai/*`
-and names no other coere.ai address. The zip has `manifest.json` at its top,
-holds no API key, and is about 30 MB (30,037,149 bytes for 1.1.3, built on
-2026-12-01). The version in its name is the
-`version` in that manifest; for every new upload raise it in
-`apps/extension/build/version.ts` and `apps/extension/package.json`
-together, since the store refuses a version it already has.
+and names no other coere.ai address. The zip has `manifest.json` at its
+top, holds no API key, no key field and no model files, and is about
+{THIN_ZIP_SIZE}. The version in its name is the `version` in that
+manifest; for every new upload raise it in `apps/extension/build/version.ts`
+and `apps/extension/package.json` together, since the store refuses a
+version it already has.
+
+Do the rules key ceremony (coere-v2 docs/design/v4-thin.md 6.7) before
+this build: only a build made after it trusts the key.
+
+To test first with a fixed id, `pnpm build:v4:thin:test` builds
+`chrome-mv3-v4-thin-test` with the test key (id
+`jaigcaabmheocemfhjmimeomkjlkjckc`). Load it unpacked; never upload it.
 
 ## 7. Vercel
 
@@ -508,7 +518,7 @@ see. Check each once:
 1. Go to chrome.google.com/webstore/devconsole with the Google account that
    will own Coere, and pay the one time $5 registration. Fill in the
    account's publisher name and contact email, and verify the email.
-2. **New item**, upload `coere-v4-1.1.3.zip` from section 6.
+2. **New item**, upload `chrome-mv3-v4-thin.zip` from section 6.
 3. Copy the item's **ID** (32 letters a to p), shown at the top of the item
    right away. This is Coere's id for good: every update keeps it. On Vercel,
    **Settings**, **Environment Variables**, edit `COERE_EXTENSION_IDS` for
@@ -527,20 +537,22 @@ see. Check each once:
    by 800), the small promo tile (440 by 280) and the 128 pixel icon. The
    build's `icon/128.png` is the icon.
 6. **Privacy practices**:
-   - **Single purpose**: "Coere saves the person's AI chats and builds one
-     memory they own from them, which it adds to new chats on any AI site."
+   - **Single purpose**: "Coere saves the person's AI chats to their coere.ai
+     account and builds one memory they own from them, which it adds to new
+     chats on any AI site."
    - **Permission justifications**, one line each:
      - `storage`: keeps settings, the sign in and progress in the browser.
-     - `unlimitedStorage`: the saved chats and the memory live in a local
-       database that can grow past the default quota.
+     - `unlimitedStorage`: a chat saved while offline, or before it
+       uploads, waits in a local outbox that can grow past the default
+       quota. The memory and the library live on coere.ai.
      - `downloads`: saves chats or the memory file when the person presses
        Download or Export, and a file a Cori task they started downloads.
      - `scripting`: puts Cori's page script, which ships in the extension,
        into the one tab the person asked Cori to work on, and puts Coere's
        own panel into the page where the person presses Add memory, for
        that press only.
-     - `offscreen`: runs the local database, the search model and voice
-       mode, which a service worker cannot hold.
+     - `offscreen`: runs voice mode's microphone and audio, which a service
+       worker cannot hold. Nothing else.
      - `tabGroups`: puts the tabs Extract all and Cori open into one Coere
        group.
      - `activeTab`: lets Cori read the page the person is on only when they
@@ -553,24 +565,47 @@ see. Check each once:
      - The nine AI sites: read and save the person's chats there when they
        ask, show saved chats while they type, and add their memory to a new
        chat when they send.
-     - `www.coere.ai` and `coere.ai`: the account, the memory backup, synced
-       settings and every AI request, which coere.ai forwards to Anthropic.
+     - `www.coere.ai` and `coere.ai`: the account, the saved chats and the
+       memory built from them, synced settings, the pages Coere shows (the
+       dashboard, onboarding and the popup are coere.ai pages in Coere's own
+       windows), the signed rules for reading each AI site, and every AI
+       request, which coere.ai forwards to Anthropic.
      - Optional `mail.google.com` and `calendar.google.com`: asked only when
        the person allows Cori to draft an email or add an event.
      - Optional `https://*/*` and `http://*/*`: asked for one Browser Use
        task the person started, and given back when it ends.
    - **Remote code**: No. Every script and WebAssembly file ships in the zip.
-     Voice mode downloads model weights (data, not code) from huggingface.co
-     on first use.
+     The dashboard, onboarding and the popup are web pages from coere.ai in a
+     frame, with no extension API: they reach the extension only through
+     its fixed list of bridge messages. The rules for reading each AI site
+     are JSON data, signed in CI and checked before use; they name
+     selectors and paths, never code or a host. Voice mode downloads model
+     weights (data, not code) from huggingface.co on first use.
    - **Data usage**: tick personally identifiable information, health
      information, financial and payment information (these three can appear
-     in chat text and memories; sensitive ones stay out of the backup unless
-     the person turns them on), authentication information (the device
-     token), personal communications (the chats, and with Browser Use up to
-     three past Gmail emails as style examples), location (the country and a
-     keyed address hash in security records), user activity (feature counts)
-     and website content (the chats, and the page Cori works on). Leave web
-     history unticked. Tick all three certifications.
+     in chat text and memories, which are stored on coere.ai), authentication
+     information (the device token), personal communications (the chats,
+     stored on coere.ai with the account, and with Browser Use up to three
+     past Gmail emails as style examples), location (the country and a keyed
+     address hash in security records), user activity (feature counts) and
+     website content (the chats, the last words of a draft sent to pick
+     memory, what the person types in Search chats, and the page Cori works
+     on). Leave web history unticked. Tick all three certifications.
+   - **Privacy paragraph** for the listing's description and the privacy
+     tab, word for word (coere-v2 docs/design/v4-thin.md 10.2):
+
+     > Coere saves the AI chats you choose from ChatGPT, Claude, Gemini and
+     > the other supported AI sites to your coere.ai account, and builds a
+     > memory from them on coere.ai using Anthropic's Claude. When you type
+     > in a new chat, Coere sends the last words of your draft to coere.ai
+     > to pick the memories that fit, and adds them to your message on that
+     > AI site. Search chats sends what you type in its box. Your chats and
+     > memory are stored encrypted at rest, kept only for your account,
+     > never sold or shared, and never used to train a model. You can delete
+     > any chat, your memory or your whole account at any time on coere.ai.
+
+   - **Store listing description**: add one line, "Your chats and memory are
+     kept in your coere.ai account."
    - **Privacy policy**: `https://www.coere.ai/privacy`. Add the publisher's
      legal name and postal address there first, in
      `src/site/content/privacy.ts` under "Who runs Coere".

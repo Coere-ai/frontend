@@ -633,6 +633,11 @@ the first build.
 
 ### 6.5 Memory push
 
+**Thin v4** (coere-v2 docs/design/v4-thin.md, the v4 that ships) has no
+memory push: memory is built and kept on coere.ai (v4-thin.md 9.1), so the
+thin build holds no local memory and `engine/cloud` leaves it. What follows
+is today's v4 build (`pnpm build:v4`).
+
 `apps/extension/src/engine/cloud/memory-push.ts`, wired beside the v3
 access hook at `memory.changed`.
 
@@ -716,6 +721,12 @@ access hook at `memory.changed`.
 
 ### 6.6 Settings sync
 
+**Thin v4.** The synced keys live on the server: the Console on coere.ai
+reads and writes them through `/app/call`'s `settings.get` and
+`settings.set` over the same `user_settings` row, and the harness keeps the
+copy the strip and capture read before an answer comes. Every other key
+stays in the browser.
+
 `apps/extension/src/background/account/settings-sync.ts`.
 
 - **Synced keys.** `coere.prefs`, `coere.run.settings`, `coere.ais`,
@@ -769,6 +780,13 @@ be added once the site takes it, holding only that it happened and how
 many memories went, never a host name.
 
 ### 6.8 The dashboard
+
+**Thin v4** turns this around (v4-thin.md 3): coere.ai serves the Console
+itself at `/dashboard` and onboarding at `/welcome` (the web Console, once
+`COERE_WEB_CONSOLE` is `1`), and the extension's `console.html`,
+`popup.html` and `onboarding.html` frame those pages with a one time ticket
+(`?shell=ext` or `?shell=popup`). Nothing frames the extension. The frame
+of `console.html` below is today's v4 build.
 
 coere.ai's `/dashboard` frames the extension's own `console.html`
 (section 7). The Console runs there as the extension itself, with every
@@ -1283,6 +1301,12 @@ upload and commit as it does for Reset memory (`409 refused`, reason
 
 ## 7. The person's dashboard on coere.ai
 
+**Thin v4.** `/dashboard` and `/welcome` answer the Console's web build
+from apps/cloud (`src/app/web-console`, read from
+`COERE_CLOUD_ORIGIN/app-assets/manifest.json`), with the page's session on
+the account routes (8). The frame of the extension's own page described in
+this section is today's v4 build, served until `COERE_WEB_CONSOLE` is `1`.
+
 `coere.ai/dashboard` is the extension's own Console page, unchanged, in a
 frame that fills the window. The Console runs as the extension itself, so
 it keeps its own style and every feature it has in its own tab. Nothing of
@@ -1770,6 +1794,11 @@ hold and were only metered after the answer.
 
 ### 8.6 Memory
 
+**Thin v4** uploads no memory file: memory is built on coere.ai in a live
+file per account (`memory/<user id>/live/`, migration 17's
+`memory_stores`), and Download memory file exports it. These routes stay
+for today's v4 build and an older copy.
+
 - **`POST /api/v1/memory/upload`** `{ bytes, digest }`. With the backup off,
   `409 memory_sync_off`. While an admin's Reset memory waits for the
   extension (6.11), or Reset everything does (6.12), `409 refused` with `reason: 'memory_reset'`, and the
@@ -1831,6 +1860,9 @@ hold and were only metered after the answer.
 - **`DELETE /api/v1/memory`** removes the file, the index and the row. `204`.
 
 ### 8.7 The memory index
+
+**Thin v4** reads memory through the engine on coere.ai, so it needs no
+index; the index below belongs to the uploaded copy.
 
 `<user id>/index.json`, made at commit so the dashboard never unzips a
 large file:
@@ -2476,26 +2508,53 @@ behind a registrar's catch-all.
 
 ## 13. What coere.ai sees
 
-The README's "What each version sends" gains a v4 paragraph:
+The README's "What each version sends" carries the v4 paragraph. For thin
+v4, the v4 that ships (coere-v2 docs/design/v4-thin.md 10):
 
-- The cleaned request for memory goes to coere.ai and from there to
-  Anthropic. Anthropic's terms for API data apply. coere.ai keeps no request
+- Each chat Coere saves goes to the person's coere.ai account right after
+  it is saved, or when the browser is next online: its messages, title,
+  AI, the chat's id on its site, its project's name and times. For
+  ChatGPT, Claude and Gemini it is the site's own data for the chat, read
+  at once and kept 7 days so a parser fix can read it again (30 days when
+  it could not be read), then deleted. A chat waits in the browser's
+  outbox until it uploads. Temporary chats and chats from AIs or projects
+  left out are never saved.
+- Memory is built from those chats on coere.ai, and a build goes on with
+  the browser closed. The cleaned request goes from coere.ai to Anthropic.
+  Anthropic's terms for API data apply. coere.ai's proxy keeps no request
   and no answer; it logs the account, device, model, token counts, cost,
-  status and duration.
-- With the backup on (it is on by default), coere.ai holds a copy of the
-  person's memory: memories with their quotes and the titles of the chats
-  they come from, never the chats themselves. Sensitive memories are left
-  out unless the person turns them on. Turning the backup off or deleting
-  the account removes it.
+  status, duration and Anthropic's request id.
+- Chats and memory are stored for the account only, encrypted at rest, and
+  kept until the person deletes a chat, the memory or the account. The
+  same account sees its chats in every browser. A deleted chat leaves a
+  tombstone, so Coere saves it again only by hand.
+- With Add my context to chats on, the strip sends the last words of the
+  draft, up to 200, to coere.ai, which picks the memories that fit and
+  answers the text to add. coere.ai keeps no draft: a receipt holds the
+  offered memories' ids and hashes for 10 minutes. Until the memory holds
+  enough, the text is excerpts of the closest saved chats with each chat's
+  title, AI and date, after removing API keys, card numbers and passwords.
+  Suggest only shows them. Temporary chats, the current chat, AIs and chats
+  left out of memory, sensitive chats unless Include sensitive memories in
+  Add my context is on, and forgotten words never go.
+- Search chats sends what the person types in its box to coere.ai.
+  Transfer builds its text on coere.ai from the saved chats. Add memory on
+  any website (6.10) sends the field's words to coere.ai to choose
+  memories; coere.ai keeps no copy.
 - Synced settings are stored with the account, the Browser Use list of
   sites it may not open and the AIs left out of memory among them.
 - Usage statistics (feature counts with their AI, hour and tokens sent,
   6.7) are stored with the account while the person shares them. They are
   on at sign up, off from the start with Global Privacy Control, and the
   person turns them off and deletes them on `/account`.
-- In v4 each of the three Include sensitive memories switches names what
-  it controls: the backup ("in the backup"), Add my context ("in Add my
-  context") and an export ("in this file").
+- Each memory call carries a call key and a seal key, kept with the memory
+  on coere.ai, that name no chat. The proxy keeps the answer to a call for
+  24 hours, locked with the seal key, which it does not keep, so a call a
+  stopped build cut off is not paid for twice.
+- The rules for reading each AI site come from coere.ai as data signed
+  with a key held in GitHub Actions; the extension refuses any it cannot
+  check. They can turn a feature off on a site, never add a site or a
+  script.
 - Security records (sign ins, failures, refused and blocked requests) hold
   the network address for 30 days, then only a keyed hash of it. Not every
   request is recorded, only these events.
@@ -2513,16 +2572,6 @@ The README's "What each version sends" gains a v4 paragraph:
   failures they had, and for a context import the tokens of the chats
   behind the memories and of the block that went. It sends numbers only,
   never chat text, titles, memory text or what you search.
-- Until the memory holds enough, Add my context to chats in Auto puts short
-  excerpts of the closest saved chats in front of the person's message,
-  with each chat's title, AI and date, after removing API keys, card
-  numbers and passwords. They go to the AI site as part of the message,
-  never to coere.ai. Suggest only shows them. Temporary chats, the current
-  chat, AIs and chats left out of memory, sensitive chats unless Include
-  sensitive memories in Add my context is on, and forgotten words never go
-  (section 6.9).
-- The build speed benchmark in Dev Tools (evals-page.md 11) sends what a
-  memory build sends, the same way, only when the person presses its Start.
 - When something in a Coere page, its worker or its offscreen document
   fails, v4 sends coere.ai the error or warning: its kind, a short message
   and stack with addresses, emails, long numbers and anything shaped like
@@ -2530,29 +2579,22 @@ The README's "What each version sends" gains a v4 paragraph:
   family, the version and the account when you are signed in (8.14). Never
   from a chat site, and never chat text, memory text, titles, codes or
   keys. coere.ai keeps them 30 days to fix faults.
-- Add memory on any website (6.10) sends coere.ai nothing: the field's
-  words, the page's address and the memory chosen stay in the browser,
-  and no usage kind counts it yet.
-- Each memory call carries a call key and a seal key, two codes made on
-  the device that name no chat. The answer to a call is kept on coere.ai
-  for 24 hours, locked with the seal key, which coere.ai does not keep, so
-  a call a closed browser cut off is not paid for twice. coere.ai cannot
-  read the kept answer.
-- With the backup on, the copy also holds where the memory build stands,
-  so a new device carries on instead of starting over: for each chat the
-  copy already names, which parts were read and how they were sorted, as
-  hashes, positions and category names, and counts of what is left. Never
-  chat text or a title. It follows the same sensitive rule as the copy.
 - When the person who runs Coere resets the memory at the person's request
-  (6.11), coere.ai deletes the copy and where its build stood, and Coere in
-  the browser empties its memory, keeps the saved chats and settings, asks
-  the person to start again, and tells coere.ai it did with the reset's
-  time and nothing else.
+  (6.11), coere.ai stops the build and deletes the memory and where its
+  build stood, keeps the saved chats and settings, and Coere in the browser
+  asks the person to start again and tells coere.ai it did with the
+  reset's time and nothing else.
 - When the person who runs Coere resets everything at the person's
   request (6.12), coere.ai also deletes the saved chats it holds, and Coere
-  in the browser empties its library and memory, keeps the sign in and
+  in the browser empties the chats waiting to upload, keeps the sign in and
   settings, opens onboarding, and tells coere.ai it did with the reset's
   time and nothing else.
+
+Today's v4 build (`pnpm build:v4`, never published) keeps the chats and the
+memory in the browser and backs up a copy of the memory (6.5); the
+backup's three Include sensitive memories switches name what each controls:
+the backup ("in the backup"), Add my context ("in Add my context") and an
+export ("in this file").
 
 ## 14. Organizations
 
