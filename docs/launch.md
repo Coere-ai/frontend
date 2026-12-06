@@ -340,7 +340,7 @@ pnpm zip:store apps/extension/.output/chrome-mv3-v4-thin
 `host_permissions` ends with `https://www.coere.ai/*` and `https://coere.ai/*`
 and names no other coere.ai address. The zip has `manifest.json` at its
 top, holds no API key, no key field and no model files, and is about
-{THIN_ZIP_SIZE}. The version in its name is the `version` in that
+8 MB (7,926,769 bytes for 1.1.3, built on 2026-12-06). The version in its name is the `version` in that
 manifest; for every new upload raise it in `apps/extension/build/version.ts`
 and `apps/extension/package.json` together, since the store refuses a
 version it already has.
