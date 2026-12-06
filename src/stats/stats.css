@@ -285,3 +285,15 @@ html:has(.stats) {
     animation: none;
   }
 }
+
+/* The Refresh button's arrows: one slow, even turn per click. */
+.refresh-icon {
+  transition: transform 0.9s cubic-bezier(0.45, 0, 0.25, 1);
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .refresh-icon {
+    transition: none;
+  }
+}

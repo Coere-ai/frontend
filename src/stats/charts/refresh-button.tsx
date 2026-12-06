@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 
 /**
- * Manual refresh, an icon button named Refresh, with a live countdown to the next automatic one on hover.
+ * Manual refresh: the arrows and the word Refresh, with a live countdown to the next automatic one on hover.
  *
- * Each click adds 360 degrees to the icon's rotation and a CSS transition
- * spins it, which can be triggered again mid-spin. `intervalSec` should match
+ * Each click adds 360 degrees to the icon's rotation and a slow eased CSS
+ * transition (stats.css, `.refresh-icon`) turns it once, smoothly, and can be
+ * triggered again mid turn. With reduced motion it does not turn. `intervalSec` should match
  * the panel's polling interval, so the countdown tells the truth.
  */
 export function RefreshButton({
@@ -41,10 +42,10 @@ export function RefreshButton({
       <button
         type="button"
         onClick={trigger}
-        aria-label="Refresh"
-        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-canvas-soft)] text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-raised)] hover:text-[color:var(--color-ink)]"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[color:var(--color-border)] bg-[color:var(--color-canvas-soft)] px-3 text-[13px] font-medium text-[color:var(--color-muted)] transition-colors hover:bg-[color:var(--color-raised)] hover:text-[color:var(--color-ink)]"
       >
         <svg
+          className="refresh-icon"
           width="13"
           height="13"
           viewBox="0 0 24 24"
@@ -54,13 +55,14 @@ export function RefreshButton({
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden
-          style={{ transform: `rotate(${rotation}deg)`, transition: "transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)" }}
+          style={{ transform: `rotate(${rotation}deg)` }}
         >
           <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
           <path d="M21 3v5h-5" />
           <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
           <path d="M8 16H3v5" />
         </svg>
+        Refresh
       </button>
 
       {hover && (
