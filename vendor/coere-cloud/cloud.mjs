@@ -81817,7 +81817,7 @@ var init_client = __esm({
             fetchOptions.method = method.toUpperCase();
           }
           const baseFetch = this.fetch;
-          const timedFetch = async (innerUrl, innerInit) => {
+          const timedFetch2 = async (innerUrl, innerInit) => {
             const timeout = setTimeout(abort, ms4);
             try {
               return await baseFetch.call(void 0, innerUrl, innerInit);
@@ -81825,7 +81825,7 @@ var init_client = __esm({
               clearTimeout(timeout);
             }
           };
-          const innerFetch = requestOptions === void 0 ? timedFetch : (async (innerUrl, innerInit = {}) => {
+          const innerFetch = requestOptions === void 0 ? timedFetch2 : (async (innerUrl, innerInit = {}) => {
             const innerUrlStr = typeof innerUrl === "string" ? innerUrl : innerUrl instanceof URL ? innerUrl.href : innerUrl.url;
             innerInit.headers = innerInit.headers instanceof Headers ? innerInit.headers : new Headers(innerInit.headers);
             await this.prepareRequest(innerInit, { url: innerUrlStr, options: requestOptions });
@@ -81838,7 +81838,7 @@ var init_client = __esm({
                 headers: innerInit.headers
               });
             }
-            return timedFetch(innerUrl, innerInit);
+            return timedFetch2(innerUrl, innerInit);
           });
           const requestMiddleware = requestOptions?.middleware;
           const backendMiddleware = this.backendMiddleware();
@@ -127584,6 +127584,22 @@ var init_embed2 = __esm({
   }
 });
 
+// src/http/timed-fetch.ts
+function timedFetch(ms4, base2 = (input2, init) => globalThis.fetch(input2, init)) {
+  return (input2, init) => {
+    const own4 = AbortSignal.timeout(ms4);
+    const theirs = init?.signal ?? (input2 instanceof Request ? input2.signal : void 0);
+    return base2(input2, { ...init, signal: theirs ? AbortSignal.any([theirs, own4]) : own4 });
+  };
+}
+var SUPABASE_TIMEOUT_MS;
+var init_timed_fetch = __esm({
+  "src/http/timed-fetch.ts"() {
+    "use strict";
+    SUPABASE_TIMEOUT_MS = 45e3;
+  }
+});
+
 // src/chats/supabase/rest.ts
 function supabaseConfigFromEnv(env = process.env) {
   const url2 = env.SUPABASE_URL?.replace(/\/+$/, "");
@@ -127600,7 +127616,7 @@ async function codeOf(res) {
   }
 }
 function supabaseRest(config2) {
-  const go = config2.fetch ?? fetch;
+  const go = config2.fetch ?? timedFetch(SUPABASE_TIMEOUT_MS);
   const auth = { apikey: config2.key, authorization: `Bearer ${config2.key}` };
   const json9 = { ...auth, "content-type": "application/json" };
   async function call3(url2, init) {
@@ -127648,6 +127664,7 @@ var SupabaseError, eq, gt, lt, inList2;
 var init_rest = __esm({
   "src/chats/supabase/rest.ts"() {
     "use strict";
+    init_timed_fetch();
     SupabaseError = class extends Error {
       constructor(status, code) {
         super(`supabase ${status}${code ? ` ${code}` : ""}`);
@@ -128453,6 +128470,7 @@ var init_lease = __esm({
       /** Renews now. False when the lease is gone, which also stops the timer. */
       async renew() {
         if (this.lostAt || this.released) return false;
+        if (this.o.alive && !this.o.alive()) return true;
         let held;
         try {
           held = await this.store.renew(this.userId, this.fence, this.o.seconds);
@@ -128665,7 +128683,7 @@ var init_host = __esm({
     PAGE_LEASE_SECONDS = 30;
     PAGE_TAKE_TRIES = 4;
     PAGE_TAKE_GAP_MS = 250;
-    STEP_LEASE_SECONDS = 120;
+    STEP_LEASE_SECONDS = 45;
     EngineHost = class {
       constructor(d) {
         this.d = d;
@@ -128683,10 +128701,14 @@ var init_host = __esm({
         return slot.queue(async () => {
           if (this.slots.get(userId) !== slot) return this.call(userId, work, o);
           let session = slot.session;
-          const newest = await this.d.files.current(userId);
-          if ((newest?.version ?? 0) !== session.file.version) session = await this.reopen(slot);
-          const changed = await session.mirror.refresh();
-          if (changed && changed.length > 0) session.core.onLibraryEvent({ name: "library.changed", ids: changed });
+          try {
+            const newest = await this.d.files.current(userId);
+            if ((newest?.version ?? 0) !== session.file.version) session = await this.reopen(slot);
+            const changed = await session.mirror.refresh();
+            if (changed && changed.length > 0) session.core.onLibraryEvent({ name: "library.changed", ids: changed });
+          } catch {
+            session = slot.session;
+          }
           const before = writeMark(session.file);
           const open2 = session;
           const result = o.free ? await open2.enter(() => work(open2)) : await open2.enter(() => open2.run(() => work(open2)));
@@ -128705,7 +128727,8 @@ var init_host = __esm({
         const seconds = o.seconds ?? STEP_LEASE_SECONDS;
         const lease = await Lease2.take(this.d.leases, userId, o.holder ?? `${STEP_HOLDER_PREFIX}${this.instance}`, {
           seconds,
-          ...this.d.timers ? { timers: this.d.timers } : {}
+          ...this.d.timers ? { timers: this.d.timers } : {},
+          ...o.alive ? { alive: o.alive } : {}
         });
         if (lease === null) return { ok: false, reason: "held" };
         await this.evictQueued(userId);
@@ -151106,7 +151129,8 @@ function supabase() {
   if (!url2 || !key) throw new SupabaseConfigError();
   cached2 = createClient(url2, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { "x-application-name": "coere-cloud" } }
+    // Every call gives up in time: one that never answered held a build step past Vercel's 300 s.
+    global: { headers: { "x-application-name": "coere-cloud" }, fetch: timedFetch(SUPABASE_TIMEOUT_MS) }
   });
   return cached2;
 }
@@ -151115,6 +151139,7 @@ var init_client3 = __esm({
   "src/supabase/client.ts"() {
     "use strict";
     init_dist4();
+    init_timed_fetch();
     cached2 = null;
     SupabaseConfigError = class extends Error {
       constructor() {
@@ -164025,8 +164050,8 @@ var init_store3 = __esm({
 // src/build/step.ts
 function openJobs(s2) {
   return s2.file.driver.get(
-    "SELECT count(*) AS open, coalesce(sum(status = 'batched'), 0) AS batched FROM job WHERE status IN ('queued', 'running', 'submitting', 'batched')"
-  ) ?? { open: 0, batched: 0 };
+    "SELECT coalesce(sum(status IN ('queued', 'running', 'submitting', 'batched')), 0) AS open, coalesce(sum(status = 'batched'), 0) AS batched, coalesce(sum(status NOT IN ('queued', 'running', 'submitting', 'batched')), 0) AS ended FROM job"
+  ) ?? { open: 0, batched: 0, ended: 0 };
 }
 function judge(st, now2, t, open2, idle, idleReads) {
   switch (st.state) {
@@ -164101,13 +164126,24 @@ async function runBuildStep(d, userId, o = {}) {
   const killed = () => {
     if (o.signal?.aborted) throw new StepKilled();
   };
+  let phase = "lease";
+  let beat = began;
+  const at2 = (p) => {
+    phase = p;
+    beat = now2();
+  };
+  const stop2 = new AbortController();
+  let stopped = false;
+  let finished = false;
+  let stopNow = () => void 0;
+  const stopping = new Promise((r) => stopNow = () => r("stopped"));
   let session = null;
   let saveQueue = Promise.resolve(true);
   let savedMark = "";
   let closing = false;
   const save2 = (s2) => {
     const next = saveQueue.then(async (ok) => {
-      if (!ok) return false;
+      if (!ok || stopped) return false;
       const mark3 = workMark(s2);
       const landed = await s2.save();
       if (landed) savedMark = mark3;
@@ -164125,82 +164161,132 @@ async function runBuildStep(d, userId, o = {}) {
     }
   };
   const gate2 = (base3) => async (input2, init) => {
-    if (now2() >= began + t.noNewCallsMs || !await workSaved2()) {
+    if (stopped || now2() >= began + t.noNewCallsMs || !await workSaved2()) {
       await ended;
       throw notSent();
     }
-    return base3(input2, init);
+    const theirs = init?.signal ?? (input2 instanceof Request ? input2.signal : void 0);
+    return base3(input2, { ...init, signal: theirs ? AbortSignal.any([theirs, stop2.signal]) : stop2.signal });
+  };
+  const watchdog = async () => {
+    const every = Math.max(1, Math.min(5e3, t.stuckMs / 4));
+    while (!finished) {
+      await sleep5(every);
+      if (finished) return;
+      const n = now2();
+      const late2 = n - began >= t.hardStopMs;
+      const stuck = n - beat >= t.stuckMs;
+      if (!late2 && !stuck) continue;
+      stopped = true;
+      console.error(
+        `cloud build: step for run ${run.id} stopped by its watchdog after ${Math.round((n - began) / 1e3)} s (${late2 ? "out of time" : "stuck"} in ${phase} for ${Math.round((n - beat) / 1e3)} s); it saves what it holds and the next tick goes on`
+      );
+      stop2.abort(new DOMException("The step ran out of time", "AbortError"));
+      stopNow();
+      return;
+    }
   };
   const result = await d.host.step(
     userId,
     async (s2) => {
-      await s2.run(() => ensureCallSecret(s2.file.driver));
-      base2 = await s2.run(() => runBase(s2.file.driver, run.id));
-      if (!await save2(s2)) return;
-      session = s2;
-      await applyWaitingCalls(s2, d.store, cutoff);
-      await landSends(s2);
-      if (run.state !== "running") await d.store.updateRun(userId, run.id, { state: "running", waitReason: null });
-      await s2.core.start();
-      const at2 = { save: began, calls: began, library: began, live: began };
-      let idle = 0;
-      for (; ; ) {
-        await sleep5(t.watchEveryMs);
-        killed();
-        const n = now2();
-        if (n - at2.calls >= t.callsEveryMs) {
-          at2.calls = n;
-          const landed = await applyWaitingCalls(s2, d.store, cutoff) + await landSends(s2);
-          if (landed > 0 && !await checkpoint(s2)) return;
-        }
-        if (n - at2.library >= t.libraryEveryMs) {
-          at2.library = n;
-          const changed = await s2.mirror.refresh();
-          if (changed && changed.length > 0) s2.core.onLibraryEvent({ name: "library.changed", ids: changed });
-        }
-        if (n - at2.live >= t.liveEveryMs) {
-          at2.live = n;
-          await live2.flush(d.store, userId, run.id);
-        }
-        if (n - at2.save >= t.saveEveryMs) {
-          at2.save = n;
-          if (!await checkpoint(s2)) return;
-        }
-        const st = await s2.core.runtime["memory.status"]();
-        lastStatus = st;
-        const open2 = await s2.run(() => openJobs(s2));
-        idle = st.state === "ready" && open2.open === 0 ? idle + 1 : 0;
-        let v4 = judge(st, n, t, open2, idle, t.idleReads);
-        if (!v4.go && v4.end === "done" && run.kind === "first" && n - run.startedAt < t.firstRunGraceMs) {
-          const read4 = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
-          if (read4.jobsPlanned === 0) v4 = { go: true };
-        }
-        if (!v4.go && v4.end === "done") {
-          at2.library = n;
-          const changed = await s2.mirror.refresh();
-          if (changed && changed.length > 0) {
-            s2.core.onLibraryEvent({ name: "library.changed", ids: changed });
-            idle = 0;
-            v4 = { go: true };
-          }
-        }
-        if (!v4.go) {
-          verdict2 = v4;
-          break;
-        }
-        if (n - began >= t.endByMs) {
-          verdict2 = { go: false, end: "deadline" };
-          break;
+      void watchdog();
+      const work = steps(s2);
+      work.catch(() => void 0);
+      const first3 = await Promise.race([work.then(() => "worked"), stopping]);
+      if (first3 === "worked") return;
+      closing = true;
+      await Promise.race([saveQueue, sleep5(15e3)]);
+      verdict2 = { go: false, end: "deadline" };
+      events = [...events, ...newEvents(s2.file.driver, { runId: run.id, userId })];
+      counts = runCounts(s2.file.driver, run.startedAt, base2);
+    },
+    { fetch: gate2, onEvent, alive: () => now2() - began < t.leaseUntilMs }
+  ).finally(() => {
+    finished = true;
+    endStep();
+  });
+  async function steps(s2) {
+    at2("open");
+    await s2.run(() => ensureCallSecret(s2.file.driver));
+    base2 = await s2.run(() => runBase(s2.file.driver, run.id));
+    if (!await save2(s2)) return;
+    session = s2;
+    at2("page writes");
+    await applyWaitingCalls(s2, d.store, cutoff);
+    await landSends(s2);
+    if (run.state !== "running") await d.store.updateRun(userId, run.id, { state: "running", waitReason: null });
+    at2("start");
+    await s2.core.start();
+    const last = { save: began, calls: began, library: began, live: began };
+    let savedEnded = -1;
+    let idle = 0;
+    for (; ; ) {
+      at2("watch");
+      await sleep5(t.watchEveryMs);
+      killed();
+      if (stopped) return;
+      const n = now2();
+      if (n - last.calls >= t.callsEveryMs) {
+        last.calls = n;
+        at2("page writes");
+        const landed = await applyWaitingCalls(s2, d.store, cutoff) + await landSends(s2);
+        if (landed > 0 && !await checkpoint(s2)) return;
+      }
+      if (n - last.library >= t.libraryEveryMs) {
+        last.library = n;
+        at2("library");
+        const changed = await s2.mirror.refresh();
+        if (changed && changed.length > 0) s2.core.onLibraryEvent({ name: "library.changed", ids: changed });
+      }
+      if (n - last.live >= t.liveEveryMs) {
+        last.live = n;
+        at2("live view");
+        await live2.flush(d.store, userId, run.id);
+      }
+      at2("status");
+      const st = await s2.core.runtime["memory.status"]();
+      lastStatus = st;
+      const open2 = await s2.run(() => openJobs(s2));
+      if (n - last.save >= t.saveEveryMs || open2.ended !== savedEnded && n - last.save >= t.saveEndedEveryMs) {
+        last.save = n;
+        at2("save");
+        if (!await checkpoint(s2)) return;
+        savedEnded = open2.ended;
+      }
+      idle = st.state === "ready" && open2.open === 0 ? idle + 1 : 0;
+      let v4 = judge(st, n, t, open2, idle, t.idleReads);
+      if (!v4.go && v4.end === "done" && run.kind === "first" && n - run.startedAt < t.firstRunGraceMs) {
+        const read4 = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
+        if (read4.jobsPlanned === 0) v4 = { go: true };
+      }
+      if (!v4.go && v4.end === "done") {
+        last.library = n;
+        at2("library");
+        const changed = await s2.mirror.refresh();
+        if (changed && changed.length > 0) {
+          s2.core.onLibraryEvent({ name: "library.changed", ids: changed });
+          idle = 0;
+          v4 = { go: true };
         }
       }
-      killed();
-      closing = true;
-      await saveQueue;
-      events = [...events, ...await s2.run(() => newEvents(s2.file.driver, { runId: run.id, userId }))];
-      counts = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
-    },
-    { fetch: gate2, onEvent }
-  ).finally(() => endStep());
+      if (!v4.go) {
+        verdict2 = v4;
+        break;
+      }
+      if (n - began >= t.endByMs) {
+        verdict2 = { go: false, end: "deadline" };
+        break;
+      }
+    }
+    killed();
+    at2("end");
+    closing = true;
+    await saveQueue;
+    if (stopped) return;
+    events = [...events, ...await s2.run(() => newEvents(s2.file.driver, { runId: run.id, userId }))];
+    counts = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
+    finished = true;
+  }
   async function landSends(s2) {
     if (!d.sends) return 0;
     return recordWaitingSends(s2, d.sends, cutoff).catch(() => 0);
@@ -164254,9 +164340,13 @@ var init_step2 = __esm({
     init_handlers4();
     init_store3();
     STEP_TIMING = {
-      noNewCallsMs: 22e4,
-      endByMs: 27e4,
-      saveEveryMs: 6e4,
+      noNewCallsMs: 2e5,
+      endByMs: 23e4,
+      hardStopMs: 25e4,
+      stuckMs: 6e4,
+      leaseUntilMs: 29e4,
+      saveEveryMs: 3e4,
+      saveEndedEveryMs: 1e4,
       watchEveryMs: 1e3,
       callsEveryMs: 2e3,
       libraryEveryMs: 1e4,
@@ -165050,7 +165140,9 @@ function serviceRoute(handler, deps = {}) {
       }
       return await handler(req, who.caller, body);
     } catch (e) {
-      return problemAnswer(problemOf(e));
+      const answer4 = problemOf(e);
+      if (answer4.code === "unavailable") console.error(`cloud route: ${new URL(req.url).pathname.split("/").slice(0, 6).join("/")} answered 503 (${e instanceof Error ? e.name : typeof e})`);
+      return problemAnswer(answer4);
     }
   };
 }
@@ -165820,7 +165912,7 @@ var ROUTES = /* @__PURE__ */ new Map([
   ["/api/v1/cloud/state", route_exports17],
   ["/api/v1/cloud/transfer", route_exports18]
 ]);
-var CLOUD_COMMIT = true ? "fa68f8b553e4f828cc809dad57bc362758c8c66d" : "dev";
+var CLOUD_COMMIT = true ? "873518b0172363419836c52cc2b5482763215dc6" : "dev";
 async function dispatch(req) {
   const path4 = new URL(req.url).pathname;
   const route2 = ROUTES.get(path4);
