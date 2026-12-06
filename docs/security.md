@@ -883,7 +883,12 @@ from browsers. Anyone can post to its route, so:
   `console.error` and `console.warn`, on coere.ai's pages and in Coere's
   own extension pages, service worker and offscreen document (v4 only).
   Never in a content script on a chat site. Nothing patches `fetch`,
-  `XMLHttpRequest` or `WebSocket`. A console argument that is not a
+  `XMLHttpRequest` or `WebSocket` on another site; coere.ai's own pages
+  and the web Console wrap their own fetch, and a 5xx from the site's
+  `/api/` routes is reported as its method, route (ids as `:id`, no
+  query) and status alone. The server writes its own errors (source
+  server) through the same scrub, folded in memory and capped at 30 rows
+  a minute an instance. A console argument that is not a
   string, a number or an Error is written `<object>`, never its contents.
   An error thrown by another extension's script on the site is dropped.
 - **Scrubbed twice.** In the page before it is sent, and again on the

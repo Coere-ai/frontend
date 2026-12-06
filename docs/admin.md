@@ -1136,12 +1136,26 @@ table opens it in the browser.
 
 ## 14. Dev: browser errors and builds
 
-`/admin/dev`, under Site in the sidebar (the brackets icon), has two tabs,
+`/admin/dev`, under Site in the sidebar (the `</>` code icon), has two tabs,
 Errors and Builds (section 14.2), kept in the address (`?tab=builds`).
 Errors shows what browsers report: uncaught errors, unhandled promise rejections and
 console errors and warnings, from every page of coere.ai (signed in or
 not) and from Coere's own extension pages, its service worker and its
-offscreen document. Never from a content script on a chat site.
+offscreen document. Never from a content script on a chat site. A call
+from coere.ai's pages or the web Console to one of the site's `/api/`
+routes that answers 5xx is an error too, such as `POST
+/api/v1/cloud/app/call 503`, grouped by route and status.
+
+It also shows what the server saw itself, with source server and the
+route as its place (`src/lib/dev-errors/server.ts`): an error a route
+handler, a render or a server action threw (`onRequestError` in
+`src/instrumentation.ts`), every 5xx the cloud front door answered with
+its reason (no apps/cloud, the service secret, apps/cloud threw, or the
+problem code), and a failed build step. Scrubbed as a browser's report,
+one fault written at most once a minute per instance with the repeats
+since folded into the next, 30 rows a minute an instance. A Vercel
+timeout kills the function before it can write; the page that waited
+reports it as a 504.
 
 At the top, four tiles: Errors today, Warnings today, Signed in /
 anonymous (today's reports from browsers signed in to an account, and
@@ -1156,7 +1170,8 @@ a line opens its stack, where it happened (a site path, or `extension`
 and the page's name), browsers, versions, who (each account linked to its
 page, then Anonymous with a count) and its newest reports. The ... menu
 holds Resolve or Reopen, and Copy. Above the list, All, Errors and
-Warnings (a promise rejection counts as an error), Open and Resolved, and
+Warnings (a promise rejection counts as an error) and Server (only what
+the server saw), Open and Resolved, and
 **Group same errors**: off, the list shows every report on its own, with
 who and when, and Resolve acts on its group.
 

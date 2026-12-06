@@ -67,6 +67,16 @@ test("the filters split errors from warnings, and open from resolved", () => {
   assert.deepEqual(filterEvents(p.events, "warnings", "resolved"), []);
 });
 
+test("Server keeps what the server recorded, named by its route", () => {
+  const p = toDevPayload({
+    groups: [{ fingerprint: "1111111111111111", kind: "error", message: "POST /api/v1/cloud/app/call 503", status: "open", sources: [{ source: "server", page: "/api/v1/cloud/app/call", n: 3 }] }, ...RAW.groups],
+    events: [{ id: 9, fingerprint: "1111111111111111", kind: "error", message: "POST /api/v1/cloud/app/call 503", source: "server", page: "/api/v1/cloud/app/call", status: "open" }, ...RAW.events],
+  });
+  assert.deepEqual(filterGroups(p.groups, "server", "open").map((g) => g.fingerprint), ["1111111111111111"]);
+  assert.deepEqual(p.groups[0]!.sources, [{ label: "server /api/v1/cloud/app/call", n: 3 }]);
+  assert.deepEqual(filterEvents(p.events, "server", "open").map((e) => e.id), [9]);
+});
+
 test("Copy all and Download .txt hand over the groups on screen as plain text", () => {
   const p = toDevPayload(RAW);
   const text = shownText({ grouped: true, groups: filterGroups(p.groups, "all", "open"), events: [], kind: "all", status: "open", now: NOW });

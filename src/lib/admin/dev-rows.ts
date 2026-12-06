@@ -10,7 +10,9 @@
 
 export type DevKind = "error" | "rejection" | "warning";
 export type DevStatus = "open" | "resolved";
-export type KindFilter = "all" | "errors" | "warnings";
+/** "server" keeps what the site's server recorded itself (source server). */
+export type KindFilter = "all" | "errors" | "warnings" | "server";
+export type DevSource = "site" | "extension" | "server";
 
 export interface DevCount {
   label: string;
@@ -32,7 +34,7 @@ export interface DevEvent {
   kind: DevKind;
   message: string;
   stack: string | null;
-  source: "site" | "extension";
+  source: DevSource;
   page: string;
   browser: string | null;
   os: string | null;
@@ -63,6 +65,8 @@ export interface DevGroup {
   anonymous: number;
   stack: string | null;
   sources: DevCount[];
+  /** True when the server recorded any of its events. */
+  server: boolean;
   browsers: DevCount[];
   versions: DevCount[];
   accounts: DevAccount[];
@@ -87,11 +91,11 @@ const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const kindOf = (v: unknown): DevKind => (v === "warning" || v === "rejection" ? v : "error");
 const statusOf = (v: unknown): DevStatus => (v === "resolved" ? "resolved" : "open");
-const sourceOf = (v: unknown): "site" | "extension" => (v === "extension" ? "extension" : "site");
+const sourceOf = (v: unknown): DevSource => (v === "extension" || v === "server" ? v : "site");
 
-/** A place as the page names it: "extension console", or a site path as it is. */
-export function placeLabel(source: "site" | "extension", page: string): string {
-  return source === "extension" ? `extension ${page}` : page;
+/** A place as the page names it: "extension console", "server /api/v1/cloud/app/call", or a site path as it is. */
+export function placeLabel(source: DevSource, page: string): string {
+  return source === "site" ? page : `${source} ${page}`;
 }
 
 /** A browser as the page names it: "Chrome on macOS". */
@@ -137,6 +141,7 @@ export function toDevPayload(raw: unknown): DevPayload {
       anonymous: num(g.anonymous),
       stack: str(g.stack),
       sources: list(g.sources).map((s) => ({ label: placeLabel(sourceOf(s.source), str(s.page) ?? "/"), n: num(s.n) })),
+      server: list(g.sources).some((s) => s.source === "server"),
       browsers: list(g.browsers).map((b) => ({ label: browserLabel(str(b.browser), str(b.os)), n: num(b.n) })),
       versions: list(g.versions).map((v) => ({ label: str(v.version) ?? "Unknown", n: num(v.n) })),
       accounts: list(g.accounts).flatMap((a) => (str(a.id) ? [{ id: str(a.id)!, username: str(a.username), n: num(a.n) }] : [])),
@@ -155,16 +160,16 @@ export function toDevPayload(raw: unknown): DevPayload {
   };
 }
 
-const kindFits = (kind: DevKind, f: KindFilter): boolean => f === "all" || (f === "warnings" ? kind === "warning" : kind !== "warning");
+const kindFits = (kind: DevKind, f: KindFilter): boolean => f === "all" || f === "server" || (f === "warnings" ? kind === "warning" : kind !== "warning");
 
 /** The groups the filters leave, in the reader's order (newest last seen first). */
 export function filterGroups(groups: readonly DevGroup[], kind: KindFilter, status: DevStatus): DevGroup[] {
-  return groups.filter((g) => kindFits(g.kind, kind) && g.status === status);
+  return groups.filter((g) => kindFits(g.kind, kind) && (kind !== "server" || g.server) && g.status === status);
 }
 
 /** Every event the filters leave, by its group's status, newest first. */
 export function filterEvents(events: readonly DevEvent[], kind: KindFilter, status: DevStatus): DevEvent[] {
-  return events.filter((e) => kindFits(e.kind, kind) && e.status === status);
+  return events.filter((e) => kindFits(e.kind, kind) && (kind !== "server" || e.source === "server") && e.status === status);
 }
 
 /** A time as the files write it: "2026-12-04 14:03 UTC". */
@@ -208,6 +213,7 @@ export function eventText(e: DevEvent): string {
 
 /** What a heading line says about the view: how many, which status, which kinds. */
 function viewLine(n: number, noun: string, kind: KindFilter, status: DevStatus, now: string): string {
+  if (kind === "server") return `Coere server errors, ${status}: ${n} ${noun}. Taken ${utcStamp(now)}.`;
   const kinds = kind === "all" ? "errors and warnings" : kind;
   return `Coere browser ${kinds}, ${status}: ${n} ${noun}. Taken ${utcStamp(now)}.`;
 }

@@ -5,7 +5,9 @@ import { groupKey, scrubMessage, scrubPath, scrubStack, type ErrorKind } from ".
  * hears uncaught errors, unhandled promise rejections, console.error and
  * console.warn, scrubs each one, folds repeats of one fault together, and
  * sends a batch a few seconds after the first, or as the page hides. It
- * never patches fetch, XHR or WebSocket, never reads the page's text, and
+ * never patches fetch, XHR or WebSocket itself (coere.ai's own pages wrap
+ * their fetch in instrumentation-client.ts and hand failed calls to
+ * `note`), never reads the page's text, and
  * drops errors thrown by other extensions' scripts. Everything it needs
  * from the browser is handed in, so the tests drive it with fakes.
  */

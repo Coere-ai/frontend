@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after } from "next/server";
 
+import { serverErrors } from "@/lib/dev-errors/server";
+
 import { cloudOrigin } from "./origin";
 
 /**
@@ -19,7 +21,8 @@ import { cloudOrigin } from "./origin";
  *
  * The module is loaded by its file address, outside the site's bundler, so
  * Node itself resolves `node:sqlite`. Its `after` is this site's, handed in,
- * so work after an answer runs in this request's scope.
+ * so work after an answer runs in this request's scope, and so is
+ * `__coereServerError`, which writes a fault it records to the Dev page.
  */
 
 /** The address the front door forwards to when apps/cloud runs in this process. It never leaves the process. */
@@ -41,6 +44,16 @@ function load(): Promise<CloudModule> {
   loading ??= (async () => {
     process.env.COERE_CLOUD_ASSETS ??= vendor("assets");
     (globalThis as { __coereCloudAfter?: (work: () => unknown) => void }).__coereCloudAfter = (work) => after(async () => void (await work()));
+    // A fault apps/cloud records (a failed build step) goes to the admin Dev page with source 'server'.
+    (globalThis as { __coereServerError?: (e: { route: string; message: string }) => void }).__coereServerError = (e) => {
+      const write = () => serverErrors.record({ route: String(e.route), message: String(e.message) });
+      try {
+        after(write);
+      } catch {
+        // Outside a request's scope: write now.
+        void write();
+      }
+    };
     return (await import(/* webpackIgnore: true */ pathToFileURL(vendor("cloud.mjs")).href)) as CloudModule;
   })();
   loading.catch(() => (loading = null));

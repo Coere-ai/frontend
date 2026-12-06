@@ -9292,7 +9292,8 @@ create table if not exists public.dev_error_events (
   kind         text        not null,
   message      text        not null,
   stack        text,
-  -- 'site' with the page's path, or 'extension' with the extension page's name.
+  -- 'site' with the page's path, 'extension' with the extension page's name,
+  -- or 'server' with the route (20261217300000_dev_errors_server).
   source       text        not null,
   page         text        not null,
   browser      text,
@@ -9304,7 +9305,7 @@ create table if not exists public.dev_error_events (
   repeats      integer     not null default 1,
 
   constraint dev_error_events_kind_known check (kind in ('error', 'rejection', 'warning')),
-  constraint dev_error_events_source_known check (source in ('site', 'extension')),
+  constraint dev_error_events_source_known check (source in ('site', 'extension', 'server')),
   constraint dev_error_events_message_short check (char_length(message) between 1 and 300),
   constraint dev_error_events_stack_short check (stack is null or char_length(stack) <= 1500),
   constraint dev_error_events_page_short check (char_length(page) between 1 and 120),

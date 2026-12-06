@@ -80,6 +80,8 @@ async function checkRecord(db) {
   equal("an empty top frame is stored as none", await one(db, "frame", "select top_frame from public.dev_error_groups where fingerprint = $1", [FP2]), null);
   equal("an account that no longer exists is stored as anonymous", await record(db, [row({ user_id: GONE })]), 1);
   equal("its user is none", await one(db, "gone", "select count(*)::int from public.dev_error_events where user_id is null and fingerprint = $1", [FP1]), 2);
+  equal("a server row is taken, its page the route", await record(db, [row({ source: "server", page: "/api/v1/cloud/app/call", browser: null, os: null })]), 1);
+  await db.query("delete from public.dev_error_events where source = 'server'");
   equal("anything but an array is nothing", await record(db, { fingerprint: FP1 }), 0);
 
   // Resolve, then the same fingerprint again: it opens and says it came back.

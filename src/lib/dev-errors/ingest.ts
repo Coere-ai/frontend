@@ -20,6 +20,7 @@ export const MAX_EVENTS = 20;
 /** The extension's pages and workers a batch may name; any other name is refused. */
 export const EXTENSION_PAGES = ["worker", "offscreen", "console", "onboarding", "popup"] as const;
 
+/** Where a browser batch comes from. 'server' rows are written by the server alone (server.ts), never posted. */
 export type Source = "site" | "extension";
 
 /** One row as dev_error_record takes it. */
@@ -29,10 +30,10 @@ export interface StoredRow {
   message: string;
   top_frame: string;
   stack: string | null;
-  source: Source;
+  source: Source | "server";
   page: string;
-  browser: string;
-  os: string;
+  browser: string | null;
+  os: string | null;
   app_version: string | null;
   user_id: string | null;
   repeats: number;

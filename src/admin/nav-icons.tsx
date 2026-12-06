@@ -154,11 +154,12 @@ const PATHS: Record<NavIcon | ToolIcon | "signOut" | "menu", React.ReactNode> = 
       <path d="M3 12A9 3 0 0 0 21 12" />
     </>
   ),
-  // lucide "code": two brackets, nothing inside them.
+  // lucide "code-xml": "</>", two brackets with the slash between them.
   dev: (
     <>
-      <path d="m16 18 6-6-6-6" />
-      <path d="m8 6-6 6 6 6" />
+      <path d="m18 16 4-4-4-4" />
+      <path d="m6 8-4 4 4 4" />
+      <path d="m14.5 4-5 16" />
     </>
   ),
   signOut: (

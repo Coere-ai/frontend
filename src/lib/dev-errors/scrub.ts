@@ -143,7 +143,26 @@ export function normalizeMessage(message: string): string {
     .toLowerCase();
 }
 
-/** What the fingerprint is made from, before the server hashes it. The page dedupes on it too. */
+/** A failed call to one of Coere's own routes, as httpLine writes it: method, route and status. */
+const HTTP_LINE = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \/\S* \d{3}\b/;
+
+/**
+ * What the fingerprint is made from, before the server hashes it. The page
+ * dedupes on it too. A failed call groups by its route and status as they
+ * are, so a 503 and a 500 of one route are two faults.
+ */
 export function groupKey(kind: ErrorKind, message: string, stack: string | null): string {
+  const http = HTTP_LINE.exec(message)?.[0];
+  if (http) return `${kind}|${http}|${normalizeMessage(message.slice(http.length))}|${topFrame(stack)}`;
   return `${kind}|${normalizeMessage(message)}|${topFrame(stack)}`;
+}
+
+/** `POST /api/v1/cloud/app/call 503`, ids in the route as `:id` and no query, with the reason after it when there is one. */
+export function httpLine(method: string, route: string, status: number, reason?: string | null): string {
+  return `${method.toUpperCase()} ${scrubPath(route)} ${status}${reason ? `: ${reason}` : ""}`;
+}
+
+/** Whether a failed answer from this site is one the Dev page records: 5xx from /api/, never the report route itself. */
+export function reportedFailure(path: string, status: number): boolean {
+  return status >= 500 && status <= 599 && path.startsWith("/api/") && !path.startsWith("/api/dev-errors");
 }

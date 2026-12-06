@@ -1484,3 +1484,17 @@ then deletes the row. Only the old $100 seed values change, so an
 operator's later edit survives a rerun. Invites offer Premium or Ultra,
 and a raised ceiling still runs $10.01 to $100. Ultra takes Plus's place
 among the paid plans whose prompt check only reports.
+
+## Every Coere error reaches the Dev page (2026-12-06)
+
+The owner saw 503s from `/api/v1/cloud/app/call` and `/build` in the
+browser that the Dev page never showed. Now a 5xx from the site's own
+`/api/` routes is an error, named by method, route and status and grouped
+by them: coere.ai's pages wrap their own fetch, and the web Console wraps
+its own API client (coere-v2 `console/web/report.ts`), never a third
+party site's fetch. The server writes its own errors with source server
+(file 24, `20261217300000_dev_errors_server.sql`): a throw caught by
+`onRequestError`, the front door's 5xx with its reason, and a failed
+build step that apps/cloud hands to the site. Same scrub, folded once a
+minute a fault, 30 rows a minute an instance. A Vercel timeout cannot be
+caught in the function; the browser's 504 report stands for it.

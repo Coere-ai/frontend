@@ -51,6 +51,7 @@ const KINDS: { value: KindFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "errors", label: "Errors" },
   { value: "warnings", label: "Warnings" },
+  { value: "server", label: "Server" },
 ];
 
 const STATUSES: { value: DevStatus; label: string }[] = [

@@ -117,7 +117,7 @@ function GroupDetails({ g, id }: { g: DevGroup; id: string }) {
             {g.recent.map((r, i) => (
               <li key={`${r.at}-${i}`} className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-x-4 border-t py-1.5 sm:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,12rem)_8rem]" style={{ borderColor: "var(--color-rule-subtle)" }}>
                 <span className="whitespace-nowrap text-[color:var(--color-muted)]">{ago(r.at)}</span>
-                <span className={`truncate ${r.source === "site" ? "font-mono text-[12px]" : ""}`}>{placeLabel(r.source, r.page)}</span>
+                <span className={`truncate ${r.source !== "extension" ? "font-mono text-[12px]" : ""}`}>{placeLabel(r.source, r.page)}</span>
                 <span className="hidden truncate text-[color:var(--color-muted)] sm:block">{browserLabel(r.browser, r.os)}</span>
                 <span className="truncate text-right">
                   <Who userId={r.userId} username={r.username} avatarUrl={r.avatarUrl} />
@@ -139,7 +139,7 @@ function EventDetails({ e, id }: { e: DevEvent; id: string }) {
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
         <Fact label="Kind">{kindWord(e.kind)}</Fact>
         <Fact label="Where">
-          <span className={e.source === "site" ? "font-mono text-[12px]" : undefined}>{placeLabel(e.source, e.page)}</span>
+          <span className={e.source !== "extension" ? "font-mono text-[12px]" : undefined}>{placeLabel(e.source, e.page)}</span>
         </Fact>
         <Fact label="Browser">{browserLabel(e.browser, e.os)}</Fact>
         <Fact label="Version">{e.appVersion ?? "Unknown"}</Fact>
