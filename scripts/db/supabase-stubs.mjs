@@ -8,6 +8,7 @@ export const SUPABASE_STUBS = `
 create role anon nologin noinherit;
 create role authenticated nologin noinherit;
 create role service_role nologin noinherit bypassrls;
+create role supabase_auth_admin nologin noinherit;
 
 grant usage on schema public to anon, authenticated, service_role;
 

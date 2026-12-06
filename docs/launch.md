@@ -792,7 +792,10 @@ Coere, a live invite or an approved access request (`docs/accounts.md`
 1. **Supabase, SQL Editor**: run
    `supabase/migrations/20261215000000_google_avatar.sql` as in section
    4.2. It adds `profiles.avatar_url` for the profile picture. The site
-   works before it runs; pictures then show as initials.
+   works before it runs; pictures then show as initials. Then run
+   `supabase/migrations/20261217000000_google_sign_up_hook.sql` the same
+   way (the coordinator may already have). It adds the Before User Created
+   hook, which does nothing until step 7 turns it on.
 2. **Google Cloud console** (console.cloud.google.com), with the Google
    account that should own it: make a project named `Coere`, or pick it.
 3. **APIs and Services, OAuth consent screen** (on newer consoles,
@@ -819,17 +822,24 @@ Coere, a live invite or an approved access request (`docs/accounts.md`
 6. **Supabase, Authentication, URL Configuration, Redirect URLs**: add
    `https://www.coere.ai/auth/callback` and save. Supabase sends people
    back only to listed addresses. Keep the Site URL as it is.
-7. **Supabase, Authentication, Sign In / Providers, User Signups**: turn
-   **Allow new users to sign up** on. Off, Supabase makes no user for a
+7. **Supabase, Authentication, Hooks, Before User Created**: add the hook,
+   choose **Postgres**, schema `public`, function
+   `hook_before_user_created`, and save. It refuses a new Google user
+   unless the email has an approved access request or the site gave a
+   sign up pass a moment before (an installed Coere or a live invite).
+   Email sign ups pass, since the site gates those itself. Do this step
+   before the next one.
+8. **Supabase, Authentication, Sign In / Providers, User Signups**: only
+   after step 7, turn **Allow new users to sign up** on. Off, Supabase makes no user for a
    Google email it has not seen, so only existing accounts can use Google,
    and a new person lands on Request access with nothing filled in. On, the
    site checks the sign up rule the moment Google sends the person back
    and deletes any Google user that may not stay. Confirm email stays on,
    so a sign up sent straight to Supabase with a password cannot sign in.
-8. **Vercel, Settings, Environment Variables**: add `GOOGLE_AUTH` with the
+9. **Vercel, Settings, Environment Variables**: add `GOOGLE_AUTH` with the
    value `1` for Production, then **Deployments**, the newest one,
    **Redeploy**.
-9. Check it: open `https://www.coere.ai/sign-in` in a private window and
+10. Check it: open `https://www.coere.ai/sign-in` in a private window and
    press **Continue with Google**. With your own Google account, which
    has a Coere account under the same email, you land on the dashboard,
    and `/account` shows your picture. With a Google account that has no

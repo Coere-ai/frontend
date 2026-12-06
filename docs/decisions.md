@@ -1398,8 +1398,8 @@ sent to Request access filled with the Google name and email. This needs
 Supabase's Allow new users to sign up on, which was off. Confirm email
 stays on, so a password sign up sent straight to Supabase cannot sign in.
 A Google user made straight through Supabase, around the site's callback,
-would stay until someone deletes it; it has no username. A Supabase
-Before User Created hook would close that and is left for later.
+would stay until someone deletes it; it has no username. The Before User
+Created hook below closes that.
 
 Pictures are only the address Google gives, in `profiles.avatar_url`
 (file 19), only from `lh3.googleusercontent.com`, written only by the
@@ -1436,3 +1436,23 @@ COERE_SERVICE_SECRET is not set". The fix is the variable (set it with
 redeploy). The door now writes one line, at most once a minute per kind,
 whenever it answers 503 past every check: no apps/cloud, a refused secret
 (named in words, never shown), a throw from apps/cloud, or a redirect.
+
+## Before User Created hook for Google sign ups (2026-12-06)
+
+`public.hook_before_user_created` (file 21,
+`20261217000000_google_sign_up_hook.sql`) runs inside Supabase Auth before
+any user is made. Email sign ups pass, since the site gates them on the
+server. A Google user passes only with an approved access request for its
+email, or with a sign up pass the site wrote just before it sent the
+person to Google, once its own gate passed (an installed Coere or a live
+invite). Any other provider is refused with the hook's 403 error shape.
+
+The pass is keyed by the sha256 of the request's address, not the email
+the brief suggested: the site does not know the Google email until Google
+answers, and Supabase gives the hook the caller's IP address in its
+metadata. A pass lives 10 minutes and is used once. When the browser
+reaches Vercel and Supabase from different addresses (IPv4 and IPv6, or a
+switching mobile network) the hook refuses and the person sees the usual
+"could not finish" line; that fails closed. Invites are not tied to an
+email, so a live invite works only through the pass. The callback's own
+checks in `google-steps.ts` stay as they were.

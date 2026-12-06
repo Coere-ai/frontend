@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { cookies } from "next/headers";
 
@@ -53,14 +53,45 @@ function callbackUrl(origin: string | null): string {
   return `${base}${CALLBACK_PATH}`;
 }
 
+async function installOk(installId: string | null, next: string): Promise<boolean> {
+  if (!installId) return false;
+  return (await resolveInstall({ query: installId, next, now: Date.now(), state: installState })).ok;
+}
+
+async function liveInvite(): Promise<string | null> {
+  const code = (await readGrowth().catch(() => null))?.invite?.code ?? null;
+  return (await inviteState(code)) === "live" ? code : null;
+}
+
+/**
+ * The sign up pass the Before User Created hook looks for (migration
+ * 20261217000000_google_sign_up_hook): written only when the site's own
+ * gate passed, an installed Coere or a live invite, for the address the
+ * request came from. The email is not known until Google answers, so an
+ * approved access request is checked by the hook itself. A pass that
+ * cannot be written stops nothing here: the hook then refuses a new user,
+ * and the callback gates as before.
+ */
+async function issueSignUpPass(intent: GoogleIntent, address: string | null): Promise<void> {
+  if (!address) return;
+  try {
+    if (!(await installOk(intent.installId, intent.next)) && !(await liveInvite())) return;
+    const { error } = await supabase().rpc("google_sign_up_pass_issue", { p_address_hash: createHash("sha256").update(address.trim()).digest("hex") });
+    if (error) console.error("google sign up pass not written", error.code ?? "");
+  } catch (e) {
+    console.error("google sign up pass not written", e instanceof Error ? e.message : "");
+  }
+}
+
 /** Seals the intent and asks Supabase for Google's address. Null when Google sign in is off or Supabase refused. */
-export async function googleStart(form: FormData, origin: string | null): Promise<string | null> {
+export async function googleStart(form: FormData, origin: string | null, address: string | null = null): Promise<string | null> {
   const secret = authSecret();
   if (!googleAuthOn() || !secret) return null;
   const raw = String(form.get("installId") ?? "").trim().slice(0, 80);
   const intent: GoogleIntent = { next: safeNext(String(form.get("next") ?? "") || null), installId: raw || null };
   await ensureDevice();
   (await cookies()).set(GOOGLE_COOKIE, seal(secret, LABEL, intent, Date.now() + MINUTES * 60_000), intentOptions);
+  await issueSignUpPass(intent, address);
   const { data, error } = await (await sessionClient()).auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: callbackUrl(origin), skipBrowserRedirect: true, scopes: "openid email profile" },
@@ -114,14 +145,8 @@ function liveDeps(headers: Headers): GoogleDeps {
       const { data } = await supabase().from("profiles").select("id").eq("email", email).neq("id", userId).limit(1);
       return (data ?? []).length > 0;
     },
-    async installOk(installId, next) {
-      if (!installId) return false;
-      return (await resolveInstall({ query: installId, next, now: Date.now(), state: installState })).ok;
-    },
-    async liveInvite() {
-      const code = (await readGrowth().catch(() => null))?.invite?.code ?? null;
-      return (await inviteState(code)) === "live" ? code : null;
-    },
+    installOk,
+    liveInvite,
     approved: (email) => approvedAccess(email),
     inviteOnly: () => inviteLockOn(),
     removeUser: (userId) => removeAccount(userId),
