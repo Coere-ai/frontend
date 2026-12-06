@@ -36,6 +36,8 @@ export type Pending =
        * step sealed before these existed reads them as null.
        */
       installId?: string | null;
+      /** What let this sign up go on (sign-up-gate.ts signUpPass); a step sealed before it had an install id. */
+      pass?: "install" | "invite" | "approved";
       invite?: string | null;
       ref?: string | null;
       utm?: Utm | null;

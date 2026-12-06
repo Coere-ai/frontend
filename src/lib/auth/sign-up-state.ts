@@ -16,6 +16,11 @@ export interface SignUpState {
   errors: Partial<Record<SignUpField, string>>;
   error: string | null;
   notice: string | null;
+  /**
+   * True when the server found no installed Coere, invite or grant: the form
+   * turns into Request access, with the email typed, and no account is made.
+   */
+  requestAccess?: boolean;
 }
 
 export function signUpState(next: string): SignUpState {

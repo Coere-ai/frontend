@@ -17,9 +17,11 @@ const ORDER: readonly AccessField[] = ["name", "email", "company", "useCase"];
 /**
  * Request access: a name, an email, and two optional lines. An admin
  * approves it on /admin/access, which sends a personal Coere Premium invite
- * by email. One request per email; a second is answered the same.
+ * by email. One request per email; a second is answered the same. The sign
+ * up page shows it when Coere is not installed, with what the person typed
+ * in `defaults`, and `installHref` for those who want Coere first.
  */
-export function AccessForm({ signIn }: { signIn: string }) {
+export function AccessForm({ signIn, defaults, installHref }: { signIn: string; defaults?: { name?: string; email?: string }; installHref?: string }) {
   const token = useFormToken();
   const { answer, pending, onSubmit, touch, errors, problem } = useRequestForm(sendAccessRequest, ORDER);
 
@@ -43,10 +45,10 @@ export function AccessForm({ signIn }: { signIn: string }) {
       <form noValidate onSubmit={onSubmit} className="relative space-y-5">
         <FormGuards token={token} />
         <FormField id="name" label="Name" error={err("name")}>
-          <input id="name" name="name" autoComplete="name" required maxLength={ACCESS_CAPS.name} onChange={() => touch("name")} aria-invalid={Boolean(errors.name)} aria-describedby={described("name")} className={`${inputClass(Boolean(errors.name))} h-12`} />
+          <input id="name" name="name" defaultValue={defaults?.name} autoComplete="name" required maxLength={ACCESS_CAPS.name} onChange={() => touch("name")} aria-invalid={Boolean(errors.name)} aria-describedby={described("name")} className={`${inputClass(Boolean(errors.name))} h-12`} />
         </FormField>
         <FormField id="email" label="Email" error={err("email")}>
-          <input id="email" name="email" type="email" autoComplete="email" required maxLength={254} onChange={() => touch("email")} aria-invalid={Boolean(errors.email)} aria-describedby={described("email")} className={`${inputClass(Boolean(errors.email))} h-12`} />
+          <input id="email" name="email" type="email" defaultValue={defaults?.email} autoComplete="email" required maxLength={254} onChange={() => touch("email")} aria-invalid={Boolean(errors.email)} aria-describedby={described("email")} className={`${inputClass(Boolean(errors.email))} h-12`} />
         </FormField>
         <FormField id="company" label="Company" hint="optional" error={err("company")}>
           <input id="company" name="company" autoComplete="organization" maxLength={ACCESS_CAPS.company} onChange={() => touch("company")} aria-invalid={Boolean(errors.company)} aria-describedby={described("company")} className={`${inputClass(Boolean(errors.company))} h-12`} />
@@ -63,7 +65,15 @@ export function AccessForm({ signIn }: { signIn: string }) {
           {pending ? "Sending" : "Request access"}
         </button>
       </form>
-      <p className="mt-8 text-center text-[14px] text-neutral-500 dark:text-white/60">
+      {installHref ? (
+        <p className="mt-8 text-center text-[14px] text-neutral-500 dark:text-white/60">
+          Want Coere first?{" "}
+          <a href={installHref} className="group font-medium text-neutral-950 dark:text-white">
+            <Underlined>Install Coere</Underlined>
+          </a>
+        </p>
+      ) : null}
+      <p className={`${installHref ? "mt-3" : "mt-8"} text-center text-[14px] text-neutral-500 dark:text-white/60`}>
         Already have an account?{" "}
         <Link href={signIn} className="group font-medium text-neutral-950 dark:text-white">
           <Underlined>Sign in</Underlined>

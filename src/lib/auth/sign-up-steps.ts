@@ -16,7 +16,8 @@ import { codeKind, installState, inviteState, noteGrowthEvent } from "@/lib/grow
 import { INVITE_ONLY, inviteLockAnswer } from "@/lib/growth/invite-lock";
 import { inviteLockOn } from "@/lib/growth/invite-lock-store";
 import { applyGrowth, claimInvite, releaseInvite } from "@/lib/growth/redeem";
-import { resolveInstall } from "@/lib/growth/sign-up-gate";
+import { approvedAccess } from "@/lib/growth/approved-access";
+import { resolveInstall, signUpPass, type SignUpPass } from "@/lib/growth/sign-up-gate";
 import type { Utm } from "@/lib/growth/utm";
 
 import { checkCode, codeRefusal, maskEmail, NOT_SET_UP, sendCode, sendRefusal } from "./challenge";
@@ -49,8 +50,6 @@ const ROUTE = "/sign-up";
 const UNAVAILABLE = "We could not make the account. Try again in a minute.";
 const NO_EMAIL = "Email is not set up on this site yet, so new accounts cannot be made. Try again later.";
 const TIMED_OUT = "That sign up timed out. Fill in the form again.";
-/** The sign up gate's refusal (docs/accounts.md 3.1): a funnel, not a security boundary. */
-export const INSTALL_FIRST = "Install Coere first. You make your account from Coere in Chrome, and it opens this page for you.";
 export const CODE_REFUSED = "That code does not work. Check it and try again.";
 
 /**
@@ -121,7 +120,7 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
   }
   if (!emailStepsReady()) return { ...base, error: NO_EMAIL };
 
-  // Invite only first, then the install gate, so the refusal names the
+  // Invite only first, then the sign up rule, so the refusal names the
   // right step. Checked here, not only on the page: a post made without
   // the page meets the same rule.
   let early: Extract<Awaited<ReturnType<typeof growthSnapshot>>, { ok: true }> | null = null;
@@ -133,16 +132,27 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
     early = snap;
   }
 
-  // The gate again: the page's answer is never trusted.
+  // The install gate again: the page's answer is never trusted.
   const install = await resolveInstall({ query: String(form.get("installId") ?? ""), next: prev.next, now: Date.now(), state: installState });
-  if (!install.ok) return { ...base, error: INSTALL_FIRST };
 
   if ((await overLimit(headers, username)) || (await signUpOverLimit(headers))) return { ...base, error: "Too many tries. Wait a few minutes and try again." };
 
   try {
     const growth = early ?? (await growthSnapshot(form, headers));
     if (!growth.ok) return { ...base, errors: { growthCode: CODE_REFUSED } };
-    const snap = { installId: install.id, invite: growth.invite, ref: growth.ref, utm: growth.utm };
+    // The sign up rule (docs/accounts.md 3.1.4): an installed Coere, a live
+    // invite or an admin's grant. Without one this is a request for access,
+    // and no code goes out.
+    let pass: SignUpPass | null = install.ok ? "install" : null;
+    let invite = growth.invite;
+    if (!pass) {
+      const state = await inviteState(growth.invite);
+      const approved = state === "live" ? null : await approvedAccess(email);
+      pass = signUpPass({ install, invite: state, approved: approved !== null });
+      if (!pass) return { ...base, requestAccess: true };
+      invite = growth.invite ?? approved?.invite ?? null;
+    }
+    const snap = { installId: install.ok ? install.id : null, pass, invite, ref: growth.ref, utm: growth.utm };
     const deviceId = await ensureDevice();
     const gate = await checkSignUpGate(gateDeps, deviceId, addressOf(headers));
     if (!gate.ok) return { ...base, error: await refuseGate(gate, deviceId, headers) };
@@ -168,6 +178,14 @@ export async function startSignUp(prev: SignUpState, form: FormData, headers: He
     console.error("sign up not started", error instanceof Error ? error.message : "");
     return { ...base, error: UNAVAILABLE };
   }
+}
+
+/** Whether what let a sign up go on still holds. */
+async function passHolds(pass: SignUpPass | null, pending: Extract<Pending, { step: "sign_up" }>): Promise<boolean> {
+  if (pass === "install") return true;
+  if (pass === "invite") return (await inviteState(pending.invite ?? null)) === "live";
+  if (pass === "approved") return (await approvedAccess(pending.email)) !== null;
+  return false;
 }
 
 async function pendingSignUp(): Promise<Extract<Pending, { step: "sign_up" }> | null> {
@@ -199,6 +217,17 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
       }
     }
 
+    // The sign up rule again, right before the account is made: an invite may
+    // be used up, or an approval undone, since the code was sent. A step
+    // sealed before the rule always carried an install id.
+    const pass = pending.pass ?? (pending.installId ? "install" : null);
+    if (!(await passHolds(pass, pending))) {
+      await clearPending();
+      return { ...base, step: "form", sentTo: null, requestAccess: true };
+    }
+    // A sign up the invite alone lets in takes the invite's use as invite only does.
+    const needsInvite = locked || pass === "invite";
+
     // The device and the address are checked again: another sign up from them may have finished in the meantime.
     const deviceId = await currentDevice();
     const gate = await checkSignUpGate(gateDeps, deviceId, addressOf(headers));
@@ -219,7 +248,7 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
     // and no account is made for them. The use goes back if the account is
     // not made, and the redeem below turns it into the redemption.
     let hold: string | null = null;
-    if (locked && pending.invite) {
+    if (needsInvite && pending.invite) {
       const key = randomUUID();
       const claim = await claimInvite(pending.invite, key);
       if (claim === "claimed") hold = key;
@@ -227,6 +256,7 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
         // Before file 15 has its section I ("missing"), the redeem after the account is made decides instead.
         await releaseSignUp(gateDeps, addressOf(headers));
         await clearPending();
+        if (claim !== "error" && !locked) return { ...base, step: "form", sentTo: null, requestAccess: true };
         return { ...base, step: "form", sentTo: null, error: claim === "error" ? UNAVAILABLE : INVITE_ONLY };
       }
     }
@@ -267,11 +297,12 @@ export async function finishSignUp(prev: SignUpState, form: FormData, headers: H
     // failing twice, or a database without the hold functions yet, where
     // two sign ups on one use can both reach here and the second finds it
     // used up. The new account goes, as when the device claim fails.
-    if (locked && pending.invite && outcome?.invite !== "redeemed") {
+    if (needsInvite && pending.invite && outcome?.invite !== "redeemed") {
       await removeAccount(made.userId);
       await releaseSignUp(gateDeps, addressOf(headers));
       await giveBack();
       await clearPending();
+      if (outcome && !locked) return { ...base, step: "form", sentTo: null, requestAccess: true };
       return { ...base, step: "form", sentTo: null, error: outcome ? INVITE_ONLY : UNAVAILABLE };
     }
     await logSecurityEvent("sign_up", { userId: made.userId, headers, route: ROUTE });

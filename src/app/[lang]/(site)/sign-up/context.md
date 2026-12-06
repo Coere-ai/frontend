@@ -5,5 +5,5 @@ The sign up page.
 | Name | What it does |
 |---|---|
 | `actions.ts` | Sign up steps: details, then the emailed code that makes the account. |
-| `page.tsx` | Draws the sign up form, with invite and install context. |
-| `sign-up-form.tsx` | The sign up form. |
+| `page.tsx` | The sign up form with Coere installed, Request access without it, and the invite and install steps. |
+| `sign-up-form.tsx` | The sign up form; it turns into Request access when the server refuses. |

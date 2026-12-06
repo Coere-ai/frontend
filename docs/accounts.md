@@ -183,7 +183,18 @@ folder; it never runs in production or on Vercel.
 
 #### 3.1.4 Install Coere first
 
-Creating an account needs the extension installed. `/sign-up` shows its
+Creating an account needs the extension installed, a live invite, or an
+admin's grant (an approved access request for the email). The sign up
+action checks this when the code is sent and again right before the
+account is made (`signUpPass`, `src/lib/growth/sign-up-gate.ts`); a post
+with none of the three makes no account and sends no code, and the form
+turns into Request access with the email typed. An invite that lets a sign
+up in takes its use as invite only does (3.1.5). Without an installed
+Coere and with no invite in this browser, `/sign-up` is Request access
+(the `/request-access` form, filled from `?name=` and `?email=`, "Coere is
+in early access", and Install Coere for those who want it first). With an
+invite saved, or a stale or removed install id, the page keeps Install
+Coere first as below. `/sign-up` shows its
 form only with the id of an installed Coere: from `?i=`, or from `i`
 inside `next` when `next` is a `/connect` address, which is how a new
 install's connect tab arrives (section 4). The id passes when the site
@@ -355,7 +366,8 @@ drawn on `/privacy#cookies`.
 | Path | What it is |
 |---|---|
 | `/sign-in` | A username or email and a password, then a code on a new device, or an email to add for an older account. A signed in person goes to `next` or `/dashboard`. |
-| `/sign-up` | Create an account with a username, an email and a password, then the code sent to the email. Only with an installed Coere's id (3.1.4); otherwise Install Coere first. |
+| `/sign-up` | Create an account with a username, an email and a password, then the code sent to the email. Only with an installed Coere's id, a live invite or an admin's grant (3.1.4); without Coere and an invite it is Request access. |
+| `/get-coere` | Download Coere: where the web Console sends a signed in account that never connected Coere. One line, Download Coere (`COERE_STORE_URL`, else `/install`) and Reload. |
 | `/reset-password` | A username or email, then the code and a new password. A signed in person goes to `/account`. |
 | `/sign-out` | Where the Console in its own tab goes after Sign out (section 6.9). It signs this browser's session out as it loads when `Sec-Fetch-Site` is `none` or `same-origin`, and waits for its Sign out button on a visit from another site. A signed out visitor goes to `/sign-in`. |
 | `/connect` | Hands a connect code to the extension (section 4), by itself when Coere in this browser says the request is its own. A signed out visitor goes to `/sign-up`. |
@@ -1337,11 +1349,13 @@ and carries the nonce policy and noindex like the other account pages.
    page once more, so the policy names it. It never reloads twice for the
    same id.
 4. With no Coere answering, or in a browser with no `chrome.runtime`, a
-   plain page in the site's style says the dashboard runs inside Coere
-   Connect, links **Get Coere for Chrome**, with the Chrome mark, to
-   `/install`, says to open the page in the Chrome where Coere is
-   installed, and links `/account` for a person who lost the browser
-   Coere was in.
+   plain page in the site's style says **Download Coere** in one line
+   ("Your dashboard opens in Coere for Chrome."), with the Download Coere
+   button (`COERE_STORE_URL`, else `/install`) and a small "Already
+   installed? Reload", which loads the same address again. With the web
+   Console on (COERE_WEB_CONSOLE), a tab for an account that never
+   connected Coere (no `devices` row) goes to `/get-coere`, the same page;
+   a `?shell=` frame comes from Coere itself and never does.
 
 | Address | Console section |
 |---|---|

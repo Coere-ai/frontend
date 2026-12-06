@@ -34,3 +34,18 @@ export async function pageAccount(cookieHeader: string | null): Promise<HostAcco
   const known = email ?? row?.email ?? null;
   return known ? { userId, email: known, username: row?.username ?? null } : null;
 }
+
+/**
+ * Whether the account ever connected Coere: a row in devices, live or
+ * revoked. True when the database cannot answer, so the web Console is never
+ * held back by a failed read.
+ */
+export async function everConnected(userId: string): Promise<boolean> {
+  if (!supabaseConfigured()) return true;
+  try {
+    const { count, error } = await supabase().from("devices").select("id", { count: "exact", head: true }).eq("user_id", userId);
+    return error ? true : (count ?? 0) > 0;
+  } catch {
+    return true;
+  }
+}
