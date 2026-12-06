@@ -13,7 +13,7 @@ Charts and controls for the analytics dashboard.
 | `multi-line-chart.tsx` | Several lines on one axis. |
 | `nice-scale.ts` | Round axis ticks. |
 | `nice-scale.test.ts` | Tests for the ticks. |
-| `range-toggle.tsx` | Picks the day range. |
+| `range-toggle.tsx` | The chart shape icons, the Total switch and the range capsules. |
 | `refresh-button.tsx` | Manual refresh with a countdown to the next one. |
 | `smooth-path.ts` | A smooth line that never overshoots. |
 | `smooth-path.test.ts` | Tests for the line. |

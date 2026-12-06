@@ -6,6 +6,8 @@
 // rows with a way to see the rest. Colours come only from the panel's tokens.
 
 import Link from "next/link";
+
+export { PlusMinus } from "./plus-minus";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 /** What a status dot means; the colour follows the meaning, never the page. */
@@ -29,27 +31,37 @@ export function StatusDot({ tone, children }: { tone: DotTone; children: React.R
   );
 }
 
-function Chevron() {
+/** The plus that turns to a minus as its details element opens, by CSS alone. */
+function DiscMark() {
   return (
-    <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="transition-transform group-open/disc:rotate-90">
-      <path d="m9 18 6-6-6-6" />
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
+      <line x1="2.5" y1="7" x2="11.5" y2="7" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <line x1="7" y1="2.5" x2="7" y2="11.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" className="origin-center [transform-box:view-box] group-open/disc:rotate-90 motion-safe:transition-transform motion-safe:duration-300" />
     </svg>
   );
 }
 
 /**
- * Details behind one quiet line: "More figures", "More options". A native
- * details element, so what it holds stays in the page (Spotlight's jump
- * opens it, src/admin/metrics/jump.ts) and works without script.
+ * Details behind one header line: "More figures", "More options". A framed
+ * fold with its name in small capitals and a plus at its end that turns to
+ * a minus once open. `summary` adds a few quiet words on the right while it
+ * is closed. A native details element, so what it holds stays in the page
+ * (Spotlight's jump opens it, src/admin/metrics/jump.ts) and works without
+ * script.
  */
-export function Disclosure({ summary, children, open, id }: { summary: string; children: React.ReactNode; open?: boolean; id?: string }) {
+export function Disclosure({ summary, children, open, id, hint }: { summary: string; children: React.ReactNode; open?: boolean; id?: string; hint?: string }) {
   return (
-    <details id={id} className="group/disc" open={open}>
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-[13px] text-[color:var(--color-muted)] transition-colors select-none hover:text-[color:var(--color-ink)] [&::-webkit-details-marker]:hidden">
-        <Chevron />
-        {summary}
+    <details id={id} className="group/disc overflow-hidden rounded-xl border" open={open} style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-[color:var(--color-ink)] transition-colors select-none hover:bg-[color:var(--color-canvas-soft)] [&::-webkit-details-marker]:hidden">
+        <span className="truncate text-[11px] font-semibold tracking-widest uppercase">{summary}</span>
+        <span className="flex shrink-0 items-center gap-2.5">
+          {hint ? <span className="text-[12px] text-[color:var(--color-muted)] group-open/disc:hidden">{hint}</span> : null}
+          <DiscMark />
+        </span>
       </summary>
-      <div className="mt-4">{children}</div>
+      <div className="border-t px-4 pt-4 pb-4" style={{ borderColor: "var(--color-rule-subtle)" }}>
+        {children}
+      </div>
     </details>
   );
 }

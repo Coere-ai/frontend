@@ -7,7 +7,7 @@ import { savePostalAddress } from "@/app/(app)/admin/email/campaign-actions";
 import type { EmailPayload } from "@/lib/admin/email";
 import type { StudioPayload } from "@/lib/email/campaign/studio";
 import { Disclosure, StatusDot } from "@/stats/panel/parts";
-import { Segmented, Table } from "@/stats/panel/ui";
+import { Segmented, TabCapsules, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { Button, Card, fieldClass, fieldStyle, Label, Status } from "../controls";
@@ -183,26 +183,7 @@ export function EmailPanel() {
       }}
       control={tab === "outbound" ? <Segmented value={days} onChange={setDays} options={WINDOWS} /> : undefined}
     >
-      <div role="tablist" aria-label="Email" className="-mt-2 flex gap-1 overflow-x-auto border-b" style={{ borderColor: "var(--color-border)" }}>
-        {TABS.map((t) => {
-          const on = t.id === tab;
-          return (
-            <button
-              key={t.id}
-              id={`email-tab-${t.id}`}
-              role="tab"
-              type="button"
-              aria-selected={on}
-              aria-controls={`email-panel-${t.id}`}
-              onClick={() => pick(t.id)}
-              className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-[14px] transition-colors ${on ? "text-[color:var(--color-ink)]" : "border-transparent text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"}`}
-              style={on ? { borderColor: "var(--color-accent)" } : undefined}
-            >
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <TabCapsules id="email" label="Email" tabs={TABS} value={tab} onPick={pick} />
 
       {data ? (
         <div id={`email-panel-${tab}`} role="tabpanel" aria-labelledby={`email-tab-${tab}`} className="space-y-6">

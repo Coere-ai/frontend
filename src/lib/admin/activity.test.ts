@@ -191,6 +191,6 @@ test("a stat card's change splits into its figure and its period", () => {
   assert.deepEqual(changeParts(112, 100, "30 days"), { change: "+12%", against: "vs prior 30 days", tone: "up" });
   assert.deepEqual(changeParts(97, 100, "7 days"), { change: "−3%", against: "vs prior 7 days", tone: "down" });
   assert.deepEqual(changeParts(100, 100, "7 days"), { change: "0%", against: "vs prior 7 days", tone: "flat" });
-  assert.deepEqual(changeParts(5, 0, "7 days"), { against: "None in the 7 days before", tone: "flat" });
-  assert.deepEqual(changeParts(0, 0, "7 days"), { against: "None in this or the 7 days before", tone: "flat" });
+  assert.deepEqual(changeParts(5, 0, "7 days"), { tone: "flat" });
+  assert.deepEqual(changeParts(0, 0, "7 days"), { tone: "flat" });
 });

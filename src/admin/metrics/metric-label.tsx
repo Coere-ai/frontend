@@ -43,7 +43,7 @@ export function MetricLabel({ label, def }: { label: string; def?: string }) {
       <span
         role="tooltip"
         id={id}
-        className={`pointer-events-none absolute top-full z-30 mt-2 hidden w-[min(18rem,80vw)] rounded-lg border px-3 py-2 text-left text-[12px] leading-[1.45] font-normal whitespace-pre-line text-[color:var(--color-ink)] shadow-lg group-focus-within/def:block group-hover/def:block ${right ? "right-0" : "left-0"}`}
+        className={`pointer-events-none absolute top-full z-30 mt-2 hidden w-[min(18rem,80vw)] rounded-lg border px-3 py-2 text-left text-[12px] leading-[1.45] font-normal tracking-normal normal-case whitespace-pre-line text-[color:var(--color-ink)] shadow-lg group-focus-within/def:block group-hover/def:block ${right ? "right-0" : "left-0"}`}
         style={{ borderColor: "var(--color-border)", background: "var(--color-raised)" }}
       >
         {def}

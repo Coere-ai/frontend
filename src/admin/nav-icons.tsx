@@ -114,6 +114,13 @@ const PATHS: Record<NavIcon | ToolIcon | "signOut" | "menu", React.ReactNode> = 
       <rect width="20" height="14" x="2" y="6" rx="2" />
     </>
   ),
+  subscriptions: (
+    <>
+      <rect width="20" height="14" x="2" y="5" rx="2" />
+      <path d="M2 10h20" />
+      <path d="M6 15h4" />
+    </>
+  ),
   spending: (
     <>
       <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />

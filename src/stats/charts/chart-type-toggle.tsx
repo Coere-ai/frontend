@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 // The shapes the traffic chart can switch between, and the small segmented
-// control that picks one: the picked shape one surface step up.
+// control that picks one: the picked shape filled off white.
 
 export type ChartType = "line" | "area" | "bar";
 
@@ -58,7 +58,7 @@ export function ChartTypeToggle({
             aria-pressed={active}
             title={`${t.label} chart`}
             className={`inline-flex h-[22px] w-[26px] items-center justify-center rounded-[6px] transition-colors ${
-              active ? "bg-[color:var(--color-raised)] text-[color:var(--color-ink)] shadow-[inset_0_1px_0_var(--color-highlight),0_0_0_1px_var(--color-border)]" : "text-[color:var(--color-muted)] hover:text-[color:var(--color-ink)]"
+              active ? "bg-[color:var(--color-accent)] text-[color:var(--color-on-ink)]" : "text-[color:var(--color-muted)] hover:bg-[color:var(--color-raised)] hover:text-[color:var(--color-ink)]"
             }`}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

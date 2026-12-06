@@ -88,17 +88,21 @@ export function spentFigures(range: CostRange, days: readonly DayPoint[], now: n
   return { micros: sumBetween(days, w.from, w.to), beforeMicros: w.before ? sumBetween(days, w.before.from, w.before.to) : null, firstDay: range === "all" ? first : null };
 }
 
-/** Yesterday's whole spend, in place of a change: a part of today against all of yesterday means little. */
-export function yesterdayLine(micros: number): string {
-  return micros > 0 ? `Yesterday ${dollars(micros)}` : "None yesterday";
+/** Yesterday's whole spend, in place of a change: a part of today against all of yesterday means little. Nothing when there was none. */
+export function yesterdayLine(micros: number): string | undefined {
+  return micros > 0 ? `Yesterday ${dollars(micros)}` : undefined;
 }
 
 /** The words under Spent: what the change is against, or that there was none; for today, yesterday's spend; for all time, the first day of spend. */
 export function spentWords(range: CostRange, s: SpentFigures, now: number = Date.now()): { change?: string; against?: string; line?: string } {
   if (range === "all" || s.beforeMicros === null) return s.firstDay ? { line: `Since ${shortDay(s.firstDay, now)}` } : {};
-  if (range === "today") return { line: yesterdayLine(s.beforeMicros) };
+  if (range === "today") {
+    const line = yesterdayLine(s.beforeMicros);
+    return line ? { line } : {};
+  }
   const what = range === "30d" ? "the 30 days before" : `the same days of ${MONTH_NAMES[(new Date(now).getUTCMonth() + 11) % 12]}`;
-  if (s.beforeMicros <= 0) return { against: `None in ${what}` };
+  // Nothing before to compare with: no line at all, since "none" says nothing.
+  if (s.beforeMicros <= 0) return {};
   const pct = Math.round(((s.micros - s.beforeMicros) / s.beforeMicros) * 100);
   return { change: pct === 0 ? "0%" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`, against: `vs ${what}` };
 }

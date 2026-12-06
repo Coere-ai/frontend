@@ -47,7 +47,7 @@ export function AdminPanel({
 }) {
   const month = heading ? { month: heading.main, year: heading.soft } : period ? monthParts() : null;
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           {back ? (
@@ -60,7 +60,7 @@ export function AdminPanel({
           ) : month ? (
             <p className="mb-2 text-[14px] text-[color:var(--color-muted)]">{title}</p>
           ) : null}
-          <h1 className="text-[28px] leading-[1.15] font-normal text-[color:var(--color-ink)] sm:text-[32px]">
+          <h1 className="text-[24px] leading-[1.2] font-semibold tracking-tight text-[color:var(--color-ink)] sm:text-[26px]">
             {month ? (
               <>
                 {month.month}

@@ -10,9 +10,9 @@ import { ADMIN_GROUPS, isActive, sectionFor } from "./nav-sections";
 export { ADMIN_SECTIONS, isActive } from "./nav-sections";
 
 /**
- * The sections, grouped under quiet labels, each row with its icon and
- * its name. The row for
- * the page you are on is one surface step up with a hairline. A client
+ * The sections, grouped under small capital labels, each row with its icon
+ * and its name. The row for the page you are on is tinted with the brand
+ * blue. A client
  * component only because a server component cannot read the path; the links
  * themselves are plain anchors.
  */
@@ -34,8 +34,8 @@ export function AdminNav({ onPick }: { onPick?: () => void }) {
   return (
     <nav ref={nav} aria-label="Admin sections">
       {ADMIN_GROUPS.map((g, gi) => (
-        <div key={g.label} className={gi === 0 ? "" : "mt-6"}>
-          <p className="mb-2 px-3 text-[12px] text-[color:var(--color-muted-soft)]">{g.label}</p>
+        <div key={g.label} className={gi === 0 ? "" : "mt-5"}>
+          <p className="mb-1.5 px-2.5 text-[11px] font-semibold tracking-wider text-[color:var(--color-muted)] uppercase">{g.label}</p>
           <ul className="space-y-0.5">
             {g.sections.map((s) => {
               const on = isActive(s.href, pathname);
@@ -45,12 +45,10 @@ export function AdminNav({ onPick }: { onPick?: () => void }) {
                     href={s.href}
                     onClick={onPick}
                     aria-current={on ? "page" : undefined}
-                    className={`flex h-9 items-center gap-2.5 rounded-lg border px-3 text-[14px] transition-colors ${
-                      on
-                        ? "text-[color:var(--color-ink)]"
-                        : "border-transparent text-[color:var(--color-muted)] hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"
+                    className={`flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium tracking-tight transition-colors ${
+                      on ? "" : "text-[color:var(--color-ink)]/80 hover:bg-[color:var(--color-canvas-soft)] hover:text-[color:var(--color-ink)]"
                     }`}
-                    style={on ? { background: "var(--color-raised)", borderColor: "var(--color-border)", boxShadow: "inset 0 1px 0 var(--color-highlight)" } : undefined}
+                    style={on ? { background: "color-mix(in srgb, var(--color-chart) 16%, transparent)", color: "var(--color-chart-deep)" } : undefined}
                   >
                     <Icon name={s.id} />
                     <span className="min-w-0 flex-1 truncate">{s.label}</span>

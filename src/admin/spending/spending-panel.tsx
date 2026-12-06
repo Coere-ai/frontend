@@ -9,6 +9,7 @@ import { bytes, dollars, whole } from "@/lib/dashboard/format";
 import { EmptyCard, Kpi, Section, Segmented } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
+import { CostIcon } from "../cost-icons";
 import { SERIES_COLORS } from "../day-chart";
 import { lastMonthName } from "../period";
 import { useAdminData } from "../use-admin-data";
@@ -47,8 +48,8 @@ function Cards({ data }: { data: CostPayload }) {
   const showToday = data.range !== "today";
   return (
     <section aria-label="Totals" className={`grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 ${showToday ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
-      <Kpi className="xl:col-span-2" label="Spent" value={dollars(data.spent.micros)} change={spent.change} against={spent.against} line={spent.line} />
-      {showToday ? <Kpi label="Today" value={dollars(data.todayMicros)} line={yesterdayLine(data.yesterdayMicros)} /> : null}
+      <Kpi className="xl:col-span-2" label="Spent" icon={<CostIcon vendor="claude" size={13} />} value={dollars(data.spent.micros)} change={spent.change} against={spent.against} line={spent.line} />
+      {showToday ? <Kpi label="Today" icon={<CostIcon vendor="claude" size={13} />} value={dollars(data.todayMicros)} line={yesterdayLine(data.yesterdayMicros)} /> : null}
       {batch ? (
         <Kpi label={batchLabel} value={shareText(batch.costShare)} line={batch.requests ? `${dollars(batch.costMicros)}, ${whole(batch.requests)} results` : undefined} />
       ) : data.kindState === "failed" ? (
@@ -56,7 +57,7 @@ function Cards({ data }: { data: CostPayload }) {
       ) : (
         <Kpi label="Batch share" value="After the migration" line="Migration 20261203300000" />
       )}
-      <Kpi label="Storage a month" value={dollars(data.storageMonthMicros)} line={`${bytes(data.storageBytes)} held`} />
+      <Kpi label="Storage a month" icon={<CostIcon vendor="storage" size={13} />} value={dollars(data.storageMonthMicros)} line={`${bytes(data.storageBytes)} held`} />
     </section>
   );
 }
@@ -83,7 +84,14 @@ export function SpendingPanel() {
     return {
       colors,
       modelRows: data.byModel.map(
-        (m): RankedRow => ({ id: m.model || "reservations", label: modelName(m.model), value: m.costMicros, color: colors.get(m.model) ?? OTHER, note: `${whole(m.requests)} calls` }),
+        (m): RankedRow => ({
+          id: m.model || "reservations",
+          label: modelName(m.model),
+          value: m.costMicros,
+          color: colors.get(m.model) ?? OTHER,
+          note: `${whole(m.requests)} calls`,
+          icon: m.model && m.model !== "other" ? <CostIcon vendor="claude" size={14} /> : undefined,
+        }),
       ),
       kindRows: (data.byKind ?? []).map(
         (k): RankedRow => ({ id: k.kind, label: k.label, value: k.costMicros, color: k.kind === "batch_result" ? "var(--color-chart)" : "var(--color-muted-soft)", note: `${whole(k.requests)} calls` }),

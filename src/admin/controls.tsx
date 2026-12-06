@@ -54,8 +54,8 @@ export function Card({ title, children, id, def }: { title: string; children: Re
   const anchor = id ?? anchorId("section", title);
   const found = useDefinition(anchor);
   return (
-    <section id={anchor} className="admin-anchor rounded-xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      <h3 className="mb-4 text-[14px] font-medium text-[color:var(--color-ink)]">
+    <section id={anchor} className="admin-anchor rounded-2xl border p-5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+      <h3 className="mb-4 text-[11px] font-semibold tracking-widest text-[color:var(--color-ink)] uppercase">
         <MetricLabel label={title} def={def ?? found} />
       </h3>
       {children}

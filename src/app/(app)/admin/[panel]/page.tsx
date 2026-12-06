@@ -23,7 +23,7 @@ export default async function PendingPanelPage({ params }: PageProps<"/admin/[pa
   return (
     <AdminShell>
       <div className="space-y-8">
-        <h1 className="text-[28px] leading-[1.15] font-normal text-[color:var(--color-ink)] sm:text-[32px]">{page.title}</h1>
+        <h1 className="text-[24px] leading-[1.2] font-semibold tracking-tight text-[color:var(--color-ink)] sm:text-[26px]">{page.title}</h1>
         <p className="rounded-2xl border p-5 text-[13px] text-[color:var(--color-muted)]" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
           {page.line}
         </p>

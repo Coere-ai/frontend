@@ -11,6 +11,7 @@ The admin panel's client side. The routes in src/app/(app)/admin draw these pane
 | `admin-shell.tsx` | The admin frame: sidebar, top bar, sign out and tools. |
 | `assistant/` | The AI assistant sidebar. |
 | `controls.tsx` | Shared form parts: field, label, button, status, card and toggle. |
+| `cost-icons.tsx` | The marks beside a cost or a payment: Claude, storage and money in. |
 | `custom/` | Personal invite links. |
 | `database/` | The database overview, table browser and schema map. |
 | `day-chart.tsx` | Line chart of figures by day, with the panel's series colours. |
@@ -37,6 +38,7 @@ The admin panel's client side. The routes in src/app/(app)/admin draw these pane
 | `sidebar-size.ts` | The sidebars' width bounds, saved keys and the script that applies them before paint. |
 | `spending/` | AI spend charts and tables. |
 | `statistics/` | The Statistics home page. |
+| `subscriptions/` | The Subscriptions page: usage bars, cost and payments per account. |
 | `terminal/` | The admin terminal, a shell like dialog. |
 | `tools/` | Spotlight, quick security, keyboard shortcuts and the tool tiles. |
 | `use-action.ts` | Runs a server action and reloads the page's data after it. |

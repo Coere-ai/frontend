@@ -6,7 +6,7 @@ import { INTEREST_LIST_NAMES, INTEREST_LISTS, type InterestList } from "@/lib/ad
 import type { InterestedPayload } from "@/lib/admin/types";
 import { ago, day, whole } from "@/lib/dashboard/format";
 import { MoreMenu, useShowMore } from "@/stats/panel/parts";
-import { Kpi, Section, Table } from "@/stats/panel/ui";
+import { Kpi, Section, TabCapsules, Table } from "@/stats/panel/ui";
 
 import { AdminPanel } from "../admin-panel";
 import { DayChart } from "../day-chart";
@@ -17,31 +17,7 @@ const SHOWN = 500;
 
 /** The panel's segmented switch, with each list's count beside its name. */
 function ListSwitch({ value, counts, onChange }: { value: InterestList; counts: Record<InterestList, number> | null; onChange: (l: InterestList) => void }) {
-  return (
-    <div role="tablist" aria-label="Lists" className="inline-flex max-w-full overflow-x-auto rounded-lg border p-0.5" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
-      {INTEREST_LISTS.map((l) => {
-        const on = l === value;
-        return (
-          <button
-            key={l}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => onChange(l)}
-            className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] whitespace-nowrap transition-colors"
-            style={on ? { background: "var(--color-raised)", color: "var(--color-ink)", boxShadow: "inset 0 1px 0 var(--color-highlight), 0 0 0 1px var(--color-border)" } : { color: "var(--color-muted)" }}
-          >
-            {INTEREST_LIST_NAMES[l]}
-            {counts ? (
-              <span className="text-[12px] tabular-nums" style={{ color: "var(--color-muted-soft)" }}>
-                {whole(counts[l])}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
-  );
+  return <TabCapsules id="lists" label="Lists" tabs={INTEREST_LISTS.map((l) => ({ id: l, label: INTEREST_LIST_NAMES[l], count: counts ? counts[l] : null }))} value={value} onPick={onChange} />;
 }
 
 /**

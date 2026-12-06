@@ -50,12 +50,12 @@ test("Spent follows the range, with its comparison in a few words", () => {
 
   const month = spentFigures("month", points, NOW);
   assert.deepEqual(month, { micros: 1_500_000, beforeMicros: 0, firstDay: null });
-  assert.deepEqual(spentWords("month", month, NOW), { against: "None in the same days of November" });
+  assert.deepEqual(spentWords("month", month, NOW), {});
 
   const days30 = spentFigures("30d", points, NOW);
   assert.deepEqual(days30, { micros: 8_250_000, beforeMicros: 0, firstDay: null });
   assert.deepEqual(spentWords("30d", { ...days30, beforeMicros: 4_125_000 }, NOW), { change: "+100%", against: "vs the 30 days before" });
-  assert.deepEqual(spentWords("today", { micros: 0, beforeMicros: 0, firstDay: null }, NOW), { line: "None yesterday" });
+  assert.deepEqual(spentWords("today", { micros: 0, beforeMicros: 0, firstDay: null }, NOW), {});
   assert.deepEqual(spentWords("all", { micros: 0, beforeMicros: null, firstDay: null }, NOW), {});
 });
 

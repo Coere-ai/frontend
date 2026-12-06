@@ -291,10 +291,11 @@ export function changeText(now: number, before: number, rangeLabel: string): str
 /**
  * The same change split for a stat card: the figure ("+12%", tinted by
  * `tone`) and the period it is against ("vs prior 30 days"). With
- * nothing before, there is no figure and the period line says so.
+ * nothing before, there is neither.
  */
-export function changeParts(now: number, before: number, rangeLabel: string): { change?: string; against: string; tone: "up" | "down" | "flat" } {
-  if (before <= 0) return { against: now > 0 ? `None in the ${rangeLabel} before` : `None in this or the ${rangeLabel} before`, tone: "flat" };
+export function changeParts(now: number, before: number, rangeLabel: string): { change?: string; against?: string; tone: "up" | "down" | "flat" } {
+  // Nothing before to compare with: no line, since "none before" says nothing.
+  if (before <= 0) return { tone: "flat" };
   const pct = Math.round(((now - before) / before) * 100);
   const against = `vs prior ${rangeLabel}`;
   if (pct === 0) return { change: "0%", against, tone: "flat" };

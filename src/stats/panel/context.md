@@ -14,10 +14,11 @@ The analytics panel and its sections.
 | `pages-overview.tsx` | Every page with landing, time and scroll. |
 | `parts.tsx` | Small shared parts like status dots. |
 | `place-block.tsx` | Countries, regions and cities lists. |
+| `plus-minus.tsx` | The plus that turns to a minus on every row and fold that opens. |
 | `reading-section.tsx` | What people read, site wide or by section. |
 | `scope-bar.tsx` | Says which page the numbers are about. |
 | `section-ranking.tsx` | Where reading time went on one page. |
 | `traffic-section.tsx` | Views, visitors and conversions over time. |
-| `ui.tsx` | Stat cards and their change lines. |
+| `ui.tsx` | Stat cards, capsule switches and tabs, usage bars and tables with rows that open in place. |
 | `use-page-scope.ts` | Keeps the scoped page in the address bar. |
 | `use-site-analytics.ts` | Loads and refreshes the panel's data. |

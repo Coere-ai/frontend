@@ -11,7 +11,7 @@ test("every section is listed once, under one group, in the owner's groups", () 
       ["People", ["Users", "Organizations", "Interested"]],
       ["Growth", ["Growth", "Retention", "Custom"]],
       ["Requests", ["Inbox", "Access", "Hiring"]],
-      ["Money", ["Spending", "Limits"]],
+      ["Money", ["Subscriptions", "Spending", "Limits"]],
       ["Trust", ["Security", "Email"]],
       ["Site", ["Launch", "Database", "Dev"]],
     ],
