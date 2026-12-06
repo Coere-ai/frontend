@@ -40,6 +40,18 @@ export function parseServiceSecret(text: string | undefined): Buffer | null {
   return bytes.length >= SERVICE_SECRET_MIN_BYTES ? bytes : null;
 }
 
+/**
+ * Why parseServiceSecret refuses a value, in words safe for a log: never
+ * the value, its length or any part of it. Null when the value is good.
+ */
+export function serviceSecretProblem(text: string | undefined): string | null {
+  const t = text?.trim();
+  if (!t) return "is not set for this deployment (set it for Production, then redeploy)";
+  if (!BASE64URL.test(t)) return "is not unpadded base64url (only A-Z a-z 0-9 - _, no = + / or quotes)";
+  if (Buffer.from(t, "base64url").length < SERVICE_SECRET_MIN_BYTES) return "is shorter than 32 bytes";
+  return null;
+}
+
 /** The current secret and the next one, from the environment. Either may be null. */
 export function serviceSecrets(env: Readonly<Record<string, string | undefined>>): Array<Buffer | null> {
   return [parseServiceSecret(env.COERE_SERVICE_SECRET), parseServiceSecret(env.COERE_SERVICE_SECRET_NEXT)];

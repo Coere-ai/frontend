@@ -6,7 +6,7 @@ import type { Account, DeviceAuth } from "../device-auth";
 import { API_HEADERS, json } from "../http";
 import { cloudLaneBucket, rateRetryAfter } from "../lanes";
 import type { LimitResult } from "../limiter";
-import { signService } from "../service-auth";
+import { serviceSecretProblem, signService } from "../service-auth";
 import { parseBearer } from "../token";
 import { cloudProblem, type CloudProblemCode } from "./problems";
 import { FLEET_SUBJECT, passedBound, READ_MARKS, readsBody } from "./reads";
@@ -100,7 +100,34 @@ export interface DoorDeps {
    * all came from elsewhere (cloud_frame_session_note). Never waits.
    */
   frameSession(sessionSha: string, userId: string, headers: Headers): void;
+  /**
+   * The door could not reach apps/cloud and answers 503: one line for the
+   * log, with no secret, token or body in it. Left out in tests.
+   */
+  fault?(kind: DoorFault, detail?: string): void;
 }
+
+/** Why a call that passed every check still answered 503. */
+export type DoorFault = "no_cloud" | "no_secret" | "upstream_threw" | "upstream_redirect";
+
+/**
+ * The log line for a door fault, at most once a minute per kind. No secret,
+ * token or body: the secret's problem is named in words, never shown.
+ */
+export function doorFaultLine(kind: DoorFault, detail: string | undefined, env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const cut = (detail ?? "").replace(/\s+/g, " ").slice(0, 200);
+  switch (kind) {
+    case "no_secret":
+      return `cloud front door: COERE_SERVICE_SECRET ${serviceSecretProblem(env.COERE_SERVICE_SECRET) ?? "was refused"}; every forwarded call answers 503`;
+    case "no_cloud":
+      return "cloud front door: no apps/cloud (vendor/coere-cloud/cloud.mjs is missing and COERE_CLOUD_ORIGIN is unset); every forwarded call answers 503";
+    case "upstream_threw":
+      return `cloud front door: apps/cloud threw (${cut || "no message"}); answered 503`;
+    case "upstream_redirect":
+      return `cloud front door: apps/cloud answered a redirect (${cut}); answered 503`;
+  }
+}
+
 
 /** The kinds the door writes. */
 export type DoorNoteKind = "cloud_rate_limited" | "cloud_bulk_read" | "token_rejected";
@@ -301,7 +328,10 @@ async function appSession(req: Request, url: URL, body: Uint8Array, d: DoorDeps,
 const seqHeader = (seq: number | null): Record<string, string> => (seq === null ? {} : { [RULES_SEQ_HEADER]: String(seq) });
 
 async function forward(req: Request, url: URL, c: Caller, body: Uint8Array, d: DoorDeps, seq: number | null): Promise<Response> {
-  if (!d.cloudOrigin || !d.secret) return cloudProblem("unavailable", { seq });
+  if (!d.cloudOrigin || !d.secret) {
+    d.fault?.(d.cloudOrigin ? "no_secret" : "no_cloud");
+    return cloudProblem("unavailable", { seq });
+  }
   const path = url.pathname + url.search;
   const headers = new Headers(signService(d.secret, { method: req.method, path, userId: c.userId, body }, d.now()));
   for (const name of FORWARD_HEADERS) {
@@ -314,7 +344,10 @@ async function forward(req: Request, url: URL, c: Caller, body: Uint8Array, d: D
 
 /** The tick, as sent: its own secret in `authorization`, no service credential. */
 async function forwardTick(req: Request, url: URL, d: DoorDeps, seq: number | null): Promise<Response> {
-  if (!d.cloudOrigin) return cloudProblem("unavailable", { seq });
+  if (!d.cloudOrigin) {
+    d.fault?.("no_cloud");
+    return cloudProblem("unavailable", { seq });
+  }
   const read = await readBody(req, TICK_MAX_BODY_BYTES);
   if (!read.ok) return cloudProblem(read.reason, { seq });
   const headers = new Headers({ [HOP_HEADER]: "1" });
@@ -330,7 +363,9 @@ async function send(d: DoorDeps, target: string, init: RequestInit, seq: number 
   let up: Response;
   try {
     up = await d.upstream(target, { ...init, cache: "no-store", redirect: "manual" });
-  } catch {
+  } catch (e) {
+    // An abort is the caller leaving, not a fault.
+    if (!init.signal?.aborted) d.fault?.("upstream_threw", e instanceof Error ? `${e.name}: ${e.message}` : String(e));
     return cloudProblem("unavailable", { seq });
   }
   const headers = new Headers(API_HEADERS);
@@ -341,6 +376,7 @@ async function send(d: DoorDeps, target: string, init: RequestInit, seq: number 
   if (!headers.has(RULES_SEQ_HEADER) && seq !== null) headers.set(RULES_SEQ_HEADER, String(seq));
   // A redirect from apps/cloud is never followed or passed on: it would send the extension elsewhere.
   if (up.status >= 300 && up.status < 400) {
+    d.fault?.("upstream_redirect", String(up.status));
     await up.body?.cancel().catch(() => {});
     return cloudProblem("unavailable", { seq });
   }

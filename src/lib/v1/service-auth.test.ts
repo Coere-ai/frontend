@@ -72,3 +72,15 @@ describe("the service credential", () => {
     assert.equal(next, null);
   });
 });
+
+describe("serviceSecretProblem", () => {
+  it("is null for a good secret and names each refusal parseServiceSecret makes", async () => {
+    const { serviceSecretProblem } = await import("./service-auth");
+    assert.equal(serviceSecretProblem(V.secret), null);
+    assert.ok(parseServiceSecret(V.secret));
+    for (const bad of [undefined, "", "  ", `${V.secret}=`, `${V.secret.slice(0, -1)}+`, `"${V.secret}"`, "AAAA"]) {
+      assert.equal(parseServiceSecret(bad), null);
+      assert.ok(serviceSecretProblem(bad));
+    }
+  });
+});

@@ -31,7 +31,7 @@ The server side of the v1 API the extension calls: token checks, limits, spend, 
 | `prices.ts` | What a Claude or Jev call costs. |
 | `refusals.ts` | Gate refusals in each route family's shape. |
 | `service-account.ts` | The gate's service path: the cloud acting for an account. |
-| `service-auth.ts` | Checks the service credential thin v4's cloud signs a build's AI calls with. |
+| `service-auth.ts` | Checks the service credential thin v4's cloud signs a build's AI calls with, and says in words why a secret is refused. |
 | `share-usage.ts` | Whether the person shares usage statistics. |
 | `spend-holds.ts` | Spend reservations before a call is forwarded. |
 | `spend.ts` | Which spend limit, if any, stops a call. |
