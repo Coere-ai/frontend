@@ -1,0 +1,1 @@
+import"./shape-checks-ClOhX_IQ.js";import{a as e,i as t}from"./hooks.module-CkH7IRAB.js";var n={draw:null};function r(n,r){let[i,a]=t(()=>r(n.get()));return e(()=>(a(()=>r(n.get())),n.subscribe(e=>a(()=>r(e)))),[n]),i}var i=35e3,a=2e3,o=/^cori_[a-z0-9]{8,32}$/;export{n as a,r as i,o as n,a as r,i as t};

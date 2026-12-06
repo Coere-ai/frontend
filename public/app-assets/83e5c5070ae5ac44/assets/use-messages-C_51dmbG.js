@@ -1,0 +1,1 @@
+import{a as e,t}from"./hooks.module-CkH7IRAB.js";import{n}from"./deps-DcES7tsj.js";function r(r){let{runtime:i}=n(),a=t(r);a.current=r,e(()=>i.listen((e,t)=>a.current(e,t)),[i])}export{r as t};

@@ -1,0 +1,1 @@
+import{f as e,s as t}from"./hooks.module-CkH7IRAB.js";var n=e(null);function r(){let e=t(n);if(!e)throw Error(`Console shared state is missing: render inside <SharedContext.Provider>`);return e}export{r as n,n as t};

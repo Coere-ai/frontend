@@ -1,0 +1,1 @@
+import{a as e,i as t}from"./hooks.module-CkH7IRAB.js";function n(n){let[r,i]=t(()=>({value:n.get()}));return e(()=>(i({value:n.get()}),n.subscribe(e=>i({value:e}))),[n]),r.value}export{n as t};

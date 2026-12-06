@@ -1,0 +1,1 @@
+export{R as coriPageSlot}from"./start-BmJt1_PD.js";

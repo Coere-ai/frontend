@@ -1,0 +1,1 @@
+import"./src-BGTzkFnx.js";import{t as e}from"./url--8UgQhnc.js";var t=t=>e(t??void 0);function n(e,n,r){switch(e.kind){case`section`:return()=>n.section(e.section);case`note`:return()=>r(e.id);case`chat`:{let r=t(e.url);if(r)return()=>n.original(r);let i=n.library;return i?()=>i(e.convId):null}}}export{t as n,n as t};

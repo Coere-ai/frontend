@@ -1,0 +1,1 @@
+function e(e){if(e<60)return`Under a minute left`;let t=e/60;if(t<10)return`About ${Math.max(1,Math.round(t))} min left`;if(t<57.5)return`About ${Math.round(t/5)*5} min left`;let n=Math.round(t/10)*10,r=Math.floor(n/60),i=n%60;return i===0?`About ${r} h left`:`About ${r} h ${i} min left`}export{e as t};
