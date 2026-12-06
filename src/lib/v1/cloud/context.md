@@ -4,7 +4,7 @@ The front door of thin v4's cloud routes (coere-v2 docs/design/v4-thin.md 7.1). 
 
 | Name | What it does |
 |---|---|
-| `door.ts` | The checks in order, the ticket trade, the forward and the cloud's security events. |
+| `door.ts` | The checks in order, the ticket trade, the forward, the cloud's security events, and the one log line for a 503 when apps/cloud cannot be reached (no apps/cloud, a refused COERE_SERVICE_SECRET, a throw or a redirect). |
 | `inproc.ts` | coere-v2's apps/cloud in this process: the vendored module's `dispatch` behind the in-process origin, and where a call goes. |
 | `live.ts` | The door's real parts: the database, the limiter, the log and fetch. |
 | `origin.ts` | apps/cloud's origin from COERE_CLOUD_ORIGIN. |

@@ -7,7 +7,7 @@ import { LIMITS, type LimitAnswer, type LimitName } from "@/lib/security/limit-c
 import type { Account, DeviceAccount, DeviceAuth } from "../device-auth";
 import { createLimiter } from "../limiter";
 import { checkService, parseServiceSecret, SERVICE_HEADER, SERVICE_USER_HEADER } from "../service-auth";
-import { cloudDoor, HOP_HEADER, type DoorDeps } from "./door";
+import { cloudDoor, doorFaultLine, HOP_HEADER, type DoorDeps } from "./door";
 import { readRulesText, type RulesSnapshot } from "./rules";
 import { APP_COOKIE, secretSha } from "./tickets";
 
@@ -212,11 +212,29 @@ describe("the forward to apps/cloud", () => {
     assert.equal(res.headers.get("location"), null);
   });
 
-  it("answers 503 with no origin or no secret, and when apps/cloud cannot be reached", async () => {
-    for (const over of [{ cloudOrigin: null }, { secret: null }, { upstream: async () => Promise.reject(new Error("down")) }] as Partial<DoorDeps>[]) {
-      const res = await cloudDoor(new Request(`${SITE}/api/v1/cloud/state`, { headers: device() }), deps(over));
+  it("answers 503 with no origin or no secret, and when apps/cloud cannot be reached, and says why in one line", async () => {
+    const cases: Array<[Partial<DoorDeps>, string]> = [
+      [{ cloudOrigin: null }, "no_cloud"],
+      [{ secret: null }, "no_secret"],
+      [{ upstream: async () => Promise.reject(new Error("down")) }, "upstream_threw:Error: down"],
+      [{ upstream: async () => new Response(null, { status: 307 }) }, "upstream_redirect:307"],
+    ];
+    for (const [over, said] of cases) {
+      const faults: string[] = [];
+      const res = await cloudDoor(new Request(`${SITE}/api/v1/cloud/state`, { headers: device() }), deps({ ...over, fault: (k, detail) => void faults.push(detail ? `${k}:${detail}` : k) }));
       assert.equal(res.status, 503);
+      assert.deepEqual(faults, [said]);
     }
+  });
+
+  it("names a refused service secret's problem in the log line, never the value", () => {
+    const line = (value: string | undefined) => doorFaultLine("no_secret", undefined, { COERE_SERVICE_SECRET: value });
+    assert.match(line(undefined), /is not set for this deployment/);
+    const padded = Buffer.alloc(32, 7).toString("base64");
+    assert.match(line(padded), /is not unpadded base64url/);
+    assert.ok(!line(padded).includes(padded));
+    assert.match(line("AAAA"), /shorter than 32 bytes/);
+    assert.match(doorFaultLine("no_cloud", undefined, {}), /vendor\/coere-cloud\/cloud\.mjs/);
   });
 
   it("refuses a request that came round in a loop", async () => {

@@ -12,7 +12,7 @@ import { accountsConfigured, sessionClient } from "@/lib/supabase/server";
 import { authenticateDevice, toAccount, type Account, type AccountRow } from "../device-auth";
 import { deviceLimiter } from "../limiter";
 import { parseServiceSecret } from "../service-auth";
-import { HOP_HEADER, type DoorDeps } from "./door";
+import { doorFaultLine, HOP_HEADER, type DoorDeps, type DoorFault } from "./door";
 import { cloudFetch, cloudTarget } from "./inproc";
 import { CLOUD_ROUTES } from "./routes";
 import { createRulesCache, type RulesLoad } from "./rules-cache";
@@ -104,6 +104,10 @@ async function sessionUser(): Promise<string | null> {
   return claimsUser(data, error)?.id ?? null;
 }
 
+function fault(kind: DoorFault, detail?: string): void {
+  if (securityOnce.firstIn(`cloud_fault:${kind}`, 60_000)) console.error(doorFaultLine(kind, detail));
+}
+
 export function liveDoorDeps(): DoorDeps {
   return {
     now: Date.now,
@@ -133,5 +137,6 @@ export function liveDoorDeps(): DoorDeps {
       if (securityOnce.firstIn(key, 60_000)) logSecurityEventAfter(kind, o);
     },
     frameSession,
+    fault,
   };
 }

@@ -1421,3 +1421,18 @@ frees its place; the device row goes at 0. `security_lift` of a device
 deletes the row. A refused sign up's event has a Lift, and the terminal has
 `unblock device <id>`. Migration `20261216000000_device_accounts.sql`
 (file 20) must run on the live database.
+
+## The cloud front door says why it answers 503 (2026-12-06)
+
+On the live site every `/app/call`, `/build` and `/state` answered 503 with
+nothing in the logs, so onboarding could not save and Home was empty. The
+cause was the deployment's `COERE_SERVICE_SECRET`: the running functions
+cannot use it (unset for Production at run time, or not 32+ bytes of
+unpadded base64url), so the door refused to forward and apps/cloud in the
+same process would have refused too. The proxy's own path proved it: a
+probe with a service header logged "a service credential came but
+COERE_SERVICE_SECRET is not set". The fix is the variable (set it with
+`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='` for Production, then
+redeploy). The door now writes one line, at most once a minute per kind,
+whenever it answers 503 past every check: no apps/cloud, a refused secret
+(named in words, never shown), a throw from apps/cloud, or a redirect.
