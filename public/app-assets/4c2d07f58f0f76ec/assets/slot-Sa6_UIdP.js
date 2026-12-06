@@ -1,1 +1,0 @@
-export{R as coriPageSlot}from"./start-C8RFr-Iv.js";
