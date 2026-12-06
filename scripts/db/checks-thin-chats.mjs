@@ -84,7 +84,7 @@ async function checkDelete(db) {
 }
 
 async function checkSearch(db) {
-  await put(db, A, row(A, { chat_key: "claude:fake-chat-2", platform: "claude", site_id: "fake-chat-2", body_sha: SHA("6"), body_path: `${A}/y/2.json.gz`, body_bytes: 10 }), [
+  await put(db, A, row(A, { chat_key: "claude:fake-chat-2", platform: "claude", site_id: "fake-chat-2", title: "Fake garden plan", body_sha: SHA("6"), body_path: `${A}/y/2.json.gz`, body_bytes: 10 }), [
     { seq: 0, msg_start: 1, msg_end: 1, text: "fake tomatoes and fake basil" },
     { seq: 1, msg_start: 2, msg_end: 2, text: "fake tomatoes again, tomatoes twice" },
   ], null);
@@ -93,6 +93,7 @@ async function checkSearch(db) {
   equal("and counts every piece that matched", found?.total, 3);
   equal("search filters by AI", (await one(db, "by ai", "select public.cloud_chat_search($1, 'tomatoes', 8, array['claude'], null, null, null)", [A]))?.hits?.length, 1);
   equal("search filters by date", (await one(db, "by date", "select public.cloud_chat_search($1, 'tomatoes', 8, null, null, '2030-01-01', '2031-01-01')", [A]))?.total, 0);
+  equal("search finds a chat by its title alone, by its first piece", (await one(db, "by title", "select public.cloud_chat_search($1, 'garden', 8, null, null, null, null)", [A]))?.hits?.map((h) => [h.chat_key, h.msg_start]), [["claude:fake-chat-2", 1]]);
   equal("search of B finds nothing of A", await one(db, "b search", "select public.cloud_chat_search($1, 'basil', 8, null, null, null, null)", [B]), { hits: [], total: 0 });
   const stats = await one(db, "stats", "select public.cloud_chat_stats($1)", [A]);
   equal("the totals count chats, pieces and each AI", [stats?.conversations, stats?.chunks, stats?.by_platform?.claude], [2, 3, { bytes: 10, conversations: 1 }]);

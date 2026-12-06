@@ -1173,8 +1173,10 @@ grant execute on function public.cloud_chats_remove(uuid, text[]) to service_rol
 
 -- Library search over the search pieces (doc 10): the best piece of each
 -- chat that matches, ranked by full text, with the count of pieces that
--- matched (stopped at 2,000). Vectors, where pgvector is on, join the rank
--- in Phase 2 with Recall. Filters by AI, project and the chat's date.
+-- matched (stopped at 2,000). A chat whose title matches counts too, by its
+-- first piece, and its title adds to the rank, as the extension's own search
+-- weighs the title above the text. Vectors, where pgvector is on, join the
+-- rank in Phase 2 with Recall. Filters by AI, project and the chat's date.
 create or replace function public.cloud_chat_search(
   p_user uuid, p_query text, p_limit integer, p_platforms text[], p_projects text[], p_from timestamptz, p_to timestamptz)
 returns jsonb
@@ -1185,11 +1187,13 @@ set search_path = ''
 as $$
   with q as (select websearch_to_tsquery('simple', coalesce(p_query, '')) as tsq),
   m as (
-    select k.id, k.chat_id, k.msg_start, k.msg_end, k.text, ts_rank(k.tsv, q.tsq) as rank
+    select k.id, k.chat_id, k.msg_start, k.msg_end, k.text,
+           ts_rank(k.tsv, q.tsq) + case when to_tsvector('simple', c.title) @@ q.tsq then 0.3 else 0 end as rank
       from q
-      join public.chat_chunks k on k.tsv @@ q.tsq
-      join public.chats c on c.id = k.chat_id and c.user_id = p_user
+      join public.chats c on c.user_id = p_user
+      join public.chat_chunks k on k.chat_id = c.id
      where k.user_id = p_user
+       and (k.tsv @@ q.tsq or (k.seq = 0 and to_tsvector('simple', c.title) @@ q.tsq))
        and (p_platforms is null or c.platform = any (p_platforms))
        and (p_projects is null or c.project_id = any (p_projects))
        and (p_from is null or coalesce(c.site_updated_at, c.site_created_at, c.captured_at) between p_from and coalesce(p_to, 'infinity'))
