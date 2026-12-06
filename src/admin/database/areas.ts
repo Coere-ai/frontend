@@ -30,6 +30,7 @@ export const KNOWN_TABLES: Record<string, { area: AreaId; about: string }> = {
   device_codes: { area: "accounts", about: "Short lived connect codes a browser trades for a token." },
   device_sign_ups: { area: "accounts", about: "Live accounts made from each browser, for the accounts per browser limit." },
   device_sign_up_accounts: { area: "accounts", about: "Which account each browser made, so deleting it frees the place." },
+  google_sign_up_passes: { area: "accounts", about: "Short passes the site writes before a Google sign up, so the hook lets it in." },
   trusted_devices: { area: "accounts", about: "Browsers that passed an email code, so sign in skips it." },
   auth_codes: { area: "accounts", about: "Email codes for sign up, sign in and resets, kept as hashes." },
   user_settings: { area: "accounts", about: "Each account's extension settings, synced." },
