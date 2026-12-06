@@ -59,7 +59,7 @@ const PRODUCT = {
 // active days only from growth_active_days, which a person who does not share never gets
 // (checks-growth.mjs), and its mean account age moves with the clock, so it is not compared here.
 // The admin_build_* readers (file 17, T13d) read the server's own build runs, steps and events.
-// admin_payments and admin_revenue (file 21) read payments and subscriptions, which are billing.
+// admin_payments and admin_revenue (file 22) read payments and subscriptions, which are billing.
 const NONE = ["admin_payments", "admin_revenue", "admin_build_run", "admin_build_runs", "admin_build_summary", "admin_dev_errors", "admin_request_counts", "admin_retention_summary", "admin_growth_sources", "admin_growth_invites", "admin_growth_referrals", "admin_retention_reasons", "admin_retention_notes", "admin_email_counts", "admin_levels", "admin_security_counts", "admin_security_ips", "admin_storage_totals", "admin_storage_usage", "admin_table_stats", "admin_top_accounts", "admin_usage_by_kind", "admin_usage_by_model"];
 
 async function seed(db) {

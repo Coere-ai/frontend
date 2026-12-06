@@ -11728,8 +11728,8 @@ notify pgrst, 'reload schema';
 
 
 -- ===========================================================================
--- BEGIN migration 20261217000000_billing (what each account pays)
--- The same statements as migrations/20261217000000_billing.sql: plans'
+-- BEGIN migration 20261217100000_billing (what each account pays)
+-- The same statements as migrations/20261217100000_billing.sql: plans'
 -- list price, subscriptions and payments, both server only, and the
 -- operator's reads of what each account paid and the totals.
 -- ===========================================================================
@@ -11864,5 +11864,5 @@ grant execute on function public.admin_revenue() to service_role;
 notify pgrst, 'reload schema';
 
 -- ===========================================================================
--- END migration 20261217000000_billing
+-- END migration 20261217100000_billing
 -- ===========================================================================

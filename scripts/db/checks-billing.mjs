@@ -1,4 +1,4 @@
-// Checks of migration 20261217000000_billing (docs/admin.md 16): plans'
+// Checks of migration 20261217100000_billing (docs/admin.md 16): plans'
 // list price, subscriptions and payments, server only, and the operator's
 // reads of what each account paid. Runs on a database of its own, after
 // every migration, then again over its rows.

@@ -6,7 +6,7 @@ import { num } from "./totals";
 import type { UserDetailPayload } from "./types";
 
 /**
- * What each account paid, from migration 20261217000000_billing (docs/admin.md
+ * What each account paid, from migration 20261217100000_billing (docs/admin.md
  * 16). There is no billing yet, so every read answers null before the
  * migration has run, and zeros after it until the first payment. A page
  * reads null as "not yet" and shows $0.

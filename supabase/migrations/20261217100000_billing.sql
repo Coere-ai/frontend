@@ -13,7 +13,7 @@
 --   B4. admin_payments(ids) and admin_revenue(): what each account paid,
 --       and the totals over every account, for the operator's pages.
 --
--- Runs after 20261216000000_device_accounts.sql (file 20), so it is file 21.
+-- Runs after 20261217000000_google_sign_up_hook.sql (file 21), so it is file 22.
 -- Paste into the Supabase SQL editor and run. Safe to run again: create if
 -- not exists, add column if not exists, create or replace. Nothing that is
 -- there changes. Both tables are server only: no policy, so no signed in

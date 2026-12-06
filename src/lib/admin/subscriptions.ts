@@ -16,7 +16,7 @@ import { readPlans } from "./users";
  * live subscription) with how much of their monthly limit they used, what
  * they cost and what they paid, the newest payments, and money in by day.
  * There is no billing yet, so what was paid reads $0 and the payments list
- * is empty; before migration 20261217000000_billing, `billingReady` is false.
+ * is empty; before migration 20261217100000_billing, `billingReady` is false.
  */
 
 /** The most accounts the list holds: the heaviest users of the month come first. */

@@ -137,7 +137,7 @@ export interface UsersPayload {
   window: PeopleWindow;
   query: string;
   counts: { accounts: number; suspended: number; liveDevices: number; monthCostMicros: number; paidMonthMicros: number; paidMicros: number };
-  /** False until migration 20261217000000_billing has run; what was paid then reads $0. */
+  /** False until migration 20261217100000_billing has run; what was paid then reads $0. */
   billingReady: boolean;
   signups: DayPoint[];
   plans: PlanRow[];
@@ -187,7 +187,7 @@ export interface UserDetailPayload {
   fullReset: FullResetState;
   /** The live free plan, the credit balance and the referrals made (migration 14). Null before it runs. */
   growth: { grant: { planId: string; endsAt: string | null; forever: boolean; source: string } | null; creditMicros: number; joined: number; qualified: number } | null;
-  /** What they paid and their subscription (migration 20261217000000_billing); ready false before it runs. */
+  /** What they paid and their subscription (migration 20261217100000_billing); ready false before it runs. */
   billing: {
     ready: boolean;
     paidMicros: number;

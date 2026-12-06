@@ -1309,7 +1309,7 @@ say "No payments yet". The data route is `GET /api/admin/subscriptions`
 
 ### 16.2 What each account paid
 
-Migration `20261217000000_billing.sql` (file 21) adds:
+Migration `20261217100000_billing.sql` (file 22) adds:
 
 | Part | What it holds |
 |---|---|

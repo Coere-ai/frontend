@@ -1447,8 +1447,8 @@ shape icons, and cost marks. The year heat grid and the peak heat grid
 became bar charts, since a shade of blue per day was hard to read. Users
 rows open in place instead of only leading to the account's page, which
 stays one click away. There is no billing, so payments and subscriptions
-get their own server only tables now (file 21,
-`20261217000000_billing.sql`) and every read treats a missing table as
+get their own server only tables now (file 22,
+`20261217100000_billing.sql`) and every read treats a missing table as
 "not yet", so the pages show $0 before and after it runs until billing
 writes there. A payment outlives its account with no account named, as
 the books need it. docs/admin.md 16 has the rest.
