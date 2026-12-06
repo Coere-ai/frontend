@@ -20,6 +20,8 @@ export interface BuildRun {
   id: string;
   userId: string;
   username: string | null;
+  /** The profile picture, added by the loader; null shows the initials. */
+  avatarUrl?: string | null;
   kind: "first" | "update";
   state: BuildState;
   waitReason: string | null;

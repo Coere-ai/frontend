@@ -1,0 +1,1 @@
+var e=`coere`;function t(e){return typeof e==`object`&&!!e&&e.ch===`coere`&&typeof e.type==`string`}function n(){return`${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`}export{t as n,n as r,e as t};

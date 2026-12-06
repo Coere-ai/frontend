@@ -66,6 +66,14 @@ export const cookieRows: CookieRow[] = [
     lasts: "400 days",
   },
   {
+    name: "coere_google",
+    kind: "cookie",
+    category: "necessary",
+    purpose: "Holds where to go next while you continue with Google, sealed so only coere.ai can read it.",
+    setBy: "coere.ai, when you press Continue with Google",
+    lasts: "10 minutes, or until Google sends you back",
+  },
+  {
     name: "coere_pending",
     kind: "cookie",
     category: "necessary",

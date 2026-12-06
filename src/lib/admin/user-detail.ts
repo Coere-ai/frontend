@@ -1,5 +1,6 @@
 import "server-only";
 
+import { avatarOf } from "@/lib/account/avatar-read";
 import { supabase } from "@/lib/supabase";
 
 import { readFullReset, type FullResetDb } from "@/lib/v1/full-reset-state";
@@ -109,6 +110,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
       memorySync: profile.memory_sync !== false,
       includeSensitive: profile.include_sensitive === true,
       developer: developers === null ? null : developers.has(id),
+      avatarUrl: await avatarOf(id),
     },
     totals: withoutFeatureCounts(toTotals(totals.data), shareUsage),
     month: {

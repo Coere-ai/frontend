@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { LookupAccount, LookupPayload } from "@/lib/admin/lookup";
+import { Avatar } from "@/site/ui/avatar";
 
 import { jumpTo } from "../metrics/jump";
 import { useLiveValue } from "../metrics/readers";
@@ -228,6 +229,7 @@ export function Spotlight({ onClose, onTool }: { onClose: (opts?: { keepFocus?: 
                           </>
                         ) : (
                           <>
+                            <Avatar src={row.account.avatarUrl} name={row.account.displayName ?? row.account.username} size={28} tone="admin" />
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-[14.5px] text-[color:var(--color-ink)]">{row.account.username ?? row.account.displayName ?? "Account"}</div>
                               <div className="mt-0.5 truncate text-[12px] text-[color:var(--color-muted)]">

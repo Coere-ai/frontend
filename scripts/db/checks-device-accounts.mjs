@@ -1,4 +1,4 @@
-// Checks of migration 20261215000000_device_accounts (docs/accounts.md 3.2):
+// Checks of migration 20261216000000_device_accounts (docs/accounts.md 3.2):
 // up to 3 live accounts per browser from site_settings, a deleted account
 // frees its place, and a device lift starts the browser again from zero.
 // Runs on a database of its own, after every migration, then again over

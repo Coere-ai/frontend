@@ -38,7 +38,7 @@ test("the host document names the entry with the nonce, the ids and the account,
     account: { userId: "u1", email: "maya@fernhill.example", username: 'maya"<x>' },
     nonce: "n0nce",
   });
-  assert.match(html, /<div id="app" data-extensions="a{32},b{32}" data-account="\{&quot;userId&quot;:&quot;u1&quot;,&quot;email&quot;:&quot;maya@fernhill.example&quot;,&quot;username&quot;:&quot;maya\\&quot;&lt;x&gt;&quot;\}"><\/div>/);
+  assert.match(html, /<div id="app" data-extensions="a{32},b{32}" data-account="\{&quot;userId&quot;:&quot;u1&quot;,&quot;email&quot;:&quot;maya@fernhill.example&quot;,&quot;username&quot;:&quot;maya\\&quot;&lt;x&gt;&quot;,&quot;avatarUrl&quot;:null\}"><\/div>/);
   assert.match(html, /<script type="module" nonce="n0nce" src="\/app-assets\/0123456789abcdef\/assets\/dashboard-a.js"><\/script>/);
   assert.match(html, /<title>Dashboard<\/title>/);
   assert.doesNotMatch(html, /<link|<style/);

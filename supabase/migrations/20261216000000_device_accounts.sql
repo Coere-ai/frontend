@@ -17,7 +17,7 @@
 --   D4. security_lift() of a device also deletes its device_sign_ups row,
 --       so the browser starts again from zero.
 --
--- Runs after 20261214000000_full_reset.sql (file 18), so it is file 19.
+-- Runs after 20261215000000_google_avatar.sql (file 19), so it is file 20.
 -- Paste into the Supabase SQL editor and run. Safe to run again: create if
 -- not exists, create or replace, inserts that keep what is there.
 -- Existing rows: each device's last account is recorded in D2, a device

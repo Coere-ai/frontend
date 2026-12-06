@@ -4408,7 +4408,7 @@ begin
           case when v_unit is not null then public.security_auto_key(v_unit) end)
   returning id into v_id;
   perform public.rate_limit_clear(p_key_hash);
-  -- A device lift starts the browser again from zero (20261215000000_device_accounts).
+  -- A device lift starts the browser again from zero (20261216000000_device_accounts).
   if p_kind = 'device' then
     delete from public.device_sign_ups d where d.device_key = p_key_hash;
   end if;
@@ -11696,4 +11696,32 @@ notify pgrst, 'reload schema';
 
 -- ===========================================================================
 -- END migration 20261214000000_full_reset
+-- ===========================================================================
+
+
+-- ===========================================================================
+-- BEGIN migration 20261215000000_google_avatar (profile pictures)
+-- The same statements as migrations/20261215000000_google_avatar.sql:
+-- profiles.avatar_url, the picture Google gave at a Google sign in, kept
+-- only from Google's picture host and written only by the server.
+-- ===========================================================================
+
+alter table public.profiles add column if not exists avatar_url text;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'profiles_avatar_sane' and conrelid = 'public.profiles'::regclass) then
+    alter table public.profiles add constraint profiles_avatar_sane
+      check (avatar_url is null or (char_length(avatar_url) <= 1000 and avatar_url like 'https://lh3.googleusercontent.com/%'));
+  end if;
+end;
+$$;
+
+grant select (avatar_url) on public.profiles to authenticated;
+
+-- PostgREST reads the new column at once.
+notify pgrst, 'reload schema';
+
+-- ===========================================================================
+-- END migration 20261215000000_google_avatar
 -- ===========================================================================

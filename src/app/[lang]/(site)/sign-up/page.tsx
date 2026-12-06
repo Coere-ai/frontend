@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 
 import { shareUsageAtSignUp } from "@/lib/account/usage-choice";
+import { googleAuthOn } from "@/lib/auth/google";
 import { safeNext } from "@/lib/auth/next-path";
 import { getUser } from "@/lib/auth/user";
 import { parseExtensionIds } from "@/lib/connect/params";
@@ -20,6 +21,7 @@ import { ipSubject } from "@/lib/security/limit-core";
 import { securityOnce } from "@/lib/security/once";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
 import { AuthShell } from "@/site/account/auth-shell";
+import { GoogleButton } from "@/site/account/google-button";
 import { FindInstall } from "@/site/growth/find-install";
 import { InstallFirst } from "@/site/growth/install-first";
 import { InviteOnly } from "@/site/growth/invite-only";
@@ -104,6 +106,8 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
     const typed = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
     return (
       <AuthShell eyebrow="Early access" title="Request access" lede="Coere is in early access. Tell us who you are and we email you an invite.">
+        {googleAuthOn() && query.google !== "1" ? <GoogleButton next={next} /> : null}
+        {query.google === "1" ? <p className="mb-6 text-[14px] leading-relaxed text-neutral-600 dark:text-white/70">This Google account has no Coere account yet, and we made none. Send the request below and we email you an invite.</p> : null}
         <AccessForm signIn={signIn} defaults={{ name: typed(query.name, 60), email: typed(query.email, 254) }} installHref={storeRule()} />
         {mayAskHello(gate, query) ? <FindInstall candidates={await helloCandidates()} next={next} passOn={passOnInstall} /> : null}
       </AuthShell>
@@ -124,6 +128,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
 
   return (
     <AuthShell eyebrow="Account" title="Create your account" lede="Pick a username and a password, and give your email. We send a code to it to make sure it is yours.">
+      {googleAuthOn() ? <GoogleButton next={next} installId={gate.id} /> : null}
       <SignUpForm next={next} installId={gate.id} invite={Boolean(growth?.invite)} referral={Boolean(growth?.ref)} signIn={signIn} storeHref={storeRule()} />
       <p className="mt-6 text-[14px] leading-relaxed text-neutral-500 dark:text-white/60">
         Your new account starts with the{" "}

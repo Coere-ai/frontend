@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { avatarOf } from "@/lib/account/avatar-read";
 import { listDevices } from "@/lib/account/devices";
 import { readHeld, type ExportDb, type Held } from "@/lib/account/export";
 import { readUsageChoice, type UsageChoice, type UsageDb } from "@/lib/account/usage-choice";
@@ -25,6 +26,7 @@ import { Refer } from "@/site/account/web/refer";
 import { Part } from "@/site/account/web/rows";
 import { UsageStatistics } from "@/site/account/web/usage-statistics";
 import { YourData } from "@/site/account/web/your-data";
+import { Avatar } from "@/site/ui/avatar";
 import { ButtonLink } from "@/site/ui/button";
 import { Container } from "@/site/ui/container";
 import { DarkPage } from "@/site/ui/page-theme";
@@ -60,7 +62,7 @@ export default async function AccountPage() {
   await requireEnglish();
   const user = await requireUser("/account");
   const ready = supabaseConfigured();
-  const [devices, profile, membership, fresh, held, usage, invites, growth] = await Promise.all([
+  const [devices, profile, membership, fresh, held, usage, invites, growth, avatar] = await Promise.all([
     ready ? listDevices(user.id).catch((): DeviceRow[] => []) : Promise.resolve<DeviceRow[]>([]),
     ready ? supabase().from("profiles").select("username, display_name, memory_sync, include_sensitive").eq("id", user.id).maybeSingle().then((r) => r.data) : Promise.resolve(null),
     ready ? readMembership(user.id).catch(() => null) : Promise.resolve(null),
@@ -69,6 +71,7 @@ export default async function AccountPage() {
     ready ? readUsageChoice(supabase() as unknown as UsageDb, user.id) : Promise.resolve<UsageChoice>({ on: true, at: null, ready: false }),
     ready ? readMyInvites(user.id).catch((): MyInvite[] => []) : Promise.resolve<MyInvite[]>([]),
     ready ? loadAccountGrowth(user.id) : Promise.resolve<AccountGrowth | null>(null),
+    ready ? avatarOf(user.id) : Promise.resolve(null),
   ]);
   const username = (profile?.username as string | null | undefined) ?? null;
   const org = membership?.role === "admin" ? await readOrgPage(membership).catch(() => null) : null;
@@ -78,7 +81,10 @@ export default async function AccountPage() {
       <section className="pt-16 pb-28 md:pt-24 md:pb-36">
         <Container>
           <div className="mx-auto max-w-[720px]">
-            <h1 className="text-[2rem] leading-[1.1] font-medium tracking-[-0.04em] text-neutral-950 dark:text-white md:text-[2.5rem]">Your account</h1>
+            <div className="flex items-center gap-4">
+              <Avatar src={avatar} name={(profile?.display_name as string | null) ?? username} size={56} />
+              <h1 className="text-[2rem] leading-[1.1] font-medium tracking-[-0.04em] text-neutral-950 dark:text-white md:text-[2.5rem]">Your account</h1>
+            </div>
             <p className="mt-4 text-[17px] leading-relaxed text-neutral-500 dark:text-white/65">
               Signed in as <span className="text-neutral-950 break-all dark:text-white">{username ?? "your account"}</span>. Your dashboard runs inside Coere; these steps are here so they work from any browser.
             </p>

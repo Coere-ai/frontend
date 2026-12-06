@@ -7,6 +7,7 @@ The Next.js app router. Every page, API route, icon and share picture of coere.a
 | `(app)/` | Pages outside the public site: the admin panel, the dashboard and the welcome page. |
 | `[lang]/` | The public site, one copy of every page per language. |
 | `api/` | API routes for the account pages, admin panel, extension, emails and the v1 API. |
+| `auth/` | The route Continue with Google comes back to. |
 | `apple-icon.png` | Home screen icon for Apple devices. |
 | `favicon.ico` | Browser tab icon for older browsers. |
 | `globals.css` | Site wide styles and colour tokens, with Tailwind. |

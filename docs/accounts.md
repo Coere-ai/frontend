@@ -330,6 +330,54 @@ to the person, so the form never says which usernames exist, and the
 server logs their code. Each outcome writes a `security_events` row
 (section 8.9).
 
+#### 3.1.6 Continue with Google
+
+Sign in and sign up show **Continue with Google** above the form while the
+server has `GOOGLE_AUTH=1` (section 12). It uses Supabase Auth's Google
+provider with the basic scopes only (`openid`, `email`, `profile`), so
+Google shares the name, email and profile picture, and the privacy policy
+says so.
+
+- The button posts to the server, which seals where to go next and the
+  install id the sign up page carried into a 10 minute, SameSite=Lax cookie
+  and asks Supabase for Google's address (`signInWithOAuth`, PKCE, the
+  verifier in the session cookies). Google sends the person back through
+  Supabase to `/auth/callback`, which trades the code for the session
+  cookies (`src/lib/auth/google.ts`, `google-steps.ts`).
+- An email Google has not verified signs in to nothing, and a user made
+  for it just now is deleted again.
+- An email with an account signs in to it. Supabase links the Google
+  identity to the account with the same email only when both emails are
+  verified, which every account's is (the server confirms it when it makes
+  the account). Google proved the email, so the browser becomes a trusted
+  device (3.1.2) with no code.
+- A new email makes an account only under the sign up rule (3.1.4): an
+  installed Coere (the install id the sign up page carried, checked again),
+  a live invite in the browser, or an approved access request for the
+  email, and while invite only is on (3.1.5) a live invite. One account per
+  device and the 3 a day per network still hold. The account gets a free
+  username from the email, the Google name as its display name, and its
+  invite, referral and install as a sign up by code does. Without a pass
+  the new Google user is deleted on the server at once, the browser is
+  signed out, and the page is Request access filled with the Google name
+  and email. Nothing is left in `auth.users` or `profiles`.
+- An email held by an account Supabase did not link (an address never
+  confirmed) makes no second account: the new user is deleted and the
+  page says to sign in with the password.
+- Supabase's **Allow new users to sign up** must be on for a new email to
+  reach the callback at all (`docs/launch.md` 15). Off, only existing
+  accounts can use Google, and a new email lands on Request access empty.
+
+The profile picture: each Google sign in stores Google's picture address
+(`user_metadata.avatar_url`, else `picture`) in `profiles.avatar_url`
+(migration 20261215000000_google_avatar), only from
+`https://lh3.googleusercontent.com/`, written only by the server. A small
+round picture shows on `/account`, in the web Console's Account card, and
+in the admin Users list, user page, quick security search, Spotlight, Dev
+page accounts and Builds rows, each as a plain `img` with a set size and
+no referrer, and the initials when there is none or it does not load. The
+pages' image policy allows that one host.
+
 ### 3.2 The session
 
 `@supabase/ssr` keeps the Supabase session in cookies. The cookies are
@@ -1584,7 +1632,7 @@ Revokes the calling token (`revoked_reason = 'signed_out'`). `204`.
 ### 8.3 `GET /api/v1/account`
 
 ```json
-{ "user": { "id": "…", "email": "…", "username": null, "createdAt": "…" },
+{ "user": { "id": "…", "email": "…", "username": null, "createdAt": "…", "avatarUrl": null },
   "plan": { "id": "free", "name": "Free", "monthlyLimitMicros": 5000000, "lifetimeLimitMicros": null, "storageLimitBytes": 26214400 },
   "usage": { "month": "2026-11-01", "costMicros": 0, "requests": 0, "inputTokens": 0, "outputTokens": 0 },
   "memory": { "sync": true, "includeSensitive": false, "uploadedAt": null, "bytes": null, "digest": null },
@@ -2396,8 +2444,8 @@ and is the only thing that writes.
 | `app_events` | `id bigint identity pk, user_id set null, device_id set null, kind (section 6.7), count, created_at` | server only |
 | `security_events` | `id bigint identity pk, user_id set null, org_id set null, kind (fk to security_event_kinds), ip_hash, country, created_at`, and from `20261203000000_security_core.sql` `ip inet` (set to null after 30 days), `route`, `reason` (each at most 200 characters) and `hits` (how many requests the row stands for). Kinds: `sign_in`, `sign_in_failed`, `code_sent`, `sign_up`, `password_set`, `username_set`, `sign_out`, `device_connected`, `device_revoked`, `token_rejected`, `rate_limited`, `usage_limited`, `connect_refused`, `memory_deleted`, `memory_backup_on`, `account_deleted`, `org_created`, `org_deleted`, `org_invite_sent`, `org_joined`, `org_left`, `org_member_removed`, `admin_sign_in`, `admin_sign_in_failed`, `admin_viewed_memory`, `admin_set_password`, `admin_set_username`, from migration 16 (section M) `admin_reset_memory` and (section V) `admin_set_developer`, from `20261214000000_full_reset` `admin_reset_everything`, from `20261213000000_thin_v4` (section T15a) `cloud_rate_limited`, `cloud_bulk_read`, `frame_session` and `rules_refused`, and from `20261203000000_security_core.sql` `scanner_probe`, `suspicious_request`, `blocked_request`, `ip_blocked`, `ip_unblocked`, `limit_lifted`, and from `20261203100000_email_auth.sql` `code_failed`, `sign_up_refused`, `password_reset`, `email_set`, `device_trusted`, `email_bounced`, `email_failed` | server only |
 | `auth_codes` | From `20261203100000_email_auth.sql`. `id uuid pk` (made on the server), `purpose` ('sign_up'\|'sign_in'\|'reset'\|'add_email'), `email_key` (a keyed hash of the address), `user_id`, `code_hash` (HMAC-SHA256 of the id and the code), `tries` (at most 5), `created_at`, `expires_at` (at most an hour; the site uses 10 minutes), `used_at`. Rows go a day after they were made. Written and read only by `auth_code_start`, `auth_code_supersede` (ends older codes once a new one was sent), `auth_code_take` and `auth_code_use` | server only |
-| `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts` (its live accounts, from `20261215000000_device_accounts`; the row goes at 0 and on a device lift). Accounts per browser (section 3.1.1) | server only |
-| `device_sign_up_accounts` | From `20261215000000_device_accounts.sql`. `user_id` pk (cascade from `auth.users`), `device_key` (cascade from `device_sign_ups`), `created_at`. Which account each browser made, so deleting it frees the place | server only |
+| `device_sign_ups` | From `20261203100000_email_auth.sql`. `device_key` pk (the keyed hash of the device id), `user_id` (set null when the account goes), `created_at`, `accounts` (its live accounts, from `20261216000000_device_accounts`; the row goes at 0 and on a device lift). Accounts per browser (section 3.1.1) | server only |
+| `device_sign_up_accounts` | From `20261216000000_device_accounts.sql`. `user_id` pk (cascade from `auth.users`), `device_key` (cascade from `device_sign_ups`), `created_at`. Which account each browser made, so deleting it frees the place | server only |
 | `trusted_devices` | From `20261203100000_email_auth.sql`. `user_id`, `device_key`, `trusted_at`, `last_seen_at`. Trusted while used in the last 30 days (section 3.1.2); a password reset clears the account's rows | server only |
 | `email_log` | From `20261203100000_email_auth.sql`. `id`, `created_at`, `updated_at`, `kind`, `to_address`, `user_id` (set null when the account goes), `status` (moves forward only), `provider_id` (Resend's id), `error`. Never a body or a code. Rows go after 90 days | server only |
 | `security_event_kinds`, `rate_limits`, `ip_blocks`, `security_lifts` | The kinds as rows, the shared limiter's windows (keyed hashes only), blocked addresses and ranges, and lifts from the sign up limits. From `20261203000000_security_core.sql`; docs/security.md in the frontend repository. | server only |
@@ -2507,6 +2555,7 @@ When `prices.ts` changes, change the site's copy in the same week.
 | `EMAIL_SINK_DIR` | Optional, local runs only. Where the email sink writes messages. Never read in production or on Vercel |
 | `SECURITY_ALLOW_IPS` | Optional. Addresses or ranges, comma separated, that are never blocked |
 | `USER`, `PASSWORD` | The admin guard |
+| `GOOGLE_AUTH` | Optional. `1` shows Continue with Google and opens `/auth/callback` (section 3.1.6). Anything else hides it |
 
 Supabase's own settings (the owner sets these in the Supabase dashboard,
 listed in the frontend README and `docs/launch.md` 4.4): Allow new users to
@@ -2516,7 +2565,9 @@ the Email provider on (it holds each account's email and runs the
 password sign in), Confirm email on (the server confirms each account
 itself, and on, a person cannot change their own address straight through
 Supabase without a confirmation link, which nobody outside the project
-team receives), Secure password change off, every other provider off,
+team receives), Secure password change off, every other provider off (Google on once
+`docs/launch.md` 15 is done, with Allow new users to sign up on and
+`https://www.coere.ai/auth/callback` in the redirect URLs),
 every security notification email off, the Site URL set to the site, and
 no session time limit or inactivity timeout. No sender, SMTP or email
 template is set up in Supabase: Coere sends its own codes through Resend. DNS publishes a null MX for `users.coere.ai`

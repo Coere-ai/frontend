@@ -20,6 +20,8 @@ export interface DevCount {
 export interface DevAccount {
   id: string;
   username: string | null;
+  /** The profile picture, added by the loader; null shows the initials. */
+  avatarUrl?: string | null;
   n: number;
 }
 
@@ -37,6 +39,8 @@ export interface DevEvent {
   appVersion: string | null;
   userId: string | null;
   username: string | null;
+  /** The profile picture, added by the loader; null shows the initials. */
+  avatarUrl?: string | null;
   repeats: number;
   status: DevStatus;
 }

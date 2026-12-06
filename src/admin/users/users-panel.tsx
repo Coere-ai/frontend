@@ -9,6 +9,7 @@ import type { PersonRow, UsersPayload } from "@/lib/admin/types";
 import { ago, compact, day, dollars, whole } from "@/lib/dashboard/format";
 import { StatusDot } from "@/stats/panel/parts";
 import { bodyCellClass, EmptyCard, headCellClass, Kpi, Section, Segmented } from "@/stats/panel/ui";
+import { Avatar } from "@/site/ui/avatar";
 
 import { AdminPanel } from "../admin-panel";
 import { fieldClass, fieldStyle } from "../controls";
@@ -35,6 +36,7 @@ const COLUMNS: Column[] = [
     cell: (r) => (
       // The username names the person; the placeholder email is never shown.
       <span className="inline-flex items-center gap-2">
+        <Avatar src={r.avatarUrl} name={r.displayName ?? r.username} size={22} tone="admin" />
         <Link href={`/admin/users/${r.id}`} onClick={(e) => e.stopPropagation()} className="underline-offset-2 hover:underline">
           {r.username ?? "No username"}
         </Link>

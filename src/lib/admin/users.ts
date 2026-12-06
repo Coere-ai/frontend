@@ -1,5 +1,6 @@
 import "server-only";
 
+import { avatarsFor } from "@/lib/account/avatar-read";
 import { supabase } from "@/lib/supabase";
 
 import { encodeCursor, isMissing, nextCursor, toPersonActivity, type Cursor, type PeopleSort, type PeopleWindow, type PersonActivity } from "./activity";
@@ -128,7 +129,8 @@ export async function loadUsers(asked: UsersQuery): Promise<UsersPayload> {
   });
   // A small word beside a developer account's name; null before the dev round's migration, and none show.
   const developers = await readDevelopers(db as unknown as DevelopersDb, ordered.map((p) => p.id));
-  const rows = withActivity(base, ordered, shown, ready).map((r) => (developers?.has(r.id) ? { ...r, developer: true } : r));
+  const avatars = await avatarsFor(ordered.map((p) => p.id));
+  const rows = withActivity(base, ordered, shown, ready).map((r) => ({ ...(developers?.has(r.id) ? { ...r, developer: true } : r), avatarUrl: avatars.get(r.id) ?? null }));
 
   const last = rows.at(-1);
   return {

@@ -62,20 +62,22 @@ export interface HostAccount {
   userId: string;
   email: string;
   username: string | null;
+  /** The profile picture, or null for the initials. */
+  avatarUrl?: string | null;
 }
 
 const escape = (s: string): string => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
  * The host document: the mount element with `data-extensions` and
- * `data-account` (`{ userId, email, username }`, no token), and the entry
+ * `data-account` (`{ userId, email, username, avatarUrl }`, no token), and the entry
  * as a module script with the request's nonce, which `strict-dynamic`
  * then lets load the build's chunks. A frame's first request may carry no
  * session yet; its account is then null and the page reads it once it has
  * traded its ticket.
  */
 export function hostDocument(o: { page: HostPage; script: string; candidates: readonly string[]; account: HostAccount | null; nonce: string }): string {
-  const account = o.account ? JSON.stringify({ userId: o.account.userId, email: o.account.email, username: o.account.username }) : "null";
+  const account = o.account ? JSON.stringify({ userId: o.account.userId, email: o.account.email, username: o.account.username, avatarUrl: o.account.avatarUrl ?? null }) : "null";
   return `<!doctype html>
 <html lang="en">
   <head>

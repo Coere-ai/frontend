@@ -165812,7 +165812,7 @@ var ROUTES = /* @__PURE__ */ new Map([
   ["/api/v1/cloud/state", route_exports17],
   ["/api/v1/cloud/transfer", route_exports18]
 ]);
-var CLOUD_COMMIT = true ? "a79bccb7b3ed484c3dbb96e4333c29333838b53e" : "dev";
+var CLOUD_COMMIT = true ? "02656ff01337df86ed2cb059812a0ae2685bfd4b" : "dev";
 async function dispatch(req) {
   const path4 = new URL(req.url).pathname;
   const route2 = ROUTES.get(path4);

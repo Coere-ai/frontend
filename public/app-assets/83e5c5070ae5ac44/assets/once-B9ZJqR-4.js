@@ -1,0 +1,1 @@
+var e=`coere.memory.finish`;function t(e){if(typeof e!=`object`||!e)return null;let t=e;return t.v===1&&(t.state===`owed`||t.state===`shown`)?t.state:null}var n=e=>({v:1,state:e});function r(r){return{owed:async()=>t((await r.get(e))[e])===`owed`,set:t=>r.set({[e]:n(t)})}}export{t as i,r as n,n as r,e as t};

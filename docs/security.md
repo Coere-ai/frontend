@@ -510,7 +510,7 @@ Migration `20261203100000_email_auth`, runs after the security core.
   `device_sign_up_limit()`, and the refusal says it ("Up to 3 accounts per
   browser"). Deleting an account, by any path, ends in `auth.users`, whose
   cascade frees its place; the row goes at 0. A device lift clears the
-  count (`20261215000000_device_accounts`). Accounts per address a day use `sign_up.ip_day`; the address lift
+  count (`20261216000000_device_accounts`). Accounts per address a day use `sign_up.ip_day`; the address lift
   lets an address past it. Both are checked when the code is sent and again
   when the account is made, where the day's place is taken in one limiter
   step before the account is made and given back if it is not, so sign ups

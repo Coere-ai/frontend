@@ -255,8 +255,9 @@ Everything here is under **Authentication** in the left menu.
      left on, the page says to sign in again instead.
    - **Minimum password length**: `10`.
    - Save.
-3. **Sign In / Providers**: leave every other provider off (no Google,
-   GitHub, phone, magic link or anonymous sign in).
+3. **Sign In / Providers**: leave every other provider off (no GitHub,
+   phone, magic link or anonymous sign in). Google stays off until you
+   follow section 15.
 4. **URL Configuration**:
    - **Site URL**: `https://www.coere.ai`
    - **Redirect URLs**: none are needed, since no email carries a link;
@@ -779,3 +780,62 @@ Do these once, after the code with the email campaigns is merged:
    sends (a few hundred emails every few seconds). Watch **Outbound**: rows turn
    Delivered within a minute, and opens come in over the next hours.
 
+## 15. Continue with Google
+
+The sign in and sign up pages can show **Continue with Google**. It stays
+hidden until `GOOGLE_AUTH=1` is set on Vercel, so do these steps in order.
+Google sign in asks only for the name, email and profile picture. The
+sign up rule does not change: a new account still needs an installed
+Coere, a live invite or an approved access request (`docs/accounts.md`
+3.1.6). A Google email with an account signs in to that account.
+
+1. **Supabase, SQL Editor**: run
+   `supabase/migrations/20261215000000_google_avatar.sql` as in section
+   4.2. It adds `profiles.avatar_url` for the profile picture. The site
+   works before it runs; pictures then show as initials.
+2. **Google Cloud console** (console.cloud.google.com), with the Google
+   account that should own it: make a project named `Coere`, or pick it.
+3. **APIs and Services, OAuth consent screen** (on newer consoles,
+   **Google Auth Platform, Branding**):
+   - User type **External**.
+   - App name `Coere`, user support email and developer contact: your
+     address. App home page `https://www.coere.ai`, privacy policy
+     `https://www.coere.ai/privacy`, authorized domain `coere.ai`.
+   - **Scopes** (**Data Access**): add only `openid`,
+     `.../auth/userinfo.email` and `.../auth/userinfo.profile`. Add no other
+     scope. These three need no Google review.
+   - **Publish app** (**Audience**, **Publish**) so any Google account can
+     use it, not only test users.
+4. **APIs and Services, Credentials** (**Clients**): **Create
+   credentials**, **OAuth client ID**:
+   - Application type **Web application**, name `Coere on Supabase`.
+   - **Authorized JavaScript origins**: `https://www.coere.ai`.
+   - **Authorized redirect URIs**:
+     `https://kqtkvxnejtxynzoadunw.supabase.co/auth/v1/callback`
+   - Create, and copy the **Client ID** and **Client secret**.
+5. **Supabase, Authentication, Sign In / Providers, Google**: turn it on,
+   paste the Client ID and Client secret, leave **Skip nonce check** off,
+   and save.
+6. **Supabase, Authentication, URL Configuration, Redirect URLs**: add
+   `https://www.coere.ai/auth/callback` and save. Supabase sends people
+   back only to listed addresses. Keep the Site URL as it is.
+7. **Supabase, Authentication, Sign In / Providers, User Signups**: turn
+   **Allow new users to sign up** on. Off, Supabase makes no user for a
+   Google email it has not seen, so only existing accounts can use Google,
+   and a new person lands on Request access with nothing filled in. On, the
+   site checks the sign up rule the moment Google sends the person back
+   and deletes any Google user that may not stay. Confirm email stays on,
+   so a sign up sent straight to Supabase with a password cannot sign in.
+8. **Vercel, Settings, Environment Variables**: add `GOOGLE_AUTH` with the
+   value `1` for Production, then **Deployments**, the newest one,
+   **Redeploy**.
+9. Check it: open `https://www.coere.ai/sign-in` in a private window and
+   press **Continue with Google**. With your own Google account, which
+   has a Coere account under the same email, you land on the dashboard,
+   and `/account` shows your picture. With a Google account that has no
+   Coere account, no install and no invite, you land on Request access
+   with your name and email filled in, and `/admin/users` shows no new
+   account.
+
+To turn it off again, remove `GOOGLE_AUTH` on Vercel and redeploy. Accounts
+that signed in with Google keep working by email code and password reset.

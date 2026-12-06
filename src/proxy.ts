@@ -73,12 +73,13 @@ function buildCsp(nonce: string, isDev: boolean, frameSrc: string | null = null,
     ["script-src", ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "https:", ...(isDev ? ["'unsafe-eval'"] : [])]],
     // For the inline style attributes React writes; a nonce cannot cover those.
     ["style-src", ["'self'", "'unsafe-inline'"]],
-    ["img-src", ["'self'", "data:", "blob:"]],
+    ["img-src", ["'self'", "data:", "blob:", "https://lh3.googleusercontent.com"]],
     ["font-src", ["'self'"]],
     ["connect-src", ["'self'", ...(isDev ? ["ws:", "wss:"] : [])]],
     ["object-src", ["'none'"]],
     ["base-uri", ["'none'"]],
-    ["form-action", ["'self'"]],
+    // Continue with Google posts here and is sent on to Supabase, then Google: a form's redirects must be allowed too.
+    ["form-action", ["'self'", ...googleFormTargets()]],
     ["frame-ancestors", frameAncestors ?? ["'none'"]],
     ["frame-src", frameSrc ? [frameSrc] : ["'self'"]],
   ];
@@ -91,6 +92,16 @@ function notFound(): NextResponse {
     status: 404,
     headers: { "cache-control": "no-store", "x-robots-tag": NOINDEX },
   });
+}
+
+/** Where Continue with Google's form goes after this site, while GOOGLE_AUTH=1. */
+function googleFormTargets(): string[] {
+  if (process.env.GOOGLE_AUTH !== "1") return [];
+  try {
+    return [new URL(process.env.SUPABASE_URL ?? "").origin, "https://accounts.google.com"];
+  } catch {
+    return [];
+  }
 }
 
 /** The private account paths, which get a session refresh and the nonce policy. */

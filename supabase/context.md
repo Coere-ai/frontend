@@ -4,5 +4,5 @@ The coere.ai database: the migrations that build it in order, and the full schem
 
 | Name | What it does |
 |---|---|
-| `migrations/` | The SQL migrations, run in order by timestamp, from the first full schema to each later round (spend, security, email, growth, admin, dev, thin v4's cloud tables, Reset everything and accounts per browser). It holds no context.md, since the Supabase CLI reads every file there as a migration. |
+| `migrations/` | The SQL migrations, run in order by timestamp, from the first full schema to each later round (spend, security, email, growth, admin, dev, thin v4's cloud tables, Reset everything, Google profile pictures and accounts per browser). It holds no context.md, since the Supabase CLI reads every file there as a migration. |
 | `schema.sql` | The whole schema in one file to read or paste into the SQL editor, brought up to date with each new migration. |
