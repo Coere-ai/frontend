@@ -114,6 +114,22 @@ export const cookieRows: CookieRow[] = [
     lasts: "Until the operator resets the layout or clears this site's data",
   },
   {
+    name: "coere.admin.navWidth",
+    kind: "localStorage",
+    category: "necessary",
+    purpose: "Remembers how wide the site's operator made the admin sidebar. Visitors never get it.",
+    setBy: "coere.ai, when the operator drags the admin sidebar's edge",
+    lasts: "Until the operator sets it back to its usual width or clears this site's data",
+  },
+  {
+    name: "coere.admin.assistantWidth",
+    kind: "localStorage",
+    category: "necessary",
+    purpose: "Remembers how wide the site's operator made the admin assistant. Visitors never get it.",
+    setBy: "coere.ai, when the operator drags the admin assistant's edge",
+    lasts: "Until the operator sets it back to its usual width or clears this site's data",
+  },
+  {
     name: "site.vid",
     kind: "localStorage",
     category: "analytics",

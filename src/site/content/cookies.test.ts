@@ -47,6 +47,11 @@ function argName(arg: string): string | null {
   return /^[A-Za-z_$][\w$]*$/.test(arg.trim()) ? constant(arg.trim()) : null;
 }
 
+/** The saved keys of every sidebar size: `key: "..."` in a constant typed SidebarSize. */
+function sidebarKeys(): string[] {
+  return [...all.matchAll(/:\s*SidebarSize\s*=\s*\{[^}]*\bkey:\s*"([^"]+)"/g)].map((m) => m[1]);
+}
+
 type Found = { kind: StorageKind; name: string; where: string };
 
 function found(): Found[] {
@@ -70,7 +75,12 @@ function found(): Found[] {
       ["sessionStorage", /sessionStorage\.setItem\(\s*([^,)]+)/g],
       ["indexedDB", /indexedDB\.open\(\s*([^,)]+)/g],
     ] as const) {
-      for (const m of text.matchAll(re)) out.push({ kind, name: argName(m[1]) ?? `unresolved ${m[1]}`, where });
+      for (const m of text.matchAll(re)) {
+        // A sized sidebar saves under its own key (src/admin/sidebar-size.ts): each size's key is one write.
+        const sized = /^\w+\.key$/.test(m[1].trim()) ? sidebarKeys() : [];
+        if (sized.length) for (const name of sized) out.push({ kind, name, where });
+        else out.push({ kind, name: argName(m[1]) ?? `unresolved ${m[1]}`, where });
+      }
     }
   }
   return out;
