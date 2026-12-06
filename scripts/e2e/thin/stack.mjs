@@ -110,7 +110,45 @@ async function freePort() {
   return port;
 }
 
-export async function startThinStack({ coereV2, user, password, extensionId, sitePort = 3230, platforms, data, now = Date.now() }) {
+/** The site on `next start` from its last `npm run build`, for the in-process mode. */
+async function startNextBuilt({ port, env }) {
+  if (!existsSync(join(ROOT, ".next", "BUILD_ID"))) throw new Error("The site is not built. Run npm run build first.");
+  const proxy = Object.fromEntries(PROXY_KEYS.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+  const child = spawn("npx", ["next", "start", "-p", String(port)], { cwd: ROOT, env: { PATH: process.env.PATH, HOME: process.env.HOME, NEXT_TELEMETRY_DISABLED: "1", ...proxy, ...env }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  let log = "";
+  const keep = (b) => {
+    log = (log + b.toString()).slice(-40_000);
+    if (process.env.THIN_VERBOSE) process.stdout.write(`[site] ${b}`);
+  };
+  child.stdout.on("data", keep);
+  child.stderr.on("data", keep);
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    if (child.exitCode !== null) throw new Error(`next start exited:\n${log}`);
+    if (await fetch(`http://localhost:${port}/privacy`).then((r) => r.ok, () => false)) break;
+    if (Date.now() > deadline) throw new Error(`next start did not answer in time:\n${log}`);
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return {
+    url: `http://localhost:${port}`,
+    log: () => log,
+    stop: async () => {
+      try {
+        process.kill(-child.pid, "SIGTERM");
+      } catch {
+        // Already gone.
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    },
+  };
+}
+
+/**
+ * `inProcess`: the one project the owner deploys. No apps/cloud process and
+ * no COERE_CLOUD_ORIGIN; the site, built and on next start, runs apps/cloud
+ * from vendor/coere-cloud (npm run sync:cloud) inside its front door.
+ */
+export async function startThinStack({ coereV2, user, password, extensionId, sitePort = 3230, platforms, data, now = Date.now(), inProcess = false }) {
   const stopping = [];
   const stop = async () => {
     for (const s of stopping.reverse()) await s().catch(() => undefined);
@@ -126,7 +164,7 @@ export async function startThinStack({ coereV2, user, password, extensionId, sit
     const tickSecret = secret();
     const cloudPort = await freePort();
     const site = `http://127.0.0.1:${sitePort}`;
-    const cloud = await startCloud(coereV2, {
+    const cloud = inProcess ? null : await startCloud(coereV2, {
       port: cloudPort,
       env: {
         SUPABASE_URL: fake.url,
@@ -139,14 +177,14 @@ export async function startThinStack({ coereV2, user, password, extensionId, sit
         COERE_CLOUD_TICK_URL: `${site}/api/v1/cloud/build/tick`,
       },
     });
-    stopping.push(() => cloud.stop());
+    if (cloud) stopping.push(() => cloud.stop());
     // Started once apps/cloud holds its port, so the two never take the same one.
-    const cloudProxy = await startCloudProxy(cloudPort);
-    stopping.push(() => cloudProxy.close());
+    const cloudProxy = inProcess ? null : await startCloudProxy(cloudPort);
+    if (cloudProxy) stopping.push(() => cloudProxy.close());
 
     const sinkDir = mkdtempSync(join(tmpdir(), "coere-thin-mail-"));
     stopping.push(async () => rmSync(sinkDir, { recursive: true, force: true }));
-    const next = await startNext({
+    const next = await (inProcess ? startNextBuilt : startNext)({
       port: sitePort,
       env: {
         SUPABASE_URL: fake.url,
@@ -159,8 +197,10 @@ export async function startThinStack({ coereV2, user, password, extensionId, sit
         EMAIL_SINK_DIR: sinkDir,
         COERE_SCREENSHOTS: "1",
         // Thin v4 as it ships (docs/launch.md): the front door, the service credential, the web Console everywhere.
-        COERE_CLOUD_ORIGIN: `http://127.0.0.1:${cloudProxy.port}`,
+        ...(cloudProxy ? { COERE_CLOUD_ORIGIN: `http://127.0.0.1:${cloudProxy.port}` } : {}),
         COERE_SERVICE_SECRET: serviceSecret,
+        // In process, apps/cloud reads its own variables from the site's environment, as on the one Vercel project.
+        ...(inProcess ? { COERE_SITE_URL: site, COERE_CLOUD_TICK_SECRET: tickSecret, COERE_CLOUD_TICK_URL: `${site}/api/v1/cloud/build/tick` } : {}),
         COERE_EXTENSION_IDS: extensionId,
         COERE_WEB_CONSOLE: "1",
         // The proxies need a key to send; the fakes take their own in its place.

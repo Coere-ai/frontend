@@ -191,20 +191,24 @@ export const STEPS = [
     n: 5,
     name: "First build to memories, with the finish screen",
     async run(run) {
+      // The first run, then any update run the uploads started, until no run is active.
       const r = await withTicks(run, () =>
         until(async () => {
-          const r = await latestRun(run);
-          return r && ["done", "failed", "stopped"].includes(r.state) ? r : null;
+          const active = await one(run, "select 1 as x from public.build_runs where user_id = $1 and started_at >= $2 and state in ('queued', 'running', 'waiting', 'paused')", [mayaId(run), run.since]);
+          const first = await one(run, "select id, kind, state, wait_reason, stop_class, chats, jobs_planned, jobs_done, jobs_failed, jobs_refused, memories_added, cost_micros from public.build_runs where user_id = $1 and started_at >= $2 and kind = 'first' order by started_at limit 1", [mayaId(run), run.since]);
+          return !active && first && ["done", "failed", "stopped"].includes(first.state) ? first : null;
         }, "the first build to end", 900_000, 3000),
       );
+      const all = await one(run, "select count(*)::int as runs, coalesce(sum(memories_added), 0)::int as memories, coalesce(sum(cost_micros), 0)::bigint as cost from public.build_runs where user_id = $1 and started_at >= $2", [mayaId(run), run.since]);
       run.state.firstRun = r;
       const steps = await one(run, "select count(*)::int as n from public.build_steps where run_id = $1", [r.id]);
       const events = await one(run, "select count(*)::int as n from public.build_events where run_id = $1", [r.id]);
-      if (r.state !== "done") throw new Error(`the build ended ${r.state} (${r.stop_class ?? r.wait_reason ?? ""})`);
-      if (Number(r.memories_added) <= 0) throw new Error(`the build saved no memories (${r.jobs_done} jobs done, ${r.jobs_refused} refused)`);
+      const classes = (await rows(run, "select coalesce(class, 'ok') as c, count(*)::int as n from public.build_events where run_id = $1 group by 1", [r.id])).map((x) => `${x.c} ${x.n}`).join(", ");
+      if (r.state !== "done") throw new Error(`the build ended ${r.state} (${r.stop_class ?? r.wait_reason ?? ""}; events ${classes})`);
+      if (Number(all.memories) <= 0) throw new Error(`the ${r.kind} build saved no memories (${r.chats} chats, ${r.jobs_planned} jobs planned, ${r.jobs_done} done, ${r.jobs_failed} failed, ${r.jobs_refused} refused; events ${classes || "none"})`);
       const finish = await tabMatching(run.browser.context, /\/dashboard\/memory\?(.*&)?finish=1/, 120_000).catch(() => null);
       const finishText = finish ? await finish.locator("body").innerText({ timeout: 60_000 }).catch(() => "") : "";
-      const note = `${r.kind} run done: ${r.chats} chats, ${r.memories_added} memories, ${r.jobs_done} jobs, $${(Number(r.cost_micros) / 1e6).toFixed(2)}, ${steps.n} steps, ${events.n} events`;
+      const note = `first run ${r.state}: ${r.chats} chats, ${r.memories_added} memories, ${r.jobs_done} jobs, ${steps.n} steps, ${events.n} events; all ${all.runs} runs: ${all.memories} memories, $${(Number(all.cost) / 1e6).toFixed(2)}`;
       if (!finish) return { result: "partial", notes: `${note}; no finish tab opened` };
       return `${note}; finish tab opened (${finishText.split("\n").find((l) => l.trim().length > 0)?.slice(0, 60) ?? "empty"})`;
     },
@@ -438,6 +442,7 @@ export const STEPS = [
     name: "Kill switch and minimum version",
     async run(run) {
       const { rulesDoc } = await import("./cloud-proxy.mjs");
+      if (!run.stack.cloudProxy) return { result: "partial", notes: "in process the rules are the bundled published file; the switches are shown in the run with apps/cloud on its own" };
       const id = mayaId(run);
       const count = async () => (await one(run, "select count(*)::int as n from public.chats where user_id = $1 and chat_key like '%walkthrough-switch-%'", [id]))?.n ?? 0;
       const save = (n) => engineCall(run, "upsertConversation", { conv: { ...run.data.conversations[2], platformConvId: `walkthrough-switch-${n}`, title: `Walkthrough switch ${n}`, capturedAt: new Date().toISOString() }, manual: true }).catch((e) => e);

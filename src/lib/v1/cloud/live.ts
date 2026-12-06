@@ -13,7 +13,7 @@ import { authenticateDevice, toAccount, type Account, type AccountRow } from "..
 import { deviceLimiter } from "../limiter";
 import { parseServiceSecret } from "../service-auth";
 import { HOP_HEADER, type DoorDeps } from "./door";
-import { cloudOrigin } from "./origin";
+import { cloudFetch, cloudTarget } from "./inproc";
 import { CLOUD_ROUTES } from "./routes";
 import { createRulesCache, type RulesLoad } from "./rules-cache";
 import { readAppCookie, secretSha } from "./tickets";
@@ -25,9 +25,9 @@ import { readAppCookie, secretSha } from "./tickets";
  */
 
 async function loadRules(): Promise<RulesLoad> {
-  const origin = cloudOrigin();
+  const origin = cloudTarget();
   if (!origin) return { status: "none" };
-  const res = await fetch(`${origin}${CLOUD_ROUTES.rules.path}`, {
+  const res = await cloudFetch(`${origin}${CLOUD_ROUTES.rules.path}`, {
     headers: { [HOP_HEADER]: "1" },
     cache: "no-store",
     redirect: "manual",
@@ -125,8 +125,9 @@ export function liveDoorDeps(): DoorDeps {
     },
     shared: hitLimit,
     lane: (key, limit) => deviceLimiter.hit(key, limit),
-    upstream: (url, init) => fetch(url, init),
-    cloudOrigin: cloudOrigin(),
+    // apps/cloud in this process when it is vendored here, else COERE_CLOUD_ORIGIN (inproc.ts).
+    upstream: (url, init) => cloudFetch(url, init),
+    cloudOrigin: cloudTarget(),
     secret: parseServiceSecret(process.env.COERE_SERVICE_SECRET),
     note(key, kind, o) {
       if (securityOnce.firstIn(key, 60_000)) logSecurityEventAfter(kind, o);

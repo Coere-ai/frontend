@@ -6,7 +6,7 @@ import { helloCandidates } from "@/lib/dashboard/host/frame-id";
 import { everConnected, pageAccount } from "@/lib/dashboard/host/page-account";
 import { hostDocument, hostPageOf, shellOf, unavailableDocument } from "@/lib/dashboard/host/web-console";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
-import { cloudOrigin } from "@/lib/v1/cloud/origin";
+import { cloudFetch, cloudTarget } from "@/lib/v1/cloud/inproc";
 
 // The web Console's host document for /dashboard, its sections, /dashboard/popup and /welcome
 // (coere-v2 docs/design/v4-thin.md 3.1 to 3.3; src/lib/dashboard/host/web-console.ts). The proxy
@@ -17,7 +17,7 @@ import { cloudOrigin } from "@/lib/v1/cloud/origin";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const manifests = manifestLoader({ origin: () => cloudOrigin(), fetch: (input, init) => fetch(input, init), now: Date.now });
+const manifests = manifestLoader({ origin: () => cloudTarget(), fetch: (input, init) => cloudFetch(String(input), init), now: Date.now });
 
 const HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow, noarchive" };
 

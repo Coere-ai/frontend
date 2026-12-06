@@ -1,0 +1,1 @@
+var e={projects:[`projects`,`tech`],preferences:[`preferences`,`style`,`tone`],school:[`school`],work:[`work`],people:[`people`],plans:[`plans`,`travel`],personal:[`personal`,`home`,`beliefs`],health:[`health`],money:[`money`],hobbies:[`hobbies`,`food`,`creative`],knowledge:[`knowledge`]},t={v:1,all:!0},n=[`sorting`,`keeping`,`building`,`linking`];export{t as n,e as r,n as t};

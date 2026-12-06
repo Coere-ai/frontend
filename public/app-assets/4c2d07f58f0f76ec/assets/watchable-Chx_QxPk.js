@@ -1,0 +1,1 @@
+function e(e,t=Object.is){let n=e,r=new Set,i=e=>{if(!t(n,e)){n=e;for(let e of[...r])try{e(n)}catch{}}};return{get:()=>n,set:i,update:e=>i(e(n)),subscribe(e){return r.add(e),()=>r.delete(e)}}}function t(e){return{get:()=>e,subscribe:()=>()=>void 0}}export{e as n,t};

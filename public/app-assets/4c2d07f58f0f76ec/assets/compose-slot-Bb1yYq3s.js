@@ -1,0 +1,1 @@
+import{Y as e}from"./styles-CwCqYPTW.js";import{a as t,i as n}from"./hooks.module-CkH7IRAB.js";var r=null,i=new Set;function a(e){r=e;for(let e of[...i])e()}function o({chat:a}){let[o,s]=n(()=>r);return t(()=>{let e=()=>s(()=>r);return i.add(e),e(),()=>void i.delete(e)},[]),o?e(o,{chat:a}):null}export{a as n,o as t};

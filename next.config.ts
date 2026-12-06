@@ -50,6 +50,10 @@ const nextConfig: NextConfig = {
     "/api/admin/export": ["./node_modules/pdfkit/js/data/**"],
     "/preview/resources": ["./src/site/content/docs/*.md"],
     "/preview/resources/[page]": ["./src/site/content/docs/*.md"],
+    // Thin v4's apps/cloud runs in the front door's function, loaded by its file address (src/lib/v1/cloud/inproc.ts),
+    // with the engine's model and wasm files; the host route reads the web build's manifest beside it.
+    "/api/v1/cloud/[...path]": ["./vendor/coere-cloud/cloud.mjs", "./vendor/coere-cloud/assets/**", "./vendor/coere-cloud/app-manifest.json"],
+    "/web-console/[[...path]]": ["./vendor/coere-cloud/app-manifest.json"],
   },
   /**
    * One address per page: https://www.coere.ai, no trailing slash. Vercel's
@@ -82,6 +86,8 @@ const nextConfig: NextConfig = {
    */
   async headers() {
     return [
+      // Thin v4's Console web build (npm run sync:cloud): each build's folder is named by its hash.
+      { source: "/app-assets/:hash([0-9a-f]{16})/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       {
         source: "/:path*",
         headers: [
@@ -103,11 +109,11 @@ const nextConfig: NextConfig = {
     ];
   },
   // English at its own addresses, the other languages under their code (src/site/i18n/routing.ts).
-  // Thin v4's Console web build is served by coere-v2's apps/cloud under
-  // /app-assets/<hash>/ (coere-v2 docs/design/v4-thin.md 3.2, 7.1): hashed,
-  // public files with no account in them, so a plain rewrite. The cloud's
-  // API routes are not rewritten; they meet the front door at
-  // src/app/api/v1/cloud/[...path]/route.ts. Unset COERE_CLOUD_ORIGIN, no rewrite.
+  // Thin v4's Console web build is served from public/app-assets/<hash>/
+  // (npm run sync:cloud). Only with COERE_CLOUD_ORIGIN set (a local
+  // apps/cloud on next dev) is it rewritten there. The cloud's API routes
+  // are never rewritten; they meet the front door at
+  // src/app/api/v1/cloud/[...path]/route.ts.
   async rewrites() {
     const cloud = cloudOrigin();
     const assets = cloud ? [{ source: "/app-assets/:path*", destination: `${cloud}/app-assets/:path*` }] : [];

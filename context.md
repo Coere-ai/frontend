@@ -20,4 +20,5 @@ The coere.ai website: the public site in five languages, the dashboard that fram
 | `scripts/` | Tools run by hand or by npm: database checks, the screenshot tool, e2e walkthroughs, image builders and check:context. |
 | `src/` | The site's source: the routes, the website's parts, the admin panel, the analytics panel and the server side. |
 | `supabase/` | The database migrations and the full schema in one file. |
+| `vendor/` | Code built elsewhere and committed here: coere-v2's apps/cloud for the cloud front door. |
 | `tsconfig.json` | TypeScript settings and the @/ path alias for src/. |

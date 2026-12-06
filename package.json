@@ -7,9 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test \"src/**/*.test.ts\"",
+    "test": "tsx --test \"src/**/*.test.ts\" \"scripts/cloud/*.test.ts\"",
     "db:check": "node scripts/db/check-migration.mjs",
-    "check:context": "node scripts/context/check.mjs"
+    "check:context": "node scripts/context/check.mjs",
+    "sync:cloud": "node scripts/cloud/sync.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.11.0",

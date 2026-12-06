@@ -1,0 +1,1 @@
+var e=[`auto`,`suggest`,`manual`,`off`],t=`auto`,n=[500,1500,3e3],r={mode:t,budget:1500,standing:!0,sensitive:!1,skipRecent:!1};export{e as n,r,n as t};

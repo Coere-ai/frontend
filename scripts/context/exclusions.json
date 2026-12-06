@@ -18,5 +18,9 @@
   {
     "path": "src/lib/memory/fixtures/sam.coere-2.d/**",
     "reason": "A test fixture that fixture-zip.ts zips whole as a .coere file, so an extra file changes what the memory tests read. src/lib/memory/fixtures/context.md describes it."
+  },
+  {
+    "path": "vendor/coere-cloud/assets/**",
+    "reason": "npm run sync:cloud copies coere-v2's model and wasm files here as they are; vendor/coere-cloud/context.md describes the folder."
   }
 ]

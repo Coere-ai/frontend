@@ -9,7 +9,9 @@
 //   npx tsx scripts/e2e/thin-v4.mjs --user owner --password 'a long password'
 //
 // Options: --coere-v2 <dir> (default ../coere-v2 or COERE_V2), --only 1,2,3
-// (steps to run; later steps need the earlier ones), --out <file> (the
+// (steps to run; later steps need the earlier ones), --in-process (the one
+// Vercel project: no apps/cloud process, the site from npm run build on
+// next start runs vendor/coere-cloud in its front door), --out <file> (the
 // report as Markdown), --keep (leave the stack up at the end until Ctrl+C).
 // Before it: in coere-v2, the fake thin build
 // (`COERE_VERSION=4 COERE_THIN=1 pnpm --filter @coere/extension build:fake`)
@@ -32,6 +34,7 @@ const { values } = parseArgs({
     out: { type: "string" },
     keep: { type: "boolean", default: false },
     debug: { type: "string" },
+    "in-process": { type: "boolean", default: false },
   },
 });
 if (!values.user || !values.password) throw new Error("--user and --password are required: the admin sign in for this run.");
@@ -48,7 +51,7 @@ const only = values.only ? new Set(values.only.split(",").map((s) => Number(s.tr
 
 const started = Date.now();
 console.log(`thin v4 walkthrough: starting the stack (extension ${extensionId})`);
-const stack = await startThinStack({ coereV2, user: values.user, password: values.password, extensionId, platforms: PLATFORMS, data });
+const stack = await startThinStack({ coereV2, user: values.user, password: values.password, extensionId, platforms: PLATFORMS, data, inProcess: values["in-process"] });
 const playwright = loadPlaywright(coereV2);
 const browser = await launchThin(playwright, { extensionDir, proxy: stack.proxy, gate: stack.gate, sites: stack.sites, supabaseSpki: stack.fake.tls.spki });
 // A stopped run still stops the stack: next dev and apps/cloud run in groups of their own.

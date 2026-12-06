@@ -15,6 +15,9 @@ const eslintConfig = defineConfig([
     // The live demos build on their own from coere-v2's source (demos/build.mjs).
     "demos/**",
     "public/preview/live/**",
+    // coere-v2's apps/cloud, built and copied in by npm run sync:cloud.
+    "vendor/**",
+    "public/app-assets/**",
   ]),
 ]);
 
