@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+
 import { signOut } from "@/app/(app)/admin/actions";
 
 import { BrandLockup } from "@/site/nav/brand-lockup";
@@ -5,6 +7,8 @@ import { BrandLockup } from "@/site/nav/brand-lockup";
 import { AdminMenu, AdminNav } from "./admin-nav";
 import { AssistantSpace } from "./assistant/assistant-space";
 import { Icon } from "./nav-icons";
+import { ResizeHandle } from "./resize-handle";
+import { FRAME_ID, NAV_SIZE, SIDEBAR_WIDTH_SCRIPT } from "./sidebar-size";
 import { AdminTools, TOOL_TILE_CLASS, TOOL_TILE_STYLE, ToolButtons } from "./tools/admin-tools";
 
 /** The site navbar's text logo, white since the panel is always dark. */
@@ -35,11 +39,15 @@ function SignOut({ tile = false }: { tile?: boolean }) {
  * between admin pages keeps the sidebar, its scroll and the assistant as
  * they are; each page still checks the admin session itself.
  */
-export function AdminFrame({ children }: { children: React.ReactNode }) {
+export async function AdminFrame({ children }: { children: React.ReactNode }) {
+  // The admin pages run under the proxy's nonce policy, so the inline script carries its nonce.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
-    <div className="lg:flex">
+    <div id={FRAME_ID} className="lg:flex" suppressHydrationWarning>
+      {/* Sets the saved sidebar widths before the first paint. */}
+      <script nonce={nonce} dangerouslySetInnerHTML={{ __html: SIDEBAR_WIDTH_SCRIPT }} />
       {/* The column runs the page's full height; the sidebar inside it stays in view as the page scrolls. */}
-      <div className="hidden w-[260px] shrink-0 border-r lg:block" style={{ background: "var(--color-sidebar)", borderColor: "var(--color-border)" }}>
+      <div className="hidden w-[var(--admin-nav-w,260px)] shrink-0 border-r lg:block" style={{ background: "var(--color-sidebar)", borderColor: "var(--color-border)" }}>
         <aside className="sticky top-0 flex h-dvh flex-col">
           <div className="flex h-16 items-center px-6">
             <Brand />
@@ -51,6 +59,7 @@ export function AdminFrame({ children }: { children: React.ReactNode }) {
             <ToolButtons />
             <SignOut tile />
           </div>
+          <ResizeHandle size={NAV_SIZE} edge="right" label="Resize the sidebar" />
         </aside>
       </div>
 

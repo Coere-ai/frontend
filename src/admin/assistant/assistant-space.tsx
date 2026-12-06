@@ -9,5 +9,5 @@ import { useAssistant } from "./store";
  */
 export function AssistantSpace({ children }: { children: React.ReactNode }) {
   const { open } = useAssistant();
-  return <main className={`min-w-0 flex-1 transition-[padding] duration-200 ${open ? "lg:pr-[400px]" : ""}`}>{children}</main>;
+  return <main className={`min-w-0 flex-1 transition-[padding] duration-200 ${open ? "lg:pr-[var(--admin-assistant-w,400px)]" : ""}`}>{children}</main>;
 }

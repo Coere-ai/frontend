@@ -31,8 +31,10 @@ The admin panel's client side. The routes in src/app/(app)/admin draw these pane
 | `period.ts` | Month words for page titles and comparisons, in UTC. |
 | `period.test.ts` | Tests for the month words. |
 | `requests/` | Access requests, job applications and the contact inbox. |
+| `resize-handle.tsx` | The drag edge that resizes the sidebar and the assistant, by pointer or keys. |
 | `retention/` | Retention figures and cohorts. |
 | `security/` | The security console. |
+| `sidebar-size.ts` | The sidebars' width bounds, saved keys and the script that applies them before paint. |
 | `spending/` | AI spend charts and tables. |
 | `statistics/` | The Statistics home page. |
 | `terminal/` | The admin terminal, a shell like dialog. |
