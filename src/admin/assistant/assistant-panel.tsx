@@ -1,10 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { EmailPreview } from "../email/preview";
 import { jumpTo } from "../metrics/jump";
+import { ResizeHandle } from "../resize-handle";
+import { ASSISTANT_SIZE } from "../sidebar-size";
 import { ACTIONS } from "../tools/server";
 
 import { linkLabel, Markdown, PanelLink } from "./markdown";
@@ -172,6 +174,13 @@ export function AssistantPanel() {
   const waitingCard = s.pending !== null;
 
   useEffect(() => field.current?.focus(), []);
+  // The box grows with what is typed, up to eight lines, then scrolls; it shrinks back once sent.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [typed]);
   const lastLength = useMemo(() => s.view.reduce((n, v) => n + (v.kind === "answer" ? v.text.length + v.links.length : 1), 0), [s.view]);
   useEffect(() => {
     const el = log.current;
@@ -192,7 +201,7 @@ export function AssistantPanel() {
   return (
     <aside
       aria-label="Admin assistant"
-      className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col border-l sm:w-[400px]"
+      className="fixed inset-y-0 right-0 z-[90] flex w-full flex-col border-l sm:w-[var(--admin-assistant-w,400px)]"
       style={{ background: "var(--color-sidebar)", borderColor: "var(--color-border)", boxShadow: "-16px 0 48px rgba(0,0,0,0.35)" }}
       onKeyDown={(e) => {
         const mod = e.metaKey || e.ctrlKey;
@@ -202,6 +211,7 @@ export function AssistantPanel() {
         }
       }}
     >
+      <ResizeHandle size={ASSISTANT_SIZE} edge="left" label="Resize the assistant" className="hidden sm:block" />
       <header className="flex h-14 shrink-0 items-center justify-between border-b px-4" style={{ borderColor: "var(--color-border)" }}>
         <div>
           <h2 className="text-[14px] font-medium text-[color:var(--color-ink)]">Assistant</h2>
@@ -274,7 +284,7 @@ export function AssistantPanel() {
           send(typed);
         }}
       >
-        <div className="flex items-end gap-2 rounded-xl border px-3 py-2" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
+        <div className="flex items-end gap-2 rounded-xl border py-2 pr-2 pl-3" style={{ borderColor: "var(--color-border)", background: "var(--color-surface)" }}>
           <textarea
             ref={field}
             value={typed}
@@ -290,24 +300,28 @@ export function AssistantPanel() {
             aria-label="Ask the assistant"
             placeholder={waitingCard ? "Allow or deny the card above first" : "Ask about the admin panel"}
             disabled={waitingCard}
-            className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent text-[13.5px] leading-[1.5] text-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-muted-soft)] disabled:opacity-60"
+            className="assistant-field max-h-[calc(8*1.5em)] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent text-[13.5px] leading-[1.5] text-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-muted-soft)] disabled:opacity-60"
           />
           {s.busy ? (
-            <button type="button" onClick={stop} className="h-8 shrink-0 rounded-lg border px-3 text-[12.5px] text-[color:var(--color-ink)]" style={{ borderColor: "var(--color-border)" }}>
-              Stop
+            <button type="button" onClick={stop} aria-label="Stop" title="Stop" className="grid size-7 shrink-0 place-items-center rounded-md text-[color:var(--color-muted-soft)] transition-colors hover:text-[color:var(--color-ink)]">
+              <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+                <rect x="2.5" y="2.5" width="9" height="9" rx="1.5" />
+              </svg>
             </button>
           ) : (
             <button
               type="submit"
+              aria-label="Send"
+              title="Send"
               disabled={!typed.trim() || waitingCard}
-              className="h-8 shrink-0 rounded-lg px-3 text-[12.5px] font-medium transition-opacity disabled:opacity-40"
-              style={{ background: "var(--color-ink)", color: "var(--color-canvas)" }}
+              className="grid size-7 shrink-0 place-items-center rounded-md text-[color:var(--color-ink)] transition-colors disabled:text-[color:var(--color-muted-soft)]"
             >
-              Send
+              <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 19V5M5 12l7-7 7 7" />
+              </svg>
             </button>
           )}
         </div>
-        <p className="mt-1.5 px-1 text-[11px] text-[color:var(--color-muted-soft)]">Answers come from Claude and can be wrong. Check a figure on its page.</p>
       </form>
     </aside>
   );

@@ -185,6 +185,15 @@ html:has(.stats) {
   outline: none;
 }
 
+/* The assistant's text box looks the same focused or not: the caret shows
+   where the keyboard is. */
+.stats .assistant-field,
+.stats .assistant-field:focus,
+.stats .assistant-field:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 /* The Database page's map (src/admin/database/map). A near black canvas
    with a quiet dot grid that moves with the camera, cards one surface step
    up, and lines in a low ink that turn brand blue for the picked table. */
