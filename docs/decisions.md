@@ -1359,3 +1359,13 @@ ships with it.
 3. **The privacy page describes thin v4.** The Memory backup controls stay
    on the account page and are explained as being for a copy earlier test
    builds uploaded; thin v4 keeps memory on coere.ai whatever they say.
+
+## Thin v4 on one Vercel project (2026-12-06)
+
+The owner's rule: no second Vercel project. coere-v2's apps/cloud is
+vendored in `vendor/coere-cloud` by `npm run sync:cloud` (committed, with
+`VERSION`), its web build in `public/app-assets`, and the cloud front door
+calls it in process after every check it made before. It is loaded by its
+file address outside webpack, so `node:sqlite` resolves in Node and the
+site hands it `after`. `COERE_CLOUD_ORIGIN` is for a local apps/cloud only;
+`COERE_SERVICE_SECRET` and `COERE_CLOUD_TICK_SECRET` live on this project.

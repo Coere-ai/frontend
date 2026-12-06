@@ -402,9 +402,10 @@ Optional:
 | `RESEND_WEBHOOK_SECRET` | for deliveries and bounces on `/admin/email` | section 3 step 5 (mark it Sensitive) |
 | `ADMIN_NOTIFY_EMAIL` | to hear when a contact request, an access request or a job application arrives | one address, such as the team's inbox. Unset, no notice is sent; the admin tabs still list everything |
 | `GOOGLE_SITE_VERIFICATION`, `BING_SITE_VERIFICATION` | only for Search Console or Bing Webmaster Tools | their verification codes |
-| `COERE_SERVICE_SECRET` | once thin v4's `apps/cloud` project runs builds | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`, the same value on both Vercel projects (mark it Sensitive). Never paste it anywhere else |
-| `COERE_SERVICE_SECRET_NEXT` | only while rotating the service secret | the new secret; set it on both projects, then make it `COERE_SERVICE_SECRET` and remove this one |
-| `COERE_CLOUD_ORIGIN` | once thin v4's `apps/cloud` project is deployed | its production address, such as `https://coere-cloud.vercel.app`, https with no path. Redeploy after setting it, since the `/app-assets` rewrite is read at build time |
+| `COERE_SERVICE_SECRET` | before thin v4 ships | `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='` (mark it Sensitive). Thin v4's engine runs inside this project (`vendor/coere-cloud`), and the front door and the engine's calls to this site's Claude proxy are signed with it. Never paste it anywhere else |
+| `COERE_SERVICE_SECRET_NEXT` | only while rotating the service secret | the new secret; then make it `COERE_SERVICE_SECRET` and remove this one |
+| `COERE_CLOUD_TICK_SECRET` | before thin v4 ships | another secret made the same way (Sensitive): the build tick's, the same text as the Vault secret `coere_cloud_tick_secret` |
+| `COERE_CLOUD_ORIGIN` | never on Vercel | only for a local coere-v2 apps/cloud on next dev. Unset, the front door runs the vendored engine in this project |
 | `COERE_WEB_CONSOLE` | when thin v4 ships (its Phase 3), after `COERE_CLOUD_ORIGIN` | `1`: `/dashboard` and `/welcome` serve the Console's web build in every tab, not a frame of the extension. Leave it unset while a v4 build that is not thin is still in use |
 
 Do not set `ANALYTICS_TRUST_GENERIC_GEO_HEADERS` on Vercel; it is for other
@@ -415,7 +416,9 @@ The code reads a few more names that you never set on Vercel: `NODE_ENV`
 and `COERE_V2_DIR` (tests only), and `COERE_TOKEN` and `COERE_URL` (shown in
 the developer docs for the Python SDK, set on a developer's own machine).
 
-**Thin v4's build tick.** Once `apps/cloud` is deployed and file 17
+**Thin v4's build tick.** Thin v4's engine is coere-v2's apps/cloud,
+vendored in `vendor/coere-cloud` and run inside this project's front door;
+`npm run sync:cloud` brings a newer one (commit the result). Once file 17
 (`20261213000000_thin_v4.sql`) has run, the memory builds on coere.ai need
 a tick (`docs/design/v4-thin.md` 8.4 in coere-v2). Each step chains the
 next by itself; the tick restarts a chain that broke, and once a day runs
@@ -423,8 +426,8 @@ the upkeep. To turn it on:
 
 1. Make one secret of 32 or more random bytes, for example with
    `openssl rand -base64 32`. Keep it in your password manager only.
-2. In the `apps/cloud` project on Vercel, set `COERE_CLOUD_TICK_SECRET` to
-   it and redeploy.
+2. In this Vercel project, set `COERE_CLOUD_TICK_SECRET` to it and
+   redeploy.
 3. In Supabase, **Database, Extensions**: turn on **pg_net** and
    **pg_cron**.
 4. In Supabase, **Project Settings, Vault** (or **Integrations, Vault**),
