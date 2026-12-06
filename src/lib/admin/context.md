@@ -10,6 +10,7 @@ Server logic behind the admin panel: the readers each admin route uses, the shap
 | `activity-csv.ts` | The Statistics page's CSV files. |
 | `activity.ts` | The activity figures for Statistics and an account's page. |
 | `assistant/` | The admin AI assistant's server side: tools, prompt, loop and spend. |
+| `billing.ts` | What each account paid, subscriptions and revenue totals, "not yet" before the billing migration. |
 | `build-rows.ts` | Shapes the Builds tab's runs, steps and event classes, its flags, filters and copy text. |
 | `builds.ts` | Reads thin v4's memory builds for the Dev page's Builds tab. |
 | `by-day.ts` | Zero filled UTC day buckets for charts. |
@@ -64,6 +65,7 @@ Server logic behind the admin panel: the readers each admin route uses, the shap
 | `security.ts` | Loads the Security console. |
 | `statistics.ts` | Loads the Statistics page. |
 | `storage-usage.ts` | Storage totals and the largest memory folders. |
+| `subscriptions.ts` | Reads the Subscriptions page: plans, accounts by use of their monthly limit, payments. |
 | `totals.ts` | The product's running totals. |
 | `types.ts` | What each admin data route answers. |
 | `user-detail.ts` | Loads one account's page. |

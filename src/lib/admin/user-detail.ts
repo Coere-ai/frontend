@@ -7,6 +7,7 @@ import { readFullReset, type FullResetDb } from "@/lib/v1/full-reset-state";
 import { readMemoryReset, type MemoryResetDb } from "@/lib/v1/memory-reset-state";
 import { toSpend } from "@/lib/v1/spend";
 
+import { readAccountBilling } from "./billing";
 import { readAccountCeiling, readCeilingInForce, withCeiling } from "./ceiling-read";
 import { readDevelopers, type DevelopersDb } from "./developers";
 import { isMissing, rangeDates, toActivityDays, toBreakdown, toPeak, yearDates, type RangeKey } from "./activity";
@@ -144,6 +145,7 @@ export async function loadUser(id: string, range: RangeKey = "30d", tz = "UTC", 
     memoryReset,
     fullReset,
     spend: withCeiling(toSpend(((Array.isArray(spend.data) ? spend.data[0] : spend.data) as Record<string, unknown> | undefined) ?? {}), ceiling, num(month.data?.cost_micros)),
+    billing: await readAccountBilling(id),
     activity: {
       ready: activityReady,
       shareUsage,

@@ -40,10 +40,11 @@ import { checkFullReset } from "./checks-full-reset.mjs";
 import { checkThinAdmin } from "./checks-thin-admin.mjs";
 import { checkGoogleAvatar } from "./checks-google-avatar.mjs";
 import { checkDeviceAccounts, checkDeviceAccountsUpgrade } from "./checks-device-accounts.mjs";
+import { checkBilling } from "./checks-billing.mjs";
 import { bootDatabase, check, equal, failureCount, one, passCount } from "./harness.mjs";
 
 // In the order they run. The first builds the whole database; each later one only adds to it.
-const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql", "20261203000000_security_core.sql", "20261203100000_email_auth.sql", "20261203200000_spend_cap.sql", "20261203300000_admin_readers.sql", "20261204000000_audit_fixes.sql", "20261210000000_growth.sql", "20261211000000_admin_round.sql", "20261212000000_dev_round.sql", "20261213000000_thin_v4.sql", "20261214000000_full_reset.sql", "20261215000000_google_avatar.sql", "20261216000000_device_accounts.sql"].map((name) =>
+const MIGRATIONS = ["20261103000000_coere.sql", "20261124000000_build_lane_holds.sql", "20261125000000_proxy_settle.sql", "20261126000000_call_replay.sql", "20261126100000_activity.sql", "20261126300000_admin_people.sql", "20261201000000_share_usage_readers.sql", "20261202000000_admin_peak_last_hour.sql", "20261203000000_security_core.sql", "20261203100000_email_auth.sql", "20261203200000_spend_cap.sql", "20261203300000_admin_readers.sql", "20261204000000_audit_fixes.sql", "20261210000000_growth.sql", "20261211000000_admin_round.sql", "20261212000000_dev_round.sql", "20261213000000_thin_v4.sql", "20261214000000_full_reset.sql", "20261215000000_google_avatar.sql", "20261216000000_device_accounts.sql", "20261217000000_billing.sql"].map((name) =>
   fileURLToPath(new URL(`../../supabase/migrations/${name}`, import.meta.url)),
 );
 
@@ -178,6 +179,9 @@ async function main() {
   // Up to 3 accounts per browser, freed when an account is deleted and by a device lift (file 20).
   await checkDeviceAccounts(bootDatabase, sql);
   await checkDeviceAccountsUpgrade(bootDatabase, sql, MIGRATIONS.findIndex((file) => file.endsWith("_device_accounts.sql")));
+
+  // What each account pays: subscriptions, payments and the operator's reads, on a database of their own.
+  await checkBilling(bootDatabase, sql);
 
   const failed = failureCount();
   console.log(`${passCount()} checks passed, ${failed} failed`);

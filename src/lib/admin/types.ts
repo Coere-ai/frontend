@@ -118,6 +118,8 @@ export interface PersonRow extends UserRow {
   periodCostMicros: number;
   /** True for a developer account (profiles.developer); missing for every other. */
   developer?: boolean;
+  /** What the account paid all time, refunds taken off (payments); 0 before billing. */
+  paidMicros: number;
 }
 
 /**
@@ -134,7 +136,9 @@ export interface UsersPayload {
   sort: PeopleSort;
   window: PeopleWindow;
   query: string;
-  counts: { accounts: number; suspended: number; liveDevices: number; monthCostMicros: number };
+  counts: { accounts: number; suspended: number; liveDevices: number; monthCostMicros: number; paidMonthMicros: number; paidMicros: number };
+  /** False until migration 20261217000000_billing has run; what was paid then reads $0. */
+  billingReady: boolean;
   signups: DayPoint[];
   plans: PlanRow[];
 }
@@ -183,6 +187,15 @@ export interface UserDetailPayload {
   fullReset: FullResetState;
   /** The live free plan, the credit balance and the referrals made (migration 14). Null before it runs. */
   growth: { grant: { planId: string; endsAt: string | null; forever: boolean; source: string } | null; creditMicros: number; joined: number; qualified: number } | null;
+  /** What they paid and their subscription (migration 20261217000000_billing); ready false before it runs. */
+  billing: {
+    ready: boolean;
+    paidMicros: number;
+    charges: number;
+    lastPaidAt: string | null;
+    subscription: { planId: string; status: string; priceMicros: number; interval: "month" | "year"; startedAt: string; renewsAt: string | null } | null;
+    payments: { id: string; amountMicros: number; kind: "charge" | "refund"; source: string; createdAt: string }[];
+  };
   /** Their own activity: a year by day, the peak grid and the AI breakdown over the range. */
   activity: {
     ready: boolean;

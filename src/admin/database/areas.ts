@@ -33,6 +33,8 @@ export const KNOWN_TABLES: Record<string, { area: AreaId; about: string }> = {
   trusted_devices: { area: "accounts", about: "Browsers that passed an email code, so sign in skips it." },
   auth_codes: { area: "accounts", about: "Email codes for sign up, sign in and resets, kept as hashes." },
   user_settings: { area: "accounts", about: "Each account's extension settings, synced." },
+  subscriptions: { area: "usage", about: "Each account's paid plan: status, price and dates." },
+  payments: { area: "usage", about: "Every charge and refund, in micro dollars." },
   usage_events: { area: "usage", about: "One row per AI call: model, tokens, cost and status." },
   usage_daily: { area: "usage", about: "AI use per account per day." },
   usage_monthly: { area: "usage", about: "AI use per account per month." },

@@ -103,6 +103,8 @@ export function withActivity(
       tokensSent: counted ? (a?.tokensSent ?? 0) : 0,
       aiTokens: ready ? (a?.aiTokens ?? 0) : 0,
       periodCostMicros: ready ? (a?.periodCostMicros ?? 0) : r.lifetimeCostMicros,
+      // Filled from payments by the loader; 0 until billing exists.
+      paidMicros: 0,
     };
   });
 }

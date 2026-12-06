@@ -3,6 +3,7 @@ import "server-only";
 import { avatarsFor } from "@/lib/account/avatar-read";
 import { supabase } from "@/lib/supabase";
 
+import { readPaid, readRevenue } from "./billing";
 import { encodeCursor, isMissing, nextCursor, toPersonActivity, type Cursor, type PeopleSort, type PeopleWindow, type PersonActivity } from "./activity";
 import { windowStart } from "./by-day";
 import { readDevelopers, type DevelopersDb } from "./developers";
@@ -129,8 +130,12 @@ export async function loadUsers(asked: UsersQuery): Promise<UsersPayload> {
   });
   // A small word beside a developer account's name; null before the dev round's migration, and none show.
   const developers = await readDevelopers(db as unknown as DevelopersDb, ordered.map((p) => p.id));
-  const avatars = await avatarsFor(ordered.map((p) => p.id));
-  const rows = withActivity(base, ordered, shown, ready).map((r) => ({ ...(developers?.has(r.id) ? { ...r, developer: true } : r), avatarUrl: avatars.get(r.id) ?? null }));
+  const [avatars, paid, revenue] = await Promise.all([avatarsFor(ordered.map((p) => p.id)), readPaid(ordered.map((p) => p.id)), readRevenue()]);
+  const rows = withActivity(base, ordered, shown, ready).map((r) => ({
+    ...(developers?.has(r.id) ? { ...r, developer: true } : r),
+    avatarUrl: avatars.get(r.id) ?? null,
+    paidMicros: paid?.get(r.id)?.paidMicros ?? 0,
+  }));
 
   const last = rows.at(-1);
   return {
@@ -145,7 +150,10 @@ export async function loadUsers(asked: UsersQuery): Promise<UsersPayload> {
       suspended: level ? num(level.suspended) : (counted?.[1].count ?? 0),
       liveDevices: level ? num(level.live_devices) : (counted?.[2].count ?? 0),
       monthCostMicros: (monthDays.data ?? []).reduce((s, d) => s + num(d.cost_micros), 0),
+      paidMonthMicros: revenue?.monthMicros ?? 0,
+      paidMicros: revenue?.lifetimeMicros ?? 0,
     },
+    billingReady: paid !== null && revenue !== null,
     signups: confirmedSignUps(daily, STAT_DAYS),
     plans,
   };
