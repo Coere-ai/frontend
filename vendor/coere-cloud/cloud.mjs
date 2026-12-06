@@ -164224,7 +164224,15 @@ async function runBuildStep(d, userId, o = {}) {
   if (current2 && current2.state === "paused" && (v3.end === "deadline" || v3.end === "batch" || v3.end === "waiting")) patch = { ...countsPatch(c) };
   if (current2 && ACTIVE_STATES.has(current2.state)) await d.store.updateRun(userId, run.id, patch);
   await d.store.addStep({ runId: run.id, userId, startedAt: began, endedAt: now2(), jobsDone: c.jobsDone, jobsFailed: c.jobsFailed, calls: c.calls, costMicros: c.costMicros, endReason: v3.end });
+  if (v3.end === "failed") reportFailed(patchFor(v3, c, 0).stopClass ?? "failed");
   return { ...result, value: { end: v3.end, workLeft: patch.state === "running", counts: c } };
+}
+function reportFailed(stopClass) {
+  const report = globalThis.__coereServerError;
+  try {
+    report?.({ route: "/api/v1/cloud/build", message: `Build step failed: ${stopClass}` });
+  } catch {
+  }
 }
 function countsPatch(c) {
   return { chats: c.chats, jobsPlanned: c.jobsPlanned, jobsDone: c.jobsDone, jobsFailed: c.jobsFailed, jobsRefused: c.jobsRefused, memoriesAdded: c.memoriesAdded, costMicros: c.costMicros };
@@ -165812,7 +165820,7 @@ var ROUTES = /* @__PURE__ */ new Map([
   ["/api/v1/cloud/state", route_exports17],
   ["/api/v1/cloud/transfer", route_exports18]
 ]);
-var CLOUD_COMMIT = true ? "d40016370dfe355e111ee2fe7f37b8a8534a52b1" : "dev";
+var CLOUD_COMMIT = true ? "fa68f8b553e4f828cc809dad57bc362758c8c66d" : "dev";
 async function dispatch(req) {
   const path4 = new URL(req.url).pathname;
   const route2 = ROUTES.get(path4);

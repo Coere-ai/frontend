@@ -1,0 +1,1 @@
+export{R as coriPageSlot}from"./start-DwfSCKqC.js";
