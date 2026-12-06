@@ -127980,6 +127980,99 @@ var init_live = __esm({
   }
 });
 
+// src/engine/probe.ts
+function callKind(method, url2) {
+  let path4;
+  try {
+    path4 = new URL(url2).pathname;
+  } catch {
+    return `call ${method}`;
+  }
+  const cut = path4.split("/").map((part) => /^(v\d+|messages|batches|results|count_tokens|api|anthropic|jev|cancel)$/.test(part) || part === "" ? part : ":id").join("/");
+  return `call ${method} ${cut.slice(0, 60)}`;
+}
+function probedRun(run, probe) {
+  return (fn) => {
+    const queued = probe.begin("slot queue");
+    return run(() => {
+      queued();
+      const end = probe.begin("slot");
+      try {
+        const r = fn();
+        if (r instanceof Promise) return r.finally(end);
+        end();
+        return r;
+      } catch (e) {
+        end();
+        throw e;
+      }
+    });
+  };
+}
+function probedFetch(base2, probe) {
+  return (input2, init) => {
+    const url2 = typeof input2 === "string" ? input2 : input2 instanceof URL ? input2.href : input2.url;
+    const method = (init?.method ?? (input2 instanceof Request ? input2.method : "GET")).toUpperCase();
+    return probe.track(callKind(method, url2), base2(input2, init));
+  };
+}
+function probedEmbedder(e, probe) {
+  return {
+    model: e.model,
+    ready: () => probe.track("embed ready", e.ready()),
+    embed: (texts, signal) => probe.track("embed", e.embed(texts, signal))
+  };
+}
+function probedLibrary(l, probe) {
+  return {
+    ...l,
+    getConversation: (a) => probe.track("chat read", l.getConversation(a)),
+    search: (a) => probe.track("chat search", l.search(a)),
+    projectIds: (p) => probe.track("projects read", l.projectIds(p))
+  };
+}
+var Probe;
+var init_probe = __esm({
+  "src/engine/probe.ts"() {
+    "use strict";
+    Probe = class {
+      constructor(now2 = Date.now) {
+        this.now = now2;
+      }
+      pending = /* @__PURE__ */ new Map();
+      next = 0;
+      done = /* @__PURE__ */ new Map();
+      /** Notes work of a kind as begun; the answer notes it ended. */
+      begin(kind) {
+        const id2 = this.next++;
+        this.pending.set(id2, { kind, at: this.now() });
+        return () => {
+          if (this.pending.delete(id2)) this.done.set(kind, (this.done.get(kind) ?? 0) + 1);
+        };
+      }
+      /** Waits on `p` as work of a kind. */
+      track(kind, p) {
+        const end = this.begin(kind);
+        return p.finally(end);
+      }
+      /** The pending kinds, oldest first: `slot 61s x1, call GET /v1/messages/batches 58s x1`, and how many of each ended. */
+      summary() {
+        const now2 = this.now();
+        const by = /* @__PURE__ */ new Map();
+        for (const p of this.pending.values()) {
+          const k2 = by.get(p.kind) ?? { n: 0, oldest: p.at };
+          k2.n += 1;
+          k2.oldest = Math.min(k2.oldest, p.at);
+          by.set(p.kind, k2);
+        }
+        const waiting = [...by.entries()].sort((a, b) => a[1].oldest - b[1].oldest).slice(0, 6).map(([kind, k2]) => `${kind} ${Math.round((now2 - k2.oldest) / 1e3)}s x${k2.n}`);
+        const ended = [...this.done.entries()].map(([kind, n]) => `${kind} ${n}`);
+        return `waiting on ${waiting.length > 0 ? waiting.join(", ") : "nothing"}; ended ${ended.length > 0 ? ended.join(", ") : "nothing"}`;
+      }
+    };
+  }
+});
+
 // src/engine/core.ts
 function serialRun(gate2) {
   let tail = Promise.resolve();
@@ -127995,14 +128088,17 @@ function serialRun(gate2) {
 }
 async function createCloudCore(d) {
   const now2 = d.now ?? (() => Date.now());
-  const run = serialRun(d.gate);
+  const p = d.probe;
+  const run = p ? probedRun(serialRun(d.gate), p) : serialRun(d.gate);
   const chats = d.mirror.chats();
+  const embedder = p && d.embedder ? probedEmbedder(d.embedder, p) : d.embedder;
+  const library = d.mirror.memoryLibrary();
   const core = createMemory({
     driver: d.file.driver,
-    library: d.mirror.memoryLibrary(),
+    library: p ? probedLibrary(library, p) : library,
     // v4's placeholder: the runtime builds its clients only with a key, and the service fetch drops it.
     key: ACCOUNT_KEY,
-    fetch: d.fetch,
+    fetch: p ? probedFetch(d.fetch, p) : d.fetch,
     config: await cloudMemoryConfig(d.settings.claude),
     clock: d.clock ?? {
       now: now2,
@@ -128017,11 +128113,14 @@ async function createCloudCore(d) {
     tick: () => performance.now(),
     v22: {
       jevKey: ACCOUNT_KEY,
-      embedder: d.embedder,
-      ...d.embedder ? {
+      embedder,
+      ...embedder ? {
         sectionVectors: {
           modelSha256: MODEL_FILES.model.sha256,
-          load: async () => (await Promise.resolve().then(() => (init_embed2(), embed_exports))).diskFiles().bytes(SECTION_VECTORS_PATH)
+          load: () => {
+            const read4 = (async () => (await Promise.resolve().then(() => (init_embed2(), embed_exports))).diskFiles().bytes(SECTION_VECTORS_PATH))();
+            return p ? p.track("section vectors", read4) : read4;
+          }
         }
       } : {},
       chats
@@ -128037,6 +128136,7 @@ var init_core4 = __esm({
     init_src5();
     init_src3();
     init_config11();
+    init_probe();
   }
 });
 
@@ -128839,10 +128939,11 @@ var init_host = __esm({
        */
       async open(userId, gate2, o = {}) {
         let closed2 = false;
-        const mirror = await LibraryMirror.open(this.d.library(userId));
+        const timed = (kind, p) => o.probe ? o.probe.track(kind, p) : p;
+        const mirror = await timed("library open", LibraryMirror.open(this.d.library(userId)));
         let file3 = null;
         try {
-          file3 = await loadMemoryFile(this.d.files, userId, this.d.workDir);
+          file3 = await timed("memory download", loadMemoryFile(this.d.files, userId, this.d.workDir));
           const { core, run } = await createCloudCore({
             file: file3,
             mirror,
@@ -128855,6 +128956,7 @@ var init_host = __esm({
               o.onEvent?.(event);
             },
             gate: () => !closed2 && (gate2 === void 0 || gate2()),
+            ...o.probe ? { probe: o.probe } : {},
             ...this.d.now ? { now: this.d.now } : {},
             ...this.d.clock ? { clock: this.d.clock } : {}
           });
@@ -164102,6 +164204,19 @@ function workMark(s2) {
   const r = s2.file.driver.get("SELECT (SELECT coalesce(max(rowid), 0) FROM job) AS j, (SELECT coalesce(max(rowid), 0) FROM ai_submit) AS b");
   return `${r?.j ?? 0}:${r?.b ?? 0}`;
 }
+function callLimitMs(input2, init, t = STEP_TIMING) {
+  const url2 = typeof input2 === "string" ? input2 : input2 instanceof URL ? input2.href : input2.url;
+  const method = (init?.method ?? (input2 instanceof Request ? input2.method : "GET")).toUpperCase();
+  let path4;
+  try {
+    path4 = new URL(url2).pathname;
+  } catch {
+    return t.batchCallMs;
+  }
+  if (!path4.includes("/v1/messages/batches")) return null;
+  if (method === "POST" && /\/v1\/messages\/batches\/?$/.test(path4) || /\/results\/?$/.test(path4)) return t.batchSendMs;
+  return t.batchCallMs;
+}
 async function runBuildStep(d, userId, o = {}) {
   const t = { ...STEP_TIMING, ...d.timing };
   const now2 = d.now ?? Date.now;
@@ -164126,6 +164241,12 @@ async function runBuildStep(d, userId, o = {}) {
   const killed = () => {
     if (o.signal?.aborted) throw new StepKilled();
   };
+  const timeout = (ms4) => {
+    const c2 = new AbortController();
+    void sleep5(ms4).then(() => c2.abort(new DOMException("The call took too long", "TimeoutError")));
+    return c2.signal;
+  };
+  const probe = new Probe(now2);
   let phase = "lease";
   let beat = began;
   const at2 = (p) => {
@@ -164166,7 +164287,9 @@ async function runBuildStep(d, userId, o = {}) {
       throw notSent();
     }
     const theirs = init?.signal ?? (input2 instanceof Request ? input2.signal : void 0);
-    return base3(input2, { ...init, signal: theirs ? AbortSignal.any([theirs, stop2.signal]) : stop2.signal });
+    const limit2 = callLimitMs(input2, init, t);
+    const signals = [stop2.signal, ...theirs ? [theirs] : [], ...limit2 === null ? [] : [timeout(limit2)]];
+    return base3(input2, { ...init, signal: signals.length === 1 ? stop2.signal : AbortSignal.any(signals) });
   };
   const watchdog = async () => {
     const every = Math.max(1, Math.min(5e3, t.stuckMs / 4));
@@ -164179,7 +164302,7 @@ async function runBuildStep(d, userId, o = {}) {
       if (!late2 && !stuck) continue;
       stopped = true;
       console.error(
-        `cloud build: step for run ${run.id} stopped by its watchdog after ${Math.round((n - began) / 1e3)} s (${late2 ? "out of time" : "stuck"} in ${phase} for ${Math.round((n - beat) / 1e3)} s); it saves what it holds and the next tick goes on`
+        `cloud build: step for run ${run.id} stopped by its watchdog after ${Math.round((n - began) / 1e3)} s (${late2 ? "out of time" : "stuck"} in ${phase} for ${Math.round((n - beat) / 1e3)} s; ${probe.summary()}); it saves what it holds and the next tick goes on`
       );
       stop2.abort(new DOMException("The step ran out of time", "AbortError"));
       stopNow();
@@ -164200,7 +164323,7 @@ async function runBuildStep(d, userId, o = {}) {
       events = [...events, ...newEvents(s2.file.driver, { runId: run.id, userId })];
       counts = runCounts(s2.file.driver, run.startedAt, base2);
     },
-    { fetch: gate2, onEvent, alive: () => now2() - began < t.leaseUntilMs }
+    { fetch: gate2, onEvent, probe, alive: () => now2() - began < t.leaseUntilMs }
   ).finally(() => {
     finished = true;
     endStep();
@@ -164216,7 +164339,15 @@ async function runBuildStep(d, userId, o = {}) {
     await landSends(s2);
     if (run.state !== "running") await d.store.updateRun(userId, run.id, { state: "running", waitReason: null });
     at2("start");
-    await s2.core.start();
+    let started = false;
+    const starting = s2.core.start().then(
+      () => void (started = true),
+      () => void (started = true)
+    );
+    await Promise.race([starting, sleep5(t.startWaitMs)]);
+    if (!started && !stopped) {
+      console.error(`cloud build: step for run ${run.id} start still going after ${Math.round((now2() - beat) / 1e3)} s (${probe.summary()}); the watch goes on beside it`);
+    }
     const last = { save: began, calls: began, library: began, live: began };
     let savedEnded = -1;
     let idle = 0;
@@ -164255,6 +164386,7 @@ async function runBuildStep(d, userId, o = {}) {
       }
       idle = st.state === "ready" && open2.open === 0 ? idle + 1 : 0;
       let v4 = judge(st, n, t, open2, idle, t.idleReads);
+      if (!v4.go && v4.end === "done" && !started) v4 = { go: true };
       if (!v4.go && v4.end === "done" && run.kind === "first" && n - run.startedAt < t.firstRunGraceMs) {
         const read4 = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
         if (read4.jobsPlanned === 0) v4 = { go: true };
@@ -164334,6 +164466,7 @@ var STEP_TIMING, StepKilled, WAIT_OF, FAULTS, SPENT2, notSent;
 var init_step2 = __esm({
   "src/build/step.ts"() {
     "use strict";
+    init_probe();
     init_ledger3();
     init_live2();
     init_pending();
@@ -164347,6 +164480,9 @@ var init_step2 = __esm({
       leaseUntilMs: 29e4,
       saveEveryMs: 3e4,
       saveEndedEveryMs: 1e4,
+      startWaitMs: 2e4,
+      batchCallMs: 3e4,
+      batchSendMs: 9e4,
       watchEveryMs: 1e3,
       callsEveryMs: 2e3,
       libraryEveryMs: 1e4,
@@ -165912,7 +166048,7 @@ var ROUTES = /* @__PURE__ */ new Map([
   ["/api/v1/cloud/state", route_exports17],
   ["/api/v1/cloud/transfer", route_exports18]
 ]);
-var CLOUD_COMMIT = true ? "873518b0172363419836c52cc2b5482763215dc6" : "dev";
+var CLOUD_COMMIT = true ? "1dbb6b2e89ffac0b2ad88844dfdf3f638d5bbb3b" : "dev";
 async function dispatch(req) {
   const path4 = new URL(req.url).pathname;
   const route2 = ROUTES.get(path4);
