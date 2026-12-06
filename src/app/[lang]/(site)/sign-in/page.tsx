@@ -8,6 +8,7 @@ import { googleRefusalCopy } from "@/lib/auth/google-steps";
 import { getUser } from "@/lib/auth/user";
 import { AuthShell } from "@/site/account/auth-shell";
 import { GoogleButton } from "@/site/account/google-button";
+import { buttonClass } from "@/site/ui/button";
 import { Underlined } from "@/site/ui/underlined";
 
 import { SignInForm } from "./sign-in-form";
@@ -40,13 +41,10 @@ export default async function SignInPage({ searchParams }: PageProps<"/[lang]/si
       ) : null}
       {google ? <GoogleButton next={next} /> : null}
       <SignInForm next={next} />
-      <p className="mt-6 text-center text-[14px] text-neutral-500 dark:text-white/60">
-        New to Coere?{" "}
-        <Link href={signUp} className="group font-medium text-neutral-950 dark:text-white">
-          <Underlined>Create an account</Underlined>
-        </Link>
-      </p>
-      <p className="mt-3 text-center text-[13px] text-neutral-400 dark:text-white/55">
+      <Link href={signUp} className={buttonClass("secondary", "mt-4 w-full")}>
+        Create an account
+      </Link>
+      <p className="mt-6 text-center text-[13px] text-neutral-400 dark:text-white/55">
         Forgot your password?{" "}
         <Link href={reset} className="group text-neutral-500 hover:text-neutral-950 dark:text-white/70 dark:hover:text-white">
           <Underlined>Set a new one</Underlined>

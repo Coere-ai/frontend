@@ -22,11 +22,11 @@ import { securityOnce } from "@/lib/security/once";
 import { EXTENSION_COOKIE } from "@/lib/supabase/cookie-options";
 import { AuthShell } from "@/site/account/auth-shell";
 import { GoogleButton } from "@/site/account/google-button";
+import { buttonClass } from "@/site/ui/button";
 import { FindInstall } from "@/site/growth/find-install";
 import { InstallFirst } from "@/site/growth/install-first";
 import { InviteOnly } from "@/site/growth/invite-only";
 import { AccessForm } from "@/site/requests/access-form";
-import { Underlined } from "@/site/ui/underlined";
 
 import { enterInvite, passOnInstall } from "./actions";
 import { SignUpForm } from "./sign-up-form";
@@ -149,12 +149,9 @@ export default async function SignUpPage({ searchParams }: PageProps<"/[lang]/si
         </Link>
         .
       </p>
-      <p className="mt-6 text-center text-[14px] text-neutral-500 dark:text-white/60">
-        Already have an account?{" "}
-        <Link href={signIn} className="group font-medium text-neutral-950 dark:text-white">
-          <Underlined>Sign in</Underlined>
-        </Link>
-      </p>
+      <Link href={signIn} className={buttonClass("secondary", "mt-6 w-full")}>
+        Sign in instead
+      </Link>
     </AuthShell>
   );
 }

@@ -9,5 +9,5 @@ The database checks. They run every migration in supabase/migrations on PGlite (
 | `harness.mjs` | The shared test harness: a database with the Supabase stand ins, acting as a role or person, and assertions that count failures. |
 | `one-off/` | Database scripts run once by hand in the Supabase SQL Editor, never as migrations. |
 | `perf-activity.mjs` | Times the activity and admin people readers on a real Postgres at launch size. |
-| `supabase-stubs.mjs` | Minimal stand ins for what a Supabase project provides: the API roles, auth.users and Storage tables. |
+| `supabase-stubs.mjs` | Minimal stand ins for what a Supabase project provides: the API roles (and supabase_auth_admin, which calls auth hooks), auth.users and Storage tables. |
 | `checks-*.mjs` | One file of checks per migration or feature (accounts, spend, limits, security, growth, admin readers and more), run by check-migration.mjs. |
