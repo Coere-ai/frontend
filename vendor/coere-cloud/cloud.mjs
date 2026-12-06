@@ -164175,6 +164175,15 @@ async function runBuildStep(d, userId, o = {}) {
           const read4 = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
           if (read4.jobsPlanned === 0) v4 = { go: true };
         }
+        if (!v4.go && v4.end === "done") {
+          at2.library = n;
+          const changed = await s2.mirror.refresh();
+          if (changed && changed.length > 0) {
+            s2.core.onLibraryEvent({ name: "library.changed", ids: changed });
+            idle = 0;
+            v4 = { go: true };
+          }
+        }
         if (!v4.go) {
           verdict2 = v4;
           break;
@@ -165803,7 +165812,7 @@ var ROUTES = /* @__PURE__ */ new Map([
   ["/api/v1/cloud/state", route_exports17],
   ["/api/v1/cloud/transfer", route_exports18]
 ]);
-var CLOUD_COMMIT = true ? "e8674c8a303dcd1b301d33b97df815e8c88f36b1" : "dev";
+var CLOUD_COMMIT = true ? "a79bccb7b3ed484c3dbb96e4333c29333838b53e" : "dev";
 async function dispatch(req) {
   const path4 = new URL(req.url).pathname;
   const route2 = ROUTES.get(path4);
