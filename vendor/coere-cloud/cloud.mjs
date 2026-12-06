@@ -164349,6 +164349,10 @@ async function runBuildStep(d, userId, o = {}) {
       console.error(`cloud build: step for run ${run.id} start still going after ${Math.round((now2() - beat) / 1e3)} s (${probe.summary()}); the watch goes on beside it`);
     }
     const last = { save: began, calls: began, library: began, live: began };
+    let landing = null;
+    let lostSave = false;
+    let statusRead = null;
+    let freshStatus = null;
     let savedEnded = -1;
     let idle = 0;
     for (; ; ) {
@@ -164357,11 +164361,13 @@ async function runBuildStep(d, userId, o = {}) {
       killed();
       if (stopped) return;
       const n = now2();
-      if (n - last.calls >= t.callsEveryMs) {
+      if (lostSave) return;
+      if (n - last.calls >= t.callsEveryMs && landing === null) {
         last.calls = n;
-        at2("page writes");
-        const landed = await applyWaitingCalls(s2, d.store, cutoff) + await landSends(s2);
-        if (landed > 0 && !await checkpoint(s2)) return;
+        landing = (async () => {
+          const landed = await applyWaitingCalls(s2, d.store, cutoff) + await landSends(s2);
+          if (landed > 0 && !await checkpoint(s2)) lostSave = true;
+        })().catch(() => void 0).finally(() => landing = null);
       }
       if (n - last.library >= t.libraryEveryMs) {
         last.library = n;
@@ -164374,21 +164380,35 @@ async function runBuildStep(d, userId, o = {}) {
         at2("live view");
         await live2.flush(d.store, userId, run.id);
       }
-      at2("status");
-      const st = await s2.core.runtime["memory.status"]();
-      lastStatus = st;
-      const open2 = await s2.run(() => openJobs(s2));
+      const open2 = openJobs(s2);
       if (n - last.save >= t.saveEveryMs || open2.ended !== savedEnded && n - last.save >= t.saveEndedEveryMs) {
         last.save = n;
         at2("save");
         if (!await checkpoint(s2)) return;
         savedEnded = open2.ended;
       }
+      at2("status");
+      if (statusRead === null) {
+        statusRead = s2.core.runtime["memory.status"]().then((st2) => {
+          lastStatus = st2;
+          freshStatus = st2;
+        }).catch(() => void 0).finally(() => statusRead = null);
+      }
+      await Promise.race([statusRead, sleep5(t.statusWaitMs)]);
+      const st = freshStatus;
+      freshStatus = null;
+      if (st === null) {
+        if (n - began >= t.endByMs) {
+          verdict2 = { go: false, end: "deadline" };
+          break;
+        }
+        continue;
+      }
       idle = st.state === "ready" && open2.open === 0 ? idle + 1 : 0;
       let v4 = judge(st, n, t, open2, idle, t.idleReads);
       if (!v4.go && v4.end === "done" && !started) v4 = { go: true };
       if (!v4.go && v4.end === "done" && run.kind === "first" && n - run.startedAt < t.firstRunGraceMs) {
-        const read4 = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
+        const read4 = runCounts(s2.file.driver, run.startedAt, base2);
         if (read4.jobsPlanned === 0) v4 = { go: true };
       }
       if (!v4.go && v4.end === "done") {
@@ -164412,11 +164432,12 @@ async function runBuildStep(d, userId, o = {}) {
     }
     killed();
     at2("end");
+    if (landing !== null) await Promise.race([landing, sleep5(t.statusWaitMs * 3)]);
     closing = true;
     await saveQueue;
     if (stopped) return;
-    events = [...events, ...await s2.run(() => newEvents(s2.file.driver, { runId: run.id, userId }))];
-    counts = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
+    events = [...events, ...newEvents(s2.file.driver, { runId: run.id, userId })];
+    counts = runCounts(s2.file.driver, run.startedAt, base2);
     finished = true;
   }
   async function landSends(s2) {
@@ -164424,8 +164445,9 @@ async function runBuildStep(d, userId, o = {}) {
     return recordWaitingSends(s2, d.sends, cutoff).catch(() => 0);
   }
   async function checkpoint(s2) {
-    const pending = await s2.run(() => newEvents(s2.file.driver, { runId: run.id, userId }));
-    const c2 = await s2.run(() => runCounts(s2.file.driver, run.startedAt, base2));
+    if (s2.file.driver.inTransaction()) return true;
+    const pending = newEvents(s2.file.driver, { runId: run.id, userId });
+    const c2 = runCounts(s2.file.driver, run.startedAt, base2);
     if (!await save2(s2)) return false;
     await d.store.addEvents(pending);
     await d.store.updateRun(userId, run.id, { ...countsPatch(c2) });
@@ -164481,6 +164503,7 @@ var init_step2 = __esm({
       saveEveryMs: 3e4,
       saveEndedEveryMs: 1e4,
       startWaitMs: 2e4,
+      statusWaitMs: 3e3,
       batchCallMs: 3e4,
       batchSendMs: 9e4,
       watchEveryMs: 1e3,
@@ -166048,7 +166071,7 @@ var ROUTES = /* @__PURE__ */ new Map([
   ["/api/v1/cloud/state", route_exports17],
   ["/api/v1/cloud/transfer", route_exports18]
 ]);
-var CLOUD_COMMIT = true ? "1dbb6b2e89ffac0b2ad88844dfdf3f638d5bbb3b" : "dev";
+var CLOUD_COMMIT = true ? "a5a36ee43cd55c41099e4d530c9aa88551160743" : "dev";
 async function dispatch(req) {
   const path4 = new URL(req.url).pathname;
   const route2 = ROUTES.get(path4);
