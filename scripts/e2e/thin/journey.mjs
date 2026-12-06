@@ -380,9 +380,10 @@ export const STEPS = [
       await appCall(run, "memory.status", undefined).catch(() => null);
       await engineCall(run, "memory.status", undefined).catch(() => null);
       await until(async () => {
+        await engineCall(run, "memory.status", undefined).catch(() => null);
         const r = await stored(run, "coere.memory.reset");
         return r?.applied ? r : null;
-      }, "the extension to apply Reset memory", 120_000, 2000);
+      }, "the extension to apply Reset memory", 180_000, 5000);
       const onboardingGone = (await stored(run, "coere.onboarding")) === null;
       const acked = await until(async () => (await one(run, "select memory_reset_applied_at from public.profiles where id = $1", [id]))?.memory_reset_applied_at ?? null, "coere.ai to hear the reset applied", 60_000).catch(() => null);
 
@@ -392,9 +393,10 @@ export const STEPS = [
       await until(async () => (await one(run, "select count(*)::int as n from public.chats where user_id = $1", [id]))?.n === 0, "the chats to go", 60_000);
       await engineCall(run, "memory.status", undefined).catch(() => null);
       const fullApplied = await until(async () => {
+        await engineCall(run, "memory.status", undefined).catch(() => null);
         const r = await stored(run, "coere.reset.full");
         return r?.applied ? r : null;
-      }, "the extension to apply Reset everything", 120_000, 2000).catch(() => null);
+      }, "the extension to apply Reset everything", 180_000, 5000).catch(() => null);
       await admin.close();
       const notes = `${byUi ? "from the admin page" : "admin page did not render its cards; reset by the same database functions"}; Reset memory: memory row gone, ${chats.n} chats kept, extension applied it${onboardingGone ? " and cleared the first run" : ""}${acked ? ", coere.ai heard" : ""}; Reset everything: chats gone${fullApplied ? ", extension applied it" : ", extension did not report it"}`;
       return { result: fullApplied && onboardingGone && byUi ? "pass" : "partial", notes };

@@ -43,9 +43,10 @@ const extensionDir = join(coereV2, "apps/extension/.output/chrome-mv3-fake-v4-th
 if (!existsSync(join(extensionDir, "manifest.json"))) throw new Error(`No fake thin build at ${extensionDir}.`);
 
 const { unpackedExtensionId } = await import(join(coereV2, "tests/e2e/helpers/raw/extension-id.ts"));
-const { corpus } = await import(join(coereV2, "tests/e2e/helpers/content/corpus.ts"));
+// The memory specs' corpus: chats on ChatGPT, Claude and Gemini the fake Claude reads into memory.
+const { memorySites } = await import(join(coereV2, "tests/e2e/helpers/memory/corpus.ts"));
 const PLATFORMS = ["chatgpt", "claude", "gemini"];
-const data = corpus(PLATFORMS, 12);
+const data = memorySites();
 const extensionId = unpackedExtensionId(extensionDir);
 const only = values.only ? new Set(values.only.split(",").map((s) => Number(s.trim()))) : null;
 
