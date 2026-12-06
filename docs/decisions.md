@@ -1342,3 +1342,20 @@ ships with it.
    Reset everything still deletes them. The action also removes
    `memory/<id>/live/`. File 17 now replaces one existing function, which
    its header says.
+
+## Thin v4 Phase 3: the walkthrough and the front door's origin check (2026-12-06)
+
+1. **A page call behind a proxy.** Next builds a route's URL from the
+   server's own address unless the host is trusted, so behind any proxy
+   but Vercel's a page's POST never matched its Origin and the front door
+   answered `signed_out`. The check now also takes an Origin equal to the
+   https host the browser asked for (the forwarded host, else Host): a page
+   on another site can send neither for a request that carries the cookie.
+2. **The walkthrough runs the real pieces.** `scripts/e2e/thin-v4.mjs`
+   drives the fake thin extension against apps/cloud's built app and this
+   site on next dev, with the site's own Claude and Jev proxies and only
+   their last hop fake (a `--import` loaded into the site's process), so
+   the gate, holds, metering and call replay are the ones that ship.
+3. **The privacy page describes thin v4.** The Memory backup controls stay
+   on the account page and are explained as being for a copy earlier test
+   builds uploaded; thin v4 keeps memory on coere.ai whatever they say.
