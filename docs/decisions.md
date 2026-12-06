@@ -1369,3 +1369,18 @@ calls it in process after every check it made before. It is loaded by its
 file address outside webpack, so `node:sqlite` resolves in Node and the
 site hands it `after`. `COERE_CLOUD_ORIGIN` is for a local apps/cloud only;
 `COERE_SERVICE_SECRET` and `COERE_CLOUD_TICK_SECRET` live on this project.
+
+## Thin v4's first build saved no memories in the walkthrough (2026-12-06)
+
+The walkthrough's first build read 40 chats and saved nothing: the fake
+sites' stub payload reached coere.ai as a raw body no reader parses, so
+every chat had no messages (fake only, fixed in coere-v2's fake build), and
+Maya's seeded admin build made her uploads start update runs (the
+walkthrough removes her seeded runs). Two real faults, fixed in coere-v2
+and vendored: a first run ended with the chats it had while Extract all
+was still uploading, and no finish screen opened after onboarding on
+coere.ai. Found next and real here: `cloud_chat_search` matched only the
+chats' text, so Search chats missed a chat by its title, which the
+extension's own search weighs above the text. It now matches titles too
+(file 17; run it again, it is safe to). See coere-v2
+`docs/design/v4-thin.md` 13.10.

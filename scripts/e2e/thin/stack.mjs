@@ -23,6 +23,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PUBLISHABLE_KEY, SECRET_KEY, startFakeSupabase } from "../../screenshots/fake-supabase/server.mjs";
 import { seed } from "../../screenshots/seed/index.mjs";
+import { MAYA } from "../../screenshots/seed/people.mjs";
 import { startHostProxy } from "../../screenshots/lib/host-proxy.mjs";
 import { startNext } from "../../screenshots/lib/next.mjs";
 import { startCloudProxy } from "./cloud-proxy.mjs";
@@ -157,6 +158,9 @@ export async function startThinStack({ coereV2, user, password, extensionId, sit
     const fake = await startFakeSupabase();
     stopping.push(() => fake.close());
     const world = await seed(fake, now);
+    // The walkthrough's Maya is new to thin v4: the admin Builds tab's made up runs for her would
+    // count as her first build, and her uploads would start update runs in its place.
+    await fake.db.query("delete from public.build_runs where user_id = (select id from public.profiles where email = $1)", [MAYA.email]);
     const upstream = await startUpstream(coereV2);
     stopping.push(async () => upstream.stop());
 
