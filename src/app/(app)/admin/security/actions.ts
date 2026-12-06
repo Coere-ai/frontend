@@ -83,7 +83,7 @@ const BAD_DEVICE = "Paste the device id: 8 to 128 letters, digits, dashes or und
 
 /**
  * Lifts a device: security_lift clears its count of accounts per browser
- * (20261215000000_device_accounts) and lets it past the limit while the
+ * (20261216000000_device_accounts) and lets it past the limit while the
  * lift lasts.
  */
 async function lift(raw: unknown, reason: string, hours: number): Promise<AdminResult> {
