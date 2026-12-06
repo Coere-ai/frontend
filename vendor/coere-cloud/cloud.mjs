@@ -91985,11 +91985,11 @@ var init_plan3 = __esm({
         );
         const id2 = this.d.identity("extract");
         const now2 = this.d.now();
-        const keyOf4 = (u) => u.to > hashes.length ? Promise.resolve(null) : unitKey({ convId: conv.id, ...u, ...id2 }, hashes);
+        const keyOf5 = (u) => u.to > hashes.length ? Promise.resolve(null) : unitKey({ convId: conv.id, ...u, ...id2 }, hashes);
         const valid = await validRanges(read4.ranges, hashes, id2);
         const settled3 = settledPositions(msgs.length, valid, read4.excluded);
         const keys = await Promise.all(
-          read4.live.map((j) => keyOf4({ from: j.msgFrom ?? 0, to: j.msgTo ?? 0, part: j.part }))
+          read4.live.map((j) => keyOf5({ from: j.msgFrom ?? 0, to: j.msgTo ?? 0, part: j.part }))
         );
         const current2 = read4.live.filter((j, i) => keys[i] === j.unitKey);
         const stale = read4.live.filter(
@@ -92007,7 +92007,7 @@ var init_plan3 = __esm({
         const units2 = runsOf(todo.map((m) => ({ n: m.index, role: m.role, text: m.body }))).flatMap(
           this.d.cut
         );
-        const unitKeys = await Promise.all(units2.map(keyOf4));
+        const unitKeys = await Promise.all(units2.map(keyOf5));
         const newChars = units2.reduce((n, u) => n + u.chars, 0);
         const base2 = {
           kind: "extract",
@@ -105651,11 +105651,11 @@ function mergeRecords(a, b, ctx) {
   const keep3 = ctx.self ?? [selfOf2(a), selfOf2(b)].filter((s2) => s2 !== void 0).sort(byteOrder)[0];
   const [left, right] = [renamed2(a, selfOf2(a), keep3), renamed2(b, selfOf2(b), keep3)];
   const sides = { a: liveIds(left), b: liveIds(right) };
-  const keyOf4 = (r) => r.t === "tombstone" ? `~${r.id}` : r.id;
-  const joined4 = new Map(left.map((r) => [keyOf4(r), r]));
+  const keyOf5 = (r) => r.t === "tombstone" ? `~${r.id}` : r.id;
+  const joined4 = new Map(left.map((r) => [keyOf5(r), r]));
   for (const r of right) {
-    const held = joined4.get(keyOf4(r));
-    joined4.set(keyOf4(r), held ? mergeSame(held, r) : r);
+    const held = joined4.get(keyOf5(r));
+    joined4.set(keyOf5(r), held ? mergeSame(held, r) : r);
   }
   const drop = /* @__PURE__ */ new Set();
   const kept3 = [...joined4.values()].map((r) => {
@@ -127980,6 +127980,51 @@ var init_live = __esm({
   }
 });
 
+// src/engine/piece-vectors.ts
+import { createHash as createHash2 } from "node:crypto";
+function ensureTable(driver, now2) {
+  driver.exec(`CREATE TABLE IF NOT EXISTS ${PIECE_VECTOR_TABLE} (key TEXT PRIMARY KEY, vector BLOB NOT NULL, at INTEGER NOT NULL)`);
+  driver.run(`DELETE FROM ${PIECE_VECTOR_TABLE} WHERE at < ?`, [now2 - KEEP_MS]);
+  driver.run(`DELETE FROM ${PIECE_VECTOR_TABLE} WHERE key NOT IN (SELECT key FROM ${PIECE_VECTOR_TABLE} ORDER BY at DESC LIMIT ?)`, [MAX_ROWS]);
+}
+function pieceVectors(driver, embedder, now2 = Date.now) {
+  let made = false;
+  return async (pieces, signal) => {
+    if (!made) {
+      ensureTable(driver, now2());
+      made = true;
+    }
+    const keys = pieces.map((p) => keyOf3(p.id, p.text));
+    const out = keys.map((key) => {
+      const row = driver.get(`SELECT vector FROM ${PIECE_VECTOR_TABLE} WHERE key = ?`, [key]);
+      return row ? fromBlob2(row.vector) : null;
+    });
+    if (out.every((v3) => v3 !== null)) return out;
+    if (!await embedder.ready()) return out;
+    for (let i = 0; i < pieces.length; i++) {
+      if (out[i] !== null) continue;
+      if (signal?.aborted) return out;
+      const [v3] = await embedder.embed([pieces[i].text], signal);
+      if (!v3) continue;
+      out[i] = v3;
+      driver.run(`INSERT INTO ${PIECE_VECTOR_TABLE} (key, vector, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET at = excluded.at`, [keys[i], toBlob2(v3), now2()]);
+    }
+    return out;
+  };
+}
+var PIECE_VECTOR_TABLE, MAX_ROWS, KEEP_MS, keyOf3, toBlob2, fromBlob2;
+var init_piece_vectors2 = __esm({
+  "src/engine/piece-vectors.ts"() {
+    "use strict";
+    PIECE_VECTOR_TABLE = "cloud_piece_vector";
+    MAX_ROWS = 6e3;
+    KEEP_MS = 7 * 864e5;
+    keyOf3 = (id2, text4) => `${id2}:${createHash2("sha256").update(text4).digest("hex")}`;
+    toBlob2 = (v3) => new Uint8Array(v3.buffer.slice(v3.byteOffset, v3.byteOffset + v3.byteLength));
+    fromBlob2 = (b) => new Float32Array(new Uint8Array(b).buffer);
+  }
+});
+
 // src/engine/probe.ts
 function callKind(method, url2) {
   let path4;
@@ -128123,7 +128168,9 @@ async function createCloudCore(d) {
           }
         }
       } : {},
-      chats
+      chats,
+      // Triage's piece vectors, kept in the file so a piece is embedded once across steps (piece-vectors.ts).
+      ...embedder ? { embedPieces: pieceVectors(d.file.driver, embedder, now2) } : {}
     },
     // The server is the account: a build here is never signed out.
     signedIn: () => true
@@ -128136,6 +128183,7 @@ var init_core4 = __esm({
     init_src5();
     init_src3();
     init_config11();
+    init_piece_vectors2();
     init_probe();
   }
 });
@@ -128409,7 +128457,7 @@ var init_stores = __esm({
 });
 
 // src/engine/memory-file.ts
-import { createHash as createHash2, randomBytes as randomBytes2 } from "node:crypto";
+import { createHash as createHash3, randomBytes as randomBytes2 } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as join3 } from "node:path";
@@ -128482,7 +128530,7 @@ var init_memory_file = __esm({
         this.name = "MemoryFileError";
       }
     };
-    sha2564 = (bytes) => createHash2("sha256").update(bytes).digest("hex");
+    sha2564 = (bytes) => createHash3("sha256").update(bytes).digest("hex");
   }
 });
 
@@ -151650,7 +151698,7 @@ var init_sends = __esm({
 });
 
 // src/context/supabase.ts
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 function supabaseReceipts(rest3) {
   return {
     async put(userId, receipt2, entry) {
@@ -151690,7 +151738,7 @@ var init_supabase = __esm({
     "use strict";
     init_receipts();
     init_sends();
-    shaOf = (receipt2) => createHash3("sha256").update(receipt2).digest("hex");
+    shaOf = (receipt2) => createHash4("sha256").update(receipt2).digest("hex");
   }
 });
 
@@ -151955,7 +152003,7 @@ var init_org_record = __esm({
 });
 
 // ../../packages/solution/src/record/read.ts
-function keyOf3(stored2, name, taken, fallback) {
+function keyOf4(stored2, name, taken, fallback) {
   const own4 = typeof stored2 === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(stored2) && !taken.has(stored2) ? stored2 : null;
   const key = own4 ?? newKey(name, taken, fallback);
   taken.add(key);
@@ -151968,7 +152016,7 @@ function clientsOf(v3) {
     if (!isObject6(item)) continue;
     const name = text3(item.name);
     if (name === "") continue;
-    const key = keyOf3(item.key, name, taken, "client");
+    const key = keyOf4(item.key, name, taken, "client");
     out.push({ key, name, aliases: cleanNames(strings2(item.aliases), [name]), domains: cleanDomains(strings2(item.domains)), status: statusOf(item.status) });
     if (out.length === MAX_CLIENTS) break;
   }
@@ -151981,7 +152029,7 @@ function workersOf(v3) {
     if (!isObject6(item)) continue;
     const name = text3(item.name);
     if (name === "") continue;
-    out.push({ key: keyOf3(item.key, name, taken, "person"), name, team: text3(item.team), role: text3(item.role) });
+    out.push({ key: keyOf4(item.key, name, taken, "person"), name, team: text3(item.team), role: text3(item.role) });
     if (out.length === MAX_WORKERS) break;
   }
   return out;
@@ -164026,10 +164074,16 @@ function runCounts(d, since, base2) {
          FROM job WHERE created_at >= ? OR ended_at >= ?`,
     [since, since]
   ) ?? { planned: 0, chats: 0, done: 0, failed: 0, refused: 0 };
-  const calls = d.get("SELECT count(*) AS n, coalesce(sum(usd_micros), 0) AS micros FROM ai_call WHERE at >= ? AND via <> 'count'", [since]) ?? {
-    n: 0,
-    micros: 0
-  };
+  const calls = (
+    // A call answered again from cloud_call_replay comes back with its first request id and costs nothing: each id counts once.
+    d.get(
+      "SELECT count(*) AS n, coalesce(sum(micros), 0) AS micros FROM (SELECT max(coalesce(usd_micros, 0)) AS micros FROM ai_call WHERE at >= ? AND via <> 'count' GROUP BY coalesce(request_id, 'row:' || id))",
+      [since]
+    ) ?? {
+      n: 0,
+      micros: 0
+    }
+  );
   return {
     chats: jobs.chats,
     jobsPlanned: jobs.planned,
@@ -164262,14 +164316,18 @@ async function runBuildStep(d, userId, o = {}) {
   let saveQueue = Promise.resolve(true);
   let savedMark = "";
   let closing = false;
+  let queued = null;
   const save2 = (s2) => {
+    if (queued) return queued;
     const next = saveQueue.then(async (ok) => {
+      queued = null;
       if (!ok || stopped) return false;
       const mark3 = workMark(s2);
       const landed = await s2.save();
       if (landed) savedMark = mark3;
       return landed;
     });
+    queued = next;
     saveQueue = next.catch(() => false);
     return next;
   };
@@ -164495,9 +164553,9 @@ var init_step2 = __esm({
     init_handlers4();
     init_store3();
     STEP_TIMING = {
-      noNewCallsMs: 2e5,
-      endByMs: 23e4,
-      hardStopMs: 25e4,
+      noNewCallsMs: 15e4,
+      endByMs: 2e5,
+      hardStopMs: 24e4,
       stuckMs: 6e4,
       leaseUntilMs: 29e4,
       saveEveryMs: 3e4,
@@ -165464,9 +165522,9 @@ init_live_parts();
 
 // src/build/tick.ts
 init_cloud();
-import { createHash as createHash4, timingSafeEqual } from "node:crypto";
+import { createHash as createHash5, timingSafeEqual } from "node:crypto";
 init_pipeline();
-var digest = (text4) => createHash4("sha256").update(text4).digest();
+var digest = (text4) => createHash5("sha256").update(text4).digest();
 function tickAllowed(header2, secret) {
   if (!secret || secret.length < 32) return false;
   const sent2 = /^Bearer[ ]+(\S+)\s*$/i.exec(header2 ?? "")?.[1];
@@ -166071,7 +166129,7 @@ var ROUTES = /* @__PURE__ */ new Map([
   ["/api/v1/cloud/state", route_exports17],
   ["/api/v1/cloud/transfer", route_exports18]
 ]);
-var CLOUD_COMMIT = true ? "a5a36ee43cd55c41099e4d530c9aa88551160743" : "dev";
+var CLOUD_COMMIT = true ? "5d551a01eea7e779b2cc83504200409b1029dcea" : "dev";
 async function dispatch(req) {
   const path4 = new URL(req.url).pathname;
   const route2 = ROUTES.get(path4);
